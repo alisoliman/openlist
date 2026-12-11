@@ -19,7 +19,6 @@ struct WidgetSnapshotSources {
     var libraryID: UUID?
     var appearance: @MainActor () -> String = { "system" }
     var accentHex: @MainActor () -> UInt32 = { WidgetSnapshot.defaultAccentHex }
-    var serifTitles: @MainActor () -> Bool = { false }
     /// The calendar the app uses for weeks, honouring its first-weekday setting.
     var calendar: @MainActor () -> Calendar = { .current }
     /// Meetings and task blocks overlapping the interval, in any order.
@@ -348,7 +347,6 @@ final class WidgetSnapshotPublisher {
         snapshot.libraryID = sources.libraryID
         snapshot.appearance = sources.appearance()
         snapshot.accentHex = sources.accentHex()
-        snapshot.serifTitles = sources.serifTitles()
         snapshot.firstWeekday = calendar.firstWeekday
         // Capped group by group, so a long backlog still leaves today's own
         // work rows to draw.
@@ -520,7 +518,7 @@ final class WidgetSnapshotPublisher {
                 $0.combine(block.id); $0.combine(block.parentID); $0.combine(block.sortIndex); $0.combine(block.kindRaw)
                 guard block.isTask else { return }
                 $0.combine(block.createdAt); $0.combine(block.isCompleted); $0.combine(block.dueDate)
-                $0.combine(block.includesTime); $0.combine(block.priorityRaw)
+                $0.combine(block.includesTime); $0.combine(block.isFlagged)
                 if sorting == .alphabetical { $0.combine(block.displayTitle) }
             }
         }

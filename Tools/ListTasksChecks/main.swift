@@ -51,6 +51,7 @@ echo.dueDate = date.addingTimeInterval(-86_400)
 alpha.priority = .medium
 beta.priority = .high
 echo.priority = .low
+delta.isFlagged = true
 store.save()
 let blocks = [image, beta, prose, echo, delta, childNote, alpha, zulu, charlie, heading]
 let original = blocks.map(BackupBlock.init)
@@ -70,8 +71,11 @@ check(ids(pageTasks(.alphabetical)) == ids([charlie, delta, echo, zulu, alpha, b
       "Alphabetical sort reorders the run of top-level tasks between the heading and the prose, carrying subtasks")
 check(ids(pageTasks(.dueDate)) == ids([charlie, echo, zulu, alpha, delta, beta]),
       "Due-date sort puts a dated task first in its run, before stable undated ties")
-check(ids(pageTasks(.priority)) == ids([charlie, echo, zulu, alpha, delta, beta]),
-      "Priority sort puts the higher priority first in its run, and never moves a subtask")
+check(ids(pageTasks(.flaggedFirst)) == ids([charlie, delta, echo, zulu, alpha, beta]),
+      "Flagged first puts a run's flagged tasks first, an old priority counting as the flag, each in its order, and never moves a subtask")
+check(ListSorting(rawValue: "priority") == .flaggedFirst && ListSorting.flaggedFirst.title == "Flagged first"
+      && ListSorting.allCases.map(\.title) == ["Manual", "Due date", "Date created", "Alphabetical", "Flagged first"],
+      "A list saved sorted by priority sorts flagged first, and Sort offers no Priority")
 check(ids(pageTasks(.createdAt)) == ids(manual), "Creation-date ties retain original outline order")
 
 for sorting in ListSorting.allCases {
@@ -105,12 +109,12 @@ let finishedLate = loose("Finished late", completed: date.addingTimeInterval(3_6
 let unfinished = loose("Not finished")
 check(ids([finishedEarly, unfinished, finishedLate].sorted(by: Block.byCompletionDate)) == ids([finishedLate, finishedEarly, unfinished]),
       "Completion order puts the newest completion first")
-let sameDayLow = loose("Same day, low", due: date, priority: .low)
-let sameDayHigh = loose("Same day, high", due: date, priority: .high)
+let sameDayPlain = loose("Same day, unflagged", due: date)
+let sameDayOld = loose("Same day, an old priority", due: date, priority: .low)
 let sooner = loose("Sooner", due: date.addingTimeInterval(-86_400))
 let undated = loose("Undated", priority: .high)
-check(ids([undated, sameDayLow, sooner, sameDayHigh].sorted(by: Block.byDueDate)) == ids([sooner, sameDayHigh, sameDayLow, undated]),
-      "Due-date order breaks a shared date by priority and puts undated tasks last")
+check(ids([undated, sameDayPlain, sooner, sameDayOld].sorted(by: Block.byDueDate)) == ids([sooner, sameDayOld, sameDayPlain, undated]),
+      "Due-date order breaks a shared date by the flag, an old priority counting as it, and puts undated tasks last")
 
 check(pageTasks(source: [heading, prose, image]).isEmpty, "A notes-only list has no tasks")
 

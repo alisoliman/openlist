@@ -81,11 +81,28 @@ do {
           "“the 3rd of October”, a spoken “2:30” in the afternoon, priority and hours")
 
     let dentist = heard("Book the dentist next Tuesday. It's urgent.")
-    check(dentist.snapshot.title == "Book the dentist" && dentist.snapshot.priority == .high
-          && day(dentist.snapshot.date)?.weekday == 3 && dentist.snapshot.date! > now, "“It's urgent” is high priority")
+    check(dentist.snapshot.title == "Book the dentist" && dentist.snapshot.isFlagged && dentist.snapshot.priority == .high
+          && day(dentist.snapshot.date)?.weekday == 3 && dentist.snapshot.date! > now, "“It's urgent” flags it")
 
-    check(heard("Pick up the dry cleaning, low priority.").snapshot.priority == .low, "Low priority")
-    check(heard("Renew the passport, it's not urgent.").snapshot.priority == .low, "“Not urgent” is low, not urgent")
+    // One flag, no levels: only urgency flags a task. Saying it isn't urgent
+    // leaves the title and the task unflagged, and saves no priority, which
+    // an older library would read as the flag.
+    for (said, title) in [("Pick up the dry cleaning, low priority.", "Pick up the dry cleaning"),
+                          ("Renew the passport, it's not urgent.", "Renew the passport"),
+                          ("Water the herbs, no rush.", "Water the herbs"),
+                          ("Sort the receipts. It's not important.", "Sort the receipts")] {
+        let task = heard(said)
+        check(task.snapshot.title == title && !task.snapshot.isFlagged && task.snapshot.priority == .none,
+              "“\(said)” is said without the flag: \(task.snapshot.title), flagged \(task.snapshot.isFlagged)")
+    }
+    for said in ["Call the plumber, urgent.", "Call the plumber, it's urgent.", "Call the plumber, high priority.",
+                 "Call the plumber, it's important."] {
+        let task = heard(said)
+        check(task.snapshot.title == "Call the plumber" && task.snapshot.isFlagged, "“\(said)” flags it")
+    }
+    check(heard("Call the plumber, urgent.").chips(now: now).contains { $0.label == "Flagged" }
+          && !heard("Water the herbs, no rush.").chips(now: now).contains { $0.id == "priority" },
+          "the voice card's flag chip comes only with the flag")
     check(heard("Call the bank ASAP.").snapshot.title == "Call the bank" && heard("Call the bank ASAP.").snapshot.priority == .high,
           "ASAP is high priority")
     check(heard("Add call grandma to Family.").listID == family.id && heard("Add call grandma to Family.").snapshot.title == "Call grandma",
@@ -124,11 +141,6 @@ do {
     check(spokenSave.saved.first?.source?.kind == .voice && spokenSave.saved.first?.isSomeday == true,
           "Saved, it keeps its source and Someday")
 
-    for task in [mum, deposit, plants, priya, report, dentist, parcel, tagged] {
-        check(task.fitsField(parsesDates: true, reference: now), "“\(task.line)” reads back as the task it came from")
-    }
-    check(!mum.fitsField(parsesDates: false, reference: now), "With dates not read from text, a dated task stays a row")
-    check(deposit.line == "Pay the ryokan deposit Friday #travel ~15m", "The capture line puts the tokens after the title")
 }
 
 // MARK: - Apple Intelligence's split, read against what was said
@@ -224,28 +236,12 @@ do {
     defer { defaults.removePersistentDomain(forName: suite) }
     let draft = Draft(store: store, settings: AppSettings(defaults: defaults))
 
-    draft.captureText = "half typed"
-    let deposit = heard("Add pay the ryokan deposit to my Kyoto trip list by Friday, tag it travel.")
-    draft.take([deposit], now: now)
-    check(draft.captureText == "half typed" && draft.captureListID == inbox.id && draft.spokenTasks.map(\.id) == [deposit.id],
-          "Starting voice over a typed draft preserves its text and destination for review")
-    let more = heard("Buy stamps.")
-    draft.take([more], now: now)
-    check(draft.captureText == "half typed" && draft.spokenTasks.map(\.id) == [deposit.id, more.id],
-          "Another voice capture never discards tasks already awaiting review")
-
-    draft.captureText = ""
-    draft.spokenTasks = []
-    draft.take([deposit], now: now)
-    check(draft.spokenTasks.isEmpty && draft.captureText == "Pay the ryokan deposit Friday #travel" && draft.captureListID == kyoto.id,
-          "A single task heard is the capture's text, aimed at the list it named")
-
     // Several wait as rows and file together.
     draft.captureText = ""
     draft.captureListID = inbox.id
     let said = [heard("Pay the ryokan deposit on my Kyoto trip list, it's urgent."), heard("Buy oat milk tomorrow."),
                 heard("Send the invoice on the work list, takes 20 minutes.")]
-    draft.take(said, now: now)
+    draft.spokenTasks = said
     check(draft.captureText.isEmpty && draft.spokenTasks.count == 3, "Several tasks heard wait for Return together")
     guard case let .savedSeveral(blocks, _, failure) = draft.addCapture() else { preconditionFailure("Return adds the tasks heard") }
     check(failure == nil && draft.spokenTasks.isEmpty && blocks.map(\.text) == ["Pay the ryokan deposit", "Buy oat milk", "Send the invoice"],
@@ -265,7 +261,7 @@ do {
     let label = store.findOrCreateLabel(named: "errands")!
     draft.captureForToday = true
     draft.captureLabelID = label.id
-    draft.take([stale, heard("Buy stamps.")], now: now)
+    draft.spokenTasks = [stale, heard("Buy stamps.")]
     guard case let .savedSeveral(filed, _, nil) = draft.addCapture() else { preconditionFailure("An archived list falls back") }
     check(filed[0].listID == inbox.id && filed.allSatisfy { $0.labelIDs.contains(label.id) }
           && filed.allSatisfy { $0.dueDate == calendar.startOfDay(for: .now) },
@@ -275,17 +271,19 @@ do {
     draft.captureForToday = false
     draft.captureLabelID = nil
     draft.captureListID = old.id
-    draft.take([heard("Water the ferns."), heard("Buy compost.")], now: now)
+    draft.spokenTasks = [heard("Water the ferns."), heard("Buy compost.")]
     guard case let .failed(notice) = draft.addCapture() else { preconditionFailure("An archived destination takes nothing") }
     check(notice.failed && notice.text.hasPrefix("“Water the ferns” wasn’t added.") && draft.spokenTasks.count == 2,
           "Tasks that can't be added stay, and the card says why")
 }
 
 await runVoiceAdjudicationChecks()
+try await runSpokenCorrectionChecks()
 try runVoiceCompletionChecks()
 try await runVoiceSessionChecks()
 runCaptureGestureChecks()
 runPhoneCaptureEntryChecks()
 runVoiceShortcutChecks()
+try await runFnHoldChecks()
 
 print("Voice checks passed (\(checks) checks)")

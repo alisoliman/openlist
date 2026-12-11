@@ -57,23 +57,6 @@ struct PhoneActionsTests {
         #expect(!task.isCompleted)
     }
 
-    /// Tonight plans a task for this evening through the model
-    /// (`Block.isEvening`): today, no time of its own, in Today's Tonight;
-    /// Undo takes it back.
-    @Test func tonightPlansATaskThisEvening() throws {
-        let phone = try TestPhone(seeded: true)
-        let task = try #require(phone.task("Start Piranesi"))
-        let calendar = phone.env.settings.calendar
-        phone.env.actions.scheduleTonight([task])
-        #expect(task.isEvening && !task.includesTime)
-        #expect(task.dueDate.map { calendar.isDate($0, inSameDayAs: phone.env.now) } == true)
-        #expect(phone.env.tray.message?.text == "“Start Piranesi” planned for tonight")
-        let agenda = TodayAgenda(tasks: [task], now: phone.env.now, calendar: calendar)
-        #expect(agenda.tonight.map(\.id) == [task.id] && agenda.due.isEmpty)
-        phone.env.tray.performAction()
-        #expect(!task.isEvening && task.dueDate == nil)
-    }
-
     /// The flag: on, off, and an old priority cleared with it.
     @Test func flaggingSetsAndClearsTheOneFlag() throws {
         let phone = try TestPhone(seeded: true)

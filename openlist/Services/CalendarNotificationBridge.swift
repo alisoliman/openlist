@@ -20,7 +20,7 @@ final class CalendarNotificationBridge {
     private let workbench: Workbench
     private let service: NotificationService
     /// Opens the main window again if it was closed, as a reminder's click
-    /// does: the Calendar and the inspector a click opens are that window's.
+    /// does: the Calendar and the details a click opens are that window's.
     var openMainWindow: (() -> Void)?
     /// Clears the window before the Calendar shows there, as every arrival
     /// from outside it does. The app installs it.
@@ -87,7 +87,7 @@ final class CalendarNotificationBridge {
         guard ReviewSession.identifier == nil else { return }
         service.removeCalendarNudge(identifier: identifier)
         guard action != UNNotificationDismissActionIdentifier else { return }
-        if action == UNNotificationDefaultActionIdentifier || action == NotificationService.calendarOpenPlanAction {
+        if action == UNNotificationDefaultActionIdentifier {
             // In the main window, cleared first, as a reminder lands: the
             // task opens as its block on the Calendar opens it.
             openMainWindow?()
@@ -110,16 +110,25 @@ final class CalendarNotificationBridge {
         }
         switch action {
         case NotificationService.calendarStartAction where nudge.category == NotificationService.calendarStartCategory:
-            calendar.requestWork(WorkTaskReference(task))
+            // Focus, full window, as Up next's ▶ opens it.
+            openMainWindow?()
+            prepare()
+            NSApp.activate(ignoringOtherApps: true)
+            workbench.openFocus(on: taskID)
         case NotificationService.calendarLaterAction where nudge.category == NotificationService.calendarStartCategory:
             calendar.quietWork(WorkTaskReference(task))
-        case NotificationService.calendarDoneAction where nudge.category == NotificationService.calendarHeadsUpCategory:
-            calendar.complete(task: task)
+        case TaskNotificationAction.done.rawValue:
+            // As a reminder's Done: at once, with the window's Undo.
+            workbench.complete([taskID], settleNow: true, clearsSelection: false)
         default: break
         }
         update()
     }
 
+    /// Planned work's nudges, worded as a reminder is (MacNotify): the
+    /// task's title over its list and what's happening, "Home · 14:00 · 90
+    /// min" as its block starts, or "Home · estimate almost reached" as its
+    /// work nears the estimate, with what the plan moves to make room.
     private var currentNudge: Nudge? {
         if let nudge = calendar.overrunNudge,
            let task = store.block(id: nudge.taskID), task.occurrenceID == nudge.occurrenceID, !task.isCompleted {
@@ -127,19 +136,26 @@ final class CalendarNotificationBridge {
             let id = "\(NotificationService.calendarRequestPrefix)overrun.\(nudge.taskID).\(nudge.occurrenceID).heads-up.\(dates).\(nudge.movedTaskCount)"
             let count = nudge.movedTaskCount
             let impact = count == 0 ? "" : ", moving \(count) other \(count == 1 ? "task" : "tasks")"
-            let body = "Estimate almost reached. Recording continues and the plan makes room\(impact)."
             return Nudge(identifier: id, taskID: nudge.taskID, occurrenceID: nudge.occurrenceID,
-                         category: NotificationService.calendarHeadsUpCategory, title: task.displayTitle, body: body)
+                         category: NotificationService.calendarHeadsUpCategory, title: task.displayTitle,
+                         body: detail(of: task, "estimate almost reached\(impact)"))
         }
         if let nudge = calendar.startNudge,
            let task = store.block(id: nudge.taskID), task.occurrenceID == nudge.occurrenceID, !task.isCompleted {
             let reminder = calendar.quietUntil[nudge.occurrenceID.uuidString] ?? 0
             let id = "\(NotificationService.calendarRequestPrefix)start.\(nudge.taskID).\(nudge.occurrenceID).\(reminder)"
+            let block = calendar.visibleBlocks.first { $0.taskID == nudge.taskID && $0.occurrenceID == nudge.occurrenceID }
+            let slot = block.map { "\(NXFormat.clock($0.start)) · \(NXUpNext.duration(Int($0.durationMinutes.rounded())))" }
             return Nudge(identifier: id, taskID: nudge.taskID, occurrenceID: nudge.occurrenceID,
                          category: NotificationService.calendarStartCategory, title: task.displayTitle,
-                         body: "Your planned session is ready. Start when you are ready; tracking never starts automatically.")
+                         body: detail(of: task, slot ?? "planned now"))
         }
         return nil
+    }
+
+    /// "Home · …": the task's list, then `what`.
+    private func detail(of task: Block, _ what: String) -> String {
+        [store.list(id: task.listID)?.displayTitle ?? "", what].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// Date's exact bit pattern avoids rounding two distinct nudge windows into

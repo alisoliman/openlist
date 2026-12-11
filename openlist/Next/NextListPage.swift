@@ -2,10 +2,10 @@
 //  NextListPage.swift
 //  openlist
 //
-//  A list as the 2030 artboard MacList draws it: its ring and 40pt title,
-//  the summary under them and a quiet glass toolbar (share, copy link, ⋯)
-//  floating at the top right; rows of 40pt with the open ring and a
-//  secondary day at their end, Change date, Flag and More under the
+//  A list as the 2030 artboard MacList draws it: its ring and 40pt title
+//  with the + (⌘N) at its right (MacNewTask; share, copy link and ⋯ are
+//  the List menu's), the summary under them; rows of 40pt with the open
+//  ring and a secondary day at their end, Change date, Flag and More under the
 //  pointer; the open task as a raised white card with its day and red
 //  deadline chips, note and steps; archived lists folded at the end and
 //  the lists nested in it as cards with their task count.
@@ -69,6 +69,11 @@ struct NXListPageHeader: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityAction(named: "Rename") { if !list.isSystemInbox { renaming = true } }
             }
+            // New task (⌘N), on the title's line at the right (MacNewTask).
+            if !list.isEffectivelyArchived {
+                Spacer(minLength: 12)
+                NXNewTaskButton()
+            }
         }
         .padding(.bottom, NextInboxScreen.titleOffset)
     }
@@ -78,47 +83,6 @@ struct NXListPageHeader: View {
         renaming = false
         let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty, name != list.title { env.workbench.renameList(list.id, to: name) }
-    }
-}
-
-// MARK: - Toolbar
-
-/// MacList's quiet glass toolbar: Share, Copy link and More.
-struct NXListPageToolbar<Options: View>: View {
-    @Environment(AppEnvironment.self) private var env
-    let list: TaskList
-    @ViewBuilder var options: () -> Options
-    @State private var shareFrame: CGRect = .zero
-
-    /// The list as Markdown, to the share sheet's services, from the button.
-    private func share() {
-        guard let markdown = try? MarkdownExporter.markdown(for: list, store: env.store),
-              let view = NSApp.windows.first(where: \.isKeyWindow)?.contentView else { return }
-        let rect = CGRect(x: shareFrame.minX, y: view.bounds.height - shareFrame.maxY, width: shareFrame.width, height: shareFrame.height)
-        NSSharingServicePicker(items: [markdown]).show(relativeTo: view.isFlipped ? shareFrame : rect, of: view, preferredEdge: .minY)
-    }
-
-    var body: some View {
-        HStack(spacing: 2) {
-            Button(action: share) {
-                Image(systemName: "square.and.arrow.up").font(.system(size: NXGlyph.bar))
-            }
-            .buttonStyle(NXIconButtonStyle())
-            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { shareFrame = $0 }
-            .help("Share")
-            .accessibilityLabel("Share")
-            Button { env.copyLink(to: .list(list.id)) } label: {
-                Image(systemName: "link").font(.system(size: NXGlyph.bar))
-            }
-            .buttonStyle(NXIconButtonStyle())
-            .help("Copy link")
-            .accessibilityLabel("Copy link")
-            options()
-        }
-        .padding(4)
-        .nxGlass(radius: 14)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("List")
     }
 }
 
@@ -263,6 +227,8 @@ enum NXListRowMetrics {
     static let cardSide: CGFloat = 14
     static let cardBottom: CGFloat = 14
     static var line: CGFloat { NXEditor.lineHeight(for: .task) }
+    /// How far a row whose details are open is set in (MacTask's 28pt).
+    static let openInset: CGFloat = 28
     /// The open card's deadline chip, which the date panel hangs from.
     static func deadlineAnchor(_ id: UUID) -> String { "deadline:\(id)" }
 
@@ -307,10 +273,13 @@ struct NXListTaskRow<Title: View>: View {
         let line = NXListRowMetrics.line
         let height = role.isStep ? NXListRowMetrics.step : NXListRowMetrics.row
         let open = workbench.datePanel?.anchor == NXDatePanelAnchor.row(id)
-        let tools = (hovering || (focused && workbench.selection.isEmpty)) && !open && !editing && !role.inCard
+        // Its details are on show beside the page (MacTask): white, ringed
+        // in the ink and set in 28pt, keeping its day at the end.
+        let opened = env.navigator.openTaskID == id && !role.inCard && !editing
+        let tools = (hovering || (focused && workbench.selection.isEmpty && !opened)) && !open && !editing && !role.inCard
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: role.isStep ? 10 : 12) {
-                NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing, priority: .none,
+                NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing,
                            title: task.displayTitle, size: ring) {
                     NXDocumentEditing.end()
                     workbench.toggle(id)
@@ -327,23 +296,29 @@ struct NXListTaskRow<Title: View>: View {
         }
         .padding(.top, (height - line) / 2 + (role == .head(last: true) || role == .head(last: false) ? NXListRowMetrics.cardTop - 10 : 0))
         .padding(.bottom, (height - line) / 2 + (role.isLast ? NXListRowMetrics.cardBottom - (height - line) / 2 : 0))
-        .padding(.leading, 10 + CGFloat(depth) * 26 + NXListRowMetrics.shift(role))
+        .padding(.leading, 10 + CGFloat(depth) * 26 + NXListRowMetrics.shift(role) + (opened ? NXListRowMetrics.openInset : 0))
         .padding(.trailing, role.inCard ? NXListRowMetrics.cardSide : 6)
         .background {
             if !role.inCard {
                 let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
                 ZStack {
                     shape.fill(fresh ? NX.highlightFill : .clear).animation(NX.ease(700), value: fresh)
-                    shape.fill(selected ? NX.selectedFill : (hovering || focused || open) ? NX.hoverWell : .clear)
+                    shape.fill(!selected && (hovering || focused || open) && !opened ? NX.hoverWell : .clear)
                         .animation(NXMotion.hover, value: hovering || focused)
+                    RoundedRectangle(cornerRadius: NXRowWell.radius, style: .continuous)
+                        .fill(selected ? NX.selectedRow : .clear)
+                        .animation(NXMotion.hover, value: selected)
+                    NXOpenRowBackground(radius: 11, shown: opened && !selected)
                 }
             }
         }
+        .animation(NXMotion.layout(style), value: opened)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: onClick)
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
         .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// The card's note, in the strong secondary ink, under the title.
@@ -415,7 +390,8 @@ struct NXListTaskRow<Title: View>: View {
                         .contentTransition(.symbolEffect(.replace))
                         .symbolEffectsRemoved(!style.slides)
                 }
-                .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: task.isFlagged ? NX.deadline : NX.icon))
+                // The ink, not red: a deadline is the only red in a row.
+                .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: task.isFlagged ? NX.ink : NX.icon))
                 .help(task.isFlagged ? "Unflag  F" : "Flag  F")
                 .accessibilityLabel(task.isFlagged ? "Unflag" : "Flag")
                 Menu {
@@ -457,8 +433,9 @@ struct NXListTaskRow<Title: View>: View {
                     .contentTransition(NXMotion.number(style))
                     .animation(NXMotion.state(style), value: when.label(now: now))
             }
+            // In the secondary ink, as Today's: a deadline is the only red in a row.
             if task.isFlagged {
-                Image(systemName: "flag.fill").font(.system(size: NXGlyph.chip)).foregroundStyle(NX.deadline)
+                Image(systemName: "flag.fill").font(.system(size: NXGlyph.chip)).foregroundStyle(NX.textSecondary)
                     .accessibilityLabel("Flagged")
             }
         }

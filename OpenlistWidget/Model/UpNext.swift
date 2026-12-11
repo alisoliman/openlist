@@ -59,17 +59,6 @@ nonisolated struct UpNext: Equatable, Sendable {
 
     var isRecording: Bool { phase == .working || phase == .paused }
 
-    /// "NOW", "NEXT", "WORKING", "PAUSED" before uppercasing.
-    var phaseLabel: String {
-        switch phase {
-        case .working: "Working"
-        case .paused: "Paused"
-        case .now: "Now"
-        case .next: "Next"
-        case .none: "Up next"
-        }
-    }
-
     /// "💼 Q3 planning"; pass `includesIcon: !style.isVibrant`.
     func listLine(includesIcon: Bool = true) -> String {
         WidgetFormat.listLine(icon: listIcon, name: listName, includesIcon: includesIcon)

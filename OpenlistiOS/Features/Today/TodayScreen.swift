@@ -164,6 +164,10 @@ private struct TodayPage: View {
     @Environment(\.olStyle) private var style
     @State private var walk: [UUID] = []
     @State private var walkTotal = 0
+    /// Where All done starts on the page, and how tall the page's view of
+    /// it is: its room runs from there to Done today at the foot.
+    @State private var allDoneTop: CGFloat = 0
+    @State private var pageHeight: CGFloat = 0
 
     var body: some View {
         let navigator = env.navigator
@@ -210,6 +214,9 @@ private struct TodayPage: View {
         let clear = open.isEmpty && waiting.isEmpty && tonight.isEmpty && next == nil && work.task == nil
         let first = library.tasks.isEmpty
         let loading = clear && env.awaitsFirstImport(library)
+        // Everything on the day done (`PhoneAllDone`): the full ring in the
+        // run's place, beside the iPad's sidebar too, and Done today under it.
+        let allDone = clear && completedCount > 0 && !loading
         OLScreen(identifier: PhoneRoute.today.screenIdentifier, mode: .dashboard, scrolls: !loading) {
             OLPageBar { viewOptions }
             OLPageTitle("Today")
@@ -220,6 +227,13 @@ private struct TodayPage: View {
             } else if clear && first && events.isEmpty {
                 TodaySkeleton { navigator.open(.capture(CaptureRequest(dueToday: true))) }
                     .padding(.top, 20)
+            }
+            // Before the calendar is allowed, where its events would be
+            // (⋯'s Show events and Settings › Events on Today hide it too).
+            if showsEvents, !loading, env.calendar.externalCalendars.access != .allowed {
+                PhoneCalendarAllow(compact: true)
+                    .padding(.top, 14)
+                    .transition(.opacity)
             }
             if !events.isEmpty {
                 TodayEvents(events: events, now: now, calendar: calendar)
@@ -278,33 +292,60 @@ private struct TodayPage: View {
             }
             // The run's own gap under what's above it.
             let runGap: CGFloat = next == nil ? 18 : 16
-            if !run.main.isEmpty {
-                taskRows(run.main, saved: saved, slots: slots, day: day, lined: true)
-                    .padding(.top, runGap)
+            if allDone {
+                TodayAllDone(doneCount: completedCount,
+                             tomorrowCount: TodayTasks.tomorrowCount(in: outline.map(\.block), now: now, calendar: calendar),
+                             // Just finished, its ring fills; a day opened
+                             // already done shows it full.
+                             fills: TodayTasks.finishedJustNow(rows.doneToday.compactMap(\.block.completedAt)
+                                                                 + additional.map(\.date), now: env.clock.now)) {
+                    navigator.openTimeline(on: calendar.date(byAdding: .day, value: 1, to: day))
+                }
+                // In the middle of the room left on the page, as drawn,
+                // Done today at its foot; never less than its words need.
+                .frame(maxWidth: .infinity, minHeight: max(0, pageHeight - allDoneTop - TodayAllDone.foldRoom))
+                .background(alignment: .top) {
+                    Color.clear
+                        .containerRelativeFrame(.vertical)
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { pageHeight = $0 }
+                        .accessibilityHidden(true)
+                }
+                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(OLScreenTitleMark.space)).minY } action: {
+                    allDoneTop = $0
+                }
+                .transition(.opacity)
+            } else {
+                if !run.main.isEmpty {
+                    taskRows(run.main, saved: saved, slots: slots, day: day, lined: true)
+                        .padding(.top, runGap)
+                }
+                let saysClear = run.main.isEmpty && clear && !first && !loading
+                if saysClear {
+                    Text("Nothing planned for today.")
+                        .font(OLFont.note)
+                        .foregroundStyle(OL.muted)
+                        .padding(.horizontal, OLMetrics.contentInset)
+                        .padding(.top, 20)
+                        .accessibilityIdentifier("today.clear")
+                }
+                // With no run, the finished repeats are the run: under the
+                // day's message, or where the run would start.
+                if run.main.isEmpty, !saved.isEmpty {
+                    taskRows([], saved: saved, slots: slots, day: day, lined: true)
+                        .padding(.top, saysClear ? 12 : runGap)
+                }
             }
-            let saysClear = run.main.isEmpty && clear && !first && !loading
-            if saysClear {
-                Text(completedCount > 0 ? "All done for today." : "Nothing planned for today.")
-                    .font(OLFont.note)
-                    .foregroundStyle(OL.muted)
-                    .padding(.horizontal, OLMetrics.contentInset)
-                    .padding(.top, 20)
-                    .accessibilityIdentifier("today.clear")
-            }
-            // With no run, the finished repeats are the run: under the
-            // day's message, or where the run would start.
-            if run.main.isEmpty, !saved.isEmpty {
-                taskRows([], saved: saved, slots: slots, day: day, lined: true)
-                    .padding(.top, saysClear ? 12 : runGap)
-            }
-            if !run.tonight.isEmpty {
+            // Beside the iPad's sidebar, Tonight's done rows go into Done
+            // today with the rest once all is done.
+            if !run.tonight.isEmpty, !allDone {
                 OLQuietHeader("Tonight", symbol: "moon")
                     .padding(.top, 14)
                     .accessibilityIdentifier("today.tonight")
                 taskRows(run.tonight, slots: slots, day: day, lined: true, linesFirst: false)
                     .padding(.top, 2)
             }
-            if completedCount > 0, !inPlace {
+            PhoneOfflineLine()
+            if completedCount > 0, !inPlace || allDone {
                 TodayCompletedSection(rows: rows.doneToday, additional: additional, day: day,
                                       isExpanded: $showsDone, subtitle: subtitle(for:visibleIDs:))
                     .padding(.top, 2)
@@ -329,6 +370,8 @@ private struct TodayPage: View {
         // Rows ticked, moved or trashed while selected leave the selection.
         .onChange(of: (open + tonight).map(\.id)) { _, ids in env.selection.keep(Set(ids)) }
         .modifier(MorningWalk(queue: $walk, total: $walkTotal))
+        // A sync conflict waiting is offered as Today shows.
+        .olOffersSyncConflict()
         // The card drops in once Today is on show; leaving Today settles it
         // for the day.
         .task {

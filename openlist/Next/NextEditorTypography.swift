@@ -104,6 +104,14 @@ enum NXEditor {
     /// strong enough to read comfortably in long runs, about 7:1 on paper.
     /// `NX.textSecondary` is the 2030 secondary, a step lighter.
     nonisolated static let secondaryInk = inkColor(light: 0.8, dark: 0.78)
+    /// A task's note in its details card: `NX.textStrong`, #3A3C42, as
+    /// MacTask sets it.
+    nonisolated static let strongInk = NSColor(name: nil) { appearance in
+        let match = NXContrast.match(appearance)
+        let hex: UInt32 = match.isDark ? (match.isIncreased ? 0xEDEEF1 : 0xD6D7DB) : (match.isIncreased ? 0x1E1F23 : 0x3A3C42)
+        return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                       blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+    }
     /// What a line shows before it's written, about 3:1 on paper, as
     /// `NX.textQuaternary`.
     nonisolated static let placeholderInk = inkColor(light: 0.61, dark: 0.54)
@@ -111,11 +119,6 @@ enum NXEditor {
     nonisolated static let completedInk = inkColor(light: 0.61, dark: 0.54)
     /// The strike through completed task text.
     nonisolated static let strikeInk = inkColor(0.36)
-
-    nonisolated static let accentViolet = NSColor(srgbRed: 0x7C / 255, green: 0x4D / 255, blue: 0xF0 / 255, alpha: 1)
-    nonisolated static let accentBlue = NSColor(srgbRed: 0x2F / 255, green: 0x6F / 255, blue: 0xE0 / 255, alpha: 1)
-    nonisolated static let accentGreen = NSColor(srgbRed: 0x1F / 255, green: 0x8A / 255, blue: 0x6D / 255, alpha: 1)
-    nonisolated static let accentOrange = NSColor(srgbRed: 0xC2 / 255, green: 0x53 / 255, blue: 0x2B / 255, alpha: 1)
 
     /// `NX.ink` (#111214, #F4F4F6 in dark mode) at `alpha`.
     nonisolated static func inkColor(_ alpha: CGFloat) -> NSColor {

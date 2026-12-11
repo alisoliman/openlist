@@ -50,6 +50,7 @@ OpenlistiOS openlist Model/SidebarSection.swift
 OpenlistiOS openlist Model/TaskActivityChange.swift
 OpenlistiOS openlist Model/TaskLabel.swift
 OpenlistiOS openlist Model/TaskList.swift
+OpenlistiOS openlist Model/TaskNotifications.swift
 OpenlistiOS openlist Model/TaskSource.swift
 OpenlistiOS openlist Model/TaskWhen.swift
 OpenlistiOS openlist Model/TemplateCopyRequest.swift
@@ -70,6 +71,7 @@ OpenlistiOS openlist Services/Store+CompletionUndo.swift
 OpenlistiOS openlist Services/Store+Copies.swift
 OpenlistiOS openlist Services/Store+Fragments.swift
 OpenlistiOS openlist Services/Store+LabelMerge.swift
+OpenlistiOS openlist Services/Store+Notifications.swift
 OpenlistiOS openlist Services/Store+ListCover.swift
 OpenlistiOS openlist Services/Store+Sidebar.swift
 OpenlistiOS openlist Services/Store+Sync.swift
@@ -85,6 +87,7 @@ OpenlistiOS openlist Services/CalendarCoordinator.swift
 OpenlistiOS openlist Services/CalendarWeek.swift
 OpenlistiOS openlist Services/CaptureDraft.swift
 OpenlistiOS openlist Services/DateParser.swift
+OpenlistiOS openlist Services/DeadlineNotices.swift
 OpenlistiOS openlist Services/EditorCommand.swift
 OpenlistiOS openlist Services/EditorUndo.swift
 OpenlistiOS openlist Services/ExternalCalendarSource.swift
@@ -94,6 +97,8 @@ OpenlistiOS openlist Services/ICloudConfiguration.swift
 OpenlistiOS openlist Services/ICloudError.swift
 OpenlistiOS openlist Services/ICloudSyncMonitor.swift
 OpenlistiOS openlist Services/ICloudSyncState.swift
+OpenlistiOS openlist Services/StateWords.swift
+OpenlistiOS openlist Services/SyncConflicts.swift
 OpenlistiOS openlist Services/InboxFiling.swift
 OpenlistiOS openlist Services/InlineMarkdown.swift
 OpenlistiOS openlist Services/LibraryIdentity.swift
@@ -120,6 +125,7 @@ OpenlistiOS openlist Services/SearchProjection.swift
 OpenlistiOS openlist Services/SearchSession.swift
 OpenlistiOS openlist Services/SelectionCommandPolicy.swift
 OpenlistiOS openlist Services/SpokenCapture.swift
+OpenlistiOS openlist Services/SpokenCorrection.swift
 OpenlistiOS openlist Services/SpotlightIndex.swift
 OpenlistiOS openlist Services/StepSuggester.swift
 OpenlistiOS openlist Services/StoreLocation.swift

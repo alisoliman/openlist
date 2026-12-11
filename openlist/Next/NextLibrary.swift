@@ -107,11 +107,6 @@ extension NextLibrary {
     func inboxQueue(_ workbench: Workbench) -> [Block] {
         inboxQueue(kept: workbench.kept, closing: Set(workbench.closing.keys))
     }
-
-    @MainActor
-    func keptInbox(_ workbench: Workbench) -> [Block] {
-        keptInbox(kept: workbench.kept)
-    }
 }
 
 extension NextLibrary {

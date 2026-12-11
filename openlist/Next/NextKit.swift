@@ -31,7 +31,7 @@ struct NXChipModel: Identifiable {
     /// A list chip's list, whose glyph leads the label.
     var glyph: TaskList?
     /// When it plays chipIn on a task row, as the design's `fresh` key. On
-    /// the capture card every chip pops but a `.never` one.
+    /// the voice card every chip pops but a `.never` one.
     var pops: NXChipPop = .withRow
     /// A task's date or due time: on a row or the triage card, a click on it
     /// opens the Schedule popover (`NXScheduleChip`).
@@ -41,19 +41,16 @@ struct NXChipModel: Identifiable {
     /// A list chip drawn as the list's glyph alone, with no pill, its name
     /// under the pointer and to VoiceOver.
     var glyphOnly = false
-    /// A priority chip, drawn as its flag and level word, with no pill
-    /// (`NXPriorityFlag`).
-    var priority: TaskPriority?
     /// Shown under the pointer, as a "+2" chip names the chips it folds.
     var help: String?
     /// What VoiceOver reads for it, when its label alone doesn't say.
     var spoken: String?
 
-    /// The chip in words, for a "+N" chip that folds it: "Starred",
+    /// The chip in words, for a "+N" chip that folds it: "Flagged",
     /// "Due Fri 25", a list's or label's name.
     var spokenName: String {
         switch id {
-        case "star": "Starred"
+        case "star": "Flagged"
         case "due": spoken ?? "Due \(label)"
         case "planned": "Planned \(label)"
         default: spoken ?? label
@@ -95,12 +92,7 @@ struct NXChip: View {
     }
 
     var body: some View {
-        if let priority = chip.priority {
-            // The checkbox already tells VoiceOver the priority.
-            NXPriorityFlag(priority: priority)
-                .help(chip.label)
-                .accessibilityHidden(true)
-        } else if chip.glyphOnly, let list = chip.glyph {
+        if chip.glyphOnly, let list = chip.glyph {
             NXListGlyph(list: list, size: NXType.callout)
                 .frame(minWidth: 14)
                 .help(chip.label)
@@ -188,33 +180,6 @@ struct NXChip: View {
 
 // MARK: - Priority
 
-/// A task's priority as the phone and the widgets mark it
-/// (`OLRowPriorityFlag`): SF Symbols' `flag.fill` one step smaller than its
-/// words, then the level's word, "Low", "Medium" or "High", both in the ink
-/// at every level. The word says the level, so it reads without colour or a
-/// count of bars, and red stays lateness's alone. `word: false` leaves the
-/// flag alone where there's no room, with the level under the pointer.
-/// Decorative: the checkbox or the words beside it say the priority.
-struct NXPriorityFlag: View {
-    let priority: TaskPriority
-    var word = true
-    var size: CGFloat = NXType.caption
-
-    var body: some View {
-        if priority != .none {
-            HStack(spacing: 3) {
-                Image(systemName: "flag.fill").imageScale(.small)
-                if word { Text(priority.title) }
-            }
-            .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(NX.ink)
-            .lineLimit(1)
-            .fixedSize()
-            .accessibilityHidden(true)
-        }
-    }
-}
-
 // MARK: - A list's tile
 
 /// A list's emoji on its tile, wherever one sits on a tile (its card in
@@ -284,39 +249,7 @@ struct NXKeycap: View {
     }
 }
 
-/// The design's 34×20 switch.
-struct NXToggle: View {
-    let isOn: Bool
-    /// What VoiceOver announces; the visible label sits beside the switch.
-    var label: String = ""
-    /// Held where it is by something else, as a task due today is on Today
-    /// whatever its switch says: On with a lock on its knob and its track a
-    /// step dimmer, so it reads as on and unavailable, never as Off, and a
-    /// click does nothing. VoiceOver hears it dimmed, with the hint saying why.
-    var locked = false
-    var action: () -> Void
-
-    var body: some View {
-        Button(action: action) { NXSwitch(isOn: isOn, locked: locked) }
-        .buttonStyle(NXSwitchButtonStyle())
-        .disabled(locked)
-        .accessibilityLabel(label)
-        .accessibilityValue(isOn ? "On" : "Off")
-        .accessibilityAddTraits(.isToggle)
-    }
-}
-
-/// A switch's button: no pressed or disabled dimming, which on the honey in
-/// dark mode turns On into a muddy track that reads as Off. A switch that
-/// can't change says so with its lock (`NXSwitch.locked`); one that fades
-/// does it itself.
-private struct NXSwitchButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.contentShape(Capsule())
-    }
-}
-
-/// The switch itself, as the inspector draws it: the design's
+/// The design's 34×20 switch, for `NXSwitchToggleStyle`: the design's
 /// `background 180ms ease` on the track and 200ms spring on the knob, at
 /// those speeds whatever the Motion setting. On, its track is the accent as
 /// a mark (`NextStyle.switchTint`) under a white knob. While the accent is
@@ -328,9 +261,6 @@ struct NXSwitch: View {
     @Environment(\.nextStyle) private var style
     @Environment(\.accessibilityDifferentiateWithoutColor) private var withoutColor
     let isOn: Bool
-    /// A lock on the knob: on, and held there. The track dims a step, as a
-    /// switch that can't change does, and still stands off Off at 3:1.
-    var locked = false
 
     private var neutral: Bool { style.accentChoice == .neutral }
     private var onTrack: Color { neutral ? NX.primaryButton : style.switchTint }
@@ -339,7 +269,6 @@ struct NXSwitch: View {
     var body: some View {
         Capsule()
             .animation(NX.ease(180)) { $0.foregroundStyle(isOn ? onTrack : NX.ink(0.16)) }
-            .opacity(locked && isOn ? 0.6 : 1)
             .frame(width: 34, height: 20)
             .overlay(alignment: .leading) {
                 // With Differentiate Without Color, On also carries the
@@ -352,16 +281,6 @@ struct NXSwitch: View {
                 Circle().fill(knob)
                     .frame(width: 16, height: 16)
                     .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
-                    .overlay {
-                        if locked {
-                            // The switch's own track colour, so it reads as
-                            // part of the switch.
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: NXGlyph.check, weight: .bold))
-                                .foregroundStyle(isOn ? onTrack : NX.textTertiary)
-                                .accessibilityHidden(true)
-                        }
-                    }
                     .offset(x: isOn ? 16 : 2)
                     .animation(NX.ease(200), value: isOn)
             }
@@ -642,7 +561,6 @@ private struct NXHeaderFlow: Layout {
 
 /// Screen titles wrap at narrow window sizes and retain their heading trait.
 struct NXHeaderTitle: View {
-    @Environment(\.nextStyle) private var style
     let text: String
 
     var body: some View {
@@ -651,19 +569,16 @@ struct NXHeaderTitle: View {
             // Long names wrap, as the design's header does, rather than truncate.
             .lineLimit(2)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, style.serifTitles ? NX.serifLeading(34, lineHeight: 1.05) : 0)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
 /// The header title's face, shared by the title and the field renaming it.
 private struct NXHeaderTitleType: ViewModifier {
-    @Environment(\.nextStyle) private var style
-
     func body(content: Content) -> some View {
         content
-            .font(style.serifTitles ? NX.serif(34) : .system(size: NXType.screenTitle, weight: .medium))
-            .kerning(style.serifTitles ? 0 : -1.056)
+            .font(.system(size: NXType.screenTitle, weight: .medium))
+            .kerning(-1.056)
             .foregroundStyle(NX.ink)
     }
 }
@@ -765,68 +680,6 @@ struct NXProgress: View {
         }
         .frame(width: 110, height: 4)
         .animation(.linear(duration: style.ms(400) / 1000), value: fraction)
-    }
-}
-
-/// Today's progress as the phone's hero shows it: a ring in the honey's
-/// gradient with the done count at its centre in SF Rounded, over "of N",
-/// and beside it what's left and what's overdue. The ring fills from the
-/// top; the figure is the subject, the words say what it means.
-struct NXDayProgress: View {
-    @Environment(\.nextStyle) private var style
-    let done: Int
-    let total: Int
-    var overdue = 0
-
-    var body: some View {
-        let fraction = total > 0 ? Double(done) / Double(total) : 0
-        HStack(spacing: 14) {
-            ZStack {
-                Circle().stroke(NX.track, lineWidth: 6)
-                Circle()
-                    .trim(from: 0, to: max(0.001, fraction))
-                    .stroke(fraction >= 1 ? AnyShapeStyle(NX.green) : AnyShapeStyle(style.accentMark),
-                            style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .opacity(done > 0 ? 1 : 0)
-                VStack(spacing: 0) {
-                    Text("\(done)")
-                        .font(NX.figure(NXType.largeTitle))
-                        .foregroundStyle(style.accentText)
-                        .monospacedDigit()
-                        .contentTransition(NXMotion.number(style))
-                    Text("of \(total)")
-                        .font(.system(size: NXType.micro, weight: .semibold))
-                        .kerning(0.4)
-                        .textCase(.uppercase)
-                        .foregroundStyle(NX.textTertiary)
-                        .monospacedDigit()
-                }
-            }
-            .frame(width: 58, height: 58)
-            .animation(.linear(duration: style.ms(400) / 1000), value: fraction)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(total - done > 0 ? "\(total - done) to go" : "All done")
-                    .font(.system(size: NXType.headline, weight: .semibold))
-                    .foregroundStyle(NX.ink)
-                    .monospacedDigit()
-                    .contentTransition(NXMotion.number(style))
-                if overdue > 0 {
-                    Label("\(overdue) overdue", systemImage: "exclamationmark.circle.fill")
-                        .labelStyle(NXTightLabel())
-                        .font(.system(size: NXType.callout, weight: .semibold))
-                        .foregroundStyle(NX.redText)
-                } else {
-                    Text("\(done) done")
-                        .font(.system(size: NXType.callout, weight: .medium))
-                        .foregroundStyle(NX.textTertiary)
-                }
-            }
-            .fixedSize()
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(done) of \(total) done")
-        .accessibilityValue(overdue > 0 ? "\(total - done) to go, \(overdue) overdue" : "\(total - done) to go")
     }
 }
 

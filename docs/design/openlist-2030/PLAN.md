@@ -1,7 +1,7 @@
 # Openlist 2030: implementation plan
 
 The owner's Claude Design canvas "Openlist 2030" (created 2026-12-05) is the
-spec. Its 40 artboards are in `source/` (`canvas.json` has their titles, sizes
+spec. Its 58 artboards are in `source/` (`canvas.json` has their titles, sizes
 and the three notes quoted below). Render them with `./render.sh` (PNGs in
 `build/design-2030/`) and read the `.dc.html` for exact values: every size,
 colour, radius and string is inline. Where an artboard and this plan disagree,
@@ -63,10 +63,9 @@ Decisions this plan makes where the canvas changes an earlier call:
   code, hand, bell, flag). The ring is the default; a picked symbol replaces
   it, in the list colour. Emoji stay in the data (sync) but are no longer
   drawn or offered. The Inbox draws the tray symbol in ink on a faint well.
-- **App icon** (`Openlist.icon`, no artboard draws one): the Today ring, an ink
-  ring and a 40% wedge on paper (light ink on near-black in dark), so the Home
-  Screen, tab bar and widgets share one mark. The Dev icon adds a blue
-  wedge and a DEV capsule.
+- **App icon** (`Openlist.icon`): the Today ring, so the Home Screen, tab bar
+  and widgets share one mark, drawn as `AppIcon` (item 58) draws it. The Dev
+  icon adds a blue wedge and a DEV capsule.
 
 ## Tokens
 
@@ -245,9 +244,21 @@ Per surface:
 - Inset sidebar (`Main`): traffic lights + Hide sidebar; Search ⌘K field;
   Today (with its ring) and Calendar; "Lists" header with +; Inbox first with
   its count, then lists with rings; footer: Settings, Trash, sync cloud.
-- Main column: page title, a quiet floating toolbar at top right (Filter,
-  Group by list, Show schedule ⌥⌘S, ⋯), and the bottom composer "New task, or
-  ask Openlist…" with dictate (⌃⇧⌥Space) and an ink + (⌘N).
+- Main column: page title and, at its right, only the + (⌘N), as
+  `MacNewTask` and `MacTodayDark` draw it. `Main`'s floating toolbar (Filter,
+  Group by list, Show schedule ⌥⌘S, ⋯) is gone (owner, 2026-12-10): those
+  commands live in the View menu with their keys, and in ⌘K. New tasks open in place
+  (`MacNewTask`): the page header's + (⌘N) or Space opens a new-task row where
+  you are. `Main`'s bottom composer ("New task, or ask Openlist…") is gone
+  (owner, 2026-12-10); Ask Openlist moves to ⌘K, which offers "Ask Openlist"
+  for a typed question.
+- Task details (`MacTask`) float as a card on the right of the page the task
+  is on; the open row is white, ringed in ink and set in from the left.
+- Voice (`MacVoice`): a black listening pill at the bottom of the screen and a
+  "Heard so far" card over any app. ⌃⇧⌥Space starts it as before; holding fn
+  to talk is an opt-in Settings switch that asks for Input Monitoring only
+  when turned on (owner, 2026-12-10). The pill says how to stop the way it
+  started ("release fn to stop" or the shortcut).
 - Schedule panel slides in from the right on ⌥⌘S or a drag (Calendar's
   "Not planned yet" is the full version).
 - ⌘K opens Search and commands (`MacCommand`).
@@ -277,6 +288,16 @@ them.
 - **Flag**: one flag. `isStarred` is the flag; a task with a priority reads
   as flagged; clearing the flag clears both. Priority disappears from every
   UI (rows, detail, menus, filters, widgets, MCP keeps accepting it as flag).
+  A flag on a row without a deadline is drawn in the secondary ink (its
+  button in the ink): no artboard draws one, and red stays for deadlines,
+  the only red in a row (decided in select and drag's review, 2026-12-11).
+  The rest of priority went in the sweep (2026-12-11): a list's Sort by
+  Priority is Flagged first (flagged tasks, an old priority among them, on
+  top, the rest in their order; the stored value is the same, so a saved
+  Priority sort opens this way), the planner and a shared due date order by
+  the flag, the `!` token washes in the ink like the other tokens, and
+  "not urgent", "no rush" or "low priority" said by voice leave a task
+  unflagged.
 - **Source**: new `Block.sourceData` (`TaskSource`: kind — shareSheet, voice,
   quickCapture, safari/browser, linear, slack, mail, meeting, agent — plus
   optional title and URL). Shown as "Share sheet · 2 h ago" in Inbox, as a
@@ -427,20 +448,159 @@ on device.
     with events and "No time yet"), Live Activity (Pomodoro 2 of 4 · 18:42),
     Dynamic Island, "Say tasks" control.
 
+Added to the canvas on 2026-12-10 (the owner's three screens for what the Mac
+still drew the old way):
+
+41. `MacTask` — Task details: a floating card (460 wide, radius 24, white
+    .92 glass, rim, raised shadow) beside the list. Breadcrumb (list ring ·
+    list › heading), Open in new window, ⋯, Close (esc); 24 pt ring + 26/700
+    title; property chips (date, red deadline, labels, source link, + "Repeat,
+    reminder, label…"); note in 15/1.6 `#3A3C42`; "Steps · 1 of 3" with Add a
+    step; attachment cards with Attach a file; History (a fold, open) with
+    dated lines such as "Moved to tomorrow by Claude"; footer "⌘↵ complete ·
+    D date · ⌫ delete", Move to Trash, ink ▶ Focus. The open row in the list
+    is white, ringed 1.5 pt in ink, 600 weight, set in 28 pt.
+42. `MacNewTask` — New task in place: a white card row (radius 16, raised
+    shadow) where you are, 17/500 title whose recognised tokens (`fri 10am`,
+    `#home`) turn secondary with a dotted underline; chips for what they
+    set (date "Fri 11 · 10:00", list in its colour); Flag (!), Deadline,
+    Repeat, Add a note (⌘↓), Say it instead (fn); "↵ add, next · ⇧↵ add,
+    open". The header's + (⌘N) and a hint line at the bottom: "Space or ⌘N
+    opens a row where you are · ⌃Space captures from any app · paste lines
+    for many tasks".
+43. `MacVoice` — Voice over any app: menu bar mic with a dot while
+    listening; "Heard so far" card (560 wide, radius 24) listing each task as
+    it's understood with its chips (list, red deadline, date), the line still
+    being heard in secondary with a caret; "Say "make that Friday" to fix the
+    last one", ↵ add all, esc discard; below it the black pill (52 tall): live
+    waveform, elapsed 0:14, "release fn to stop", Stop.
+
+Added on 2026-12-10, later (states, system surfaces and first runs):
+
+44. `MacTodayDark` — Today in dark on the Mac: black ground, sidebar
+    `rgba(255,255,255,.05)`, the + well `rgba(255,255,255,.08)`; "3 in Inbox to file" as
+    a full-width row (40 tall, radius 12, `rgba(255,255,255,.06)`, tray glyph
+    and ›) in place of the pill, on light too; Up next as a plain row with a
+    36 pt `#F4F4F6` ▶; deadline `#FF8A80`; Tonight with the moon; "Done
+    today" fold. Check every Mac page's dark against these values.
+45. `MacNotify` — Mac notifications: a task's reminder "Call the landlord
+    about the boiler · Home · 10:00" with ink **Done** and **Later ▾**
+    (In 1 hour 11:00, This evening 19:00, Tomorrow Sat, Pick a day…); a
+    deadline's morning notice "Due Sunday: Renew passport · Travel · not
+    planned yet". Decided: This evening is 18:00, Tonight's hour
+    (`Tonight.hour`), not the artboard's 19:00, and a reminder going off
+    from 18:00 on doesn't offer it; deadline notices come at 09:00
+    (`MorningNotice.hour`, a dateless day's reminder hour), two mornings
+    before the deadline. macOS draws the buttons its own way (Done, the rest
+    in its action menu) with titles fixed at registration, so the menu can't
+    show each snooze's time.
+46. `MacMenuBar` — The menu bar item is the Today ring, filling through the
+    day; during Focus the time left shows beside it. Its panel: ring +
+    "Today", share/open (Open Openlist ⌘O), the Up next block with ▶, today's
+    rows with checkboxes and times, "+ New task ⌃Space".
+47. `MacDragSelect` — Select and drag: ⌘-click or ⇧-click selects (rows in a
+    grey well: ink at .10, white .12 in dark, a step past the pointer's
+    hover well so the two never read as one); dragging lifts a white card of the first task with the count
+    badge; a list under it in the sidebar is outlined in ink as the drop
+    target; drop on a list moves, on a Calendar day plans. A floating bar
+    "3 selected" with Date (D), Move (L), Flag (!), Delete (⌫) and esc; the
+    hint line at the bottom.
+48. `MacStates` — When things don't work, same words on iPhone (as sheets):
+    Microphone off ("Openlist can't hear you", Type instead / Open
+    Settings); Calendar not allowed yet (empty state, Allow calendar);
+    Offline (a quiet line under the list: "Offline. Changes are saved here
+    and sync when you're back."); Sync conflict, rare ("Changed on two
+    devices", both versions with device and time, Keep both / Keep
+    selected). SwiftData's CloudKit sync keeps the last write, so conflicts
+    are detected from the store's history (an edit here overwritten by
+    another device's edit to the same task within one sync) and the losing
+    version is kept for the sheet. Decided: the Calendar is never locked
+    while access isn't given; its week (Mac) or days (iPhone) show the tasks
+    as always, with a compact Allow card where events would be (the
+    Calendar's rail on the Mac, above the days on iPhone, Today's schedule
+    and events), and the full state only where there's nothing else to
+    show. Keep selected is dimmed (and off) until a version is picked.
+    Which device and when come from two new optional, synced Block fields,
+    `lastEditDevice` and `lastEditAt` (library backups carry them): a
+    CloudKit schema change, so the development schema must be deployed to
+    Production before a release (CONTRIBUTING's production schema gate).
+49. `PhoneWelcome` — First launch: the ring, "Just today.", the three lines,
+    Start. The "Bring tasks from Reminders or Things" link is not built
+    (owner, 2026-12-10: no import).
+50. `PhoneAllDone` — Today with everything done: the full ring, "All done",
+    "Tomorrow has 4 tasks.", Look at tomorrow, "Done today · 7".
+51. `PhoneEmptyList` — An empty list: the dashed-ring "New task" row and
+    "Nothing here yet. / Tap the row, or hold + and say it."
+52. `PhoneNotify` — A held notification: Done, In 1 hour, This evening,
+    Tomorrow. This evening is 18:00, as on the Mac (item 45).
+53. `PhoneLive` — Focus on the Lock Screen: ring, "Focus" with the round
+    dots, title, 18:42, Pause / Done. Decided: the ring is the Today ring,
+    filled as far as Today's tasks are done (the app updates the activity
+    when that changes), here and in the island. iOS 27 draws the card on its
+    glass, which lets the wallpaper through, so the card paints its own fill
+    at .9 over it (the light card then reads as the artboard's
+    `rgba(245,245,247,.82)`), and follows the app's appearance, which the
+    app sends in the activity's state.
+54. `PhoneIsland` — Focus in the Dynamic Island: expanded ("Focus · round 2
+    of 4", title, 18:42, Pause / Done) and compact (ring · 18:42).
+55. `PhoneNewList` — New list sheet over the keyboard: the ring in the
+    chosen colour + name, ink ✓, eight colour rings, "Sections, icon and
+    sharing live in list options later." Decided: the artboard's last two
+    rings (a light grey and the ink) aren't list colours, so graphite stands
+    for the grey and violet for the ink, which is the Inbox's.
+56. `PhoneLargeText` — Today at the largest text size: titles wrap, the
+    list or time moves under the title, hairlines between rows.
+57. `PhoneShare` — Share from any app: "Add to Openlist" with ×, the page
+    title as the task, its URL in a field, Inbox and Someday chips, ink Add.
+    Decided: the card sits on the sheet iOS gives share extensions (the host
+    presents them as a page sheet whatever the extension asks), so the page
+    it was shared from doesn't show around it as the artboard draws.
+58. `AppIcon` — The Today ring about two thirds full (62%): on a 1024 canvas
+    the ring's outer radius is 268 and inner 232, the wedge's radius 208;
+    light `#FFFFFF`→`#ECEAE6` at 160°, dark `#1C1D20`→`#000`, tinted
+    `#3A3B40`→`#1C1D20` with a `#C9CBD1` glyph. Replaces #110's 40% wedge.
+
+The new iPhone artboards draw the dock's selected tab as a grey well; the
+owner's outlined well stays.
+
+Once these are built, remove what they replace: the old inspector, the
+composer and any other code of earlier implementations left unused (owner,
+2026-12-10). Each workstream removed what it replaced, and a last sweep
+across the whole app (`2030/sweep`) removed what was left.
+
 ## Workflow
 
-- Integration branch `openlist-2030`. Each session works on its own branch
-  in its own worktree, cut from it, and merges `openlist-2030` in before
-  handing back.
+- Items 1–40 were built on the integration branch `openlist-2030` and
+  shipped in #108–#110 (v0.15.0). Items 41–58 are built on
+  `openlist-2030-mac`, cut from `main` after that release: each workstream
+  (task details, new task in place, voice, the Live Activity and icon, the
+  iPhone's first runs, the menu bar and notifications, the states, select
+  and drag with the dark pass) works on its own `2030/<name>` branch in its
+  own worktree, cut from the integration branch, and merges it in before
+  handing back. A last sweep (`2030/sweep`) removes what the workstreams left
+  unused and runs every check; then one PR from `openlist-2030-mac`.
 - One iPhone simulator only: iPhone 18 Pro Max
-  `7A9CA008-D5E2-4C8B-990C-0271E4F3C902`. Take the lock before using it
+  `7A9CA008-D5E2-4C8B-990C-0271E4F3C902`. Take the lock for every use of it
   (`until mkdir /tmp/openlist-2030-sim.lock 2>/dev/null; do sleep 20; done`,
-  release with `rmdir`), and pass `OPENLIST_IOS_UDID=<that id>` to
-  `Tools/run-ios-checks.sh` so it doesn't create a simulator. Don't create
-  simulators. iPad checks: shut the iPhone down first and boot one of the
-  existing iPads, then shut it down again.
+  noting `stat -f %SB` of the lock and checking it still matches before each
+  simulator command, as another session may have taken it over), release it
+  with `rmdir` after each use, and pass `OPENLIST_IOS_UDID=<that id>` to
+  `Tools/run-ios-checks.sh` so it doesn't create a simulator. Build with
+  `-destination 'generic/platform=iOS Simulator'`, which needs no lock.
+  Don't create or delete simulators. iPad checks: shut the iPhone down first
+  and boot one of the existing iPads, then shut it down again. The
+  simulator's Lock Screen poster cache
+  (`data/Library/Application Support/PRBPosterExtensionDataStore`) grows
+  fast; past 2 GB, clear it with the simulator shut down, under the lock.
+- The Mac app: sessions share one Openlist Dev, so take
+  `/tmp/openlist-mac-app.lock` (`until mkdir … ; do sleep 15; done`) before
+  launching any copy of it, and `rmdir` it after each capture. Give each
+  review capture a fresh `OpenlistReviewSession` id; Debug and Dev builds
+  pin the clock to `ReviewClock`.
+- Disk is shared and tight: keep one DerivedData per platform and delete
+  your build products when done.
 - Keep the repo's checks green for what you touch (`Tools/check.sh`, the
   `Tools/run-*-checks.sh` for touched areas, `Tools/run-ios-checks.sh`).
   Update tests and checks that encode the old design.
-- Each finished milestone is reviewed (GitHub Copilot, Gemini 4 Neon)
-  against this plan and the artboards before it merges.
+- Each finished milestone is reviewed by Gemini 4 Neon (earlier ones by
+  GitHub Copilot too) against this plan and the artboards before it merges.

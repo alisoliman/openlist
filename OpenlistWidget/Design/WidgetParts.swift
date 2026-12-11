@@ -17,7 +17,8 @@ import WidgetKit
 /// twelve o'clock as the day's (or the list's) tasks are done, the icon the
 /// iPhone dock and the Mac sidebar draw. The artboard sizes it 44 (r 19,
 /// stroke 3, pie 15), 36 (r 15, stroke 3, pie 11) and 18 (r 7, stroke 2,
-/// pie 4): a stroke inset by half its width, then a gap of 2.5 (2 at 18).
+/// pie 4): the ring's centre line a stroke in from the edge, the pie a
+/// stroke and a point inside that line (`RingGeometry`).
 ///
 /// Between timeline entries the pie's sweep animates to its new value.
 struct DayRing: View {

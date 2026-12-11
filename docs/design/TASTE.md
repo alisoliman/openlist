@@ -1,21 +1,14 @@
 # Openlist interface design
 
-Openlist uses the Linear design brief for its Mac, iPhone, iPad and widget interfaces. New installations open on a near-black canvas. Use the same visual roles in each native layout.
-
-| Role | Dark appearance |
-| --- | --- |
-| Window or page background | `#08090A` |
-| Card or sidebar | `#0F1011` |
-| Hairline separator | `#23252A` |
-| Primary text | `#F7F8F8` |
-| Disabled or nontext detail | `#62666D` |
-| Primary action or focus | `#5E6AD2` |
-
-Use a brighter gray for secondary text and a lighter lavender for small accent text on dark surfaces. A white label sits on the lavender action fill. The control's shape, label, checkmark or progress length should communicate its state. Keep user-selected list colors, glyphs and photographs.
-
-Use system sans for display and body text and system mono for technical values. Set display text at medium weight with slightly tighter tracking. Choose sizes for the native layout and support Dynamic Type on iPhone and iPad. Full-color widgets use the app’s appearance preference. Tinted and vibrant widgets use the host’s rendering mode.
-
-Group content on flat panels with subtle borders, 4-point spacing increments and 6-, 12- or 22-point corners where geometry allows. Use short eased feedback for presses and selection. Honor Reduce Motion, Increase Contrast, native keyboard focus and the 44-point mobile touch target.
+Openlist's Mac, iPhone, iPad, widget and Live Activity interfaces follow the
+Openlist 2030 canvas. [Its plan](openlist-2030/PLAN.md) is the reference: the
+owner's constraints, the tokens, type, shapes, motion and every screen. In short:
+ink (#111214, #F4F4F6 in dark) is the only accent, on grey grounds (#EEECE9, black
+in dark), with colour coming only from a list's own colour and red for deadlines;
+one flag, no priority levels; glass only on what floats; system sans throughout,
+with tabular digits for times and timers; springs for motion, with Reduce Motion
+swapping movement for short fades. The Linear look (#5E6AD2 lavender on near-black)
+that came before it is gone.
 
 The current native implementations are `openlist/Next/NextTheme.swift`, `SharediOS/OLTokens.swift` and `OpenlistWidget/Design/WidgetStyle.swift`.
 
@@ -169,8 +162,8 @@ goes.
   each row's day, which says how late it is.
 - A Mac row shows at most three chips, when it's due (or was done), its
   list, priority and star first; the rest fold into one "+N" chip that
-  names them under the pointer and to VoiceOver. The inspector shows them
-  all.
+  names them under the pointer and to VoiceOver. The details card shows
+  them all.
 - Metadata is drawn one way on every page: filled chips, on Today, Tasks,
   a list and the triage card alike.
 - A due day and time are one chip, as the phone's: "Fri 25, 18:00", or the

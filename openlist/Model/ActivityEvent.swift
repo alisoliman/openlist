@@ -89,26 +89,6 @@ enum ActivityKind: String, Codable, CaseIterable, Sendable {
     case completionUndone
     case restored
 
-    var symbol: String {
-        switch self {
-        case .created: "plus.circle.fill"
-        case .completed: "checkmark.circle.fill"
-        case .reopened: "arrow.uturn.backward.circle.fill"
-        case .scheduled: "calendar.circle.fill"
-        case .unscheduled: "calendar.badge.minus"
-        case .moved: "arrow.right.circle.fill"
-        case .deleted: "trash.circle.fill"
-        case .labeled: "tag.circle.fill"
-        case .starred: "star.circle.fill"
-        case .listCreated: "folder.circle.fill"
-        case .listDeleted: "folder.badge.minus"
-        case .noteAdded: "text.bubble.fill"
-        case .renamed: "pencil.circle.fill"
-        case .completionUndone: "arrow.uturn.backward.circle.fill"
-        case .restored: "arrow.uturn.backward.circle.fill"
-        }
-    }
-
     var verb: String {
         switch self {
         case .created: "Created"

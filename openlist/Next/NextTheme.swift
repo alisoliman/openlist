@@ -19,15 +19,15 @@ enum NX {
     static let paper = ground
     /// A card on the ground, and a sheet's or popover's background.
     static let card = dynamic(light: 0xFFFFFF, dark: 0x0E0F12, increasedLight: 0xFFFFFF, increasedDark: 0x16171B)
-    /// The inset sidebar card, white at 55% over the ground's lights.
-    static let sidebar = dynamicAlpha(light: (0xFFFFFF, 0.55), dark: (0xFFFFFF, 0.06),
+    /// The inset sidebar card, white at 55% over the ground's lights; white at
+    /// 5% on dark's black (MacTodayDark).
+    static let sidebar = dynamicAlpha(light: (0xFFFFFF, 0.55), dark: (0xFFFFFF, 0.05),
                                       increasedLight: (0xFFFFFF, 0.8), increasedDark: (0xFFFFFF, 0.1))
-    static let inspector = card
     static let surface = dynamic(light: 0xFFFFFF, dark: 0x1A1B1F, increasedLight: 0xFFFFFF, increasedDark: 0x222328)
     /// Hairlines: the ink at 7%, as the rows' rules.
     static let border = ink(0.07)
     static let ink = Color(nsColor: NXEditor.ink)
-    /// The toast and the selection bar: the ink's pill, a raised grey in dark mode.
+    /// The toast and the G hint: the ink's pill, a raised grey in dark mode.
     static let inverse = dynamic(light: 0x111214, dark: 0x2A2B30, increasedLight: 0x000000, increasedDark: 0x3A3B41)
     static let primaryButton = ink
     static let primaryButtonHover = dynamic(light: 0x2A2B30, dark: 0xD9DADF, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
@@ -51,6 +51,10 @@ enum NX {
     static let well = ink(0.05)
     static let hoverFill = ink(0.05)
     static let selectedFill = ink(0.075)
+    /// A selected row's well (MacDragSelect): grey whatever the accent, a
+    /// step past the pointer's hover well so the two never read as one.
+    static let selectedRow = dynamicAlpha(light: (0x111214, 0.10), dark: (0xFFFFFF, 0.12),
+                                          increasedLight: (0x111214, 0.18), increasedDark: (0xFFFFFF, 0.22))
     /// A chosen place in the sidebar, and a pressed well.
     static let chosenFill = ink(0.12)
     static let highlightFill = ink(0.065)
@@ -65,8 +69,8 @@ enum NX {
     static let textQuaternary = Color(nsColor: NXEditor.placeholderInk)
     /// Strong secondary words, #3A3C42.
     static let textStrong = dynamic(light: 0x3A3C42, dark: 0xD6D7DB, increasedLight: 0x1E1F23, increasedDark: 0xEDEEF1)
-    /// Icons in bars and on quiet buttons, #4A4C52.
-    static let icon = dynamic(light: 0x4A4C52, dark: 0xC4C6CC, increasedLight: 0x2A2C31, increasedDark: 0xE4E5E9)
+    /// Icons in bars and on quiet buttons, #4A4C52; #C9CBD1 in dark mode (MacTodayDark).
+    static let icon = dynamic(light: 0x4A4C52, dark: 0xC9CBD1, increasedLight: 0x2A2C31, increasedDark: 0xE4E5E9)
     static let openRing = dynamic(light: 0x9A9CA2, dark: 0x6B6E76, increasedLight: 0x5E6066, increasedDark: 0xA9ABB2)
     /// A day's busy dots in the date panel.
     static let busyDot = dynamic(light: 0xB4B6BB, dark: 0x55585F, increasedLight: 0x7D7F85, increasedDark: 0x8C8F96)
@@ -78,7 +82,7 @@ enum NX {
     /// iCloud's cloud once synced.
     static let synced = dynamic(light: 0x1F8F6A, dark: 0x4CC79D, increasedLight: 0x146B4E, increasedDark: 0x7EDDBB)
 
-    // Glass, only on what floats: toolbars, the composer, panels.
+    // Glass, only on what floats: toolbars, panels, toasts.
     static let glassFill = dynamicAlpha(light: (0xFFFFFF, 0.66), dark: (0x1C1C1E, 0.92),
                                         increasedLight: (0xFFFFFF, 0.92), increasedDark: (0x1C1C1E, 0.98))
     static let glassRim = dynamicAlpha(light: (0xFFFFFF, 0.8), dark: (0xFFFFFF, 0.06),
@@ -110,44 +114,15 @@ enum NX {
 
     // MARK: Type
 
-    /// Looked up once, after `registerFonts()` has run at launch.
-    private static let hasSerif = NSFont(name: "InstrumentSerif-Regular", size: 12) != nil
-
-    static func serif(_ size: CGFloat) -> Font {
-        hasSerif ? .custom("InstrumentSerif-Regular", size: size) : .system(size: size, design: .serif)
-    }
-
-    /// Half the difference between the design's CSS line box (`size × lineHeight`)
-    /// and the serif's line as SwiftUI lays it out (`serifLineHeight`).
-    /// Negative: the design packs Instrument Serif tighter than its metrics.
-    static func serifLeading(_ size: CGFloat, lineHeight: CGFloat) -> CGFloat {
-        guard let line = serifLineHeight(size) else { return 0 }
-        return (size * lineHeight - line) / 2
-    }
-
     /// Dashboard figures use the same sans as the headings, with tabular digits.
     static func figure(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight).monospacedDigit()
     }
 
-    /// Times, timers, hour labels and counters: SF at `size` with tabular
-    /// digits, so a ticking figure keeps its width without a third,
-    /// monospaced face (the owner's call, round 5; the phone's
-    /// `.monospacedDigit()`).
-    static func digits(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: weight).monospacedDigit()
-    }
-
     /// The monospaced face, for what is set in it on purpose: keyboard
-    /// keycaps and shortcuts, and code. Times take `digits`.
+    /// keycaps and shortcuts, and code. Times take `figure`.
     static func mono(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
         .system(size: size, weight: weight, design: .monospaced)
-    }
-
-    /// Registers the bundled display face once per process.
-    static func registerFonts() {
-        guard let url = Bundle.main.url(forResource: "InstrumentSerif-Regular", withExtension: "ttf") else { return }
-        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
     }
 
     // MARK: Motion
@@ -204,10 +179,9 @@ enum NX {
 /// label is the same size on every screen, and hierarchy comes from the clear
 /// steps between them. Nothing that's read goes below `micro`.
 ///
-/// Two families stand apart: the list document's text, and the rows that line
-/// up with it, keep the editor's sizes (`NXEditor`), and serif titles keep
-/// `NX.serif`'s display sizes. Tools/TypeScaleChecks keeps literal sizes out
-/// of the views.
+/// One family stands apart: the list document's text, and the rows that line
+/// up with it, keep the editor's sizes (`NXEditor`). Tools/TypeScaleChecks
+/// keeps literal sizes out of the views.
 enum NXType {
     /// Badges, key caps, calendar times and tiny counters: the floor for any text.
     static let micro: CGFloat = 10
@@ -221,7 +195,7 @@ enum NXType {
     static let body: CGFloat = 13
     /// The 2030 pill, chip and event-line text, and the date panel's field.
     static let subhead: CGFloat = 14
-    /// A 2030 Today row's title, and the composer's field.
+    /// A 2030 Today row's title.
     static let row: CGFloat = 15
     /// A list's summary and the Inbox's "Everything's filed".
     static let lead: CGFloat = 16
@@ -231,10 +205,9 @@ enum NXType {
     static let headline: CGFloat = 18
     /// A calendar day's number and other larger single words.
     static let title: CGFloat = 17
-    /// The sans panel titles, and the triage card's task with serif titles off.
+    /// The panel titles, and the triage card's task.
     static let largeTitle: CGFloat = 22
-    /// The sans screen title, where serif titles are off and the serif's 34
-    /// would be.
+    /// An empty screen's title.
     static let display: CGFloat = 28
     static let screenTitle: CGFloat = 48
     /// The 2030 page title, 700 with −0.025em.
@@ -247,9 +220,6 @@ enum NXType {
     static let focusTimer: CGFloat = 92
     /// A running session's clock, in SF Mono.
     static let timer: CGFloat = 28
-    /// A dashboard's hero figure, in SF Rounded as the phone's are: Today's
-    /// done count, Work's recorded minutes, Activity's count.
-    static let hero: CGFloat = 34
 }
 
 /// SF Symbol sizes drawn to fixed geometry, off the type scale: icons aren't
@@ -324,10 +294,8 @@ struct NextStyle: Equatable {
     var motion: Double = 0.6
     var slides = true
     var dwell: Double = 5
-    var compact = false
-    var serifTitles = false
 
-    var rowVerticalPadding: CGFloat { compact ? 3 : 5 }
+    var rowVerticalPadding: CGFloat { 5 }
     var accent: Color { NX.ink }
     var accentText: Color { NX.ink }
     var accentMark: Color { NX.ink }
@@ -335,7 +303,6 @@ struct NextStyle: Equatable {
     /// A filled ink button under the pointer, a step toward the ground.
     var accentHover: Color { NX.primaryButtonHover }
     var selectedFill: Color { NX.selectedFill }
-    var placeSelection: Color { NX.chosenFill }
     var chosenFill: Color { NX.chosenFill }
     var chosenText: Color { NX.ink }
     var controlTint: Color { NX.controlTint }
@@ -343,8 +310,6 @@ struct NextStyle: Equatable {
     var focusRing: Color { NX.ink }
     func ms(_ base: Double) -> Double { (base * motion).rounded() }
     func ease(_ base: Double) -> Animation { NX.ease(ms(base)) }
-    /// `transition`, or a fade where the style doesn't slide.
-    func slide(_ transition: AnyTransition) -> AnyTransition { slides ? transition : .opacity }
 }
 
 private struct NextStyleKey: EnvironmentKey {
@@ -383,7 +348,7 @@ extension NSColor {
 /// red or green doesn't. Its glyph wears `text`, the secondary ink (7:1 on
 /// the sidebar, as Finder's sidebar draws its glyphs in grey), and its
 /// page's tile and its capture chips sit in `wash`, a quiet well. Its row on
-/// show sits in the selection every place shares (`NextStyle.placeSelection`).
+/// show sits in the selection every place shares (`NextStyle.chosenFill`).
 /// The names stay from the honey palette's collection.
 struct NXPlaceColor {
     let text: Color
@@ -399,22 +364,8 @@ struct NXPlaceColor {
     static let amber = neutral
     /// Today and Activity.
     static let gold = neutral
-    /// Calendar.
-    static let straw = neutral
     /// Lists and Tasks.
     static let olive = neutral
-
-    @MainActor
-    static func of(_ route: AppRoute) -> NXPlaceColor? {
-        switch route {
-        case .today, .activity: gold
-        case .inbox: copper
-        case .lists, .tasks: olive
-        case .work: amber
-        case .calendar: straw
-        default: nil
-        }
-    }
 }
 
 // MARK: - A person's colour

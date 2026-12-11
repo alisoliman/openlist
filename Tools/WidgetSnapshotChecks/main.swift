@@ -130,7 +130,6 @@ let libraryID = UUID()
 let settings = AppSettings(defaults: defaults)
 settings.firstWeekday = 2
 settings.accent = .green
-settings.serifTitles = false
 settings.appearance = .light
 let events = [
     FixedBusyTime(id: "standup", title: "Standup", start: date(21, 9, 30), end: date(21, 10)),

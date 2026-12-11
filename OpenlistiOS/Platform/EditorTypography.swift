@@ -63,20 +63,10 @@ enum NXEditor {
         (max(0, lineHeight(for: kind) - nsFont(for: kind).lineHeight) * 2).rounded() / 2
     }
 
-    /// The inset above and below a line that grows it into the design's line
-    /// box, the spare height split evenly.
-    static func lineBoxInset(for kind: BlockKind) -> CGFloat {
-        max(0, lineHeight(for: kind) - nsFont(for: kind).lineHeight) / 2
-    }
-
-    /// The first baseline in a line of `kind`.
-    static func baselineOffset(for kind: BlockKind) -> CGFloat { nsFont(for: kind).ascender }
-
     // MARK: Colours
 
     nonisolated static let ink = OL.Pair.ink.uiColor
     nonisolated static let secondaryInk = OL.Pair.ink.uiColor
-    nonisolated static let placeholderInk = OL.Pair.muted.uiColor
     nonisolated static let completedInk = OL.Pair.muted.uiColor
     nonisolated static let strikeInk = OL.Pair.muted.uiColor
 }

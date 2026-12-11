@@ -121,7 +121,7 @@ extension Workbench {
         if let session = calendar.activeSession, candidates.contains(where: { $0.id == session.taskID }) {
             calendar.pause(reason: "Completed")
         }
-        // Finished work leaves the notch now, not once the dwell settles. The
+        // Finished work stops being the work in hand now, not once the dwell settles. The
         // batch keeps it, so Undo offers it again.
         let resume = calendar.resumableTask.flatMap { paused in
             candidates.contains { $0.id == paused.id } ? WorkTaskReference(paused) : nil
@@ -282,7 +282,7 @@ extension Workbench {
     }
 
     /// Whether `task`'s date can be changed: an open task's. A done task has
-    /// no date to change, as the date panel and the inspector's Due say
+    /// no date to change, as the date panel and the schedule popover's Due say
     /// (`doneTaskSchedule`).
     static func isSchedulable(_ task: Block) -> Bool { task.isTask && !task.isCompleted }
 
@@ -397,19 +397,6 @@ extension Workbench {
         }
     }
 
-    func setPriority(_ id: UUID, _ priority: TaskPriority) {
-        guard let task = store.block(id: id) else { return }
-        let word = switch priority {
-        case .none: "none"
-        case .low: "low"
-        case .medium: "medium"
-        case .high: "high"
-        }
-        edit([task], label: "Priority \(word) · \(describe([task]))", icon: "flag", tone: .red, chip: false) { task in
-            store.setPriority(priority, for: task)
-        }
-    }
-
     func toggleLabel(_ id: UUID, labelID: UUID) {
         guard let task = store.block(id: id),
               let label = store.allLabels().first(where: { $0.id == labelID }) else { return }
@@ -484,9 +471,9 @@ extension Workbench {
         flash(\.freshChip, [id], for: 700)
     }
 
-    // MARK: Inspector text
+    // MARK: Details text
 
-    /// The inspector's title and note, written as the list document writes
+    /// The details card's title and note, written as the list document writes
     /// a line: one Undo step, logged with the design's name and no tray.
     /// `task` may be in Trash, where what was typed goes with it, no step.
     func setTitle(_ text: String, of task: Block) {
@@ -516,14 +503,7 @@ extension Workbench {
                                  didRegister: { self.logEdit(label, ids: [id]) }, change)
     }
 
-    /// The inspector's Duration, five minutes shorter or longer.
-    func setEstimate(_ id: UUID, delta: Int) {
-        guard let task = store.block(id: id) else { return }
-        let current = task.schedulingEstimateMinutes > 0 ? task.schedulingEstimateMinutes : defaultEstimate
-        store.setTaskEstimate(min(DurationText.maximumMinutes, max(5, current + delta)), for: task)
-    }
-
-    /// The inspector's Duration, as typed there.
+    /// The details' estimate, as picked or typed there.
     func setEstimate(_ id: UUID, minutes: Int) {
         guard let task = store.block(id: id), minutes > 0 else { return }
         store.setTaskEstimate(min(DurationText.maximumMinutes, minutes), for: task)
@@ -531,7 +511,7 @@ extension Workbench {
 
     // MARK: Files
 
-    /// Files kept with a task in the inspector's Files, a native extra, as
+    /// Files kept with a task in its details, as
     /// one change the tray can undo, as taking one off is: Undo takes them
     /// off again. Those that can't be read are named in one red card,
     /// however many, and only the files kept are counted; with none kept,
@@ -595,7 +575,7 @@ extension Workbench {
         }
     }
 
-    /// A file taken off its task in the inspector's Files, a native extra, as
+    /// A file taken off its task in its details, as
     /// one change the tray can undo, so nothing is lost there for good: Undo
     /// puts the file back, its bytes and all.
     func removeAttachment(_ attachment: Attachment) {
@@ -645,6 +625,22 @@ extension Workbench {
         selection = []
     }
 
+    /// Rows dropped on a Calendar day (MacDragSelect): planned for it, each
+    /// timed one keeping its time, as a day picked in the date panel, with
+    /// the toast's Undo.
+    func plan(_ ids: [UUID], forDay day: Date) {
+        if !setWhen(ids, to: .day(day), keepsTime: true).isEmpty { selection = [] }
+    }
+
+    /// L and the select bar's Move: ⌘K opens on Move to list… for the
+    /// selected tasks, or the focused one.
+    func pickListToMove() {
+        guard !targetTasks.isEmpty else { return }
+        document?.commitLine()
+        commandOpensMove = true
+        navigator.isSearchOpen = true
+    }
+
     /// A move's rows as its tray names them: tasks as `describe` does, and
     /// any other line by its text, or its kind where it has none.
     private func describeMoved(_ blocks: [Block]) -> String {
@@ -673,7 +669,7 @@ extension Workbench {
 
     /// Use as Template…'s copy of a task: its subtasks, notes and files, reset
     /// to start again, right after it, as one change the tray can undo. The
-    /// copy opens in the inspector, ready for a new date.
+    /// copy opens in its details, ready for a new date.
     func copyAsTemplate(_ id: UUID, keepingRecurrence: Bool) throws {
         document?.commitLine()
         guard let task = store.block(id: id), task.isTask, let listID = task.listID else { throw CopyError.unavailable }
@@ -759,7 +755,7 @@ extension Workbench {
         // A row still in its dwell goes to Trash instead of completing.
         cancelClosing(taskIDs, restoresWork: false)
         // The Undo the tray offers is on the stack from the start, as a step of
-        // its own after the line or inspector draft saved for it; the rows fly
+        // its own after the line or details draft saved for it; the rows fly
         // out before the Store writes the trash.
         separateUndoStep()
         beginTrash(taskIDs, label: "Moved \(describe(tasks)) to Trash")
@@ -1034,105 +1030,9 @@ extension Workbench {
 
     // MARK: Capture
 
-    // Reading and saving the draft (`captureParse`, `capturePreview`,
-    // `saveCapture`, `addCapture`) is `NXCaptureDraft`'s, shared with the
-    // Quick Add panel.
-
-    /// Today's composer: what's typed, read as capture reads it, added for
-    /// today to the Inbox, with capture's Undo, tray and fresh row.
-    @discardableResult
-    func addFromComposer(_ text: String) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !captureOpen else { return false }
-        captureText = trimmed
-        captureListID = store.inboxList()?.id
-        captureForToday = true
-        captureLabelID = nil
-        spokenTasks = []
-        captureNote = ""
-        captureAssist = CaptureAssist()
-        let added = createFromCapture(keepOpen: true) != nil
-        // The capture card that would say why is closed: the window's notices say it.
-        if let notice = captureNotice {
-            captureNotice = nil
-            reportFailure(notice.text)
-        }
-        return added
-    }
-
-    /// File ▸ New Task… and N: on Today the composer takes the keyboard;
-    /// elsewhere capture opens.
-    func newTask() {
-        if navigator.route == .today, !isTaskPageOpen, !captureOpen {
-            composerFocusRequest += 1
-        } else if case .list = navigator.route, document != nil, !isTaskPageOpen, !captureOpen {
-            // A list's composer line, at the end of its document.
-            composerFocusRequest += 1
-        } else {
-            openCapture()
-        }
-    }
-
-    @discardableResult
-    func createFromCapture(keepOpen: Bool) -> Block? {
-        completeCapture(addCapture(), keepOpen: keepOpen)
-    }
-
-    @discardableResult
-    func completeCapture(_ outcome: NXCaptureOutcome, keepOpen: Bool) -> Block? {
-        // The task goes at the end of its list's document, where the add row
-        // sits, wherever it was captured from, as the design's does. A folded
-        // heading it goes under opens, and folds again on Undo.
-        let block: Block, opened: [UUID]
-        switch outcome {
-        case .untitled:
-            return nil
-        case let .failed(notice):
-            // On the card, as Quick Add's says it: the tray would pass dimmed
-            // under the capture's backdrop.
-            captureNotice = notice
-            AccessibilityNotification.Announcement(notice.text).post()
-            return nil
-        case let .saved(saved, headings):
-            block = saved
-            opened = headings
-        case let .savedSeveral(blocks, headings, failure):
-            didAddSpoken(blocks, opened: headings)
-            onScheduleReminders?(blocks.map(\.id))
-            if let failure {
-                captureNotice = failure
-                AccessibilityNotification.Announcement(failure.text).post()
-            } else if !keepOpen, !hasCaptureDraft {
-                closeCapture()
-            }
-            return blocks.last
-        }
-        captureNotice = nil
-        onScheduleReminders?([block.id])
-        let list = store.list(id: block.listID)
-        let here: Bool = {
-            switch navigator.route {
-            case .inbox: list?.isSystemInbox == true
-            case let .list(id): id == block.listID
-            case .today: block.isDueOnOrBeforeToday || isPlanned(block)
-            case let .label(id): block.labelIDs.contains(id)
-            case .tasks: true
-            default: false
-            }
-        }()
-        let name = list?.displayTitle ?? "Inbox"
-        registerCreationUndo("Added to \(name)", taskID: block.id, opened: opened)
-        snap("Added to \(name)", icon: "plus.circle", tone: .accent, ids: [block.id],
-             destination: here || list == nil ? nil : TrayDestination(label: "Show", route: route(for: list!)))
-        flash(\.fresh, [block.id], for: 1200)
-        pulse(list: block.listID)
-        // The document on show lets go of the rows it drew without the task.
-        if navigator.documentListID == block.listID, document?.document.listID == block.listID {
-            document?.unfold(toShow: block.id)
-        }
-        if keepOpen { clearCaptureText() } else { closeCapture() }
-        return block
-    }
+    // Reading and saving a capture draft (`captureParse`, `capturePreview`,
+    // `saveCapture`, `addCapture`) is `NXCaptureDraft`'s, the Quick Add
+    // panel's; new tasks in the window are the new-task row's (`NextNewTask`).
 
     /// A task Quick Add saved, over this window or another app, taken in as
     /// the window's own capture is: a window Undo entry that takes it back and
@@ -1158,7 +1058,7 @@ extension Workbench {
         registerCreationUndo(label, taskIDs: [id], opened: headings)
     }
 
-    private func registerCreationUndo(_ label: String, taskIDs ids: [UUID], opened headings: [UUID], using manager: UndoManager? = nil) {
+    func registerCreationUndo(_ label: String, taskIDs ids: [UUID], opened headings: [UUID], using manager: UndoManager? = nil) {
         let taken = CreationUndo()
         let fold: @MainActor (Store, Bool) -> Void = { store, folded in
             for heading in headings.compactMap({ store.block(id: $0) }) where BlockTree.sectionLevel(of: heading.kind) != nil {
@@ -1187,10 +1087,10 @@ extension Workbench {
         })
     }
 
-    /// Tasks voice capture added, from the window's card or Quick Add's:
-    /// one Undo that takes them all back, one line in Changes, the fresh rows
-    /// and each list's pulse. Quick Add's card says what it added, so its
-    /// tray stays down.
+    /// Tasks added together, by voice (`NXVoiceDraft`), Siri, or lines
+    /// pasted into the new-task row or Quick Add: one Undo that takes them all back, one
+    /// line in Changes, the fresh rows and each list's pulse. The voice card
+    /// and Quick Add say what they added, so their tray stays down.
     func didAddSpoken(_ blocks: [Block], opened: [UUID], showsTray: Bool = true, using manager: UndoManager? = nil) {
         guard !blocks.isEmpty else { return }
         let lists = Set(blocks.map(\.listID))
@@ -1202,80 +1102,6 @@ extension Workbench {
         snap(label, icon: "plus.circle", tone: .accent, ids: blocks.map(\.id), undoable: undoable, showsTray: showsTray, using: target)
         flash(\.fresh, blocks.map(\.id), for: 1200)
         for listID in lists { pulse(list: listID) }
-    }
-
-    /// Opens capture for the current screen. `forToday: true` makes an undated
-    /// task due today; otherwise Today and the New tasks setting decide. On a
-    /// label screen the task gets that label. Nothing opens it again over its
-    /// own draft, as in the design, whose keys stand down while it's open:
-    /// File ▸ New Task… (⌘N) there keeps the text and destination typed.
-    /// It aims at the list on show, or the one asked for, only while that
-    /// list takes tasks, as Quick Add's does: on an archived list's page, or
-    /// one left in Trash, it aims at Inbox, so a chip is always lit.
-    /// With `listens`, it starts listening for tasks to be said.
-    func openCapture(listID: UUID? = nil, forToday: Bool? = nil, listens: Bool = false) {
-        guard !captureOpen else {
-            if listens, !voice.isActive { toggleVoice() }
-            return
-        }
-        if gPressedAt != nil { endGoChord() }
-        let routeListID: UUID? = if case let .list(id) = navigator.route { id } else { nil }
-        // A draft a click away put aside comes back on the page it was
-        // written on, all selected, so typing replaces it, and aimed where it
-        // was, as Quick Add resumes its own. Anywhere else capture starts
-        // afresh, aimed at the page it opens on.
-        let stash = stashedCapture.flatMap { stash in
-            Date.now.timeIntervalSince(stash.at) < QuickCapturePanel.keptDraftLifetime && stash.route == navigator.route
-                && (listID == nil || listID == stash.listID) ? stash : nil
-        }
-        stashedCapture = nil
-        let chosen = store.list(id: listID ?? stash?.listID ?? routeListID).flatMap { $0.isEffectivelyArchived ? nil : $0 }
-        captureListID = chosen?.id ?? store.inboxList()?.id
-        captureNotice = nil
-        captureForToday = forToday == true || (stash?.forToday
-            ?? (navigator.route == .today || settings.defaultDestination == .today))
-        if let stash { captureLabelID = stash.labelID }
-        else if case let .label(id) = navigator.route { captureLabelID = id } else { captureLabelID = nil }
-        captureText = stash?.text ?? ""
-        spokenTasks = stash?.spokenTasks ?? []
-        captureNote = stash?.note ?? ""
-        // The title has the keyboard again, whatever had it when it was put aside.
-        captureAssist = stash?.assist ?? CaptureAssist()
-        captureAssist.focusesNote = false
-        navigator.isCommandPaletteOpen = false
-        navigator.isSearchOpen = false
-        withAnimation(style.ease(260)) { captureOpen = true }
-        if listens { toggleVoice() }
-    }
-
-    /// Closes capture. A saved task is done with the draft; Escape, a click
-    /// away, or search or the palette taking its place, `keepsDraft` for the
-    /// next capture on this page for a few minutes, as Quick Add keeps its
-    /// own, tasks heard by voice included.
-    func closeCapture(keepsDraft: Bool = false) {
-        if keepsDraft, voice.isActive {
-            voice.preserveForReview()
-            voice.stop()
-            return
-        }
-        stashedCapture = keepsDraft && hasCaptureDraft
-            ? StashedCapture(text: captureText, listID: captureListID, forToday: captureForToday, labelID: captureLabelID,
-                             route: navigator.route, at: .now, spokenTasks: spokenTasks, note: captureNote,
-                             assist: captureAssist)
-            : nil
-        captureOpen = false
-        clearCaptureText()
-        captureNotice = nil
-        voice.cancel()
-        spokenTasks = []
-    }
-
-    /// Voice capture on the window's card, its mic and ⌥⌘R: starts
-    /// listening, or stops and reads what was said.
-    func toggleVoice() {
-        voice.toggle(for: self, lists: store.allLists(), labels: store.allLabels()) { [weak self] outcome in
-            self?.completeCapture(outcome, keepOpen: false)
-        }
     }
 
     // MARK: Inbox triage
@@ -1400,10 +1226,6 @@ extension Workbench {
         CalendarWeek.shows(day, count: calendarDays, from: calendarStart(now: now), calendar: settings.calendar)
     }
 
-    /// What a step of the Calendar's range covers, as its arrows and View ▸
-    /// Previous and Next name it: "Week", "3 Days" or "Day".
-    var calendarRangeName: String { calendarDays == 7 ? "Week" : calendarDays == 3 ? "3 Days" : "Day" }
-
     /// Steps the Calendar's range on or back by its own length, from its
     /// header's arrows and View ▸ Previous and Next.
     func stepCalendar(by direction: Int, now: Date = .now) {
@@ -1519,9 +1341,9 @@ extension Workbench {
         calendar.replan()
     }
 
-    /// The inspector's Defer work: the task's remaining work waits for `day`
+    /// The details' Defer Work: the task's remaining work waits for `day`
     /// and its slots come off the calendar, one step with the tray and Undo.
-    /// Work on it, running or paused, stops and leaves the notch; Undo puts
+    /// Work on it, running or paused, stops and is no longer in hand; Undo puts
     /// the slots and the task's day back, and the work, paused, to resume.
     func deferWork(_ id: UUID, to day: Date) {
         // After the list document's line being written, as its own step.
@@ -1538,7 +1360,7 @@ extension Workbench {
         registerUndo(label, undo: { workbench in
             workbench.setPlacements(of: id, occurrenceID: occurrenceID, to: previous)
             workbench.restore(fields, over: after)
-            // Offered again unless other work has taken the notch since.
+            // Offered again unless other work has been taken in hand since.
             if let resume { workbench.calendar.restoreResume(resume) }
             workbench.calendar.replan()
         }, redo: { workbench in
@@ -1600,7 +1422,7 @@ extension Workbench {
         calendar.notice = nil
     }
 
-    /// The task shown in the work notch: the running session, or paused work that
+    /// The work in hand, as Focus, the menu bar and Up next show it: the running session, or paused work that
     /// can still resume, whoever paused it — you, time away from the Mac, or
     /// Openlist quitting.
     var workTask: Block? {
@@ -1609,13 +1431,6 @@ extension Workbench {
     }
 
     var isWorkPaused: Bool { calendar.activeSession == nil && workTask != nil }
-
-    /// Time recorded on the notch's task occurrence, across every pause and
-    /// however each session was started.
-    func workElapsed(at now: Date = .now) -> Double {
-        guard let task = workTask else { return 0 }
-        return calendar.trackedMinutes(for: task, now: now) * 60
-    }
 
     func toggleWorkPause() {
         if calendar.activeSession != nil {
@@ -1826,7 +1641,7 @@ extension Workbench {
                  icon: "calendar.badge.exclamationmark", tone: .red, destination: workTrayDestination)
     }
 
-    /// What running work ran into and when, as the notch chip and the tray
+    /// What running work ran into and when, as the tray
     /// name it: "Standup at 09:30".
     func conflictLabel(_ conflict: CalendarWorkConflict, inSentence: Bool = false) -> String {
         "\(conflictName(conflict, inSentence: inSentence)) at \(NXFormat.clock(conflict.start))"

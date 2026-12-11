@@ -117,7 +117,7 @@ let scenarios = [
         check(tasks.count == 1, "parcel: one task")
         guard let task = tasks.first else { return }
         check(title(task, has: "parcel"), "parcel: titled (\(task.text))")
-        check(labels(task) == ["errands"] && task.priority == .low, "parcel: errands, low priority")
+        check(labels(task) == ["errands"] && !task.isFlagged, "parcel: errands, and “low priority” leaves it unflagged")
     },
 ]
 

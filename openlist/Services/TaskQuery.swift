@@ -207,7 +207,8 @@ struct TaskQuery {
                     // One flag: a star, or an older priority.
                     case "starred", "flagged": task.isFlagged
                     case "planned": isPlanned(task)
-                    default: task.priority == .high
+                    // "high" too, as the one flag now stands for every older level.
+                    default: task.isFlagged
                     }
                 }
                 && textMatches(task)

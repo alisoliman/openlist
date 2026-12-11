@@ -71,7 +71,10 @@ struct NextSettingsWindow: View {
                 .transition(.opacity)
         }
         .animation(NXMotion.fade, value: tab)
-        .frame(width: 960, height: 640)
+        // 640 tall, and down to the window's foot past the title bar's
+        // room it gives up, so no strip of the window's own grey shows under it.
+        .frame(width: 960)
+        .frame(minHeight: 640, idealHeight: 640, maxHeight: .infinity)
         .background(NX.settingsWindow)
         .ignoresSafeArea()
         .toolbar(removing: .title)
@@ -123,15 +126,25 @@ struct NextSettingsWindow: View {
 }
 
 /// The window without its title bar: its traffic lights sit over the
-/// sidebar, as the design draws them.
+/// sidebar, as the design draws them. It undoes from the app's one Undo
+/// (`NXSharedUndo`), so ⌘Z takes back a label changed in its Labels pane.
 private struct NXSettingsWindowChrome: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { Probe() }
+    @Environment(AppEnvironment.self) private var env
+
+    func makeNSView(context: Context) -> NSView {
+        let probe = Probe()
+        probe.sharedUndo = env.workbench.sharedUndo
+        return probe
+    }
     func updateNSView(_ nsView: NSView, context: Context) {}
 
     private final class Probe: NSView {
+        weak var sharedUndo: UndoManager?
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             guard let window else { return }
+            if let sharedUndo { NXSharedUndo.share(sharedUndo, with: window) }
             window.titlebarAppearsTransparent = true
             window.titleVisibility = .hidden
             window.styleMask.insert(.fullSizeContentView)
@@ -209,6 +222,7 @@ private struct NXSettingsGroups: View {
                     }
                     NXQuickCaptureSetting()
                     NXVoiceShortcutSetting()
+                    NXFnHoldSetting()
                     NXSettingToggle(label: "Save spoken tasks without review", hint: "",
                                     isOn: Binding(get: { settings.afterVoiceCapture == .saveAutomatically },
                                                   set: { settings.afterVoiceCapture = $0 ? .saveAutomatically : .reviewBeforeSaving }))
@@ -348,6 +362,7 @@ private struct NXSettingsGroups: View {
 
     private func syncValue(_ state: ICloudSyncState) -> String {
         guard state.isEnabled else { return "Off" }
+        if state.isOffline { return "Offline" }
         if state.hasProblem { return "Needs attention" }
         if case .available = state.account {
             return state.title == "Syncing with iCloud" ? "Syncing…" : "Up to date"
@@ -356,6 +371,7 @@ private struct NXSettingsGroups: View {
     }
 
     private func syncHint(_ state: ICloudSyncState, now: Date) -> String {
+        if state.isOffline { return ICloudSyncState.offlineLine }
         guard state.isEnabled, case .available = state.account, !state.hasProblem else { return state.title }
         let last = [state.lastUpload, state.lastDownload].compactMap { $0 }.max()
         return last.map { "Last synced \(NXFormat.relative($0, now: now))" } ?? "Syncs privately through your Apple Account"
@@ -602,23 +618,12 @@ private struct NXSettingLineTintsKey: EnvironmentKey {
     static let defaultValue = false
 }
 
-private struct NXSettingLineDividesKey: EnvironmentKey {
-    static let defaultValue = true
-}
-
 extension EnvironmentValues {
     /// Set within a settings line, whose own hover tint stands for its pills'
     /// and buttons', as the design's row does for its value pill.
     var nxSettingLineTints: Bool {
         get { self[NXSettingLineTintsKey.self] }
         set { self[NXSettingLineTintsKey.self] = newValue }
-    }
-
-    /// Whether a settings line draws the hairline above it: not the card's
-    /// first, whose top is the card's edge.
-    var nxSettingLineDivides: Bool {
-        get { self[NXSettingLineDividesKey.self] }
-        set { self[NXSettingLineDividesKey.self] = newValue }
     }
 }
 
@@ -829,7 +834,7 @@ struct NXSettingDetail<Content: View>: View {
             .padding(.vertical, 4)
             .padding(.horizontal, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(NX.inspector, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .background(NX.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 10, style: .continuous), NX.border))
             .padding(.horizontal, 14)
             .padding(.bottom, 14)

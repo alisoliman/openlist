@@ -8,6 +8,8 @@ extension Block {
     var somedayChosen: Bool { get { false } set {} }
     var eveningChosen: Bool { get { false } set {} }
     var sourceData: Data? { get { nil } set {} }
+    var lastEditDevice: String? { get { nil } set {} }
+    var lastEditAt: Date? { get { nil } set {} }
     var isSomeday: Bool { false }
     var isEvening: Bool { false }
     var isFlagged: Bool { isStarred || priorityRaw > 0 }

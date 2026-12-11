@@ -438,8 +438,8 @@ final class CalendarCoordinator {
         tick(now: now, checkClockGap: false, materialChange: true)
     }
 
-    /// Defers the task, stopping its work if it runs, and takes that work off
-    /// the notch. Returns the work taken off, whose paused state is kept, so
+    /// Defers the task, stopping its work if it runs, and sets that work
+    /// aside. Returns the work set aside, whose paused state is kept, so
     /// `restoreResume` offers it again as it was.
     @discardableResult
     func deferTask(task: Block, to day: Date) -> WorkTaskReference? {
@@ -783,7 +783,7 @@ final class CalendarCoordinator {
     }
 
     /// Once Undo or Redo has moved the stopped work's slot: paused, its block
-    /// and the notch read extended, by the latest extension left in place,
+    /// reads extended, by the latest extension left in place,
     /// only while there is one, and with Undo no longer run into anything,
     /// as the design's snapshot has it; running again, it ends where its
     /// slot now ends.
@@ -911,7 +911,7 @@ final class CalendarCoordinator {
         return ScheduleTask(taskID: task.id, occurrenceID: task.occurrenceID, title: task.displayTitle,
             category: category, remainingMinutes: remainingMinutes(for: task, now: now, tracked: tracked), dueDate: due,
             selectedForToday: selected, isPlaced: isPlaced, earliestStart: task.deferredUntil,
-            priority: task.priorityRaw, keepTogether: task.keepsSessionsTogether)
+            priority: task.isFlagged ? 1 : 0, keepTogether: task.keepsSessionsTogether)
     }
 
     private func publish(_ next: CalendarPlan, now: Date) {
@@ -1008,19 +1008,6 @@ final class CalendarCoordinator {
     var pausedWorkNote: (extended: Bool, conflict: CalendarWorkConflict?)? {
         guard pausedBlockID != nil, let pausedWork, pausedWork.occurrenceID == resumeOccurrenceID else { return nil }
         return (pausedWork.grant != nil, pausedWork.conflict)
-    }
-
-    /// What the work in hand ran into, for the notch: running, or paused, as
-    /// it was when it paused, as its block reads.
-    var displayedWorkConflict: CalendarWorkConflict? {
-        activeSession != nil ? workConflict : pausedWorkNote?.conflict
-    }
-
-    /// The extra time the work in hand has been given, for the notch: running,
-    /// or paused, as it was when it paused.
-    var displayedWorkExtension: CalendarWorkExtension? {
-        guard activeSession == nil else { return workExtension }
-        return pausedWorkNote == nil ? nil : pausedWork?.grant
     }
 
     /// Where paused work's block was: as it paused, or after a relaunch,
@@ -1130,7 +1117,7 @@ final class CalendarCoordinator {
                 $0.combine("task"); $0.combine(task.id); $0.combine(task.occurrenceID); $0.combine(task.listID)
                 $0.combine(task.isCompleted); $0.combine(task.schedulingEstimateMinutes); $0.combine(task.dueDate)
                 $0.combine(task.includesTime); $0.combine(task.selectedForDay); $0.combine(task.deferredUntil)
-                $0.combine(task.priorityRaw); $0.combine(task.keepsSessionsTogether); $0.combine(task.tracksAwayFromMac)
+                $0.combine(task.isFlagged); $0.combine(task.keepsSessionsTogether); $0.combine(task.tracksAwayFromMac)
             }
         }
         for list in store.allLists(includeArchived: true, includeWaitingMeetings: true) {

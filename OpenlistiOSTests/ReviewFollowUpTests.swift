@@ -150,19 +150,6 @@ struct ReviewFollowUpTests {
         #expect(planters.includesTime && planters.dueDate == fridayAtThree)
     }
 
-    @Test func tonightFromAnotherDayAsksToo() async throws {
-        let phone = try TestPhone(seeded: true)
-        let planters = try #require(phone.task("Ask Mika to water the planters"))
-        phone.store.setDueDate(day(1, phone), for: planters)
-        phone.env.actions.scheduleTonight([planters])
-        #expect(planters.dueDate == day(1, phone), "Not moved until it's answered")
-        #expect(phone.env.actions.asksRepeatMove)
-        try await Task.sleep(for: .milliseconds(600))
-        let question = try #require(phone.env.actions.pendingRepeatMove)
-        #expect(question.target.isEvening)
-        #expect(!phone.env.actions.asksRepeatMove)
-    }
-
     @Test func aRepeatQuestionOvertakenIsntAsked() async throws {
         let phone = try TestPhone(seeded: true)
         let planters = try #require(phone.task("Ask Mika to water the planters"))

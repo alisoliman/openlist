@@ -8,7 +8,7 @@ import SwiftData
 import SwiftUI
 
 /// Quick Add: the design's capture card floating over whatever app is in
-/// front, from ⌃Space, the menu bar or File ▸ Quick Add.
+/// front, from ⌃Space, a widget or File ▸ Quick Add.
 ///
 /// A non-activating panel takes typing without making Openlist the active
 /// app, so the main window stays where it is and focus goes back to the app
@@ -52,9 +52,7 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
     /// card shown while Openlist was hidden (⌘H) hides it again on close.
     private var hidesOnClose = false
 
-    // What `showFromMenuBar` needs to tell whether the popover made Openlist active.
-    private var lastOtherApp: NSRunningApplication?
-    private var cameFrom: NSRunningApplication?
+    /// When Openlist last became the active app, for `showFromWidget`.
     private var activatedAt: Date?
     // What `showFromWidget` needs to tell which app you were in: the last one
     // with windows of its own, Openlist included, and not a widget's host.
@@ -62,10 +60,7 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
     private var cameFromRegular: NSRunningApplication?
     /// When Openlist last came out of hiding, for `showFromWidget`.
     private var unhiddenAt: Date?
-    private weak var lastKeyWindow: NSWindow?
-    private var lastKeyAt: Date?
     private var observers: [NSObjectProtocol] = []
-    private var menuObserver: NSObjectProtocol?
     private var activationObserver: NSObjectProtocol?
     /// Ordering the panel out resigns its key status, which would close it again.
     private var isClosing = false
@@ -84,45 +79,36 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
                                                                 queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.unhiddenAt = .now }
         })
-        observers.append(NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil,
-                                                                queue: .main) { [weak self] note in
-            let window = note.object as? NSWindow
-            MainActor.assumeIsolated {
-                self?.lastKeyWindow = window
-                self?.lastKeyAt = .now
-            }
-        })
     }
 
     /// Wires ⌃Space to the panel at launch, whether or not a window opens,
     /// and registers it while Settings has it on.
     func installHotKeys(settings: AppSettings) {
-        QuickCaptureHotKey.shared.onTrigger = { [weak self] in self?.show(QuickCaptureHotKey.Route.typed.request) }
-        QuickCaptureHotKey.voice.onTrigger = { [weak self] in self?.show(QuickCaptureHotKey.Route.voice.request) }
+        QuickCaptureHotKey.shared.onTrigger = { [weak self] in self?.show() }
+        // The voice shortcut is the voice panel's (`VoicePanel`).
         QuickCaptureHotKey.refresh(settings: settings)
     }
 
     /// Opens the card, resuming a draft put aside by a click away. A widget's
     /// request re-aims the card, an open one included, so the Quick Add
     /// widget's always starts on Inbox with no date; without one, from the hot
-    /// key, the menu bar or File ▸ Quick Add, the card stays as it was.
+    /// key or File ▸ Quick Add, the card stays as it was.
     func show(_ request: QuickCaptureRequest? = nil) {
         guard let env, let container else { return }
         let panel = panel ?? makePanel()
         self.panel = panel
         if panel.isVisible, let draft {
             draft.beginPresentation()
-            if let request, !request.listens { draft.apply(request) }
+            if let request { draft.apply(request) }
             panel.makeKeyAndOrderFront(nil)
-            listen(draft, if: request)
             return
         }
         let draft: QuickCaptureDraft
         // A draft put aside comes back all selected, as the field takes the
         // keys, so typing replaces it, as the window's capture brings its own back.
         if let kept = self.draft,
-           (request ?? QuickCaptureRequest()).keepsDraft(hasDraft: kept.hasCaptureDraft, keptUntil: keptUntil, now: .now) {
-            if let request, !request.listens { kept.apply(request) }
+           (request ?? QuickCaptureRequest()).keepsDraft(keptUntil: keptUntil, now: .now) {
+            if let request { kept.apply(request) }
             draft = kept
         } else {
             draft = QuickCaptureDraft(store: env.store, settings: env.settings, request: request ?? QuickCaptureRequest())
@@ -131,14 +117,12 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         draft.beginPresentation()
         keptUntil = nil
         // The app in front, whose page ⌥ attaches: by default when it's a
-        // browser. From the menu bar, whose popover made Openlist active, or
-        // a widget, whose host has no window, it's the app that was in front
-        // before (`returnTo`).
+        // browser. From a widget, whose host has no window, it's the app
+        // that was in front before (`returnTo`).
         let front = NSWorkspace.shared.frontmostApplication
         draft.opens(over: Self.canReturn(to: front) ? front : returnTo)
         // Motion is the card's own, from the Next style, which follows Reduce Motion.
-        let host = NSHostingView(rootView: QuickCaptureView(draft: draft, animatesPresentation: request?.listens != true,
-                                                          close: { [weak self] in self?.close($0) })
+        let host = NSHostingView(rootView: QuickCaptureView(draft: draft, close: { [weak self] in self?.close($0) })
             .environment(env)
             .modelContainer(container)
             .environment(\.calendar, env.settings.calendar))
@@ -161,22 +145,6 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         } else {
             panel.makeKeyAndOrderFront(nil)
         }
-        listen(draft, if: request)
-    }
-
-    /// Starts the card listening when what opened it asked to say tasks.
-    private func listen(_ draft: QuickCaptureDraft, if request: QuickCaptureRequest?) {
-        guard let env, let request, request.listens else { return }
-        guard request.shouldStartListening(hasDraft: draft.hasCaptureDraft, isActive: draft.voice.isActive) else {
-            if draft.hasCaptureDraft, !draft.voice.isActive, draft.notice?.failed != true {
-                draft.show(NXCaptureNotice(text: "Your draft is still here. Finish or clear it before saying more tasks."))
-            }
-            return
-        }
-        draft.voice.toggle(for: draft, lists: env.store.allLists(), labels: env.store.allLabels()) { [weak self, weak draft] outcome in
-            guard let self, let draft, self.draft === draft, self.panel?.isVisible == true else { return }
-            draft.complete(outcome, workbench: env.workbench, keepOpen: false, automatically: true) { [weak self] in self?.close($0) }
-        }
     }
 
     private func keyOnActivation() {
@@ -194,33 +162,6 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         NotificationCenter.default.removeObserver(activationObserver)
         self.activationObserver = nil
         if let panel, panel.isVisible { panel.makeKeyAndOrderFront(nil) }
-    }
-
-    /// From the menu bar popover's New task row, before the popover closes.
-    /// The card opens once the popover has let go of the keyboard, so its
-    /// closing can't hand the keyboard to another Openlist window after the
-    /// card has taken it. If opening the popover made Openlist the active
-    /// app, focus goes back to the app you were in when the card closes.
-    func showFromMenuBar(closing menu: NSWindow?) {
-        // Openlist became active as the popover took the keyboard, not before.
-        if NSApp.isActive, let menu, lastKeyWindow === menu, let lastKeyAt, let activatedAt,
-           activatedAt.timeIntervalSince(lastKeyAt) > -0.5 {
-            returnTo = cameFrom
-        } else {
-            returnTo = nil
-        }
-        if let menuObserver { NotificationCenter.default.removeObserver(menuObserver) }
-        menuObserver = nil
-        guard let menu, menu.isKeyWindow else {
-            DispatchQueue.main.async { self.show() }
-            return
-        }
-        menuObserver = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: menu,
-                                                              queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.showAfterMenu() }
-        }
-        // In case the popover never reports letting go.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.showAfterMenu() }
     }
 
     /// From a widget's Quick Add. Opening the widget's link can make Openlist
@@ -251,20 +192,10 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         if wasHidden { hidesOnClose = true }
     }
 
-    private func showAfterMenu() {
-        guard let menuObserver else { return }
-        NotificationCenter.default.removeObserver(menuObserver)
-        self.menuObserver = nil
-        // After AppKit has picked the next key window.
-        DispatchQueue.main.async { self.show() }
-    }
-
     func close(_ dismissal: Dismissal) {
         guard let panel, panel.isVisible, !isClosing else { return }
         isClosing = true
         defer { isClosing = false }
-        // A card out of sight stops listening.
-        if dismissal == .finished { draft?.voice.cancel() }
         draft?.endPresentation()
         topLeft = nil
         if dismissal == .finished {
@@ -295,11 +226,8 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
 
     private func activated(_ app: NSRunningApplication?) {
         if Self.isOpenlist(app) {
-            cameFrom = lastOtherApp
             cameFromRegular = lastRegularApp
             activatedAt = .now
-        } else {
-            lastOtherApp = app
         }
         if Self.isOpenlist(app) || app?.activationPolicy == .regular { lastRegularApp = app }
     }

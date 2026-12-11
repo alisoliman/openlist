@@ -149,7 +149,9 @@ enum ListSorting: String, Codable, CaseIterable, Sendable {
     case dueDate
     case createdAt
     case alphabetical
-    case priority
+    // The stored value is the older Priority sort's; only the case's name is today's,
+    // which the current BlockTree compiled beside this copy reads.
+    case flaggedFirst = "priority"
 
     var title: String {
         switch self {
@@ -157,7 +159,7 @@ enum ListSorting: String, Codable, CaseIterable, Sendable {
         case .dueDate: "Due date"
         case .createdAt: "Date created"
         case .alphabetical: "Alphabetical"
-        case .priority: "Priority"
+        case .flaggedFirst: "Flagged first"
         }
     }
 

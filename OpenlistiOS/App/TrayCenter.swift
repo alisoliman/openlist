@@ -23,8 +23,6 @@ struct TrayMessage: Identifiable, Equatable {
     var seconds: Double
     /// The button's title: "Undo", or an action such as "Open Trash".
     var actionTitle: String?
-    /// When it appeared, so a view drawn later drains from the right place.
-    var shownAt: Date = .now
     /// Whether it stays until dismissed or replaced, with no drain.
     var stays = false
 

@@ -57,6 +57,25 @@ nonisolated enum ICloudError {
         return false
     }
 
+    /// Whether CloudKit couldn't reach iCloud for want of the network:
+    /// offline, as against busy, down or cancelled.
+    static func isNetwork(_ error: Error) -> Bool {
+        for error in nestedErrors(error as NSError, depth: 0) {
+            if error.domain == CKErrorDomain, let code = CKError.Code(rawValue: error.code),
+               code == .networkFailure || code == .networkUnavailable { return true }
+            if error.domain == NSURLErrorDomain, connectivityCodes.contains(error.code) { return true }
+        }
+        return false
+    }
+
+    /// The URL loading errors that mean no connection: not cancelled, not
+    /// a bad response.
+    private static let connectivityCodes: Set<Int> = [
+        NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorCannotFindHost,
+        NSURLErrorCannotConnectToHost, NSURLErrorTimedOut, NSURLErrorDNSLookupFailed,
+        NSURLErrorInternationalRoamingOff, NSURLErrorCallIsActive, NSURLErrorDataNotAllowed
+    ]
+
     private static func nestedErrors(_ error: NSError, depth: Int) -> [NSError] {
         guard depth < 8 else { return [error] }
         var children: [NSError] = []

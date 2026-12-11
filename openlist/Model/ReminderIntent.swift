@@ -8,8 +8,13 @@ nonisolated struct ReminderIntent: Codable, Equatable, Sendable, Identifiable {
     let listName: String
     let date: Date
     let inactiveReason: String?
+    /// The line under the title, "Home · 10:00" (`ReminderWording`); the
+    /// list's name alone when the Store didn't word it.
+    var detail: String?
+    /// Which buttons it offers (`TaskNotificationCategory`).
+    var category: String?
 
-    var body: String { listName.isEmpty ? "Task reminder" : "Task reminder in \(listName)" }
+    var body: String { detail ?? listName }
     func isEligible(at now: Date) -> Bool { inactiveReason == nil && date > now }
 }
 

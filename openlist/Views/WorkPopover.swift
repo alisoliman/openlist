@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Work panel the notch, the Work menu and notifications open: the task in
+/// The Work panel the Work menu and notifications open: the task in
 /// hand or up next, and what the plan did around it, drawn like the rest of Next.
 struct WorkPopover: View {
     @Environment(AppEnvironment.self) private var env

@@ -61,12 +61,16 @@ struct NextInboxScreen: View {
                     }
                 }
                 .animation(NXMotion.state(style), value: [captures.isEmpty, meetings == 0])
+                // A new capture joins the end, where the new-task row opens.
+                NXNewTaskSlot(top: captures.isEmpty ? 18 : 4)
+                NXOfflineLine()
                 // Meetings' notes waiting to be filed (MacMeeting).
                 NXMeetingInboxCards()
                 if let inbox = library.inbox { NXInboxNotes(inboxID: inbox.id) }
                 NXInboxLegend()
                     .padding(.top, 28)
             }
+            .nxPartsForNewTask(workbench, style: style)
             .frame(maxWidth: 1120, alignment: .topLeading)
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .padding(.top, Self.top + Self.titleOffset)
@@ -75,6 +79,7 @@ struct NextInboxScreen: View {
             .padding(.bottom, 120)
         }
         .modifier(NXPageEntrance())
+        .nxNewTaskHints(leading: NXShellMetrics.pageSide, trailing: NXShellMetrics.inset + NXShellMetrics.pageSide)
         // The first capture is open, as the page opens and as captures arrive
         // with none selected.
         .onAppear {
@@ -147,6 +152,7 @@ private struct NXInboxHeader: View {
                     .help("File every capture where it’s suggested")
                     .transition(.opacity)
                 }
+                NXNewTaskButton()
             }
             .animation(NXMotion.state(style), value: count > 0)
             Text(NextInboxScreen.countText(count, meetings: meetings))
@@ -225,7 +231,7 @@ private struct NXInboxCapture: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 14) {
                 NXCheckbox(filled: task.isCompleted || workbench.closing[id] != nil, closing: workbench.closing[id],
-                           priority: .none, title: task.displayTitle, size: 18) {
+                           title: task.displayTitle, size: 18) {
                     workbench.toggle(id)
                 }
                 .help("Mark as done (E)")
@@ -269,11 +275,15 @@ private struct NXInboxCapture: View {
         }
         .background {
             ZStack {
-                shape.fill(selected ? NX.selectedFill : .clear)
-                shape.fill(open ? NX.rowRaised : hovering && exit == nil ? NX.hoverWell : .clear)
-                    .shadow(color: open ? NX.edgeShadow : .clear, radius: 1, y: 1)
-                    .shadow(color: open ? NX.cardShadow : .clear, radius: 15, y: 10)
+                // Selected, it sits in the grey well, open or under the
+                // pointer too, as Today's and a list's rows do.
+                let raised = open && !selected
+                shape.fill(raised ? NX.rowRaised : hovering && exit == nil && !selected ? NX.hoverWell : .clear)
+                    .shadow(color: raised ? NX.edgeShadow : .clear, radius: 1, y: 1)
+                    .shadow(color: raised ? NX.cardShadow : .clear, radius: 15, y: 10)
                     .animation(NXMotion.hover, value: hovering)
+                shape.fill(selected ? NX.selectedRow : .clear)
+                    .animation(NXMotion.hover, value: selected)
             }
         }
         .contentShape(shape)
@@ -284,12 +294,15 @@ private struct NXInboxCapture: View {
         .opacity(exit == nil ? 1 : 0)
         .zIndex(open ? 2 : 0)
         .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? Array(workbench.selection) : [id]) }
+        // Onto a list in the sidebar files it there; onto a Calendar day, plans it.
+        .modifier(NXRowDrag(id: id, isEnabled: exit == nil))
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
         .accessibilityElement(children: .contain)
         .accessibilityLabel(task.displayTitle)
         .accessibilityValue([InboxCaptureText.sourceLine(for: task, now: now), label.map { "Suggested: \($0)" }]
             .compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAddTraits(open ? .isSelected : [])
+        // Selected as the multi-selection has it, not as the open card.
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: label.map { "File in \($0)" } ?? "File") {
             workbench.fileCaptureAsSuggested(id, library: library)
         }
@@ -518,6 +531,7 @@ struct NextInboxDocumentScreen: View {
                                                 foreground: NX.ink(0.45), hoverForeground: NX.ink))
                 .help("Show the captures to file")
                 .accessibilityLabel("Show the captures to file")
+                NXNewTaskButton()
             }
             NXDocumentOutline(list: inbox)
                 // The Turn into card draws over the Completed group.
@@ -529,5 +543,6 @@ struct NextInboxDocumentScreen: View {
                                                                     now: context.now))
             }
         }
+        .nxNewTaskHints(readingColumn: NXPageMeasure.reading)
     }
 }

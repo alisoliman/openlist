@@ -38,7 +38,6 @@ private struct TimelinePage: View {
     @Environment(\.phoneLibrary) private var library
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.olDockRoom) private var dockRoom
-    @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
     @State private var planning = TimelinePlanning()
     /// The day's meetings, read again only when the calendars reload.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()

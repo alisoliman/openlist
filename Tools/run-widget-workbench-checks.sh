@@ -18,4 +18,7 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -suppress-warnin
     -enable-upcoming-feature MemberImportVisibility -target arm64-apple-macos27.0 \
     -o "$OUT/widget-workbench-checks" "${SOURCES[@]}" Tools/WidgetWorkbenchChecks/*.swift
 mkdir "$OUT/container"
-"$OUT/widget-workbench-checks" "$OUT/container" "$(uuidgen)"
+# The app's clock (ReviewClock) pinned to a Monday morning, as a review
+# session pins it: Fit looks for free time from now, which late on a Friday
+# leaves too little of the week for the checks' tasks.
+OpenlistFixtureNow=2026-09-21T08:00:00 "$OUT/widget-workbench-checks" "$OUT/container" "$(uuidgen)"

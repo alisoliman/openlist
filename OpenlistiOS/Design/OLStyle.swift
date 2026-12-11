@@ -44,7 +44,6 @@ struct OLStyle: Equatable {
     static let pressScale: CGFloat = 0.96
 
     static let progress = snappy
-    static let checkbox = press
     static let fold = snappy
 }
 
@@ -94,11 +93,6 @@ extension View {
     func olHaptic<T: Equatable>(_ haptic: OLHaptic, trigger: T, condition: @escaping (T, T) -> Bool) -> some View {
         olFeedback(haptic.feedback, trigger: trigger, condition: condition)
     }
-
-    /// `animation` tied to `value`, dropped under Reduce motion.
-    func olAnimation<V: Equatable>(_ animation: Animation, value: V) -> some View {
-        modifier(OLAnimation(animation: animation, value: value))
-    }
 }
 
 private struct OLFeedback<T: Equatable>: ViewModifier {
@@ -111,15 +105,5 @@ private struct OLFeedback<T: Equatable>: ViewModifier {
         content.sensoryFeedback(feedback, trigger: trigger) { old, new in
             style.haptics && (condition?(old, new) ?? true)
         }
-    }
-}
-
-private struct OLAnimation<V: Equatable>: ViewModifier {
-    let animation: Animation
-    let value: V
-    @Environment(\.olStyle) private var style
-
-    func body(content: Content) -> some View {
-        content.animation(style.animation(animation), value: value)
     }
 }

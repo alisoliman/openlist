@@ -175,7 +175,10 @@ struct SyncWords {
             detail = state.unavailableReason ?? "iCloud sync is off on this device."
             return
         }
-        if state.hasProblem {
+        if state.isOffline {
+            short = "Offline"
+            tint = nil
+        } else if state.hasProblem {
             short = "Needs attention"
             tint = OL.danger
         } else if !state.activeOperations.isEmpty {
@@ -339,7 +342,6 @@ struct SettingsTile: View {
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 30
 
     static func symbol(_ symbol: String) -> SettingsTile { SettingsTile(symbol: symbol) }
-    static func icon(_ icon: OLIcon) -> SettingsTile { SettingsTile(symbol: "", icon: icon) }
 
     var body: some View {
         let side = min(self.side, 44)

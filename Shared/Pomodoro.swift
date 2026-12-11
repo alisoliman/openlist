@@ -78,12 +78,24 @@ nonisolated struct Pomodoro: Codable, Hashable, Sendable {
                         pausedRemaining: running ? nil : left)
     }
 
-    /// "Pomodoro 2 of 4", "Break · then 3 of 4", "Paused · 2 of 4".
+    /// "Focus · round 2 of 4", "Break · then round 3 of 4", "Paused · round
+    /// 2 of 4", as the Dynamic Island (`PhoneIsland`) heads the task.
     var label: String {
         switch phase {
-        case .rest: "Break · then \(min(Self.rounds, round + 1)) of \(Self.rounds)"
-        case .focus: isPaused ? "Paused · \(round) of \(Self.rounds)" : "Pomodoro \(round) of \(Self.rounds)"
+        case .rest: "Break · then round \(min(Self.rounds, round + 1)) of \(Self.rounds)"
+        case .focus: "\(phaseName) · round \(round) of \(Self.rounds)"
         }
+    }
+
+    /// "Focus", "Paused" or "Break": the Lock Screen's word before its round dots.
+    var phaseName: String {
+        phase == .rest ? "Break" : isPaused ? "Paused" : "Focus"
+    }
+
+    /// How many of the four round dots are filled: the rounds up to the one
+    /// on now (`PhoneLive` fills two in round 2), or done before a break.
+    var roundsReached: Int {
+        min(Self.rounds, max(0, round))
     }
 
     /// "18:42": what's left, rounded up so 0:00 is the end.

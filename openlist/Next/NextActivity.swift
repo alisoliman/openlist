@@ -859,7 +859,7 @@ private struct NXChangesSection: View {
 
     private var changesTitle: some View {
         // A section's heading, in the bold sans every section on the Mac
-        // takes; the serif is the page's title alone.
+        // takes.
         Text("Changes").font(.system(size: NXType.title, weight: .semibold)).foregroundStyle(NX.ink)
             .accessibilityAddTraits(.isHeader)
     }

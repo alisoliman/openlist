@@ -18,10 +18,10 @@ PART1=(ScreensUITests TaskSwipeUITests ListAppearanceUITests LaunchTests)
 PART2=(InteractionUITests PaperAppearanceUITests CaptureTriageUITests TaskDueMenuUITests TaskDetailContextUITests ShellUITests
     ListsTasksUITests)
 PART4=(IPadShellUITests)
-# Tools/capture-screens.sh's gallery and the motion frames, which skip
-# themselves unless asked to capture; a skipped test would fail the check
-# below, so no part runs them.
-CAPTURE=(CaptureGalleryUITests MotionFramesUITests)
+# Tools/capture-screens.sh's gallery, the motion frames and the system's
+# notifications, which skip themselves unless asked to capture; a skipped
+# test would fail the check below, so no part runs them.
+CAPTURE=(CaptureGalleryUITests MotionFramesUITests NotificationCaptureUITests)
 SELECT=()
 BUNDLES="OpenlistiOSTests OpenlistiOSUITests"
 DEFAULT_DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
@@ -184,7 +184,6 @@ require(info.get('CFBundleURLTypes', [{}])[0].get('CFBundleURLSchemes') == ['ope
 # An unsigned build has no CloudKit entitlement, so it must not ask for CloudKit.
 require(info.get('OpenlistICloudEnvironment') == '', 'unsigned builds must run local-only')
 require('OpenlistReviewSession' not in info and 'OpenlistDevelopment' not in info, 'no review or Dev markers')
-require('InstrumentSerif-Regular.ttf' in info.get('UIAppFonts', []) and (app / 'InstrumentSerif-Regular.ttf').is_file(), 'serif font')
 require((app / 'PrivacyInfo.xcprivacy').is_file(), 'privacy manifest')
 icon = info.get('CFBundleIcons', {}).get('CFBundlePrimaryIcon', {}).get('CFBundleIconName')
 require((app / 'Assets.car').is_file() and icon == 'Openlist', 'app icon')
@@ -196,7 +195,7 @@ winfo = plistlib.loads((widget / 'Info.plist').read_bytes())
 require(winfo['CFBundleIdentifier'] == 'solimanali.openlist.ios.widget', 'widget identifier')
 require(winfo.get('UIDeviceFamily') == [1, 2], 'widget iPhone and iPad device families')
 require(winfo['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.widgetkit-extension', 'WidgetKit extension')
-require((widget / 'InstrumentSerif-Regular.ttf').is_file() and (widget / 'PrivacyInfo.xcprivacy').is_file(), 'widget resources')
+require((widget / 'PrivacyInfo.xcprivacy').is_file(), 'widget resources')
 share = app / 'PlugIns/OpenlistiOSShare.appex'
 sinfo = plistlib.loads((share / 'Info.plist').read_bytes())
 require(sinfo['CFBundleIdentifier'] == 'solimanali.openlist.ios.share', 'share extension identifier')

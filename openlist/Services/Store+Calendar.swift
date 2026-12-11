@@ -74,7 +74,7 @@ extension Store {
     /// Triage's Snooze: the task waits until `day`, out of the Inbox's queue
     /// and counts, and comes back that morning. Unlike Defer work it isn't
     /// planned for the day, so it doesn't land on Today as well; Clear in the
-    /// inspector, or planning it, ends the wait (`clearDeferral`).
+    /// details, or planning it, ends the wait (`clearDeferral`).
     func snooze(_ block: Block, until day: Date) {
         guard block.isTask, !block.isCompleted else { return }
         block.deferredUntil = Calendar.current.startOfDay(for: day)

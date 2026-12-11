@@ -74,10 +74,16 @@ final class Block {
     var eveningChosen: Bool = false
     /// JSON-encoded `TaskSource`: where the task came from. See `source`.
     var sourceData: Data?
+    /// The kind of device that last changed the task's title, day or note
+    /// ("iPhone", "iPad", "Mac"), and when, so a sync conflict can say
+    /// which version came from where (`SyncConflictLog`). Nil from a version
+    /// that doesn't write them.
+    var lastEditDevice: String?
+    var lastEditAt: Date?
     /// JSON-encoded `Recurrence`.
     var recurrenceData: Data?
     var labelIDs: [UUID] = []
-    /// Free-form note shown under the title in the list document and the inspector.
+    /// Free-form note shown under the title in the list document and the task's details.
     var note: String = ""
 
     /// Inert legacy queue payload, retained for CloudKit and backup compatibility.
@@ -245,7 +251,7 @@ extension Block {
     static func byDueDate(_ lhs: Block, _ rhs: Block) -> Bool {
         switch (lhs.dueDate, rhs.dueDate) {
         case let (left?, right?):
-            return left == right ? lhs.priorityRaw > rhs.priorityRaw : left < right
+            return left == right ? lhs.isFlagged && !rhs.isFlagged : left < right
         case (nil, _?): return false
         case (_?, nil): return true
         case (nil, nil): return lhs.createdAt < rhs.createdAt

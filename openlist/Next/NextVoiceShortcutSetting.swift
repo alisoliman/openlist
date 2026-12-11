@@ -8,8 +8,6 @@ struct NXVoiceShortcutSetting: View {
 
     var body: some View {
         @Bindable var settings = env.settings
-        // One row: the switch, and beside it the shortcut it turns on, which
-        // a click records again.
         // Voice capture's key cap: on or off, and a new shortcut recorded.
         NXSettingRow(label: "Voice capture", hint: shortcutHint,
                      hintColor: registrationFailure != nil ? NX.redText : NX.textSecondary) {
@@ -71,7 +69,8 @@ struct NXVoiceShortcutSetting: View {
         case .taken: return "\(key) is in use by another app. Change it, or free it there and turn this off and on."
         case .failed: return "\(key) could not be registered. Turn this off and on to retry."
         case let .invalid(reason): return reason.message
-        case nil: return "Hold to speak tasks"
+        // Press to start and again to stop; holding is Hold fn to talk's.
+        case nil: return "Press to speak tasks, and again to stop"
         }
     }
 
@@ -108,6 +107,52 @@ struct NXVoiceShortcutSetting: View {
         isRecording = false
         recordingError = nil
         QuickCaptureHotKey.refresh(settings: env.settings)
+    }
+}
+
+/// Hold fn to talk (MacVoice), beside the voice shortcut: off until turned
+/// on, which asks macOS for Input Monitoring, the permission to see a key
+/// held in other apps. Its footnote says why, and when that's denied, the
+/// way to allow it.
+struct NXFnHoldSetting: View {
+    @Environment(AppEnvironment.self) private var env
+    private let monitor = FnHoldMonitor.shared
+
+    var body: some View {
+        @Bindable var settings = env.settings
+        let denied = settings.voiceHoldsFn && monitor.status == .denied
+        NXSettingRow(label: "Hold fn to talk", hint: hint, hintColor: denied || monitor.status == .failed ? NX.redText : NX.textSecondary) {
+            if denied {
+                Button("Open Privacy & Security") { NSWorkspace.shared.open(FnHoldMonitor.privacySettings) }
+                    .buttonStyle(NXSettingButtonStyle())
+                    .help("Allow Openlist in Input Monitoring")
+                    .accessibilityIdentifier("settings.voiceHoldsFnPrivacy")
+            }
+            Toggle("Hold fn to talk", isOn: Binding(get: { settings.voiceHoldsFn }, set: { on in
+                settings.voiceHoldsFn = on
+                monitor.refresh(enabled: on, asks: on)
+            }))
+            .toggleStyle(.switch)
+            .tint(NX.ink)
+            .labelsHidden()
+            .accessibilityIdentifier("settings.voiceHoldsFn")
+        }
+        .nxHelp(monitor.allowsRegistration ? nil : "The fn key isn’t watched in review sessions")
+        .accessibilityElement(children: .contain)
+    }
+
+    private var hint: String {
+        let conflict = "If Keyboard settings’ “Press 🌐 key to” does something, a hold may do it too: set it to Do Nothing."
+        switch env.settings.voiceHoldsFn ? monitor.status : .off {
+        case .denied:
+            return "Input Monitoring is off for Openlist, so it can’t tell when fn is held. Allow it in Privacy & Security, then come back."
+        case .failed:
+            return "Openlist couldn’t watch the fn key. Turn this off and on to try again."
+        case .on, .reviewSession:
+            return "Hold fn (🌐) in any app to say tasks; let go to stop. Openlist only watches for fn. \(conflict)"
+        case .off:
+            return "Hold fn (🌐) in any app to say tasks; let go to stop. To see fn held in other apps, macOS asks you to allow Input Monitoring when this is turned on. \(conflict)"
+        }
     }
 }
 

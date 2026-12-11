@@ -27,6 +27,22 @@ enum VoiceCaptureFailure: Equatable {
     }
 }
 
+/// Whether Openlist may use the microphone, before voice opens: turned down
+/// or restricted, it can't listen until Settings allows it ("Openlist can't
+/// hear you"). A review session's `OpenlistMicrophone=off` stands in for a
+/// microphone turned down.
+enum MicrophoneAccess {
+    static var isOff: Bool {
+        #if DEBUG
+        if ReviewSession.identifier != nil, ProcessInfo.processInfo.environment["OpenlistMicrophone"] == "off" { return true }
+        #endif
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .denied, .restricted: return true
+        default: return false
+        }
+    }
+}
+
 /// Listens for a spoken capture with the system's on-device speech model:
 /// the words confirmed so far and the ones still being made out, until the
 /// speaker pauses or `stop()` is called. The words come from the microphone,
@@ -148,6 +164,9 @@ final class VoiceListener {
         /// A meeting: only when `stop()` is called, or at `meetingLongest`;
         /// pauses and silence don't end it.
         case meeting
+        /// Held to talk, as the Mac's fn key: only when `stop()` is called
+        /// (the key let go), or at `longest`; pauses don't end it.
+        case held
     }
 
     /// The longest meeting recorded in one run.
@@ -186,9 +205,26 @@ final class VoiceListener {
         #if DEBUG
         switch source {
         case let .fixture(text, preparing):
-            confirmed = text
+            // A last line marked "~" is still being made out.
+            let lines = text.components(separatedBy: "\n")
+            if let last = lines.last, last.hasPrefix("~"), lines.count > 1 {
+                confirmed = lines.dropLast().joined(separator: "\n") + "\n"
+                tentative = String(last.dropFirst())
+            } else {
+                #if os(macOS)
+                // Every line said in full, as the Mac's card reads a line a row.
+                confirmed = text.hasSuffix("\n") ? text : text + "\n"
+                #else
+                confirmed = text
+                #endif
+            }
             state = preparing ? .preparing(progress: nil) : .listening
-            if !preparing { listeningSince = .now }
+            if !preparing {
+                listeningSince = .now
+                #if os(macOS)
+                playFixture(run: run)
+                #endif
+            }
             return
         case let .fixtureFailure(failure):
             state = .failed(failure)
@@ -206,6 +242,7 @@ final class VoiceListener {
         switch state {
         case .listening:
             if usesFixture {
+                level = 0
                 state = .stopped
                 onStop?(transcript)
                 return
@@ -233,6 +270,46 @@ final class VoiceListener {
         usesFixture = false
         if let analyzer { Task { await analyzer.cancelAndFinishNow() } }
     }
+
+    #if DEBUG && os(macOS)
+    /// A fixture's voice, for recordings of the Mac's listening card: a level
+    /// that rises and falls like speech and, with
+    /// `OpenlistVoiceFixturePace` (seconds a word), its words said one at
+    /// a time, each line settling once it's all said.
+    private func playFixture(run: Int) {
+        let pace = Double(ProcessInfo.processInfo.environment["OpenlistVoiceFixturePace"] ?? "") ?? 0
+        let lines = pace > 0 ? (confirmed + tentative).components(separatedBy: "\n").filter { !$0.isEmpty } : []
+        if pace > 0 {
+            confirmed = ""
+            tentative = ""
+        }
+        Task { [weak self] in
+            let start = Date()
+            var line = 0, word = 0
+            var next = start.addingTimeInterval(pace)
+            while let self, self.run == run, self.state == .listening {
+                let t = Date().timeIntervalSince(start)
+                let speaking = pace <= 0 || line < lines.count
+                self.level = speaking ? max(0, min(1, 0.45 + 0.3 * sin(t * 9) + 0.2 * sin(t * 23 + 1))) : 0.05
+                if pace > 0, line < lines.count, Date() >= next {
+                    let words = lines[line].split(separator: " ")
+                    word += 1
+                    if word > words.count {
+                        self.confirmed += lines[line] + "\n"
+                        self.tentative = ""
+                        line += 1
+                        word = 0
+                        next = Date().addingTimeInterval(pace * 3)
+                    } else {
+                        self.tentative = words.prefix(word).joined(separator: " ")
+                        next = Date().addingTimeInterval(pace)
+                    }
+                }
+                try? await Task.sleep(for: .milliseconds(40))
+            }
+        }
+    }
+    #endif
 
     // MARK: Listening
 
@@ -330,6 +407,10 @@ final class VoiceListener {
             let now = Date.now
             if length == .meeting {
                 if now.timeIntervalSince(startedAt) > Self.meetingLongest { stop() }
+                continue
+            }
+            if length == .held {
+                if now.timeIntervalSince(startedAt) > Self.longest { stop() }
                 continue
             }
             let quiet = now.timeIntervalSince(lastHeard)

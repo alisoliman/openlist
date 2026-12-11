@@ -5,10 +5,9 @@
 
 import Foundation
 
-/// The work in hand as Today's Now card and Working show it: the running
+/// The work in hand as Today's Up next and Working show it: the running
 /// session, else the paused one that can resume, else a task whose slot is
 /// on now. Read from the calendar each render, so it never keeps a copy.
-/// The Now card leads with it, ahead of the day's other lines (`TodayNowNext`).
 @MainActor
 struct PhoneWork {
     enum State: Equatable {
@@ -87,35 +86,6 @@ struct PhoneWork {
         guard date > now else { return 0 }
         func minute(_ moment: Date) -> Double { (moment.timeIntervalSinceReferenceDate / 60).rounded(.down) }
         return max(1, Int(minute(date) - minute(now)))
-    }
-
-    /// Whole minutes worked, a started one not yet counted.
-    var minutesWorked: Int { max(0, Int(workedMinutes.rounded(.down))) }
-
-    /// How far through what it's given the work is, 0–1: worked against
-    /// worked and left (its estimate, or its extension) while it runs or is
-    /// paused; through its slot by the clock while only planned.
-    func workedFraction(now: Date) -> Double {
-        guard state != .planned else { return progress(now: now) }
-        let whole = workedMinutes + remainingMinutes
-        return whole > 0 ? min(1, max(0, workedMinutes / whole)) : 0
-    }
-
-    /// How far through its block the work is, 0–1: by the minutes left while
-    /// it runs or is paused, so a paused bar holds still; by the clock while
-    /// its slot is only planned.
-    func progress(now: Date) -> Double {
-        guard let start, let end, end > start else { return 0 }
-        let length = end.timeIntervalSince(start)
-        let passed = state == .planned ? now.timeIntervalSince(start) : length - remainingMinutes * 60
-        return min(1, max(0, passed / length))
-    }
-
-    /// The Now card's play: starts or resumes the work, then opens Working.
-    func play(_ env: PhoneEnvironment) {
-        guard let task else { return }
-        if state != .working { guard env.actions.startWork(task) else { return } }
-        env.navigator.open(.working)
     }
 
     /// Where each task sits on the calendar on `day`: its earliest drawn block

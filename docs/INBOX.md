@@ -8,13 +8,12 @@ Native Undo returns the branch to its original location.
 A due date, completion, recurrence or reopening does not change ownership.
 Completed visibility uses the existing per-list preference; pending branches
 appear before completed branches, without separating children from their parent.
-The sidebar counts the tasks still to triage, as the design does: tasks the card
-kept for later or scheduled, a repeating task that **Already done** rolled to its
-next date, and subtasks under an open task, which go with its card, are left
-out. Those the card set aside count again once **Review kept tasks** or a
-relaunch starts triage over. The widgets count as the sidebar does, subtasks
+The sidebar counts the tasks still to triage, as the design does: tasks filing
+set aside or only dated, and subtasks under an open task, which go with its
+card, are left out. Those set aside count again once **Review what you
+skipped** or a relaunch starts filing over. The widgets count as the sidebar does, subtasks
 under an open task left out, though they can't see what the card set aside in
-the window; the menu bar counts every open task owned by the system Inbox.
+the window.
 Standalone notes remain visible and do not inflate task counts.
 
 On the Mac the Inbox opens as the Openlist 2030 page (MacInbox): "3 captures
@@ -38,30 +37,29 @@ Snooze puts a capture away until a day: it leaves triage's queue, its counts (th
 dock's badge and the widgets') and No date's pass, and comes back by itself
 that morning, on every device, as `Block.deferredUntil` syncs with the task.
 It isn't planned for that day, so it doesn't land on Today as well. Rows show
-the day it's back; Stop snoozing on the iPhone's task page, or Clear beside
-"Snoozed until" in the Mac's inspector, brings it back at once, as Undo does.
+the day it's back; Stop snoozing on the iPhone's task page, or **Stop Snoozing**
+under the "Snoozed until" chip in the Mac's task details, brings it back at once, as Undo does.
 
 ## iPhone
 
-The iPhone's Inbox opens triage from **Triage one by one**: a card at a time,
-each with **Delete**, **Already done**, **Snooze** and **Later**. A switch at the
-top picks the pass. **Inbox** takes each capture, oldest first: pick a list, a
-day or both, and **Next** files it in one step. The list its words point to
-leads **Move to** with a sparkle; past eight lists, **More** finds any list by
-name, nested ones by their path. A tap on the title edits it, tokens and all:
-the title, repeat, labels, priority and estimate are written at once, with
-Undo, and a day or `@list` it names is picked on the card for Next. The ⓘ button
-opens the task's page over triage; Back returns to the card. **No date** takes
-the open tasks in your lists that have no due date and aren't planned, deferred
-or snoozed to a day, in the lists' order, a subtask going with its open parent.
-A day's chip, or the date picker's **Set**, dates a No date card at once, with
-Undo in the tray. **Snooze** offers tomorrow, the weekend, next week, a month
-on or a date; **Later** skips a card until triage goes over what it kept or the
-app relaunches. Under the captures, snoozed ones wait under **Snoozed** with the
-day they're back, and **N without a date in your lists** opens the No date pass,
-also once the Inbox is empty. **Select** (the ✓ in the top bar) picks several
-captures to mark done, date, move or delete at once; moving picks the list in
-the same searchable list as **More**, which a row's **Move to list** opens too.
+The iPhone's Inbox (`PhoneInboxList`) is the first of the lists, opened as a
+document: the tray beside its name, **File N tasks** as its one ink button,
+then the captures, newest first, each with where and when it came in, and the
+snoozed ones at the end with the day they're back. Today's **N to file** opens
+the same filing. Filing (`PhoneInbox`, `OpenlistiOS/Features/Triage/FilingScreen.swift`)
+deals the captures one at a time, oldest first, on a card: where it came from,
+its title and note, and **✦ Suggested** with the Mac's suggestion as list and
+day chips, which a tap changes, over **‹ Snooze**, "Tap to change" and
+**File ›**. A swipe right files the card and a swipe left snoozes it until
+tomorrow; holding Snooze offers tomorrow, this weekend, next week or a month
+on. Each filing is one step with Undo in the tray; **✦ File all as suggested**
+files the captures one after another as one step, and "Everything's filed"
+fades in once the last has gone. The Inbox's ⋯ has **Select tasks**, to mark
+several done, date, move or delete them at once; **N without a date in your
+lists**, which deals the lists' open tasks with no day (and not planned,
+deferred or snoozed) on the same card, its list kept and File giving it the
+day picked; and **Review what you skipped** for captures set aside with
+nothing to file.
 
 ## Compatibility
 
@@ -77,6 +75,6 @@ fixtures that exercise earlier backup formats.
 
 ## Design
 
-The triage card and its groups follow the Openlist Next v2 design in
-[docs/design/openlist-next-v2](design/openlist-next-v2/); `openlist/Next/NextInbox.swift`
-draws them.
+Both follow the Openlist 2030 canvas ([the plan](design/openlist-2030/PLAN.md):
+`MacInbox`, `PhoneInbox` and `PhoneInboxList`); `openlist/Next/NextInbox.swift`
+draws the Mac's.

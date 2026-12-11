@@ -38,6 +38,10 @@ struct CaptureScreen: View {
     @State private var picksList = false
     /// Voice (`PhoneVoice`), over the sheet.
     @State private var listens = false
+    /// The microphone is off: "Openlist can't hear you" over the sheet,
+    /// whose Type instead comes back to the field (MacStates).
+    @State private var micOff = false
+    @State private var micOffAfterVoice = false
     @State private var hasAppeared = false
     /// Tasks pasted as lines, which ✓ adds together.
     @State private var spoken: [SpokenTask] = []
@@ -136,7 +140,7 @@ struct CaptureScreen: View {
             hasAppeared = true
             if request.listens || env.navigator.captureListenRequestID == request.id {
                 env.navigator.captureListenRequestID = nil
-                listens = true
+                listen()
             } else {
                 isFocused = true
             }
@@ -144,7 +148,7 @@ struct CaptureScreen: View {
         .onChange(of: env.navigator.captureListenRequestID) {
             guard env.navigator.captureListenRequestID == request.id else { return }
             env.navigator.captureListenRequestID = nil
-            listens = true
+            listen()
         }
         .onChange(of: draft, initial: true) { _, draft in env.navigator.captureDraft = draft }
         .onChange(of: spoken.map(\.id)) { env.navigator.capturedSpoken = spoken }
@@ -163,19 +167,37 @@ struct CaptureScreen: View {
         }
         // Voice over the sheet: what it adds, it adds itself; back here,
         // with nothing typed, the sheet goes too.
-        .fullScreenCover(isPresented: $listens) {
+        .fullScreenCover(isPresented: $listens, onDismiss: {
+            guard micOffAfterVoice else { return }
+            micOffAfterVoice = false
+            micOff = true
+        }) {
             VoiceCaptureScreen(request: CaptureRequest(listID: destination?.id, dueToday: request.dueToday,
-                                                       dueDay: request.dueDay)) { added in
+                                                       dueDay: request.dueDay), finished: { added in
                 listens = false
                 if added, !hasDraft { finish() } else { isFocused = true }
-            }
+            }, microphoneOff: {
+                micOffAfterVoice = true
+                listens = false
+            })
             .environment(env)
             .environment(\.phoneLibrary, library)
             .environment(\.olStyle, style)
             .environment(\.appClock, env.clock)
             .symbolEffectsRemoved(style.reduceMotion)
         }
+        .sheet(isPresented: $micOff, onDismiss: { isFocused = true }) {
+            PhoneMicOffSheet {}
+                .environment(env)
+                .environment(\.olStyle, style)
+        }
         .animation(style.fading(OLStyle.smooth), value: showsDatePanel)
+    }
+
+    /// The mic: Voice over the sheet, or with the microphone off, "Openlist
+    /// can't hear you", whose Type instead comes back to the field.
+    private func listen() {
+        if MicrophoneAccess.isOff { micOff = true } else { listens = true }
     }
 
     /// The field, what it understood, the lists it could name, a note and
@@ -309,7 +331,7 @@ struct CaptureScreen: View {
             // The ✓ at the bar's end, for a heading as for a task.
             Spacer(minLength: 4)
           if !makesHeading {
-            Button { listens = true } label: {
+            Button { listen() } label: {
                 Image(systemName: "mic")
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(OL.ink)
@@ -996,12 +1018,9 @@ enum CaptureToken {
         OLTokenChip(label, symbol: "timer", fill: OL.collection[2].fill)
     }
 
+    /// A priority token, saved as the one flag whatever its level.
     static func priority(_ priority: TaskPriority) -> OLTokenChip {
-        switch priority {
-        case .high: OLTokenChip(priority.title, symbol: "exclamationmark", fill: OL.dangerSoft, foreground: OL.danger)
-        case .medium: OLTokenChip(priority.title, symbol: "exclamationmark", symbolTint: OL.amber)
-        case .low, .none: OLTokenChip(priority.title, symbol: "exclamationmark", foreground: OL.info)
-        }
+        OLTokenChip("Flagged", symbol: "flag.fill")
     }
 
     static func list(_ list: TaskList) -> OLTokenChip {

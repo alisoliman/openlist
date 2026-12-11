@@ -12,14 +12,48 @@
 //  before it), "move 640,300" and
 //  "click 640,300" (points from the window's top-left), "hold 640,300" (a
 //  click held a third of a second), "type <words>" (a key
-//  at a time, into the main window), "toggle <title>"
-//  (the task's checkbox, as a click on it does), "quick <words>" (Quick
-//  capture's panel, the words typed into it).
+//  at a time, into the main window), "hover <title>" (the pointer over the
+//  task's row), "toggle <title>"
+//  (the task's checkbox, as a click on it does), "open <title>" (its
+//  details card, as a double click opens it), "close" (the card closed, as
+//  Esc does), "detach <title>" (the task in a window of its own, as Open in
+//  new window does), "window <title>" (the keys and clicks after it go to the
+//  task window of that title, as if it had become key; "window main" back to
+//  the main window), "undo" and "redo" (that window's Undo, as Edit ▸ Undo
+//  sends it), "undo-state" (each window's Undo and Redo, written to the
+//  session's temporary folder), "closewindow" (the task window picked, or
+//  the main window, closed), "quick <words>" (Quick capture's panel, the
+//  words typed into it), "voice stop|add|esc|undo|window", "voice hover
+//  <row>" and "voice drop <row>" (MacVoice's card), "voice type" (Openlist
+//  can't hear you's Type instead), "offline on|off" (the Offline line coming
+//  and going), "pane <name>" (a Settings pane), "zoom <hour height>" (the
+//  Calendar's hours), "drop <title>|<weekday, 0 Monday>|<HH:mm>" (the task
+//  held over the Calendar there; "drop off" ends it), "new [<row title>|]<typed>"
+//  (the page's new-task row under that row, or at the top with no title,
+//  the words typed into it; "↵" or "⇧↵" at the end adds), "row <typed>"
+//  (more words typed into the open row, "↵" or "⇧↵" too), "paste
+//  <line>/<line>" (lines pasted into the open new-task row), "pastetext
+//  <line>/<line>" (lines pasted into the field being written, as Edit ▸
+//  Paste does, from a pasteboard of the script's own), "newtask
+//  date|deadline|say" (the open row's date panel, or its Say it instead),
+//  "pick <title>", "select <title>" and "extend <title>" (a click, ⌘-click
+//  or ⇧-click on that task's row), "lift <x>,<y>[|<list title>|day:<n>]"
+//  (the selected or focused rows lifted as a drag lifts them, held at that
+//  point over the list or the day n days from today; "lift off" lets go),
+//  "land" (dropped where they're held), "bardate" (the select bar's
+//  Date, its panel rising from the bar), "donefold" (Today's Done today
+//  fold opened or closed), "rows-state" (the rows the page publishes,
+//  the selection and the focus, written to the session's temporary folder)
+//  and "menubar open|close|add|field|esc", "menubar type <words>" and
+//  "menubar state <label>" (MacMenuBar's panel: its New task focused,
+//  typed into and added, Esc pressed in it, and whether it's open noted in
+//  menubar-state.txt in the temporary folder).
 //
 
 #if DEBUG
 import AppKit
 import SwiftData
+import SwiftUI
 
 @MainActor
 enum ReviewScript {
@@ -61,6 +95,30 @@ enum ReviewScript {
                     // Quick capture's panel, as ⌃Space opens it, with words typed into it.
                     QuickCapturePanel.shared.show()
                     if !argument.isEmpty { QuickCapturePanel.shared.reviewType(argument) }
+                case "voice":
+                    // MacVoice's card: "voice stop", "voice add", "voice esc",
+                    // "voice undo", "voice type" (Type instead, with the
+                    // microphone off), "voice hover <row>" (its ×, from 0) or
+                    // "voice drop <row>".
+                    guard let draft = VoicePanel.shared.draft else { continue }
+                    let words = argument.split(separator: " ").map(String.init)
+                    let row = words.count > 1 ? Int(words[1]).flatMap { draft.rows.indices.contains($0) ? draft.rows[$0].id : nil } : nil
+                    switch words.first {
+                    case "stop": draft.stop()
+                    case "add": draft.addAll()
+                    case "esc": draft.discard()
+                    case "undo": draft.undo()
+                    case "hover": draft.reviewHoverRow = row
+                    case "drop": if let row { draft.drop(row) }
+                    // ⌥⌘R's route, over Openlist's window whatever else is open.
+                    case "window": env.presentVoiceCapture()
+                    // Openlist can't hear you's Type instead.
+                    case "type": draft.typeInstead()
+                    default: break
+                    }
+                case "offline":
+                    // The Offline line coming and going: "offline on" or "offline off".
+                    env.sync.reviewOffline = argument != "off"
                 case "pane":
                     // The Settings window's pane, as its sidebar picks it.
                     env.workbench.settingsPane = NXSettingsTab(rawValue: argument)
@@ -86,6 +144,123 @@ enum ReviewScript {
                           let day = calendar.date(byAdding: .day, value: offset, to: monday),
                           let start = calendar.date(bySettingHour: time[0], minute: time[1], second: 0, of: day) else { continue }
                     env.workbench.reviewDrop = Workbench.ReviewDrop(taskID: task.id, start: start)
+                case "new":
+                    await newTask(argument, env: env)
+                case "row":
+                    await write(argument, env: env)
+                case "paste":
+                    env.workbench.addNewTasks(pasted: argument.replacingOccurrences(of: "/", with: "\n"))
+                case "newtask":
+                    // The open row's date panel, its deadline's, or its Say it instead.
+                    switch argument {
+                    case "date", "deadline": env.workbench.openNewTaskDatePanel(deadline: argument == "deadline")
+                    case "say": if let destination = env.workbench.sayNewTask() { env.presentVoiceCapture(for: destination) }
+                    default: break
+                    }
+                case "pastetext":
+                    let pasteboard = NSPasteboard(name: NSPasteboard.Name("solimanali.openlist.review-script"))
+                    pasteboard.clearContents()
+                    pasteboard.setString(argument.replacingOccurrences(of: "/", with: "\n"), forType: .string)
+                    ((targetWindow ?? window)?.firstResponder as? NSTextView)?.readSelection(from: pasteboard, type: .string)
+                case "open":
+                    let kind = BlockKind.task.rawValue
+                    let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
+                        predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
+                    if let task = tasks.first(where: { $0.trashID == nil }) { env.workbench.inspect(task.id) }
+                case "close":
+                    env.navigator.closeTask()
+                case "detach":
+                    let kind = BlockKind.task.rawValue
+                    let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
+                        predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
+                    if let task = tasks.first(where: { $0.trashID == nil }) { env.workbench.openInWindow(task.id) }
+                case "window":
+                    targetTitle = argument == "main" ? nil : argument
+                    // As that window becoming key says it, which a locked
+                    // screen never lets one do.
+                    if let target = targetWindow ?? window {
+                        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: target)
+                    }
+                case "undo-state":
+                    // Each window's Undo and Redo as Edit ▸ shows them, into the
+                    // session's temporary folder, for the recording to read.
+                    let lines = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.map { window in
+                        let manager = window.undoManager
+                        return "\(window.title)\t\(manager?.canUndo == true ? manager!.undoMenuItemTitle : "Undo (off)")"
+                            + "\t\(manager?.canRedo == true ? manager!.redoMenuItemTitle : "Redo (off)")"
+                            + "\t\(manager.map { $0 === env.workbench.sharedUndo } == true ? "shared" : "own")"
+                    }
+                    let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("openlist-undo-state.txt")
+                    let previous = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+                    try? (previous + lines.joined(separator: "\n") + "\n--\n").write(to: file, atomically: true, encoding: .utf8)
+                case "rows-state":
+                    // The rows the page publishes, the selection and the focus,
+                    // by title, into the session's temporary folder.
+                    let workbench = env.workbench
+                    let titles: @MainActor ([UUID]) -> String = { ids in
+                        ids.map { env.store.block(id: $0)?.displayTitle ?? "?" }.joined(separator: " | ")
+                    }
+                    let line = "route \(env.navigator.route)\nvisible \(titles(workbench.visibleIDs))\n"
+                        + "selected \(titles(workbench.selectedVisibleIDs)) (\(workbench.selection.count) in all)\n"
+                        + "focus \(titles(workbench.focusID.map { [$0] } ?? []))\n--\n"
+                    let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("openlist-rows-state.txt")
+                    let previous = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+                    try? (previous + line).write(to: file, atomically: true, encoding: .utf8)
+                case "closewindow":
+                    // The task window picked, or with none the main window.
+                    (targetWindow ?? window)?.performClose(nil)
+                    targetTitle = nil
+                case "undo", "redo":
+                    // As Edit ▸ Undo sends it: to what has the keys first (the
+                    // new-task title's own typing), else the window's.
+                    let target = targetWindow ?? window
+                    let action = Selector(("\(parts[0]):"))
+                    if let responder = target?.firstResponder, responder !== target,
+                       responder.responds(to: action) {
+                        _ = responder.tryToPerform(action, with: nil)
+                    } else {
+                        let manager = target?.undoManager
+                        if parts[0] == "undo" { manager?.undo() } else { manager?.redo() }
+                    }
+                case "pick", "select", "extend":
+                    // A click, ⌘-click or ⇧-click on the task's row.
+                    let kind = BlockKind.task.rawValue
+                    let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
+                        predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
+                    if let task = tasks.first(where: { $0.trashID == nil }) {
+                        env.workbench.click(task.id, command: parts[0] == "select", shift: parts[0] == "extend")
+                    }
+                case "lift":
+                    lift(argument, env: env)
+                case "donefold":
+                    // Today's Done today fold opened or closed, as its button does.
+                    withAnimation(NXMotion.state(env.workbench.style)) { env.workbench.todayShowsDone.toggle() }
+                case "bardate":
+                    // The select bar's Date, as a click on it opens the panel
+                    // (a locked screen's window takes no first click).
+                    env.workbench.openSelectBarDatePanel(env.workbench.selectedVisibleIDs)
+                case "land":
+                    // Dropped where it's held: moved into the list, or planned for the day.
+                    guard let held = env.workbench.reviewLift else { continue }
+                    env.workbench.reviewLift = nil
+                    if let listID = held.listID { env.workbench.move(held.ids, to: listID) }
+                    else if let day = held.day { env.workbench.plan(held.ids, forDay: day) }
+                case "menubar":
+                    // MacMenuBar's panel: "menubar open", "menubar close",
+                    // "menubar field" (its New task takes the keyboard),
+                    // "menubar type <words>", "menubar add", "menubar esc",
+                    // "menubar state <label>".
+                    let pieces = argument.split(separator: " ", maxSplits: 1).map(String.init)
+                    switch pieces.first ?? "" {
+                    case "open": NXMenuBarItem.shared.openPanel()
+                    case "close": NXMenuBarItem.shared.closePanel()
+                    case "type": await NXMenuBarItem.shared.reviewType(pieces.count > 1 ? pieces[1] : "")
+                    case "add": NXMenuBarItem.shared.reviewAdd()
+                    case "field": NXMenuBarItem.shared.reviewFocusField()
+                    case "esc": NXMenuBarItem.shared.reviewEscape()
+                    case "state": NXMenuBarItem.shared.reviewNoteState(pieces.count > 1 ? pieces[1] : "")
+                    default: break
+                    }
                 case "toggle":
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
@@ -98,8 +273,72 @@ enum ReviewScript {
         }
     }
 
+    /// "<x>,<y>[|<list title>|day:<n>]": the selected rows, or the focused
+    /// one, held up at that point as a drag lifts them (or those already
+    /// held, moved there), over the list or the Calendar day n days from
+    /// today; "off" lets them go.
+    static func lift(_ spec: String, env: AppEnvironment) {
+        let workbench = env.workbench
+        let pieces = spec.split(separator: "|", maxSplits: 1).map(String.init)
+        let xy = (pieces.first ?? "").split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
+        guard xy.count == 2 else { workbench.reviewLift = nil; return }
+        // What's held stays held as it moves, onto another page too.
+        let ids = workbench.reviewLift?.ids
+            ?? (workbench.selectedVisibleIDs.isEmpty ? workbench.focusID.map { [$0] } ?? [] : workbench.selectedVisibleIDs)
+        guard !ids.isEmpty else { return }
+        var lift = Workbench.ReviewLift(ids: ids, point: CGPoint(x: xy[0], y: xy[1]))
+        if pieces.count > 1 {
+            let over = pieces[1]
+            if over.hasPrefix("day:"), let offset = Int(over.dropFirst(4)) {
+                lift.day = Calendar.current.date(byAdding: .day, value: offset, to: Calendar.current.startOfDay(for: .now))
+            } else {
+                lift.listID = env.store.allLists(includeArchived: false).first { $0.displayTitle == over }?.id
+            }
+        }
+        workbench.reviewLift = lift
+    }
+
+    /// "[<row title>|]<typed>": the page's new-task row under the row of the
+    /// task with that title (at the top with none), the words typed into it
+    /// a key at a time, and a final "↵" or "⇧↵" pressed.
+    static func newTask(_ spec: String, env: AppEnvironment) async {
+        let pieces = spec.split(separator: "|", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+        let title = pieces.count > 1 ? pieces[0] : "", workbench = env.workbench
+        let kind = BlockKind.task.rawValue
+        let tasks = title.isEmpty ? [] : (try? env.store.context.fetch(FetchDescriptor<Block>(
+            predicate: #Predicate { $0.kindRaw == kind && $0.text == title }))) ?? []
+        workbench.focusID = tasks.first(where: { $0.trashID == nil })?.id
+        workbench.newTask()
+        try? await Task.sleep(for: .milliseconds(600))
+        await write(pieces.last ?? "", env: env)
+    }
+
+    /// Words typed into the open new-task row a key at a time, and a final
+    /// "↵" or "⇧↵" pressed.
+    static func write(_ words: String, env: AppEnvironment) async {
+        let workbench = env.workbench
+        var typed = words
+        let next: NXNewTaskNext? = typed.hasSuffix("⇧↵") ? .details : typed.hasSuffix("↵") ? .another : nil
+        if typed.hasSuffix("⇧↵") { typed.removeLast(2) } else if typed.hasSuffix("↵") { typed.removeLast() }
+        for character in typed {
+            workbench.newTaskDraft.captureText.append(character)
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        if let next {
+            try? await Task.sleep(for: .milliseconds(400))
+            workbench.addNewTask(then: next)
+        }
+    }
+
     private static var window: NSWindow? {
         NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.max { $0.frame.width < $1.frame.width }
+    }
+
+    /// The task window "window <title>" picked, which keys and clicks go to.
+    private static var targetTitle: String?
+    private static var targetWindow: NSWindow? {
+        guard let targetTitle else { return nil }
+        return NSApp.windows.first { $0.isVisible && $0.title == targetTitle }
     }
 
     /// A key, with modifiers before it: "cmd+z", "opt+cmd+s".
@@ -107,7 +346,8 @@ enum ReviewScript {
         // The key window, as a key press goes: the Quick Add panel when it's
         // up, or the sheet over the main window (with the screen locked, no
         // window is key).
-        guard let window = NSApp.windows.first(where: \.isKeyWindow) ?? window.map({ $0.attachedSheet ?? $0 }) else { return }
+        guard let window = targetWindow ?? NSApp.windows.first(where: \.isKeyWindow) ?? window.map({ $0.attachedSheet ?? $0 })
+        else { return }
         var parts = spec.count > 1 ? spec.split(separator: "+").map(String.init) : [spec]
         let name = parts.count > 1 ? parts.removeLast() : spec
         var flags: NSEvent.ModifierFlags = []
@@ -149,7 +389,8 @@ enum ReviewScript {
     }
 
     private static func pointer(_ point: CGPoint, types: [NSEvent.EventType]) {
-        guard let window = NSApp.windows.first(where: \.isKeyWindow) ?? window, let content = window.contentView else { return }
+        guard let window = targetWindow ?? NSApp.windows.first(where: \.isKeyWindow) ?? window,
+              let content = window.contentView else { return }
         let location = NSPoint(x: point.x, y: content.frame.height - point.y)
         let screen = window.convertPoint(toScreen: location)
         if let main = NSScreen.screens.first {

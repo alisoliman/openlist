@@ -13,44 +13,11 @@ struct SpokenTask: Identifiable {
     var snapshot: CaptureSnapshot
     /// A list the speaker named; nil files it where the capture is aimed.
     var listID: UUID?
-    /// The words its day, time and repeat were read from, for `line`.
-    var whenText: String?
-
-    /// The task as a capture line, to edit as typed text: its title, the
-    /// words its date was read from, then its labels, priority and estimate
-    /// as tokens, which the capture card tints and reads back the same way.
-    var line: String {
-        var parts = [snapshot.title]
-        if let whenText, !whenText.isEmpty { parts.append(whenText) }
-        parts += snapshot.labels.filter { !$0.contains(" ") }.map { "#" + $0 }
-        switch snapshot.priority {
-        case .high: parts.append("!high")
-        case .medium: parts.append("!med")
-        case .low: parts.append("!low")
-        case .none: break
-        }
-        let minutes = snapshot.estimateMinutes
-        if minutes > 0 { parts.append(minutes % 60 == 0 ? "~\(minutes / 60)h" : "~\(minutes)m") }
-        return parts.joined(separator: " ")
-    }
 }
 
 extension SpokenTask {
-    /// Whether `line`, typed into the capture field, saves this same task.
-    /// The capture puts a single heard task there, to edit before Add; one
-    /// that wouldn't read back the same (a title holding a date's words, or
-    /// dates the capture isn't reading) stays a row instead.
-    func fitsField(parsesDates: Bool, reference: Date) -> Bool {
-        let back = CaptureParse(line, parsesDates: parsesDates, reference: reference).snapshot()
-        return back.title == snapshot.title && back.date == snapshot.date && back.includesTime == snapshot.includesTime
-            && back.recurrence == snapshot.recurrence && Set(back.labels) == Set(snapshot.labels)
-            && back.priority == snapshot.priority && back.estimateMinutes == snapshot.estimateMinutes
-    }
-}
-
-extension SpokenTask {
-    /// Chips for what Add saves, as a capture card shows a typed task's: its
-    /// day, time, repeat, labels, priority and estimate.
+    /// Chips for what Add saves: its day, time, repeat, labels, flag and
+    /// estimate.
     func chips(now: Date = .now) -> [CaptureChip] {
         var chips: [CaptureChip] = []
         if let date = snapshot.date {
@@ -62,7 +29,8 @@ extension SpokenTask {
         }
         for label in snapshot.labels { chips.append(CaptureChip(id: "label-\(label)", kind: .label, label: label)) }
         if snapshot.priority != .none {
-            chips.append(CaptureChip(id: "priority", kind: .priority(snapshot.priority), label: snapshot.priority.title))
+            // Saved as the one flag, whatever level was said.
+            chips.append(CaptureChip(id: "priority", kind: .priority(snapshot.priority), label: "Flagged"))
         }
         let minutes = snapshot.estimateMinutes
         if minutes > 0 {
@@ -135,7 +103,10 @@ enum SpokenCapture {
     static func task(from said: String, title: String? = nil, ownWords: String? = nil, when: String? = nil,
                      vocabulary: Vocabulary, reference: Date) -> SpokenTask? {
         let cues = cues(in: said, vocabulary: vocabulary)
-        let parse = CaptureParse(spokenTimes(cues.remainder), parsesDates: true, reference: reference)
+        // "Due Sunday": the day it must be done by, apart from its day.
+        var remainder = spokenTimes(cues.remainder)
+        let deadline = SpokenText.takeDeadline(from: &remainder, reference: reference)
+        let parse = CaptureParse(remainder, parsesDates: true, reference: reference)
         var schedule = parse.schedule
         var whenWords = parse.marks.filter { [.date, .time, .repeatRule].contains($0.kind) }
             .map { $0.raw.trimmingCharacters(in: CharacterSet(charactersIn: ".,")) }
@@ -148,8 +119,9 @@ enum SpokenCapture {
         }
         var name = tidyTitle(title.map { without(whenWords, in: $0, reference: reference) } ?? parse.title)
         if title != nil, let ownWords {
-            let own = tidyTitle(CaptureParse(spokenTimes(Self.cues(in: ownWords, vocabulary: vocabulary).remainder),
-                                             parsesDates: true, reference: reference).title)
+            var ownRemainder = spokenTimes(Self.cues(in: ownWords, vocabulary: vocabulary).remainder)
+            _ = SpokenText.takeDeadline(from: &ownRemainder, reference: reference)
+            let own = tidyTitle(CaptureParse(ownRemainder, parsesDates: true, reference: reference).title)
             let short = words(name), long = words(own)
             if long.count > short.count, long.starts(with: short) { name = own }
         }
@@ -162,14 +134,16 @@ enum SpokenCapture {
             includesTime: schedule?.includesTime ?? false,
             recurrence: schedule?.recurrence,
             labels: labels,
-            priority: cues.priority ?? parse.priority ?? .none,
+            // Only urgency flags it (`flags`): "not urgent", "no rush" or a
+            // low priority leave the title, and the task unflagged.
+            priority: SpokenCapture.flags(cues.priority) ? .high : parse.isFlagged ? parse.priority ?? .none : .none,
             estimateMinutes: cues.estimateMinutes ?? parse.estimateMinutes ?? 0,
             isSomeday: schedule?.isSomeday ?? false,
             isEvening: schedule?.isEvening ?? false,
-            isFlagged: cues.priority != nil || parse.isFlagged,
+            isFlagged: SpokenCapture.flags(cues.priority) || parse.isFlagged,
+            deadline: deadline.map { Calendar.current.startOfDay(for: $0) },
             source: .voice)
-        return SpokenTask(snapshot: snapshot, listID: cues.listID,
-                          whenText: whenWords.isEmpty ? nil : whenWords.joined(separator: " "))
+        return SpokenTask(snapshot: snapshot, listID: cues.listID)
     }
 
     /// A model's title without the day and time it was asked to leave out
@@ -214,6 +188,12 @@ enum SpokenCapture {
 
     private static let predicate = #"(?:(?:it'?s|it\s+is|this\s+is|that'?s|make\s+it|mark\s+it(?:\s+as)?|flag\s+it(?:\s+as)?)\s+)"#
     private static let intensifier = #"(?:(?:very|really|super|extremely|quite)\s+)"#
+
+    /// Whether what was said about a task's urgency flags it: urgent,
+    /// important, a high priority. Openlist has one flag and no levels, so
+    /// "not urgent", "no rush" and a low or medium priority are only taken
+    /// out of the title.
+    static func flags(_ priority: TaskPriority?) -> Bool { priority == .high }
 
     /// Low first, so "not urgent" is low rather than urgent.
     private static let priorityPatterns: [(TaskPriority, String)] = [
@@ -361,8 +341,10 @@ enum SpokenCapture {
     }
 
     /// The list `spoken` names: the same name, or the one list whose name
-    /// contains it or is contained in it, singular or plural.
-    static func list(named spoken: String?, in lists: [(id: UUID, name: String)]) -> UUID? {
+    /// contains it or is contained in it, singular or plural. `exactly`
+    /// takes only the same name, singular or plural: "call mom at home" isn't
+    /// Home.
+    static func list(named spoken: String?, in lists: [(id: UUID, name: String)], exactly: Bool = false) -> UUID? {
         guard let spoken else { return nil }
         let heard = folded(spoken)
         guard heard.count >= 2 else { return nil }
@@ -372,6 +354,7 @@ enum SpokenCapture {
         if let exact = lists.first(where: { folded($0.name) == heard || stem(folded($0.name)) == stem(heard) }) {
             return exact.id
         }
+        if exactly { return nil }
         guard heard.count >= 3 else { return nil }
         let near = lists.filter {
             let name = folded($0.name)
@@ -580,16 +563,18 @@ extension Store {
     /// gets `undatedDay` (Today's capture makes one due today), and every
     /// task gets `labels` too (a label screen's own). A failure stops there,
     /// with the tasks before it saved and it and the rest returned unsaved.
-    func saveSpokenTasks(_ tasks: [SpokenTask], destinationID: UUID?, undatedDay: Date? = nil,
+    func saveSpokenTasks(_ tasks: [SpokenTask], destinationID: UUID?, undatedDay: Date? = nil, undatedEvening: Bool = false,
                          labels: [String] = [], calendar: Calendar = .current) -> SpokenSave {
         var result = SpokenSave()
         for (index, task) in tasks.enumerated() {
             let named = task.listID.flatMap { list(id: $0) }.flatMap { $0.isEffectivelyArchived ? nil : $0 }
             let destination = named?.id ?? destinationID
             var snapshot = task.snapshot
-            if snapshot.date == nil, let undatedDay {
+            // A task said for someday stays there; the row's day is for the rest.
+            if snapshot.date == nil, !snapshot.isSomeday, let undatedDay {
                 snapshot.date = calendar.startOfDay(for: undatedDay)
                 snapshot.includesTime = false
+                snapshot.isEvening = undatedEvening
             }
             for label in labels where !snapshot.labels.contains(label) { snapshot.labels.append(label) }
             let folded = (list(id: destination) ?? inboxList()).map { foldedSections(atEndOf: $0.id) } ?? []

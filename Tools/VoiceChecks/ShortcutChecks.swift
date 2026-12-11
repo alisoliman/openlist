@@ -88,17 +88,8 @@ func runVoiceShortcutChecks() {
     check(QuickCaptureHotKey.route(signature: signature, identifier: 2) == .voice, "Voice Carbon events have their own route")
     check(QuickCaptureHotKey.route(signature: signature, identifier: 3) == nil
           && QuickCaptureHotKey.route(signature: 0, identifier: 1) == nil, "Unrelated hotkey events are never consumed")
-    check(QuickCaptureHotKey.Route.typed.request == nil, "Typed hotkeys keep the existing plain Quick Add request")
-    check(QuickCaptureHotKey.Route.voice.request == QuickCaptureRequest(listens: true), "Voice hotkeys request listening in the floating panel")
-
-    let voice = QuickCaptureRequest(listens: true)
-    check(voice.shouldStartListening(hasDraft: false, isActive: false), "A new floating voice capture starts listening")
-    check(!voice.shouldStartListening(hasDraft: true, isActive: false), "Retriggering resumes a typed or spoken draft instead of overwriting it")
-    check(!voice.shouldStartListening(hasDraft: false, isActive: true), "Retriggering cannot stop or restart an active recording")
-    check(!QuickCaptureRequest().shouldStartListening(hasDraft: false, isActive: false), "Typed Quick Add never starts listening")
     let now = Date.now
-    check(voice.keepsDraft(hasDraft: true, keptUntil: now.addingTimeInterval(-1), now: now),
-          "A voice retrigger never discards a draft just because its usual retention timer expired")
-    check(!QuickCaptureRequest().keepsDraft(hasDraft: true, keptUntil: now.addingTimeInterval(-1), now: now),
+    check(QuickCaptureRequest().keepsDraft(keptUntil: now.addingTimeInterval(60), now: now)
+          && !QuickCaptureRequest().keepsDraft(keptUntil: now.addingTimeInterval(-1), now: now),
           "The typed Quick Add retention policy stays unchanged")
 }

@@ -167,7 +167,7 @@ struct ReminderPicker: View {
         guard let dueDate = block.dueDate else { return nil }
         let base = block.includesTime
             ? dueDate
-            : calendar.date(bySettingHour: 9, minute: 0, second: 0, of: dueDate) ?? dueDate
+            : calendar.date(bySettingHour: MorningNotice.hour, minute: 0, second: 0, of: dueDate) ?? dueDate
         return offset.date(from: base, calendar: calendar)
     }
 
@@ -183,7 +183,7 @@ struct ReminderPicker: View {
         let isOn = isCurrent(offset)
         // An offset that has already passed, as on an overdue task, would never ring.
         let passed = !isOn && (offsetDate(offset).map { $0 <= .now } ?? false)
-        return NXInspectorPill(isOn: isOn) {
+        return NXPickerPill(isOn: isOn) {
             // Choosing the current time again saves nothing, as in Repeat;
             // at the due time it would pin a reminder of its own there.
             guard !isCurrent(offset), let date = offsetDate(offset), date > .now else { return }

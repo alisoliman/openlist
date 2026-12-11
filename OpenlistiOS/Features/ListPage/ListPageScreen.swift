@@ -10,7 +10,8 @@ import SwiftUI
 /// ⋯ in glass circles; its progress ring in its colour beside its name; its
 /// summary; then its document straight on the page, headings and tasks with
 /// subtasks under their task, the done ones folded under "N done", and the
-/// lists inside it as white cards. ⋯ selects many, renames, sorts,
+/// lists inside it as white cards; empty, where its first task goes
+/// (`PhoneEmptyList`, `ListEmptyState`). ⋯ selects many, renames, sorts,
 /// archives or trashes it, trashing at once with Undo, as its long-press
 /// menu on Lists does. The ring, like the menu's Icon & colour, changes the
 /// list's colour.
@@ -24,7 +25,7 @@ struct ListPageScreen: View {
     @State private var showsDone: Bool?
     @State private var renaming = false
     @State private var name = ""
-    @State private var namesChild = false
+    @State private var makesChild = false
     @State private var editsAppearance = false
     @State private var activeSection: UUID?
     @State private var sectionDrafts: [UUID: String] = [:]
@@ -70,9 +71,12 @@ struct ListPageScreen: View {
                     }
                 } trailing: {
                     if let list {
-                        OLRoundButton("square.and.arrow.up", label: "Share", identifier: "list.share") {
-                            sharing = ShareItem(text: (try? MarkdownExporter.markdown(for: list, store: env.store))
-                                ?? list.displayTitle)
+                        // Nothing to share yet on an empty list (`PhoneEmptyList`).
+                        if !isEmpty {
+                            OLRoundButton("square.and.arrow.up", label: "Share", identifier: "list.share") {
+                                sharing = ShareItem(text: (try? MarkdownExporter.markdown(for: list, store: env.store))
+                                    ?? list.displayTitle)
+                            }
                         }
                         menu(list, document: document) { OLRoundGlyph(symbol: "ellipsis") }
                     }
@@ -92,9 +96,10 @@ struct ListPageScreen: View {
                         .padding(.horizontal, OLMetrics.contentInset)
                         .padding(.top, 14)
                         .accessibilityIdentifier("list.summary")
-                } else if !offersSteps {
+                } else if !offersSteps, !isEmpty || list?.isEffectivelyArchived == true {
                     // While steps are on offer the offer says what's here
-                    // (`PhoneDraft`), not "Empty".
+                    // (`PhoneDraft`), and an empty list's page says so under
+                    // its New task row (`PhoneEmptyList`).
                     Text(Self.figuresLine(open: page.openCount, total: figures.total,
                                           archived: list?.isEffectivelyArchived == true))
                         .font(OLFont.meta)
@@ -109,21 +114,24 @@ struct ListPageScreen: View {
                 ListSuggestedSteps(list: list)
             }
             if isEmpty && !offersSteps {
-                let archived = list?.isEffectivelyArchived == true
-                // Archived, it offers its way back; a list archived with its
-                // parent comes back with the parent, as on the Mac.
-                let unarchives = archived && list?.isArchived == true
-                OLSkeletonState(.rows(3), title: "Nothing here yet",
-                                message: archived ? "This list is archived." : "Tasks you add to this list show here.",
-                                actionTitle: archived ? (unarchives ? "Unarchive" : nil) : "Add a task") {
-                    if !archived { navigator.open(.capture(CaptureRequest(listID: listID))) }
-                    else if let list { env.actions.setArchived(false, for: list) }
+                if list?.isEffectivelyArchived == true {
+                    // Archived, it offers its way back; a list archived with
+                    // its parent comes back with the parent, as on the Mac.
+                    OLSkeletonState(.rows(3), title: "Nothing here yet", message: "This list is archived.",
+                                    actionTitle: list?.isArchived == true ? "Unarchive" : nil) {
+                        if let list { env.actions.setArchived(false, for: list) }
+                    }
+                    .padding(.top, 28)
+                } else {
+                    // Where its first task goes (`PhoneEmptyList`).
+                    ListEmptyState { navigator.open(.capture(CaptureRequest(listID: listID))) }
+                        .padding(.top, 24)
                 }
-                .padding(.top, 28)
             }
             if !items.isEmpty {
                 documentCard(document, items: items)
             }
+            PhoneOfflineLine()
             if !page.completed.isEmpty {
                 OLQuietFold("\(page.completed.count) done", identifier: "list.done",
                             isExpanded: Binding(get: { doneOpen }, set: { showsDone = $0 })) {
@@ -161,13 +169,8 @@ struct ListPageScreen: View {
             Button("Rename") { if let list { env.actions.rename(list, to: name) } }
                 .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
-        .alert("New list inside", isPresented: $namesChild) {
-            TextField("Name", text: $name)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") {
-                if let list, let child = env.actions.createList(named: name, under: list) { navigator.open(.list(child.id)) }
-            }
-            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .sheet(isPresented: $makesChild) {
+            if let list { NewListSheet(parent: list, lists: library.lists) { navigator.open(.list($0.id)) } }
         }
         .sheet(isPresented: $editsAppearance) {
             if let list { ListAppearanceSheet(list: list) }
@@ -175,7 +178,7 @@ struct ListPageScreen: View {
         // Somewhere else taking the screen takes its questions with it.
         .onChange(of: env.navigator.arrivals) {
             renaming = false
-            namesChild = false
+            makesChild = false
             editsAppearance = false
             activeSection = nil
         }
@@ -315,9 +318,9 @@ struct ListPageScreen: View {
             }
             .pickerStyle(.menu)
             if !list.isSystemInbox {
-                Button("New list inside", systemImage: "plus.square.on.square") {
-                    name = ""
-                    namesChild = true
+                // An archived list takes no new lists inside it.
+                if !list.isEffectivelyArchived {
+                    Button("New list inside", systemImage: "plus.square.on.square") { makesChild = true }
                 }
                 Divider()
                 // Gone to Trash, its page goes back to where it came from.

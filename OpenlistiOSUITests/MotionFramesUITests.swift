@@ -90,11 +90,107 @@ final class MotionFramesUITests: XCTestCase {
         }
     }
 
-    private func launch(reducesMotion: Bool = false) -> XCUIApplication {
-        let app = XCUIApplication.reviewSession()
+    /// First launch: the ring fills to two thirds and the lines rise in one
+    /// after another; Start hands over to Today. With Reduce Motion, fades.
+    func testWelcomeAppearsAndHandsOver() throws {
+        for reduces in [false, true] {
+            let suffix = reduces ? "-reduce-motion" : ""
+            let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "welcome"])
+            if reduces { app.launchArguments += ["-settings.reducesMotion", "YES"] }
+            app.launch()
+            let start = Date()
+            frames("welcome-in\(suffix)", since: start, for: 2.0)
+            XCTAssertTrue(app.buttons["welcome.start"].waitForExistence(timeout: 10))
+            let tap = Date()
+            app.buttons["welcome.start"].tap()
+            frames("welcome-start\(suffix)", since: tap, for: 1.0)
+        }
+    }
+
+    /// The day's last task finished: after its undo window it slides away,
+    /// and All done's ring fills as its words rise in.
+    func testAllDoneFillsAsTheLastTaskFinishes() throws {
+        for reduces in [false, true] {
+            let app = launch(route: "all-done:last", reducesMotion: reduces)
+            let tick = app.buttons["Complete Pay the ryokan deposit"]
+            XCTAssertTrue(tick.waitForExistence(timeout: 10))
+            let start = Date()
+            tick.tap()
+            Thread.sleep(forTimeInterval: 4.2)
+            frames(reduces ? "all-done-reduce-motion" : "all-done", since: start, for: 2.5)
+        }
+    }
+
+    /// New list: the sheet comes up over the keyboard, the ring under a
+    /// picked colour slides to it, and ✓ fills once there's a name; the
+    /// empty list it opens fades its row and words in.
+    func testNewListAndTheEmptyListItOpens() throws {
+        for reduces in [false, true] {
+            let suffix = reduces ? "-reduce-motion" : ""
+            let app = launch(route: "lists", reducesMotion: reduces, screen: "screen.lists")
+            var start = Date()
+            app.buttons["lists.new"].tap()
+            frames("new-list-in\(suffix)", since: start, for: 1.0)
+            let name = app.textFields["newList.name"]
+            XCTAssertTrue(name.waitForExistence(timeout: 5))
+            name.typeText("Garden")
+            start = Date()
+            app.buttons["newList.colour.pink"].tap()
+            frames("new-list-colour\(suffix)", since: start, for: 0.8)
+            start = Date()
+            app.buttons["newList.create"].tap()
+            frames("empty-list-in\(suffix)", since: start, for: 1.5)
+        }
+    }
+
+    // MARK: When things don't work (MacStates)
+
+    /// "Changed on two devices" rising on Today, a version picked (the
+    /// ring fills), then Keep selected settling it; and with Reduce Motion.
+    func testConflictPickedAndKept() throws {
+        for reduces in [false, true] {
+            let app = launch(reducesMotion: reduces, environment: ["OpenlistOpenRoute": "conflict"], screen: "states.conflict")
+            let suffix = reduces ? "-reduce-motion" : ""
+            let start = Date()
+            app.buttons["states.conflict.local"].tap()
+            frames("states-conflict-pick" + suffix, since: start, for: 1.0)
+            let kept = Date()
+            app.buttons["states.conflict.keep"].tap()
+            frames("states-conflict-keep" + suffix, since: kept, for: 1.6)
+        }
+    }
+
+    /// The + held with the microphone off: "Openlist can't hear you" rises
+    /// in Voice's place; and with Reduce Motion.
+    func testMicrophoneOffRises() throws {
+        for reduces in [false, true] {
+            let app = launch(reducesMotion: reduces, environment: ["OpenlistMicrophone": "off"])
+            let start = Date()
+            app.buttons["dock.capture"].press(forDuration: 0.9)
+            frames("states-mic-off" + (reduces ? "-reduce-motion" : ""), since: start, for: 1.6)
+        }
+    }
+
+    /// The Calendar before it's allowed: the grey blocks settle in one after
+    /// another; with Reduce Motion they fade.
+    func testCalendarBlocksSettle() throws {
+        for reduces in [false, true] {
+            let app = launch(reducesMotion: reduces, environment: ["OpenlistReviewMeetings": "NO", "OpenlistOpenRoute": "lists"],
+                             screen: "screen.lists")
+            let start = Date()
+            app.dock("calendar").tap()
+            frames("states-calendar" + (reduces ? "-reduce-motion" : ""), since: start, for: 1.4)
+        }
+    }
+
+    private func launch(route: String? = nil, reducesMotion: Bool = false, environment: [String: String] = [:],
+                        screen: String = "screen.today") -> XCUIApplication {
+        var environment = environment
+        if let route { environment["OpenlistOpenRoute"] = route }
+        let app = XCUIApplication.reviewSession(environment: environment)
         if reducesMotion { app.launchArguments += ["-settings.reducesMotion", "YES"] }
         app.launch()
-        app.waitForScreen("screen.today", timeout: 45)
+        app.waitForScreen(screen, timeout: 45)
         return app
     }
 

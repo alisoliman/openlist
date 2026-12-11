@@ -49,19 +49,6 @@ struct ChangeEntry: Identifiable, Equatable {
     var batch: Int
 }
 
-/// A capture draft put aside by a click away, to come back on the same page.
-struct StashedCapture {
-    var text: String
-    var listID: UUID?
-    var forToday: Bool
-    var labelID: UUID?
-    var route: AppRoute
-    var at: Date
-    var spokenTasks: [SpokenTask] = []
-    var note = ""
-    var assist = CaptureAssist()
-}
-
 /// Interaction state for the Next interface.
 ///
 /// Models live in SwiftData; this holds only what the design animates or
@@ -86,7 +73,7 @@ final class Workbench {
         didSet {
             visibleRoute = navigator.route
             // A row that leaves the screen leaves the selection, so the
-            // selection bar never counts rows its buttons can't reach.
+            // select bar never counts rows its buttons can't reach.
             if !selection.isEmpty, !selection.isSubset(of: visibleIDs) { selection.formIntersection(visibleIDs) }
         }
     }
@@ -110,11 +97,16 @@ final class Workbench {
     var todayFlaggedOnly = false
     /// Today leaves out what's done today.
     var todayHidesDone = false
-    /// Asks Today's composer to take the keyboard (⌘N on Today).
-    var composerFocusRequest = 0
-    /// A question asked in Today's composer and its answer, which Esc puts
-    /// away wherever the keyboard is.
-    let composerAsk = NXComposerAsk()
+    /// Today's Done today fold, opened: its rows are drawn and walked.
+    var todayShowsDone = false
+    /// The new-task row open where you are (MacNewTask), and what it types
+    /// into, kept between rows (`NextNewTask`).
+    var newTaskRow: NXNewTaskRow?
+    @ObservationIgnored lazy var newTaskDraft = NXNewTaskDraft(store: store, settings: settings)
+    /// A question asked of Openlist in ⌘K, and its answer there (`NextAsk`).
+    let ask = NXAsk()
+    /// List ▸ Icon & Colour… or Add Description, for the list page on show.
+    var listPageRequest: NXListPageRequest?
     #if DEBUG
     /// The row a review script's pointer rests on, which Today's rows take
     /// as hovered (Services/ReviewScript.swift), as a locked screen has no pointer.
@@ -126,6 +118,16 @@ final class Workbench {
         let start: Date
     }
     var reviewDrop: ReviewDrop?
+    /// Rows a review script holds up as a drag lifts them (MacDragSelect):
+    /// the card at a point in the window, over a list in the sidebar or a
+    /// Calendar day, which draw themselves as the drop target.
+    struct ReviewLift: Equatable {
+        var ids: [UUID]
+        var point: CGPoint
+        var listID: UUID?
+        var day: Date?
+    }
+    var reviewLift: ReviewLift?
     #endif
 
     // MARK: Row feedback
@@ -229,10 +231,8 @@ final class Workbench {
     }
     /// The Completed groups' shared fold; nil until the user folds one.
     var completedFold: NXCompletedFold?
-    var calendarDays = 7
-    /// Whether this launch's Calendar has opened and chosen its range
-    /// (`NextCalendarScreen.chooseRange`).
-    @ObservationIgnored var calendarRangeChosen = false
+    /// The Calendar always shows seven days, as the design's does.
+    let calendarDays = 7
     /// A day the Calendar shows its range from instead of today: stepped to,
     /// or where Plan put a task. Nil follows today, as does one set on an
     /// earlier day (`calendarStart(now:)`).
@@ -244,36 +244,12 @@ final class Workbench {
     var tasksStatus: TasksStatusFilter = .open
     var tasksGrouping: TasksGroupingMode = .list
     var tasksQuery = ""
-    /// Sentence mode: the lists picked in "in [all lists▾]" and the title filter.
-    var tasksListFilter: Set<UUID> = []
-    var tasksTitleFilter = ""
     /// Whether the query field on Tasks has keyboard focus (drives its popover).
     var tasksQueryFocused = false
-    /// The sentence-bar menu open on Tasks, if any; Esc closes it first.
-    var tasksMenu: NXTasksMenu?
     /// The hours a list's menu asked to edit, which Settings opens in view.
     var settingsHours: AvailabilityCategory?
     /// A pane asked of the Settings window, which it opens on.
     var settingsPane: NXSettingsTab?
-    var captureOpen = false
-    var captureText = ""
-    /// What a capture closed by a click away held, all it was aimed at, the
-    /// page it was on, and when.
-    @ObservationIgnored var stashedCapture: StashedCapture?
-    var captureListID: UUID?
-    var captureForToday = false
-    /// The label screen capture opened on; the new task gets that label.
-    var captureLabelID: UUID?
-    /// Why Return couldn't add the capture, on its card until the text changes.
-    var captureNotice: NXCaptureNotice?
-    /// Tasks heard by voice on the capture card, or pasted as lines, which Return adds.
-    var spokenTasks: [SpokenTask] = []
-    /// The note written under the capture's task.
-    var captureNote = ""
-    /// The capture's note line, the words it keeps as text, and its suggestions.
-    var captureAssist = CaptureAssist()
-    /// The capture card's voice capture.
-    let voice = VoiceCapture()
     var paletteQuery = ""
     var paletteIndex = 0
     var searchQuery = ""
@@ -281,6 +257,8 @@ final class Workbench {
     var searchIncludesCompleted = false
     /// ⌘K's Move to list…: the panel lists the lists to move the selected task into.
     var commandPicksList = false
+    /// ⌘K opens straight into Move to list…, as L and the select bar's Move open it.
+    @ObservationIgnored var commandOpensMove = false
     /// The task a list page has opened into its white card (MacList), with
     /// its note and steps; nil with every row closed.
     var expandedTaskID: UUID?
@@ -290,7 +268,7 @@ final class Workbench {
     // MARK: Files
 
     /// How many files each task has being copied in, once that has taken a
-    /// moment: the inspector's Files shows them as "Attaching…" meanwhile.
+    /// moment: the details' files show them as "Attaching…" meanwhile.
     var attaching: [UUID: Int] = [:]
     /// The Markdown export being written, with its progress and Cancel.
     var export: NXExport?
@@ -312,20 +290,12 @@ final class Workbench {
     /// When a note was last asked to take the keyboard, which it does a
     /// moment later, for the keys typed in between.
     @ObservationIgnored private(set) var noteWritingRequestedAt: Date?
-    /// The inspector's note has the keyboard, where ⌘↩ finishes it as it
+    /// The details card's note has the keyboard, where ⌘↩ finishes it as it
     /// finishes the list document's.
-    var isWritingInspectorNote = false
-    /// The inspected task fills the main pane in place of the screen, until
-    /// it's put back, the details close or another screen shows.
-    var isTaskPageOpen = false
-    /// The task the inspector's Add subtask is for, until its list's document
-    /// is on show to write the new line.
-    @ObservationIgnored var pendingSubtaskParentID: UUID? {
-        didSet { if pendingSubtaskParentID != nil { subtaskRequestedAt = .now } }
-    }
-    /// When Add subtask last went to open the task's list, for the keys
-    /// typed before the new line shows.
-    @ObservationIgnored private(set) var subtaskRequestedAt: Date?
+    var isWritingDetailsNote = false
+    /// The details card was clicked last, rather than the page: D, ⌫ and
+    /// ⌘↩ act on its task, D opening the date panel from its date chip.
+    var detailsHaveKeys = false
     /// A list just made, whose title takes the keyboard once its page shows.
     @ObservationIgnored var namingListID: UUID?
     /// A section just made, whose name field the sidebar opens.
@@ -335,35 +305,13 @@ final class Workbench {
     private static let retiredOpenNotesKey = "nextOpenNotes"
     private static let sidebarHiddenKey = "nextSidebarHidden"
     private static let sidebarFoldsKey = "nextSidebarFolds"
-    private static let detailsWidthKey = "nextDetailsWidth"
+    /// Where an older build kept the width the details were dragged to.
+    private static let retiredDetailsWidthKey = "nextDetailsWidth"
     private static func isSidebarGroup(_ key: String) -> Bool { key.hasPrefix("sec-") }
 
-    /// The inspector's Add subtask, as the design's: goes to the task's list
-    /// document, opening it if needed, where the task unfolds and a new
-    /// subtask line at the end of its subtasks takes the caret. The Inbox
-    /// shows as its document from then on, the one place it has to write it.
-    func addSubtask(to id: UUID) {
-        guard let task = store.block(id: id), task.isTask, let list = store.list(id: task.listID) else { return }
-        document?.commitLine()
-        // The new line is written in the list, which the page would cover.
-        isTaskPageOpen = false
-        if let document, document.document.listID == list.id {
-            document.appendSubtask(to: id)
-            return
-        }
-        if list.id == navigator.inboxListID, navigator.listViewMode(for: list.id) != .document {
-            navigator.setListViewMode(.document, for: list.id)
-        }
-        pendingSubtaskParentID = id
-        go(route(for: list))
-        // Only that list's document takes it up; kept for a later one, it
-        // would write a line nobody asked for then.
-        if navigator.documentListID != list.id { pendingSubtaskParentID = nil }
-    }
-
-    /// ⇧↩, Edit Note or Add Note: the task's details open beside the screen,
-    /// or stay as the page they are, and its note takes the keyboard, the
-    /// caret at its end. The note is never written in the row.
+    /// ⇧↩, Edit Note or Add Note: the task's details card opens beside the
+    /// screen, and its note takes the keyboard, the caret at its end. The
+    /// note is never written in the row.
     func writeNote(_ id: UUID) {
         guard let task = store.block(id: id), task.isTask else { return }
         NXDocumentEditing.end()
@@ -372,38 +320,13 @@ final class Workbench {
         noteWritingRequest = id
     }
 
-    /// Space: shows the focused task's details beside the screen, or hides
-    /// them again, as Quick Look does in Finder.
-    func toggleDetails(_ id: UUID) {
-        if navigator.openTaskID == id {
-            navigator.closeTask()
-        } else {
-            inspect(id)
-        }
-    }
-
     /// View ▸ Hide Sidebar, kept on this Mac. The shell also folds the
-    /// sidebar away while a narrow window shows the inspector; either one
+    /// sidebar away while a narrow window shows the details card; either one
     /// hides it.
     var isSidebarHidden = false {
         didSet { if isSidebarHidden != oldValue { defaults?.set(isSidebarHidden, forKey: Self.sidebarHiddenKey) } }
     }
     var isSidebarFoldedForRoom = false
-    /// The details' width beside the screen, as it was last dragged, kept
-    /// on this Mac.
-    var detailsWidth = Workbench.defaultDetailsWidth {
-        didSet {
-            let clamped = Self.clampedDetailsWidth(detailsWidth)
-            // Set within its own observer, it isn't observed again.
-            if clamped != detailsWidth { detailsWidth = clamped }
-            if detailsWidth != oldValue { defaults?.set(Double(detailsWidth), forKey: Self.detailsWidthKey) }
-        }
-    }
-    static let defaultDetailsWidth: CGFloat = 520
-    static let detailsWidths: ClosedRange<CGFloat> = 420...720
-    static func clampedDetailsWidth(_ width: CGFloat) -> CGFloat {
-        min(max(width.rounded(), detailsWidths.lowerBound), detailsWidths.upperBound)
-    }
     /// Shown again by hand: it stays, even where a narrow window would fold
     /// it for room, until the details close or the window has the room again.
     var isSidebarKeptOverRoom = false
@@ -452,9 +375,19 @@ final class Workbench {
     /// The log batches that report completions made outside Next's rows,
     /// which never stand for one of Next's own saved late.
     @ObservationIgnored var outsideCompletionBatches: Set<Int> = []
+    /// Where the library's changes are undone: `sharedUndo` in the app, a
+    /// manager of their own in the checks.
     @ObservationIgnored weak var undoManager: UndoManager? {
-        didSet { if oldValue !== undoManager { observeUndo() } }
+        didSet {
+            guard oldValue !== undoManager else { return }
+            observeUndo()
+            // Undo's name and state read the new one.
+            undoRevision += 1
+        }
     }
+    /// The app's one Undo, kept here so it outlives any window: the main
+    /// window and the tasks' own windows all undo from it (`NXSharedUndo`).
+    @ObservationIgnored let sharedUndo = UndoManager()
     @ObservationIgnored private var batchCounter = 0
     /// The newest batch Clear all activity history took out of the log.
     @ObservationIgnored private var clearedBatch = 0
@@ -484,6 +417,9 @@ final class Workbench {
     /// Opens the Settings window (Openlist ▸ Settings…), set by the main
     /// window, which has SwiftUI's action for it.
     @ObservationIgnored var openSettingsWindow: (() -> Void)?
+    /// Opens a task in a window of its own (the details' Open in new
+    /// window), set by the main window, which has SwiftUI's action for it.
+    @ObservationIgnored var openTaskWindow: ((UUID) -> Void)?
     /// The page's large title has scrolled up out of sight, so the toolbar
     /// names the page in its place.
     var pageTitleScrolledAway = false
@@ -507,17 +443,20 @@ final class Workbench {
         self.settings = settings
         self.calendar = calendar
         self.defaults = defaults
+        undoManager = sharedUndo
         // Notes no longer show under their tasks.
         defaults?.removeObject(forKey: Self.retiredOpenNotesKey)
-        if let width = defaults?.object(forKey: Self.detailsWidthKey) as? Double {
-            detailsWidth = Self.clampedDetailsWidth(CGFloat(width))
-        }
+        // The details card has the design's width.
+        defaults?.removeObject(forKey: Self.retiredDetailsWidthKey)
         // The sidebar as this Mac left it, hidden or with its groups folded.
         if restoresSidebar {
             isSidebarHidden = defaults?.bool(forKey: Self.sidebarHiddenKey) ?? false
             collapsedGroups = Set((defaults?.stringArray(forKey: Self.sidebarFoldsKey) ?? []).filter(Self.isSidebarGroup))
         }
         watchWork()
+        // `didSet` doesn't run in init, and the windows hand back this same
+        // manager, so its Undo's name and state are watched from here.
+        observeUndo()
         // As Openlist quits, Focus is kept, to come back in the menu bar.
         focusQuitObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil,
                                                                    queue: .main) { [weak self] _ in
@@ -548,11 +487,9 @@ final class Workbench {
             accentChoice: .neutral,
             // The 2030 design's motion, five-second Undo, row spacing and
             // titles, whatever an older build's Display settings saved.
-            motion: reduced ? 0.4 : NextMotion.restrained.scale,
+            motion: reduced ? 0.4 : 0.6,
             slides: !reduced,
-            dwell: 5,
-            compact: false,
-            serifTitles: false
+            dwell: 5
         )
     }
 
@@ -564,14 +501,17 @@ final class Workbench {
     // MARK: Targets
 
     /// The selected rows the current screen shows, in screen order: what the
-    /// selection bar counts and acts on.
+    /// select bar counts and acts on.
     var selectedVisibleIDs: [UUID] { visibleIDs.filter(selection.contains) }
 
-    /// Selection, else keyboard focus, else the inspected task. Selected rows
+    /// Selection, else the task the details card shows while it has the
+    /// keys, else keyboard focus, else the task the card shows. Selected rows
     /// the current screen doesn't show are never targets, and while anything
     /// is selected nothing else is either.
     var targetIDs: [UUID] {
         if !selection.isEmpty { return selectedVisibleIDs }
+        // The details card, clicked last, has the keys for its task.
+        if detailsHaveKeys, let openID = inspectedTaskID { return [openID] }
         if let focusID { return [focusID] }
         if let openID = inspectedTaskID { return [openID] }
         return []
@@ -612,7 +552,7 @@ final class Workbench {
 
     /// Resets what belongs to the screen being left. Runs for every route
     /// change — Back/Forward, reveals and deletions as well as `go` — once per route.
-    /// The inspector belongs to the window, so it stays open on the new screen
+    /// The details belong to the window, so they stay open on the new screen
     /// as long as its task is still there.
     func routeDidChange() {
         guard shownRoute != navigator.route else { return }
@@ -620,13 +560,14 @@ final class Workbench {
         pageTitleScrolledAway = false
         focusID = nil
         selection = []
+        // Done today opens again folded, as it did when its state was the page's.
+        todayShowsDone = false
         // The new screen may already have published its rows.
         if visibleRoute != navigator.route { visibleIDs = [] }
         tasksQueryFocused = false
-        isTaskPageOpen = false
         endGoChord()
-        // Today's answer belongs to Today, and so does the model's work on it.
-        composerAsk.dismiss()
+        // The new-task row belongs to its page; what's written in it is kept.
+        closeNewTask()
         navigator.isCommandPaletteOpen = false
         navigator.isSearchOpen = false
         if let openID = navigator.openTaskID,
@@ -674,30 +615,10 @@ final class Workbench {
         guard let id else { navigator.closeTask(); return }
         navigator.releaseRevealSelection()
         focusID = id
+        // Its details take the place of a list page's open card (MacTask).
+        if expandedTaskID == id { expandedTaskID = nil }
         navigator.openTask(id)
     }
-
-    /// Opens the inspected task out over the main pane, or puts it back
-    /// beside the screen. A line being written in the list it covers lets
-    /// go first, so the keys don't type into what can't be seen.
-    func toggleTaskPage() {
-        guard inspectedTaskID != nil || isTaskPageOpen else { return }
-        NXDocumentEditing.end()
-        selection = []
-        isTaskPageOpen.toggle()
-    }
-
-    /// Back, from the toolbar, ⌘[ and View ▸ Back: the task opened out as a
-    /// page goes back beside its screen first, as the crumb reads, then the
-    /// history steps back. The inspector belongs to the window either way.
-    var canGoBack: Bool { isTaskPageOpen || navigator.canGoBack }
-
-    func goBack() {
-        if isTaskPageOpen { toggleTaskPage() } else { navigator.goBack() }
-    }
-
-    /// Where Back goes: the screen under the task page, or the page before.
-    var backRoute: AppRoute? { isTaskPageOpen ? navigator.route : navigator.backRoute }
 
     // MARK: Focus movement
 
@@ -735,9 +656,8 @@ final class Workbench {
         if navigator.openTaskID != nil { navigator.openTask(id) }
     }
 
-    /// As the design's toggleSel, the focus stays where it is: a ⌘-clicked
-    /// row takes the selected tint, not the focused card, and one clicked
-    /// off again leaves the keys nothing of its own to act on.
+    /// X on the focused row: in or out of the selection, the focus staying
+    /// where it is.
     func toggleSelection(_ id: UUID) {
         if selection.contains(id) { selection.remove(id) } else { selection.insert(id) }
     }
@@ -746,27 +666,22 @@ final class Workbench {
         selection = Set(visibleIDs)
     }
 
-    /// Like every selection change here, a plain change, as the design's: the
-    /// rows' checks go at once and their chips move back, while each row's
-    /// tint and ring ease out through their own animations.
+    /// Like every selection change here, a plain change: each row's well
+    /// eases out through its own animation, and the select bar leaves.
     func clearSelection() {
         guard !selection.isEmpty else { return }
         selection = []
     }
 
-    /// A plain click: focus, and follow along if the inspector is open.
+    /// A plain click: focus, and follow along if the details are open. ⌘
+    /// and ⇧ select instead (`RowSelectionClick`), the focus staying where
+    /// the selection began.
     func click(_ id: UUID, command: Bool, shift: Bool) {
         if closing[id] != nil { cancelClosing([id]); return }
-        // ⇧ selects the run from the focused row to this one, as a list on
-        // the Mac does, and the focus stays where the run began.
-        if shift, !command, let anchor = focusID.flatMap({ visibleIDs.firstIndex(of: $0) }),
-           let target = visibleIDs.firstIndex(of: id) {
+        if let selected = RowSelectionClick.selection(after: id, command: command, shift: shift, selected: selection,
+                                                      focus: focusID, visible: visibleIDs) {
             navigator.releaseRevealSelection()
-            selection.formUnion(visibleIDs[min(anchor, target)...max(anchor, target)])
-            return
-        }
-        if command || shift {
-            toggleSelection(id)
+            selection = selected
             return
         }
         clearSelection()
@@ -888,7 +803,6 @@ final class Workbench {
 
     var latestBatch: Int? { log.first?.batch }
 
-    func entries(for taskID: UUID) -> [ChangeEntry] { log.filter { $0.taskID == taskID } }
 
     /// Settings' Clear all activity history: the saved history, then, once it's
     /// gone, the log, so Changes and each task's Activity start over, said in
@@ -912,7 +826,9 @@ final class Workbench {
     func resetLibrary() -> Bool {
         document?.commitLine()
         guard store.permanentlyResetLibrary() else { return false }
-        composerAsk.dismiss()
+        ask.dismiss()
+        newTaskRow = nil
+        newTaskDraft.clear()
         for completion in completions { completion.settleTask?.cancel() }
         completions = []
         for trash in trashes { trash.task?.cancel() }
@@ -933,7 +849,7 @@ final class Workbench {
         cancelInboxWork()
         selection = []
         focusID = nil
-        // Nothing the inspector or the history showed is left, but the Inbox.
+        // Nothing the details or the history showed is left, but the Inbox.
         navigator.closeTask()
         navigator.pruneHistory { [store] route in
             switch route {
@@ -1237,7 +1153,7 @@ final class Workbench {
     /// strike and settle together once the dwell ends. The window's undo stack
     /// gets a single entry for all of it straight away. Undone during the dwell
     /// it cancels what's pending; undone later it restores what was written.
-    /// `resume` is paused work the completion took off the notch, which Undo
+    /// `resume` is paused work the completion set aside, which Undo
     /// offers again. `makeLabel` runs after rolling, with the repeats that
     /// rolled and the tasks that close, so a lone repeat can name its next
     /// date; those are the tasks the log records. `settleNow` writes every row
@@ -1300,7 +1216,7 @@ final class Workbench {
 
     /// Takes rows out of the dwell before they're written. A batch left with
     /// nothing pending or written leaves the log and the undo stack. Paused
-    /// work the completion took off the notch comes back unless `restoresWork`
+    /// work the completion set aside comes back unless `restoresWork`
     /// is false, as when the rows go to Trash instead.
     func cancelClosing(_ ids: [UUID], restoresWork: Bool = true) {
         for id in ids { closingTasks.removeValue(forKey: id)?.cancel() }
@@ -1570,7 +1486,7 @@ final class Workbench {
 
     /// Trashes the list through the Store, leaving its page, or a nested
     /// list's, for Today as it goes. As the design's trash does, its tasks
-    /// leave the inspector, the focus and the selection with it.
+    /// leave the details, the focus and the selection with it.
     func moveToTrash(_ list: TaskList) -> Bool {
         let owned = store.listHierarchy().subtree(of: list.id).map(\.id)
         let wasOpen = navigator.route.listID.map(Set(owned).contains) == true
@@ -1775,7 +1691,7 @@ private final class CompletionBatch {
     /// Rows Undo cancelled before they were written; Redo writes them.
     var cancelled: [UUID] = []
     var settleTask: Task<Void, Never>?
-    /// Paused work the completion took off the notch; Undo offers it again.
+    /// Paused work the completion set aside; Undo offers it again.
     let resume: WorkTaskReference?
     /// When the completion happened, if not when it's written.
     let date: Date?

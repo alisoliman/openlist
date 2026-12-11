@@ -260,29 +260,6 @@ struct NXFiling: Equatable {
 }
 
 extension Workbench {
-    /// A list composer's text as a task at the end of `listID`, read as
-    /// capture reads it, with the Undo and log entry Today's composer's
-    /// `addFromComposer` gives its own.
-    @discardableResult
-    func addFromComposer(_ text: String, toList listID: UUID) -> Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !captureOpen else { return false }
-        captureText = trimmed
-        captureListID = listID
-        captureForToday = false
-        captureLabelID = nil
-        spokenTasks = []
-        captureNote = ""
-        captureAssist = CaptureAssist()
-        let added = createFromCapture(keepOpen: true) != nil
-        // The capture card that would say why is closed: the window's notices say it.
-        if let notice = captureNotice {
-            captureNotice = nil
-            reportFailure(notice.text)
-        }
-        return added
-    }
-
     /// Opens a list page's task into its card (MacList), or closes it.
     func toggleExpanded(_ id: UUID) {
         focusID = id

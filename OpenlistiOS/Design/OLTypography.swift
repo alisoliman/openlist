@@ -15,7 +15,7 @@ enum OLFont {
     static let groupHeader = Font.subheadline.weight(.semibold)
     /// 16/22: a row's title (`.tt`).
     static let rowTitle = Font.callout
-    /// 17/22 bold: the Now card's title, a list card's name.
+    /// 17/22 bold: a list card's name.
     static let rowTitleStrong = Font.body.weight(.semibold)
     /// 13/18: `.lbl`, `.sub`, `.ts`.
     static let meta = Font.footnote
@@ -35,24 +35,13 @@ enum OLFont {
     static let buttonLarge = Font.body.weight(.semibold)
     /// 15 semibold: the capture sheet's Add, a tray's Undo.
     static let buttonSmall = Font.subheadline.weight(.semibold)
-    /// 13 semibold: a segment.
-    static let segment = Font.footnote.weight(.semibold)
     /// A segment's label: bold when it's the one picked, so the choice reads
     /// in its words as well as its fill; medium otherwise.
     static func segment(picked: Bool) -> Font { Font.footnote.weight(picked ? .bold : .medium) }
-    /// 11 semibold: a dock tab's label, at the system tab bar's size. The dock
-    /// holds it at the default text size and offers the Large Content Viewer.
-    static let tabLabel = Font.system(size: 11, weight: .semibold)
-    /// 11/18 bold: the dock's badge.
-    static let badge = Font.caption2.weight(.bold)
     /// Code uses the document editor's 14-point face at the default text size.
     static let mono = Font.footnote.scaled(by: NXEditor.codePointSize / 13).monospaced()
     /// 11/14 tabular: the timeline's hours, "07:00", in SF.
     static let hour = Font.caption2.monospacedDigit()
-    /// 22/28 bold: Task detail's title.
-    static let detailTitle = Font.title2.weight(.bold)
-    /// 22/28: the triage card's title.
-    static let triageTitle = Font.title2
     /// 20/28: the capture field.
     static let captureInput = Font.title3
     /// 15/21: a note, a tray message.
@@ -97,18 +86,8 @@ enum OLFont {
     /// 13/18 semibold, set in `muted` beside or under its figure.
     static let unit = Font.footnote.weight(.semibold).smallCaps()
 
-    /// The Working timer's minutes: 52/56 semibold, tabular. `size`
-    /// comes from a `@ScaledMetric` so it grows with Dynamic Type, capped by
-    /// the caller.
-    static func timer(size: CGFloat = 52) -> Font {
-        .system(size: size, weight: .semibold, design: .default).monospacedDigit()
-    }
-
     /// The tracking `.caps` asks for: 0.08 em of 11 pt.
     static let capsTracking: CGFloat = 0.88
-    /// −0.02 em of the timer's 52 pt.
-    static let timerTracking: CGFloat = -1.04
-
 
 }
 

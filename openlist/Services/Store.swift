@@ -32,6 +32,9 @@ struct DocumentContext: Hashable {
 final class Store {
     let context: ModelContext
     @ObservationIgnored private let commitContext: (ModelContext) throws -> Void
+    /// Where the saved reminders and deadline notices go: the app's one
+    /// service, or a test's own.
+    @ObservationIgnored var notifications = NotificationService.shared
 
     /// Suppresses activity logging during bulk work such as seeding samples.
     var isLoggingSuspended = false
@@ -59,7 +62,7 @@ final class Store {
     // Undo can restore the original attachment and image contents as well.
     var isRecordingEditorEdit = false
     var editorMediaBackups: [String: Data] = [:]
-    /// Structural Undo may remove the task currently open in the inspector.
+    /// Structural Undo may remove the task currently open in its details.
     @ObservationIgnored var onEditorBlocksRemoved: ((Set<UUID>) -> Void)?
     var persistenceError: String? {
         didSet { persistenceErrorIsRetryable = persistenceError != nil }
@@ -111,6 +114,15 @@ final class Store {
     /// Called after every successful save, so downstream caches — currently the
     /// widget snapshot — can refresh themselves.
     var onDidSave: (() -> Void)?
+    /// Called with the context just before each save writes it, while it
+    /// still holds what the save changes: sync conflicts note the edits
+    /// made here (`SyncConflictLog.willCommit`).
+    @ObservationIgnored var willCommit: ((ModelContext) -> Void)?
+    /// Called once that save has been written (true) or has failed (false).
+    @ObservationIgnored var didCommit: ((Bool) -> Void)?
+    /// Marks a task made on this device, as a copy is, with this device and
+    /// the time (`SyncConflictLog.stamp`).
+    @ObservationIgnored var stampEdit: ((Block) -> Void)?
 
     init(context: ModelContext, commitContext: @escaping (ModelContext) throws -> Void = { try $0.save() }) {
         self.context = context
@@ -486,9 +498,12 @@ final class Store {
             // After staging, which holds what the lines saved last.
             let events = staged + endedLineActivity()
             for event in events { context.insert(event) }
+            willCommit?(context)
             do {
                 try commitContext(context)
+                didCommit?(true)
             } catch {
+                didCommit?(false)
                 // Keep the user's edits retryable. A failed attempt is never
                 // a published fact, even if SwiftData returns its stale model.
                 uncommittedActivityIDs.formUnion(events.map(\.id))

@@ -172,12 +172,6 @@ nonisolated struct WidgetStyle: Equatable, Sendable {
 
     // MARK: - Type
 
-    /// Times, counts and timers: SF with tabular digits, so a changing figure
-    /// keeps its width without a monospaced face.
-    func digits(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        .system(size: size, weight: weight).monospacedDigit()
-    }
-
     // MARK: - Colour maths
 
     static func rgb(_ hex: UInt32, _ opacity: Double = 1) -> Color {
@@ -252,7 +246,9 @@ extension EnvironmentValues {
 /// The day's and a list's ring as the artboard draws it: at 44 a ring of
 /// r 19 and stroke 3 round a pie of r 15; at 36, r 15 round 11; at 18, r 7,
 /// stroke 2, round 4. The stroke's centre sits a stroke in from the edge,
-/// the pie stops a gap short of its inner edge.
+/// and the pie stops a stroke and a point inside that centre, the rule every
+/// ring on the canvas follows, the app icon's (`AppIcon`) and the Live
+/// Activity's 2.6-point one included.
 nonisolated struct RingGeometry: Equatable, Sendable {
     let stroke: CGFloat
     /// The ring's centre line.
@@ -262,9 +258,8 @@ nonisolated struct RingGeometry: Equatable, Sendable {
 
     init(size: CGFloat, lineWidth: CGFloat? = nil) {
         stroke = lineWidth ?? (size >= 30 ? 3 : 2)
-        let gap: CGFloat = stroke >= 3 ? stroke * 5 / 6 : 2
         radius = size / 2 - stroke
-        pie = max(0, 2 * (radius - stroke / 2 - gap))
+        pie = max(0, 2 * (radius - stroke - 1))
     }
 }
 

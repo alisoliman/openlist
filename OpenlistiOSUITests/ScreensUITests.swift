@@ -24,8 +24,8 @@ final class ScreensUITests: XCTestCase {
         let app = launch()
         let tick = app.buttons["Complete Fix the dripping bathroom tap"]
         XCTAssertTrue(tick.waitForExistence(timeout: 5))
-        // The third late row starts under the dock, below the ring and the
-        // Now card, where a tap lands on the dock; the dock doesn't stop
+        // The third late row starts under the dock, below the ring and Up
+        // next, where a tap lands on the dock; the dock doesn't stop
         // XCUITest calling it hittable, so it's brought above the dock's top.
         revealTodayControl(tick, in: app)
         tick.tap()
@@ -84,7 +84,7 @@ final class ScreensUITests: XCTestCase {
             app.waitForScreenToClose("screen.working")
             app.waitForScreen("screen.today")
         }
-        XCTAssertTrue(app.staticTexts["All done for today."].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["All done"].waitForExistence(timeout: 15))
         snap(app, "today-clear")
         app.dock("calendar").tap()
         app.waitForScreen("screen.calendar")
@@ -216,18 +216,18 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(timer.waitForExistence(timeout: 5))
         XCTAssertEqual(timer.label, "Focus")
         // Focus's pomodoro: 40 minutes recorded at launch is round 2 of 4.
-        XCTAssertEqual(app.descendants(matching: .any)["focus.rounds"].label, "Pomodoro 2 of 4")
+        XCTAssertEqual(app.descendants(matching: .any)["focus.rounds"].label, "Focus · round 2 of 4")
         pause.tap()
         let paused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Resume'"), object: pause)
         XCTAssertEqual(XCTWaiter().wait(for: [paused], timeout: 5), .completed)
-        XCTAssertEqual(app.descendants(matching: .any)["focus.rounds"].label, "Paused · 2 of 4")
+        XCTAssertEqual(app.descendants(matching: .any)["focus.rounds"].label, "Paused · round 2 of 4")
         snap(app, "working-paused")
         app.buttons["working.pause"].tap()
         let running = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Pause'"), object: pause)
         XCTAssertEqual(XCTWaiter().wait(for: [running], timeout: 5), .completed)
         // Skip to break: the round's break, which the Live Activity reads too.
         app.buttons["focus.skip"].tap()
-        let resting = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Break · then 2 of 4'"),
+        let resting = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Break · then round 2 of 4'"),
                                                 object: app.descendants(matching: .any)["focus.rounds"])
         XCTAssertEqual(XCTWaiter().wait(for: [resting], timeout: 5), .completed)
         app.buttons["working.close"].tap()
@@ -668,12 +668,12 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.lists", timeout: 20)
         snap(app, "lists")
         app.buttons["lists.new"].tap()
-        let name = app.alerts.textFields.firstMatch
+        let name = app.textFields["newList.name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         app.type("Garden", into: name)
-        app.alerts.buttons["Create"].tap()
+        app.buttons["newList.create"].tap()
         app.waitForScreen("screen.list")
-        XCTAssertTrue(app.staticTexts["Nothing here yet"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["list.newTask"].waitForExistence(timeout: 5))
         XCTAssertEqual(app.dock("capture").label, "New task in Garden")
     }
 

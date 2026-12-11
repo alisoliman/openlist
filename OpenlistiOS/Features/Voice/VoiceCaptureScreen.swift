@@ -19,11 +19,13 @@ struct VoiceCaptureScreen: View {
     /// Typing the task instead, when Voice can't listen: New task for the
     /// same place. Nil goes back to where Voice came from (Capture's field).
     var typeInstead: (() -> Void)?
+    /// The microphone turned down as Voice asked for it: Voice goes, and
+    /// "Openlist can't hear you" shows in its place (`PhoneMicOffSheet`).
+    var microphoneOff: () -> Void = {}
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var voice = VoiceCapture()
     /// What was read once listening stopped.
     @State private var heard: [SpokenTask]?
@@ -100,6 +102,12 @@ struct VoiceCaptureScreen: View {
             if phase != .active { voice.sceneDepartedActive(isBackground: phase == .background) }
         }
         .task(id: voice.phase == .listening) { await sampleLevels() }
+        .onChange(of: voice.phase) { _, phase in
+            if case .failed(.microphoneDenied) = phase {
+                voice.cancel()
+                microphoneOff()
+            }
+        }
         .olHaptic(.selection, trigger: voice.phase == .listening) { _, listening in listening }
         .sheet(isPresented: Binding(get: { picksListFor != nil }, set: { if !$0 { picksListFor = nil } })) {
             ListPickerSheet(title: "Add to", excluding: []) { list in
@@ -317,7 +325,8 @@ struct VoiceCaptureScreen: View {
     /// next comes with it.
     static func failureWords(_ failure: VoiceCaptureFailure) -> String {
         switch failure {
-        case .microphoneDenied: "Openlist can’t use the microphone. You can let it in Settings."
+        // Not shown here: "Openlist can't hear you" takes Voice's place.
+        case .microphoneDenied: StateWords.micOffTitle
         case .noMicrophone: "There’s no microphone to listen with."
         case .unsupportedLanguage: "Openlist can’t listen in your language yet."
         case .nothingHeard: "Didn’t catch that. Try again, a little closer to the microphone."
@@ -326,7 +335,7 @@ struct VoiceCaptureScreen: View {
     }
 
     /// Whether listening again could help: not without a microphone, the
-    /// language, or leave to use the microphone (Settings, instead).
+    /// language, or leave to use the microphone.
     static func canRetry(_ failure: VoiceCaptureFailure) -> Bool {
         switch failure {
         case .nothingHeard, .failed: true
@@ -346,8 +355,6 @@ struct VoiceCaptureScreen: View {
             HStack(spacing: 8) {
                 if Self.canRetry(failure) {
                     chip("Try again", symbol: "arrow.clockwise", identifier: "voice.retry") { listen() }
-                } else if failure == .microphoneDenied, let settings = URL(string: UIApplication.openSettingsURLString) {
-                    chip("Open Settings", symbol: "gearshape", identifier: "voice.settings") { UIApplication.shared.open(settings) }
                 }
                 chip("Type it instead", symbol: "keyboard", identifier: "voice.type") {
                     voice.cancel()

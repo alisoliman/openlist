@@ -33,3 +33,6 @@ __pycache__/
 # Taste skill web kit (photos, shaders, HTML fragments): unused by the native
 # app. `npx skills experimental_install --force` restores it from skills-lock.json.
 .claude/skills/design-taste-frontend/assets/
+
+# Agents' own worktrees, made under .claude/
+.claude/worktrees/

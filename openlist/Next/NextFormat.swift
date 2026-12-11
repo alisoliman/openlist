@@ -5,7 +5,7 @@
 
 import Foundation
 
-/// Wording shared by rows, the tray and the inspector.
+/// Wording shared by rows, the tray and the details card.
 enum NXFormat {
     static var calendar: Calendar { Calendar.current }
 
@@ -69,7 +69,7 @@ enum NXFormat {
         MomentText.day(date, now: now, year: true)
     }
 
-    /// A day and time in the Due row's words, as the inspector's Reminder
+    /// A day and time in the Due row's words, as the details' reminder chip
     /// pill reads: "Fri 25 09:00", in a sentence "today 09:00".
     static func dueAndClock(_ date: Date, inSentence: Bool = false, now: Date = .now) -> String {
         MomentText.moment(date, year: false, inSentence: inSentence, now: now)
@@ -175,7 +175,7 @@ enum NXFormat {
         return "\(who) could not be attached. \(first.error.localizedDescription)"
     }
 
-    /// Elapsed time as the notch and the Stopped tray show it: "07:42", and "1:05:12" past an hour.
+    /// Elapsed time as the Work panel and the Stopped tray show it: "07:42", and "1:05:12" past an hour.
     static func mmss(_ seconds: Double) -> String {
         let total = max(0, Int(seconds))
         let hours = total / 3600
@@ -237,8 +237,11 @@ struct CaptureParse {
     /// `lists` are those an `@` token can name, by the names they show.
     /// `literals` are tokens, as typed, to read as plain words wherever they
     /// appear (`literal(_:)`): the writer's way out of a word read wrongly.
+    /// With `labels`, the names of the labels there are, a `#word` naming no
+    /// label but one of `lists` names that list, as MacNewTask's `#home`
+    /// does; without them every `#word` is a label.
     init(_ text: String, parsesDates: Bool = true, reference: Date = .now,
-         lists: [(id: UUID, name: String)] = [], literals: Set<String> = []) {
+         lists: [(id: UUID, name: String)] = [], labels: [String]? = nil, literals: Set<String> = []) {
         self.text = text
         var marks: [Mark] = []
         for (kind, regex) in Self.patterns {
@@ -255,6 +258,13 @@ struct CaptureParse {
             marks.append(Mark(kind: .list, range: found.range, raw: String(text[found.range])))
             listID = found.id
             listName = found.name
+        } else if let labels, let index = marks.firstIndex(where: { mark in
+            mark.kind == .label && Self.listNamed(mark.raw, among: lists, unlessLabel: labels) != nil
+        }), let list = Self.listNamed(marks[index].raw, among: lists, unlessLabel: labels) {
+            // `#home`: the first `#word` that's no label's name but a list's.
+            marks[index].kind = .list
+            listID = list.id
+            listName = list.name
         }
         var schedule: ParsedSchedule?
         if parsesDates {
@@ -370,6 +380,23 @@ struct CaptureParse {
         return nil
     }
 
+    /// The list a `#word` token names, when no label goes by that word: a
+    /// list's name, ignoring case and accents, its spaces written as the
+    /// word's `-` or `_` ("#side-projects").
+    private static func listNamed(_ raw: String, among lists: [(id: UUID, name: String)],
+                                  unlessLabel labels: [String]) -> (id: UUID, name: String)? {
+        func fold(_ text: String) -> String {
+            text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        }
+        let word = fold(String(raw.dropFirst()))
+        guard !word.isEmpty, !labels.contains(where: { fold($0) == word }) else { return nil }
+        return lists.first { list in
+            let name = fold(list.name.trimmingCharacters(in: .whitespaces))
+            return name == word || name.replacingOccurrences(of: " ", with: "-") == word
+                || name.replacingOccurrences(of: " ", with: "_") == word
+        }
+    }
+
     func first(_ kind: Kind) -> Mark? { marks.first { $0.kind == kind } }
 
     var labels: [String] { marks.filter { $0.kind == .label }.map { String($0.raw.dropFirst()).lowercased() } }
@@ -397,7 +424,7 @@ struct CaptureParse {
         return min(raw.lowercased().contains("h") ? value * 60 : value, cap)
     }
 
-    /// What Return saves, which the capture card's chips preview. A task with
+    /// What Return saves. A task with
     /// no date of its own is due today when `dueToday`; `labels` join the ones
     /// the text names, as a label screen's own label does.
     func snapshot(dueToday: Bool = false, labels extra: [String] = []) -> CaptureSnapshot {
@@ -412,13 +439,6 @@ struct CaptureParse {
             isSomeday: schedule?.isSomeday ?? false,
             isEvening: schedule?.isEvening ?? false,
             isFlagged: isFlagged)
-    }
-
-    /// When the text plans the task, in words, as PhoneCapture's understood
-    /// line shows it: "Monday 7 December, 09:00", "Tonight", "Someday"; nil
-    /// when it names no day.
-    func understood(now: Date = .now, calendar: Calendar = .current) -> String? {
-        schedule?.when?.description(now: now, calendar: calendar)
     }
 
     // MARK: List completion
@@ -464,76 +484,10 @@ struct CaptureParse {
         }
         return nil
     }
-
-    /// `text` with the completion's `@` word replaced by `@name` and a space,
-    /// so typing carries on after it.
-    static func completing(_ completion: ListCompletion, with name: String, in text: String) -> String {
-        var result = text
-        let after = completion.range.upperBound < text.endIndex && text[completion.range.upperBound].isWhitespace
-        result.replaceSubrange(completion.range, with: "@" + name + (after ? "" : " "))
-        return result
-    }
-
-    /// The capture card's chips for `preview`, what this text saves, as the
-    /// design's capChips: each token's where it was typed, a typed day as
-    /// "Fri 25 · in 2 days", and Today first when the task is due today with
-    /// no day typed and `forToday`. A time or repeat typed alone shows no day,
-    /// unless the day it saves isn't today: a time already past, or a repeat's
-    /// first day, which the design never saves.
-    func chips(for preview: CaptureSnapshot, forToday: Bool, now: Date = .now) -> [CaptureChip] {
-        var chips: [CaptureChip] = []
-        var showsDay = false, showsTime = false, showsRepeat = false, showsPriority = false
-        let typesDay = first(.date) != nil
-        func day(_ date: Date) -> CaptureChip {
-            let label = NXFormat.typedDay(date, now: now)
-            return CaptureChip(id: "date-\(label)", kind: .day, label: label)
-        }
-        func impliedDay() {
-            guard !typesDay, !showsDay, let date = preview.date, NXFormat.dayOffset(date, now: now) != 0 else { return }
-            chips.append(day(date))
-            showsDay = true
-        }
-        for (index, mark) in marks.enumerated() {
-            let id = "\(index)-\(mark.kind.rawValue)-\(mark.raw.lowercased())"
-            switch mark.kind {
-            case .date:
-                guard !showsDay, let date = preview.date else { continue }
-                var chip = day(date)
-                chip.raw = mark.raw
-                chips.append(chip)
-                showsDay = true
-            case .time:
-                guard !showsTime, preview.includesTime, let date = preview.date else { continue }
-                impliedDay()
-                chips.append(CaptureChip(id: "time", kind: .time, label: NXFormat.clock(date), raw: mark.raw))
-                showsTime = true
-            case .repeatRule:
-                guard !showsRepeat, preview.recurrence != nil else { continue }
-                impliedDay()
-                chips.append(CaptureChip(id: "repeat", kind: .repeatRule, label: mark.raw, raw: mark.raw))
-                showsRepeat = true
-            case .label:
-                chips.append(CaptureChip(id: id, kind: .label, label: String(mark.raw.dropFirst()), raw: mark.raw))
-            case .priority:
-                // The first one, which is the one Return saves.
-                guard !showsPriority, let priority else { continue }
-                chips.append(CaptureChip(id: "priority", kind: .priority(priority), label: priority.title, raw: mark.raw))
-                showsPriority = true
-            case .estimate:
-                chips.append(CaptureChip(id: id, kind: .estimate, label: "\(mark.raw.dropFirst()) estimate", raw: mark.raw))
-            case .list:
-                chips.append(CaptureChip(id: "list", kind: .list, label: listName ?? String(mark.raw.dropFirst()), raw: mark.raw))
-            }
-        }
-        if forToday, !showsDay, let date = preview.date, NXFormat.dayOffset(date, now: now) == 0 {
-            chips.insert(CaptureChip(id: "date-Today", kind: .day, label: "Today", typed: false), at: 0)
-        }
-        return chips
-    }
 }
 
-/// One of the capture card's chips: what it says and what it stands for,
-/// which gives it its icon and tone.
+/// One of the voice card's chips for a task it heard: what it says and what
+/// it stands for, which gives it its icon and tone.
 struct CaptureChip: Equatable {
     enum Kind: Equatable { case day, time, repeatRule, label, priority(TaskPriority), estimate, list }
     let id: String

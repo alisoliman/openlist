@@ -202,9 +202,6 @@ struct OutlineHooks {
     /// Shift-Return on a task, for a host that edits notes in place. `nil`
     /// leaves the key doing nothing there, as on the other lines.
     var editNote: ((UUID) -> Void)?
-    /// Return on a line with words, before the line splits: `true` takes the
-    /// key, as the host's composer does to ask Openlist a question typed there.
-    var willReturn: (_ id: UUID, _ text: String) -> Bool = { _, _ in false }
 }
 
 /// The editing half of the list document, under ``OutlinePolicy``'s rules.
@@ -720,7 +717,6 @@ final class OutlineEditor {
             return true
         }
 
-        if hooks.willReturn(block.id, content.string) { return true }
         let current = rows
         let index = current.firstIndex { $0.id == block.id }
         let showsSubtree = index.map { $0 + 1 < current.count && current[$0 + 1].depth > current[$0].depth } ?? false
@@ -930,20 +926,6 @@ final class OutlineEditor {
         }
     }
 
-    /// Takes back the line being written, a new one, as if nothing had been
-    /// typed: its words go, and the line with them, recording nothing in
-    /// Undo or the log. The host's composer does this when Return asks
-    /// Openlist a question rather than adds it. Any other line is left be.
-    /// Returns whether it went.
-    @discardableResult
-    func discardNewLine(_ id: UUID) -> Bool {
-        guard let edit = line, edit.blockID == id, edit.isNew, let block = env.store.block(id: id), block.isTask else { return false }
-        textStorage(editing: id)?.setAttributedString(NSAttributedString())
-        writeInLine(block) { env.store.setContent(block, attributed: NSAttributedString()) }
-        commitLine(removingEmpty: true, leaving: true)
-        return env.store.block(id: id) == nil
-    }
-
     /// Deletes a line, keeping what's under it where it shows, in a step of its own.
     func deleteLine(_ id: UUID) {
         guard let block = env.store.block(id: id), block.listID == document.listID else { return }
@@ -972,36 +954,6 @@ final class OutlineEditor {
             env.store.save()
         }
         line?.stepBelow = undoStepName
-    }
-
-    /// The inspector's Add subtask: a task line at the end of `taskID`'s
-    /// subtasks, which takes the caret. The task, and whatever folds it
-    /// away, open first so the new line shows. A task two levels deep
-    /// takes none, as the design's indent allows no deeper.
-    ///
-    /// As the design's, the line follows the last line under the task, at
-    /// that line's depth, as Return there would add it: a task whose last
-    /// subtask has one of its own gets another beside that one. It stays
-    /// within two levels, and under a task or list item.
-    func appendSubtask(to taskID: UUID) {
-        let current = blocks
-        guard let task = current.first(where: { $0.id == taskID }), task.isTask else { return }
-        let depth = BlockTree.ancestors(of: task, in: current).count
-        guard depth < OutlinePolicy.maximumDepth else { return }
-        unfold(toShow: taskID)
-        env.store.setCollapsed(false, for: task)
-        let lines = BlockTree.flatten(current, root: taskID, respectCollapse: false)
-        let lineByID = Dictionary(lines.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var last = lines.last
-        while let line = last, let parentID = line.block.parentID, parentID != taskID,
-              depth + 1 + line.depth > OutlinePolicy.maximumDepth
-                || lineByID[parentID].map({ !OutlinePolicy.nests($0.block.kind) }) ?? true {
-            last = lineByID[parentID]
-        }
-        addLine(covering: [taskID]) {
-            if let last { env.store.insertBlock(kind: .task, after: last.block) }
-            else { env.store.insertChild(kind: .task, of: task, at: .last) }
-        }
     }
 
     /// Opens the tasks and headings that fold `id` away, and
@@ -1054,10 +1006,6 @@ final class OutlineEditor {
 
     /// Whether a line is being written, whose typing the stack holds on top.
     var isWritingLine: Bool { line != nil }
-
-    /// Whether `id` is a line just added and being written for the first
-    /// time, not yet committed: what the host's composer may take back.
-    func isWritingNewLine(_ id: UUID) -> Bool { line.map { $0.blockID == id && $0.isNew } ?? false }
 
     /// The step the stack held under the line being written as the caret
     /// arrived, which Undo takes back when finishing the line registers none.
@@ -1478,8 +1426,8 @@ final class OutlineEditor {
 
     private var undoManager: UndoManager? { windowUndoManager() }
 
-    /// The window's undo manager. Checks, which have no key window, stand in
-    /// one of their own.
+    /// Where the document's edits are undone: the app's one Undo, as the list
+    /// page sets it, else the key window's. Checks stand in one of their own.
     @ObservationIgnored var windowUndoManager: () -> UndoManager? = { NSApp?.keyWindow?.undoManager }
 
     /// The pasteboard ⌘V reads Openlist content from. Checks stand in one of
@@ -1984,7 +1932,7 @@ final class OutlineEditor {
     }
 
     func openTaskDidChange(_ openTaskID: UUID?) {
-        // Closing the inspector hands control back to the list.
+        // Closing the details hands control back to the list.
         if openTaskID == nil { env.activeDocument = document }
     }
 

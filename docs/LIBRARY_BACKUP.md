@@ -183,6 +183,15 @@ independent Trash groups, imported orphan references, and covers retain their
 original IDs and bytes in logical backup. Run `Tools/run-nested-list-checks.sh`
 for ownership, archive, copy/export, retention, late imports, and migration checks.
 
+## Edit stamps
+
+Sync conflicts added two optional Block fields, `lastEditDevice` and
+`lastEditAt`: which kind of device last changed a task's title, day or note,
+and when (see CONTRIBUTING.md's iCloud section). The Block record carries them
+as optional values, so a backup without them, every older one, reads them as
+unknown, and an older Openlist ignores them. Cold reads recognize a library
+saved before them, with or without the 2030 fields.
+
 
 The startup-copy boundary follows Apple's public [store-copy guidance](https://developer.apple.com/documentation/technotes/tn3163-understanding-the-synchronization-of-nspersistentcloudkitcontainer)
 and [SwiftData coexistence history requirement](https://developer.apple.com/videos/play/wwdc2023/10189/?time=376).

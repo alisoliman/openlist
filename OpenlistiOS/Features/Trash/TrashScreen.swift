@@ -214,7 +214,6 @@ private struct TrashRowSwipe: ViewModifier {
     @Binding var open: UUID?
     let erase: () -> Void
     @Environment(\.olStyle) private var style
-    @Environment(\.olSurfaceMode) private var surfaceMode
     @State private var offset: CGFloat = 0
     @State private var origin: CGFloat = 0
     @State private var width: CGFloat = 320

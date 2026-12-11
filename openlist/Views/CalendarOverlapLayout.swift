@@ -17,7 +17,6 @@ enum CalendarOverlapLayout {
         /// A meeting, which goes before a block with the same times, as the
         /// design's list of meetings then blocks does.
         let isEvent: Bool
-        var bottom: Double { top + height }
 
         init(id: String, top: Double, height: Double, end: Double? = nil, isEvent: Bool = false) {
             self.id = id

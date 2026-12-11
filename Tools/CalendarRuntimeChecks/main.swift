@@ -290,16 +290,47 @@ func checkSchedulingNudges() throws {
         let planner = CalendarCoordinator(store: fixtureStore, defaults: defaults, externalCalendars: source)
         return (fixtureStore, planner, fixtureContainer)
     }
+    // Openlist has one flag, and a task an older version gave a priority
+    // reads as flagged however high it was: the planner takes flagged work
+    // first, then goes by occurrence. Each task gets an occurrence in the
+    // order the checks want them planned, a higher `priority` first, then
+    // as added.
+    var added = 0
     func add(_ title: String, to fixture: Store, minutes: Int = 30, priority: Int = 0, due: Date? = nil) -> Block {
         let result = Block(kind: .task, text: title, listID: fixture.inboxList()!.id)
         result.selectedForDay = date()
         result.schedulingEstimateMinutes = minutes
         result.priorityRaw = priority
+        added += 1
+        result.occurrenceID = UUID(uuidString: String(format: "%08X-0000-0000-0000-%012X", 9 - priority, added))!
         result.dueDate = due
         result.includesTime = due != nil
         fixture.context.insert(result)
         fixture.save()
         return result
+    }
+    do {
+        // The planner orders by the one flag: a starred task, and one an
+        // older version gave a priority, go before work without the flag,
+        // however their occurrences sort.
+        let (fixtureStore, planner, lifetime) = try fixture()
+        defer { withExtendedLifetime(lifetime) {} }
+        let plain = add("Unflagged", to: fixtureStore, minutes: 60)
+        plain.occurrenceID = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
+        let starred = add("Starred", to: fixtureStore, minutes: 60)
+        starred.isFlagged = true
+        starred.occurrenceID = UUID(uuidString: "FFFFFFFE-0000-0000-0000-000000000002")!
+        let older = add("Given a low priority by an older version", to: fixtureStore, minutes: 60, priority: TaskPriority.low.rawValue)
+        older.occurrenceID = UUID(uuidString: "FFFFFFFF-0000-0000-0000-000000000003")!
+        fixtureStore.save()
+        planner.bootstrap(now: date(14, 8, 59), monitorsEnabled: false)
+        func start(_ task: Block) -> Date { planner.plan.blocks.first { $0.taskID == task.id }?.start ?? .distantFuture }
+        check(start(starred) < start(older) && start(older) < start(plain) && start(plain) < .distantFuture,
+              "flagged work is planned first, an old priority counting as the flag, then the rest by occurrence")
+        starred.isFlagged = false
+        fixtureStore.save()
+        planner.storeDidChange(now: date(14, 9))
+        check(start(plain) < start(starred), "taking the flag away is a change the planner reads")
     }
     do {
         let (fixtureStore, planner, lifetime) = try fixture()
@@ -515,11 +546,9 @@ func checkSchedulingNudges() throws {
                 && drawn(okrs)?.end == date(14, 12) && drawn(okrs)?.isActive == false, "paused work keeps its grown slot, drawn as the work")
         check(planner.pausedWorkNote?.conflict?.kind == .breakTime && planner.pausedWorkNote?.extended == true,
               "paused work still runs into the break it ran into, and was extended, as the design's reads")
-        check(planner.workConflict == nil && planner.workExtension == nil && planner.displayedWorkConflict?.title == "Lunch"
-                && planner.displayedWorkExtension?.minutes == 30, "paused, the notch keeps what the work ran into and its extra time, as its block does")
+        check(planner.workConflict == nil && planner.workExtension == nil, "paused, nothing runs into anything now")
         planner.dismissResume()
         check(planner.pausedBlockID == nil && planner.pausedWorkNote == nil && drawn(okrs)?.end == date(14, 12), "stopped work leaves an ordinary slot where it ran")
-        check(planner.displayedWorkConflict == nil && planner.displayedWorkExtension == nil, "stopped work leaves the notch nothing to show")
     }
     do {
         // Once the work pauses, Undo still puts back what its extension moved,
@@ -539,16 +568,15 @@ func checkSchedulingNudges() throws {
         planner.pause(now: date(14, 11, 35))
         check(planner.workExtension == nil && planner.pausedWorkNote?.extended == true && planner.pausedWorkNote?.conflict == nil,
               "paused work reads extended, as it did while it ran")
-        check(planner.displayedWorkExtension?.minutes == 15 && planner.displayedWorkConflict == nil, "the paused notch keeps its +15m")
         check(planner.canUndoExtension(grant) && !planner.canRedoExtension(grant), "after a pause, Undo still offers the extension's moves")
         check(planner.undoExtension(grant, now: date(14, 11, 36)), "Undo after a pause takes the extension's moves back")
         check(slot.end == date(14, 11, 30) && next.start == date(14, 11, 30) && next.end == date(14, 11, 50)
                 && drawn(feedback)?.start == date(14, 11, 30), "Undo after a pause puts the slot and the moved task back")
-        check(planner.pausedBlockID == drawn(okrs)?.id && planner.pausedWorkNote?.extended == false && planner.displayedWorkExtension == nil,
-              "with its extension undone, paused work keeps its block and reads working again, and the notch drops its +15m")
+        check(planner.pausedBlockID == drawn(okrs)?.id && planner.pausedWorkNote?.extended == false,
+              "with its extension undone, paused work keeps its block and reads working again")
         check(!planner.canUndoExtension(grant) && planner.canRedoExtension(grant), "an undone extension's moves can be redone")
         check(planner.redoExtension(grant, now: date(14, 11, 37)) && slot.end == date(14, 11, 45) && next.start == date(14, 13)
-                && planner.pausedWorkNote?.extended == true && planner.displayedWorkExtension?.minutes == 15, "Redo after a pause moves them again")
+                && planner.pausedWorkNote?.extended == true, "Redo after a pause moves them again")
         // Another move since keeps the task where it now is.
         next.start = date(14, 15)
         next.end = date(14, 15, 20)
@@ -589,7 +617,7 @@ func checkSchedulingNudges() throws {
     do {
         // Work in hand, running or paused, holds back Start for another slot,
         // as the design's "Planned now" hides then. Defer takes the work off
-        // the notch, keeping how it paused for Undo to offer it again.
+        // the work in hand, keeping how it paused for Undo to offer it again.
         let (fixtureStore, planner, lifetime) = try fixture()
         defer { withExtendedLifetime(lifetime) {} }
         let okrs = add("Paused past its slot", to: fixtureStore, priority: 3)
@@ -605,7 +633,7 @@ func checkSchedulingNudges() throws {
               "another task's slot running while work is paused offers no Start")
         let resume = planner.deferTask(task: okrs, to: date(15))
         check(resume?.taskID == okrs.id && resume?.occurrenceID == okrs.occurrenceID && planner.resumableTask == nil
-                && defaults.string(forKey: "work.resumeTaskID") == nil, "Defer takes paused work off the notch, and off it after a relaunch too")
+                && defaults.string(forKey: "work.resumeTaskID") == nil, "Defer sets paused work aside, and after a relaunch too")
         planner.tick(now: date(14, 9, 36), checkClockGap: false)
         check(planner.startNudge?.taskID == review.id, "with the paused work deferred, the running slot offers Start")
         // Workbench's Undo: the deferral and slot back, then the work to resume.
@@ -619,7 +647,7 @@ func checkSchedulingNudges() throws {
         check(planner.start(task: okrs, now: date(14, 9, 40)), "the restored work resumes")
         let running = planner.deferTask(task: okrs, to: date(15))
         check(running == resume && planner.activeSession == nil && planner.resumableTask == nil && fixtureStore.workSessions().allSatisfy { $0.endedAt != nil },
-              "Defer stops running work and takes it off the notch, for Undo to offer paused")
+              "Defer stops running work and sets it aside, for Undo to offer paused")
     }
     do {
         // A task with no room left in its hours today stays where it is.
@@ -683,7 +711,7 @@ func checkSchedulingNudges() throws {
         planner.tick(now: date(14, 9, 29), checkClockGap: false)
         let grant = planner.workExtension!
         check(planner.canUndoExtension(grant) && !planner.canRedoExtension(grant), "a fresh extension can be undone")
-        next.priorityRaw = 1
+        next.isFlagged = false
         fixtureStore.save()
         planner.storeDidChange(now: date(14, 9, 31))
         check(planner.canUndoExtension(grant) && planner.undoExtension(grant, now: date(14, 9, 32)), "Undo after a material edit still takes the extension back")

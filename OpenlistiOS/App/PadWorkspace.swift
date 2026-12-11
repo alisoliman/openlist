@@ -129,7 +129,7 @@ enum PadLayout {
 
 /// The main column: the place's stack, and beside its top page, where the
 /// column is wide enough, the task opened from it (`PhoneNavigator.taskColumn`),
-/// as the Mac's inspector sits beside its list, with the task's row lit in
+/// as the Mac's details card sits beside its list, with the task's row lit in
 /// the list (`olOpenTaskID`).
 private struct PadMainColumn: View {
     let tab: PhoneTab
@@ -326,7 +326,7 @@ private struct PadCapturePopover: ViewModifier {
 
 /// A page of the workspace's stack, with the task opened from it in a
 /// column of its own beside it while it's the page on top, its row lit
-/// (`olOpenTaskID`), as the Mac's inspector sits beside its list.
+/// (`olOpenTaskID`), as the Mac's details card sits beside its list.
 struct PadTaskColumnHost: ViewModifier {
     let tab: PhoneTab
     /// Nil for the tab's root.

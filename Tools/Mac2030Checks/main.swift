@@ -300,7 +300,7 @@ workbench.shrinkFocus()
 let shrunkClock = workbench.focus?.pomodoro
 workbench.openFocus(on: offsite.id, now: minute(151))
 check(workbench.focus?.shrunk == false && workbench.focus?.pomodoro == shrunkClock, "Focus on the same task again comes back as it was")
-// A pause made elsewhere (the notch, the menu bar, the Mac sleeping) stops the clock, and work going on starts it.
+// A pause made elsewhere (the Work panel, the menu bar, the Mac sleeping) stops the clock, and work going on starts it.
 coordinator.pause(reason: "Mac slept", now: minute(152))
 workbench.syncFocusWithWork(now: minute(152))
 check(workbench.focus?.isRunning == false && focusShows(at: minute(152)) == "round 1 paused 23:00",
@@ -343,7 +343,7 @@ workbench.openFocus(on: essay.id)
 workbench.shrinkFocus()
 workbench.stopWork()
 workbench.checkFocus()
-check(workbench.focus == nil, "work stopped from the notch ends Focus, shrunk or not")
+check(workbench.focus == nil, "work stopped from the Work panel ends Focus, shrunk or not")
 let done = task("Already done")
 store.toggleCompletion(done)
 store.save()
@@ -389,6 +389,14 @@ check(log.undo(log.change(for: flights.id)!.id) && flights.dueDate == todayStart
 check(log.review?.summary == "Claude added 1 task", "and the banner's count goes down")
 log.keep()
 check(log.review == nil && store.block(id: added.id) != nil, "Keep ends the review and keeps what was added")
+
+// MARK: - All done (PhoneAllDone on the Mac)
+
+check(NXTodayModel(progress: (done: 7, total: 7)).isAllDone && !NXTodayModel(progress: (done: 6, total: 7)).isAllDone
+      && !NXTodayModel(progress: (done: 0, total: 0)).isAllDone,
+      "Today is all done once every task it holds is, and not with none")
+check(NXTodayAllDone.tomorrowLine(4) == "Tomorrow has 4 tasks." && NXTodayAllDone.tomorrowLine(1) == "Tomorrow has 1 task."
+      && NXTodayAllDone.tomorrowLine(0) == nil, "it says what tomorrow holds, and nothing when it holds nothing")
 
 // MARK: - Suggested steps
 
@@ -719,7 +727,7 @@ check(CalendarFreeTime.workingHours(AvailabilityProfile(weekly: [2: [Availabilit
 let waitingNotes = store.createMeeting(from: heard, deviceID: nil)!
 check(!store.allLists().contains { $0.id == waitingNotes.id } && store.allLists(includeWaitingMeetings: true).contains { $0.id == waitingNotes.id },
       "meetings' notes waiting in the Inbox aren't lists, unless asked for")
-check(!workbench.captureLists.contains { $0.id == waitingNotes.id }, "so capture's @ and voice's lists don't offer them")
+check(!workbench.newTaskDraft.captureLists.contains { $0.id == waitingNotes.id }, "so the new-task row's @ and voice's lists don't offer them")
 check(store.meetingsWaitingInInbox().contains { $0.id == waitingNotes.id }, "while the Inbox has them")
 
 // MARK: - Spotlight
@@ -927,7 +935,7 @@ check(NXFormat.typedWhen(.tonight(), repeat: "Every day") == "Tonight · Every d
 check(NXFormat.typedWhen(TaskWhen(date: at(2026, 12, 1, 15), includesTime: true))
       == NXFormat.typedSchedule(at(2026, 12, 1, 15), includesTime: true), "any other day as before")
 
-// A done task's date isn't changed from the Mac's inspector either: the
+// A done task's date isn't changed from the Mac's schedule popover either: the
 // schedule popover opens on Repeat with Due turned off, in the date
 // panel's words, and a phrase for it is refused rather than seeming set.
 let returned = task("Return the library books")
@@ -988,12 +996,208 @@ check(RecurrencePicker.showsNextOccurrences(undatedDone), "and lists what comes 
 undoManager.undo()
 check(undatedDone.isCompleted && undatedDone.dueDate == nil && undatedDone.somedayChosen,
       "Undo puts it back done, without a date, someday")
-check(NextInspector.addHelp([.due, .labels, .repeatRule, .reminder], priority: true)
-      == "Add a date, labels, a repeat, a reminder or a priority"
-      && NextInspector.addHelp([.labels, .repeatRule, .reminder], priority: true) == "Add labels, a repeat, a reminder or a priority"
-      && NextInspector.addHelp([.reminder], priority: false) == "Add a reminder" && NextInspector.addHelp([], priority: false) == "Add a detail",
-      "the inspector's + says what it offers, no date for a done task")
-check(NextInspector.doneDateValue == "Done; a done task has no date to change.", "a done task's date says why it's read only")
+// The details card's chips (MacTask): a done task keeps its date to read,
+// and its + offers no deadline or estimate; an open one's offers what
+// isn't set, in the menu's order, and goes once everything is.
+check(NXDetailsChips.addable(for: returned, hasLabels: false) == [.repeatRule, .reminder, .label, .flag],
+      "a done task's + offers a repeat, a reminder, a label and the flag")
+check(NXDetailsChips.addable(for: cleaning, hasLabels: true).first == .deadline
+      && !NXDetailsChips.addable(for: cleaning, hasLabels: true).contains(.label),
+      "an open one's starts with the deadline, and has no label once it has one")
+check(NXDetailsChips.chips(for: returned, labels: []).first == .date, "the done task's date stays, to read")
+let chipped = task("Record the demo GIF")
+chipped.dueDate = at(2026, 12, 6)
+chipped.deadline = at(2026, 12, 7)
+chipped.source = TaskSource(.linear, title: "OPS-142", url: URL(string: "https://linear.app/x/OPS-142"))
+chipped.isStarred = true
+chipped.schedulingEstimateMinutes = 45
+let releaseLabel = TaskLabel(name: "release", accent: .blue)
+store.context.insert(releaseLabel)
+chipped.labelIDs = [releaseLabel.id]
+store.save()
+check(NXDetailsChips.chips(for: chipped, labels: [releaseLabel])
+      == [.date, .deadline, .label(releaseLabel.id), .source, .flag, .estimate, .add],
+      "chips go date, red deadline, labels, the source's link, then what else is set, and the +")
+check(TaskSource(.linear, title: "OPS-142").label == "Linear · OPS-142", "the source chip says Linear · OPS-142")
+check(NXTaskHistory.deadlineChip(at(2026, 12, 7), now: at(2026, 12, 5, 10)) == "Due Mon 7"
+      && NXTaskHistory.deadlineChip(at(2026, 12, 6), now: at(2026, 12, 5, 10)) == "Due tomorrow",
+      "the deadline chip says Due Mon 7, and tomorrow's in words")
+
+// Its History: the agent's change by name, the saved history in a few
+// words, and how the task came, newest first, with short times.
+let made = at(2026, 12, 1, 9)
+func historyEvent(_ kind: ActivityKind, at moment: Date, before: TaskActivityState? = nil,
+                  after: TaskActivityState? = nil) -> ActivityEvent {
+    let event = ActivityEvent(kind: kind, title: "Record the demo GIF", blockID: chipped.id, listID: home.id, listTitle: "Home")
+    event.timestamp = moment
+    if before != nil || after != nil { event.change = TaskActivityChange(before: before, after: after) }
+    return event
+}
+func historyState(due: Date?, deadline: Date? = nil, list: String = "Home") -> TaskActivityState {
+    TaskActivityState(title: "Record the demo GIF", dueDate: due, includesTime: false, isCompleted: false, listID: home.id,
+                      listTitle: list, listIcon: "", occurrenceID: UUID(), isSomeday: false, isEvening: false,
+                      deadline: deadline)
+}
+let saved = [historyEvent(.created, at: made),
+             historyEvent(.scheduled, at: made.addingTimeInterval(600), before: historyState(due: at(2026, 12, 6)),
+                          after: historyState(due: at(2026, 12, 6), deadline: at(2026, 12, 7))),
+             historyEvent(.scheduled, at: at(2026, 12, 3, 9), before: historyState(due: nil),
+                          after: historyState(due: at(2026, 12, 4))),
+             historyEvent(.moved, at: at(2026, 12, 3, 10), before: historyState(due: nil),
+                          after: historyState(due: nil, list: "Side projects"))]
+let agentBefore = AgentTaskState(chipped)
+var agentAfter = agentBefore
+var agentEarlier = agentBefore
+agentEarlier.dueDate = at(2026, 12, 5)
+agentAfter.dueDate = at(2026, 12, 6)
+let agentMove = AgentChange(kind: .moved, taskID: chipped.id, title: chipped.text, agent: "Claude", at: at(2026, 12, 5, 10, 38),
+                            before: agentEarlier, after: agentAfter)
+let historyNow = at(2026, 12, 5, 10, 40)
+let history = NXTaskHistory.lines(source: chipped.source, createdAt: made, events: saved, agentChange: agentMove, now: historyNow)
+check(history.map(\.text) == ["Moved to tomorrow by Claude", "Moved to Side projects", "Scheduled for Fri 4",
+                              "Deadline set to Mon 7", "Created from Linear"], "History reads \(history.map(\.text))")
+let duplicate = historyEvent(.scheduled, at: at(2026, 12, 5, 10, 38), before: historyState(due: at(2026, 12, 5)),
+                             after: historyState(due: at(2026, 12, 6)))
+check(NXTaskHistory.lines(source: nil, createdAt: made, events: saved + [duplicate], agentChange: agentMove,
+                          now: historyNow).count == history.count,
+      "the agent's change isn't said twice")
+check(NXTaskHistory.lines(source: nil, createdAt: made, events: [], agentChange: nil).map(\.text) == ["Created"],
+      "a task older than its history still says it was made")
+check(NXTaskHistory.time(at(2026, 12, 5, 10, 38), now: historyNow) == "2 min"
+      && NXTaskHistory.time(at(2026, 12, 5, 8, 5), now: historyNow) == "08:05"
+      && NXTaskHistory.time(at(2026, 12, 4, 9), now: historyNow) == "Yesterday"
+      && NXTaskHistory.time(made, now: historyNow) == "Tue"
+      && NXTaskHistory.time(at(2026, 11, 2), now: historyNow) == "2 Nov", "History's times read 2 min, 08:05, Yesterday, Tue, 2 Nov")
+
+// Add a step: a task after the last, one Undo step, logged.
+spin(0.1)
+let stepsBefore = store.children(of: chipped.id, listID: home.id).count
+workbench.addStep("Record at 2x", to: chipped.id)
+let addedStep = store.children(of: chipped.id, listID: home.id).last
+check(store.children(of: chipped.id, listID: home.id).count == stepsBefore + 1 && addedStep?.text == "Record at 2x"
+      && addedStep?.isTask == true, "Add a step adds a task under it, last")
+check(workbench.log.first?.label.hasPrefix("Added step “Record at 2x”") == true, "logged as an added step")
+undoManager.undo()
+check(store.children(of: chipped.id, listID: home.id).count == stepsBefore, "and Undo takes it away")
+
+// The card has the keys once it's clicked: D, ⌫ and ⌘↩ act on its task,
+// not the row the focus was on.
+workbench.navigator.openTask(chipped.id)
+workbench.focusID = cleaning.id
+check(workbench.targetIDs == [cleaning.id], "the focused row is the target while the page has the keys")
+workbench.detailsHaveKeys = true
+check(workbench.targetIDs == [chipped.id], "the card's task once the card has them")
+workbench.selection = [cleaning.id]
+workbench.visibleIDs = [cleaning.id]
+check(workbench.targetIDs == [cleaning.id], "a selection still comes first")
+workbench.selection = []
+workbench.detailsHaveKeys = false
+workbench.navigator.closeTask()
+// Opening a list page's open card's task in the details closes the card.
+workbench.expandedTaskID = chipped.id
+workbench.inspect(chipped.id)
+check(workbench.expandedTaskID == nil && workbench.navigator.openTaskID == chipped.id,
+      "its details take the place of the list page's open card")
+workbench.navigator.closeTask()
+// A date panel opened in a task's own window shows in that window alone,
+// and its keys answer there alone: not in another task's window, nor the main one.
+let windowA = UUID(), windowB = UUID()
+let fromA = NXDatePanelAnchor.details(windowA, "deadline", in: .window)
+check(NXDatePanelAnchor.taskWindow(of: fromA) == windowA && NXDatePanelAnchor.taskWindow(of: NXDatePanelAnchor.details(windowA)) == nil,
+      "a task window's anchor names its task, a card's none")
+check(NXDatePanelAnchor.shows(fromA, inTaskWindowOf: windowA) && !NXDatePanelAnchor.shows(fromA, inTaskWindowOf: windowB)
+      && !NXDatePanelAnchor.shows(fromA, inTaskWindowOf: nil), "A's panel shows in A's window, not B's or the main window")
+check(NXDatePanelAnchor.shows(NXDatePanelAnchor.details(windowA), inTaskWindowOf: nil)
+      && NXDatePanelAnchor.shows(NXDatePanelAnchor.row(windowA), inTaskWindowOf: nil)
+      && !NXDatePanelAnchor.shows(NXDatePanelAnchor.row(windowA), inTaskWindowOf: windowA),
+      "the card's and a row's show in the main window alone")
+check(NXDatePanelAnchor.isInDetails(fromA) && NXDatePanelAnchor.isInDetails(NXDatePanelAnchor.details(windowA))
+      && !NXDatePanelAnchor.isInDetails(NXDatePanelAnchor.row(windowA)), "details chips open the panel from their start")
+
+// The crumb: the heading whose section holds the task, and the task a step is under.
+let crumbList = store.createList(title: "Side projects")
+let crumbDocument = DocumentContext(listID: crumbList.id)
+let loose = store.appendBlock(kind: .task, text: "Before any heading", to: crumbDocument)
+let release = store.appendBlock(kind: .heading1, text: "Releases", to: crumbDocument)
+let openRay = store.appendBlock(kind: .heading2, text: "OpenRay 0.9", to: crumbDocument)
+let demo = store.appendBlock(kind: .task, text: "Record the demo GIF", to: crumbDocument)
+let demoStep = store.insertChild(kind: .task, text: "Record at 2x", of: demo, at: .last)
+let deeper = store.insertChild(kind: .task, text: "Pick the window size", of: demoStep, at: .last)
+let other = store.appendBlock(kind: .heading1, text: "Openlist", to: crumbDocument)
+let ring = store.appendBlock(kind: .task, text: "Ring icons for lists", to: crumbDocument)
+store.save()
+let crumbBlocks = store.blocks(inList: crumbList.id)
+func crumb(_ block: Block) -> (UUID?, UUID?) {
+    let place = NXDetailsCrumb.place(of: block, in: crumbBlocks)
+    return (place.heading?.id, place.parent?.id)
+}
+check(crumb(demo) == (openRay.id, nil), "a task's crumb names the nearest heading over it")
+check(crumb(demoStep) == (openRay.id, demo.id) && crumb(deeper) == (openRay.id, demoStep.id),
+      "a step's names its heading and the task it's a step of")
+check(crumb(ring) == (other.id, nil) && crumb(loose) == (nil, nil) && release.id != openRay.id,
+      "a later section's task names its own heading, and one before any heading none")
+
+// One Undo for the app: the workbench owns it, every window given it, and
+// what's shown over them, undo from it, and closing a window loses nothing.
+let fresh = Workbench(store: store, navigator: Navigator(defaults: nil), settings: AppSettings(defaults: defaults),
+                      calendar: coordinator, defaults: nil)
+check(fresh.undoManager === fresh.sharedUndo, "a workbench undoes into its own shared manager from the start")
+// …and watches it from the start: setting the same manager again (as the
+// main window does) changes nothing, yet Undo's name and state still follow.
+let revisionBefore = fresh.undoRevision
+fresh.undoManager = fresh.sharedUndo
+fresh.sharedUndo.beginUndoGrouping()
+fresh.sharedUndo.registerUndo(withTarget: fresh) { _ in }
+fresh.sharedUndo.setActionName("Check")
+fresh.sharedUndo.endUndoGrouping()
+RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+check(fresh.undoRevision > revisionBefore, "a new workbench follows its shared Undo without being handed it again")
+fresh.sharedUndo.removeAllActions()
+func offscreenWindow() -> NSWindow {
+    NSWindow(contentRect: NSRect(x: -10_000, y: -10_000, width: 200, height: 200), styleMask: [.titled, .closable],
+             backing: .buffered, defer: true)
+}
+var taskWindowForUndo: NSWindow? = offscreenWindow()
+let mainForUndo = offscreenWindow(), popoverForUndo = offscreenWindow(), unrelated = offscreenWindow()
+NXSharedUndo.share(workbench.sharedUndo, with: mainForUndo)
+NXSharedUndo.share(workbench.sharedUndo, with: taskWindowForUndo!)
+mainForUndo.addChildWindow(popoverForUndo, ordered: .above)
+check(mainForUndo.undoManager === workbench.sharedUndo && taskWindowForUndo?.undoManager === workbench.sharedUndo,
+      "the main window and a task window undo from the one manager")
+check(popoverForUndo.undoManager === workbench.sharedUndo, "so does what's shown over them")
+check(unrelated.undoManager != nil && unrelated.undoManager !== workbench.sharedUndo, "and a window not given it keeps its own")
+workbench.undoManager = workbench.sharedUndo
+spin(0.1)
+let stepsShared = store.children(of: chipped.id, listID: home.id).count
+workbench.addStep("Added from a task window", to: chipped.id)
+spin(0.1)
+check(taskWindowForUndo?.undoManager?.undoActionName.hasPrefix("Added step") == true
+      && mainForUndo.undoManager?.undoActionName == taskWindowForUndo?.undoManager?.undoActionName,
+      "a change made in a task window is Edit ▸ Undo's next in every window")
+taskWindowForUndo = nil
+check(workbench.sharedUndo.canUndo, "closing that window loses nothing")
+mainForUndo.undoManager?.undo()
+check(store.children(of: chipped.id, listID: home.id).count == stepsShared, "and the main window's Undo takes it back")
+mainForUndo.undoManager?.redo()
+check(store.children(of: chipped.id, listID: home.id).count == stepsShared + 1, "Redo puts it back from there too")
+mainForUndo.removeChildWindow(popoverForUndo)
+// A sheet keeps its own, so ⌘Z in it never reaches past the modal.
+let sheetForUndo = offscreenWindow()
+mainForUndo.orderFront(nil)
+mainForUndo.beginSheet(sheetForUndo)
+spin(0.1)
+if sheetForUndo.sheetParent === mainForUndo {
+    check(sheetForUndo.undoManager !== workbench.sharedUndo, "a sheet over a sharing window keeps its own Undo")
+}
+mainForUndo.endSheet(sheetForUndo)
+mainForUndo.orderOut(nil)
+workbench.undoManager = undoManager
+
+// The card's size: the design's 460 inside 24pt sides, narrower in a narrow window.
+check(NXDetailsMetrics.width == 510 && NXDetailsMetrics.width(room: 1166) == 510
+      && NXDetailsMetrics.width(room: 700) == NXDetailsMetrics.minimumWidth,
+      "the card is 510pt across, and gives way to 380 in a narrow window")
+check(NXDetailsMetrics.taken(room: 1166) == 510 + 44 - 28, "and takes its width and margins from the page, less its overlap")
 // T, M and D on done tasks alone say why they do nothing; Tonight that
 // changes nothing keeps the selection.
 workbench.dismissTray()
@@ -1033,6 +1237,73 @@ workbench.focus = nil
 NXFocus.Saved.write(NXFocus(taskID: lisbon.id, pomodoro: allRun), to: defaults)
 workbench.restoreFocus(from: workbench.savedFocus)
 check(workbench.focus == nil && workbench.savedFocus == nil, "kept Focus on a task that isn't the work is forgotten")
+
+// MARK: - Select and drag (MacDragSelect)
+
+workbench.dismissTray()
+let office = store.createList(title: "Office", icon: "🗂", accent: .blue, in: store.defaultSection())
+let lamp = task("Order a new desk lamp"), tickets = task("Expense the train tickets"), oldMonitor = task("Return the old monitor")
+let picked = [lamp.id, tickets.id, oldMonitor.id]
+workbench.visibleIDs = picked
+workbench.selection = []
+workbench.click(lamp.id, command: false, shift: false)
+check(workbench.focusID == lamp.id && workbench.selection.isEmpty && NXSelectionBar.selected(workbench).isEmpty,
+      "a click focuses a row, and no bar is up")
+workbench.click(tickets.id, command: true, shift: false)
+check(workbench.selection == [lamp.id, tickets.id] && NXSelectionBar.selected(workbench) == [lamp.id, tickets.id]
+      && NXSelectionBar.shows(workbench, navigator: workbench.navigator),
+      "⌘-clicking a second row selects it with the focused one, and the bar rises: 2 selected")
+workbench.click(oldMonitor.id, command: false, shift: true)
+check(NXSelectionBar.selected(workbench) == picked && workbench.targetIDs == picked && workbench.focusID == lamp.id,
+      "⇧-click extends to the run, the focus staying where it began")
+workbench.navigator.isCommandPaletteOpen = true
+check(!NXSelectionBar.shows(workbench, navigator: workbench.navigator), "the actions palette over it puts the bar away")
+workbench.navigator.isCommandPaletteOpen = false
+// L and the bar's Move: ⌘K, straight into Move to list….
+workbench.pickListToMove()
+check(workbench.navigator.isSearchOpen && workbench.commandOpensMove && workbench.selection.count == 3,
+      "Move opens ⌘K on Move to list…, the selection kept for it")
+workbench.navigator.isSearchOpen = false
+workbench.commandOpensMove = false
+// Dropped on a list in the sidebar: moved there, with Undo.
+workbench.separateUndoStep()
+workbench.move(NXSelectionBar.selected(workbench), to: office.id)
+check([lamp, tickets, oldMonitor].allSatisfy { $0.listID == office.id } && workbench.selection.isEmpty,
+      "dropped on a list, the rows move into it and the bar leaves")
+check(workbench.tray?.undoable == true, "with Undo in the tray")
+workbench.undoLast()
+spin(0.05)
+check([lamp, tickets, oldMonitor].allSatisfy { $0.listID == home.id }, "and Undo puts them back")
+// Dropped on a Calendar day: planned for it, a timed one keeping its time.
+workbench.dismissTray()
+let dropDay = calendar.date(byAdding: .day, value: 3, to: calendar.startOfDay(for: .now))!
+store.setDueDate(calendar.date(bySettingHour: 9, minute: 30, second: 0, of: .now), includesTime: true, for: oldMonitor)
+workbench.selection = Set(picked)
+workbench.separateUndoStep()
+workbench.plan(picked, forDay: dropDay)
+check([lamp, tickets, oldMonitor].allSatisfy { $0.dueDate.map { calendar.isDate($0, inSameDayAs: dropDay) } == true }
+      && oldMonitor.includesTime && calendar.component(.hour, from: oldMonitor.dueDate!) == 9 && !lamp.includesTime,
+      "dropped on a Calendar day, they're planned for it, a timed one keeping its time")
+check(workbench.selection.isEmpty && workbench.tray?.undoable == true && workbench.tray?.text.hasPrefix("Moved to") == true,
+      "the bar leaves, and the toast says where, with Undo")
+workbench.undoLast()
+spin(0.05)
+check(lamp.dueDate == nil && tickets.dueDate == nil && oldMonitor.dueDate.map { calendar.isDateInToday($0) } == true
+      && oldMonitor.includesTime && calendar.component(.hour, from: oldMonitor.dueDate!) == 9
+      && calendar.component(.minute, from: oldMonitor.dueDate!) == 30,
+      "Undo takes the day back, the timed one to today at 09:30")
+check(NXDayTarget.isOpen(.now, calendar: calendar) && NXDayTarget.isOpen(dropDay, calendar: calendar)
+      && !NXDayTarget.isOpen(calendar.date(byAdding: .day, value: -1, to: .now)!, calendar: calendar),
+      "a day gone by takes no drop")
+// Flag and Delete act on the whole selection as one change.
+workbench.dismissTray()
+workbench.separateUndoStep()
+workbench.star(picked)
+check([lamp, tickets, oldMonitor].allSatisfy(\.isFlagged), "Flag flags them all")
+workbench.star(picked)
+check(![lamp, tickets, oldMonitor].contains(where: \.isFlagged), "and again unflags them")
+workbench.selection = []
+workbench.focusID = nil
 
 // MARK: - Icon & Colour
 
@@ -1078,5 +1349,179 @@ paletteEnv.workbench.focusID = cleaning.id
 let openActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
 check(openActions.contains(.action(.changeDate)) && openActions.contains(.action(.planToday))
       && openActions.contains(.action(.moveToList)), "and an open one all three")
+
+// A list page's document undoes into the workbench's, whatever window is key.
+let pageEditor = OutlineEditor.forPage(document: DocumentContext(listID: home.id), sorting: .manual, env: paletteEnv)
+check(pageEditor.windowUndoManager() === paletteEnv.workbench.undoManager && paletteEnv.workbench.undoManager === paletteEnv.workbench.sharedUndo,
+      "a list page's edits go onto the app's one Undo, not the key window's")
+
+// MARK: - A task's notification (MacNotify)
+
+coordinator.stopWorking()
+coordinator.dismissResume()
+workbench.focus = nil
+let day = Calendar.current
+func todayAt(_ hour: Int, _ minute: Int = 0, _ second: Int = 0, days: Int = 0) -> Date {
+    let start = day.date(byAdding: .day, value: days, to: day.startOfDay(for: .now))!
+    return day.date(bySettingHour: hour, minute: minute, second: second, of: start)!
+}
+func respond(_ action: TaskNotificationAction, on task: Block, occurrence: UUID? = nil, remindedAt: Date) -> TaskNotificationResponse {
+    TaskNotificationResponse(kind: .action(action), taskID: task.id, occurrenceID: occurrence ?? task.occurrenceID,
+                             remindedAt: remindedAt)
+}
+let landlord = task("Call the landlord about the boiler")
+landlord.dueDate = todayAt(10)
+landlord.includesTime = true
+store.save()
+workbench.separateUndoStep()
+let tenAfterTen = todayAt(10, 0, 23)
+check(workbench.act(on: respond(.inOneHour, on: landlord, remindedAt: todayAt(10)), now: tenAfterTen),
+      "In 1 hour acts from the notification")
+check(landlord.reminderAt == todayAt(11) && landlord.dueDate == todayAt(10) && landlord.includesTime,
+      "and moves the reminder to 11:00, the task staying planned for 10:00")
+check(workbench.tray?.text == "Reminds you today 11:00", "the toast says when it reminds you, with Undo")
+undoManager.undo()
+spin(0.05)
+check(landlord.reminderAt == nil, "which Undo takes back to the due time's reminder")
+workbench.separateUndoStep()
+check(workbench.act(on: respond(.tomorrow, on: landlord, remindedAt: todayAt(10)), now: tenAfterTen),
+      "Tomorrow acts from the notification")
+check(landlord.dueDate == todayAt(10, days: 1) && landlord.includesTime && landlord.reminderAt == nil,
+      "and moves the plan to tomorrow at 10:00, whose own time reminds, as the day changed")
+undoManager.undo()
+spin(0.05)
+check(landlord.dueDate == todayAt(10), "Undo puts the day back")
+
+let filters = task("Buy filters for the boiler")
+filters.dueDate = day.startOfDay(for: .now)
+filters.reminderAt = todayAt(9)
+store.save()
+workbench.separateUndoStep()
+check(workbench.act(on: respond(.thisEvening, on: filters, remindedAt: todayAt(9)), now: todayAt(9, 1)),
+      "This evening acts from the notification")
+check(filters.reminderAt == todayAt(Tonight.hour) && filters.dueDate == day.startOfDay(for: .now) && !filters.isEvening,
+      "and reminds at the app's evening hour, the task still today's")
+check(workbench.act(on: respond(.tomorrow, on: filters, remindedAt: todayAt(Tonight.hour)), now: todayAt(Tonight.hour, 2)),
+      "Tomorrow from the evening's reminder")
+check(filters.reminderAt == todayAt(Tonight.hour, days: 1) && filters.dueDate == todayAt(0, days: 1),
+      "reminds tomorrow at 18:00 and plans the task for tomorrow")
+
+let bins = task("Put the bins out")
+bins.dueDate = todayAt(19)
+bins.includesTime = true
+bins.recurrence = Recurrence(frequency: .daily)
+store.save()
+let binsOccurrence = bins.occurrenceID
+check(workbench.act(on: respond(.tomorrow, on: bins, remindedAt: todayAt(19)), now: todayAt(19, 5)),
+      "a repeating task's Tomorrow acts")
+check(bins.dueDate == todayAt(19, days: 1) && bins.recurrence != nil && bins.occurrenceID == binsOccurrence,
+      "and moves just this time, the repeat kept")
+check(!workbench.act(on: respond(.done, on: bins, occurrence: UUID(), remindedAt: todayAt(19)), now: todayAt(19, 6))
+      && !bins.isCompleted, "a button on an occurrence that has moved on does nothing to the next one")
+check(!workbench.act(on: respond(.pickDay, on: bins, remindedAt: todayAt(19))), "Pick a day… is the window's, not acted here")
+
+workbench.separateUndoStep()
+check(workbench.act(on: respond(.done, on: landlord, remindedAt: todayAt(10)), now: tenAfterTen) && landlord.isCompleted,
+      "Done completes the task at once, as a widget's tick does")
+check(!workbench.act(on: respond(.inOneHour, on: landlord, remindedAt: todayAt(10)), now: tenAfterTen),
+      "a done task's snooze does nothing")
+undoManager.undo()
+spin(0.05)
+check(!landlord.isCompleted, "and Undo reopens it")
+
+// Only a click and Pick a day… bring the window forward; Done and the
+// snoozes stay in the notification, acted on or not.
+check(AppEnvironment.destination(of: respond(.done, on: bins, occurrence: UUID(), remindedAt: todayAt(19))) == nil
+      && AppEnvironment.destination(of: respond(.tomorrow, on: landlord, remindedAt: todayAt(10))) == nil,
+      "a stale or acted-on button leaves Openlist where it is")
+check(AppEnvironment.destination(of: TaskNotificationResponse(kind: .open, taskID: bins.id, occurrenceID: nil, remindedAt: nil)) == .task
+      && AppEnvironment.destination(of: respond(.pickDay, on: bins, remindedAt: todayAt(19))) == .pickDay,
+      "a click opens the task, and Pick a day… its date panel")
+
+// MARK: - The menu bar (MacMenuBar)
+
+check(NXMenuBarItem.timeLeft(artboardRound, at: .now) == "18:42", "during Focus the menu bar shows the time left: 18:42")
+let runningRound = Pomodoro.at(recorded: 31 * 60 + 18, running: true, breakSince: nil, now: .now)
+check(NXMenuBarItem.ticks(NXFocus(taskID: UUID(), pomodoro: runningRound), at: .now)
+      && !NXMenuBarItem.ticks(NXFocus(taskID: UUID(), pomodoro: artboardRound), at: .now) && !NXMenuBarItem.ticks(nil, at: .now),
+      "its clock ticks each second only while Focus runs, not while it's paused")
+check(!NXMenuBarItem.ticks(NXFocus(taskID: UUID(), pomodoro: allRun), at: .now),
+      "nor once its rounds have run down to 0:00")
+func ringAlpha(_ image: NSImage, _ x: CGFloat, _ y: CGFloat) -> CGFloat {
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 60, pixelsHigh: 60, bitsPerSample: 8, samplesPerPixel: 4,
+                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    image.draw(in: NSRect(x: 0, y: 0, width: 60, height: 60))
+    NSGraphicsContext.restoreGraphicsState()
+    return rep.colorAt(x: Int(x * 4), y: Int((15 - y) * 4))?.alphaComponent ?? 0
+}
+let menuRing = NXMenuBarItem.ringImage(fraction: 0.44)
+check(menuRing.isTemplate && menuRing.size == NSSize(width: 15, height: 15), "the item is a 15pt template the menu bar inks")
+check(ringAlpha(menuRing, 7.5, 13) > 0.5 && ringAlpha(menuRing, 9, 7.5) > 0.5 && ringAlpha(menuRing, 6, 7.5) < 0.1,
+      "the ring, its pie filled from twelve o'clock clockwise: the right of the centre at 44%, not the left")
+check(ringAlpha(NXMenuBarItem.ringImage(fraction: 0), 9, 7.5) < 0.1 && ringAlpha(NXMenuBarItem.ringImage(fraction: 1), 6, 7.5) > 0.5,
+      "empty at the day's start, full once Today is done")
+
+let soon = task("Draft the excellence proposal")
+soon.dueDate = Date.now.addingTimeInterval(3_600)
+soon.includesTime = day.isDate(soon.dueDate!, inSameDayAs: .now)
+soon.schedulingEstimateMinutes = 90
+for title in ["Book Lisbon flights", "Reply to Manar about the documents", "Ship OpenRay 0.9 notes", "Pair hallway Zigbee sensor",
+              "Water the plants", "Pay the electricity bill", "Order a new kettle"] {
+    let row = task(title)
+    row.dueDate = day.startOfDay(for: .now)
+}
+store.save()
+let allTasks = (try? store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil && $0.kindRaw == "task" }))) ?? []
+let emptySchedule = TodaySchedule(blocks: [], busy: [], now: .now, calendar: day, title: { _ in "" }, isDone: { _ in false })
+let panel = NXMenuBarContent.make(tasks: allTasks, lists: store.allLists(), sections: store.allSections(), schedule: emptySchedule,
+                                  workbench: workbench, now: .now)
+if soon.includesTime {
+    check(panel.upNext?.taskID == soon.id && panel.upNext?.minutes == 90 && panel.upNext?.eyebrow.hasPrefix("Next · ") == true,
+          "Up next is the next task with a time today, with how long it takes")
+    check(!panel.rows.contains { $0.id == soon.id }, "and isn't listed again among the rows")
+}
+check(panel.rows.count == NXMenuBarPanel.rowLimit && panel.more > 0 && panel.rows.allSatisfy { !$0.isCompleted },
+      "the panel lists Today's open rows up to its limit and counts the rest")
+check(panel.fraction >= 0 && panel.fraction < 1, "its ring is Today's progress")
+let timedRow = task("Pay the ryokan deposit")
+timedRow.dueDate = todayAt(18)
+timedRow.includesTime = true
+check(NXMenuBarPanel.openLabel(timedRow) == "Open Pay the ryokan deposit, 18:00" && NXMenuBarPanel.openLabel(soon).hasPrefix("Open Draft"),
+      "VoiceOver hears a row's time with its title")
+
+let menuBar = NXMenuBarItem.shared
+menuBar.install(env: paletteEnv, container: container)
+paletteEnv.settings.showsMenuBarExtra = true
+for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
+check(menuBar.isShown, "Show in menu bar puts the Today ring there")
+menuBar.openPanel()
+for _ in 0..<10 where !menuBar.isPanelOpen { spin(0.1) }
+check(menuBar.isPanelOpen && menuBar.hasPanelContent, "a click opens its panel")
+menuBar.reviewFocusField()
+menuBar.reviewEscape()
+spin(0.3)
+check(!menuBar.isPanelOpen, "Esc closes it while New task has the keyboard")
+menuBar.openPanel()
+for _ in 0..<10 where !menuBar.isPanelOpen { spin(0.1) }
+paletteEnv.settings.showsMenuBarExtra = false
+for _ in 0..<10 where menuBar.isShown { spin(0.1) }
+check(!menuBar.isShown, "and turning it off takes it away")
+check(!menuBar.hasPanelContent, "the open panel with it, its queries and clock let go")
+paletteEnv.workbench.focus = NXFocus(taskID: soon.id, pomodoro: artboardRound, shrunk: true)
+for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
+check(menuBar.isShown, "Focus shrunk to the menu bar keeps it there, setting off or not")
+check(!menuBar.isTicking, "paused, as Focus kept from the last launch is, it shows its time without ticking")
+paletteEnv.workbench.focus = nil
+// A loaded runner can take a moment to deliver the change.
+for _ in 0..<10 where menuBar.isShown { spin(0.1) }
+check(!menuBar.isShown, "until Focus ends")
+
+// A typed token's wash in the new-task row and Quick capture: the flag's `!`
+// in the ink's fainter well like a label's, never the deadline's red.
+check(NXTokenWash(.priority) == .faint && NXTokenWash(.label) == .faint && NXTokenWash(.estimate) == .faint
+      && NXTokenWash(.date) == .well && NXTokenWash(.time) == .well && NXTokenWash(.repeatRule) == .well
+      && NXTokenWash(.list) == .list, "the flag's token washes as the other tokens do, in the ink")
 
 print("✅ \(checks) Mac 2030 checks passed")

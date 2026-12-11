@@ -16,7 +16,7 @@ import SwiftUI
 /// page. Once the page scrolls, a compact bar takes the top bar's place under
 /// the status bar (`OLCompactBar`), as a navigation bar's inline state does:
 /// the way back as a chevron and the top bar's own buttons as soon as the
-/// top bar would go under it, and the page's title inline once its serif
+/// top bar would go under it, and the page's title inline once its large
 /// title is more than half under it, on the system's bar material, so
 /// nothing smears under the status bar. At rest the page is as
 /// drawn. In the iPad's main column (`olPadPages`) the page takes the
@@ -182,7 +182,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
         (back?.bottom ?? titleMark?.bottom).map { max(1, $0 - OLCompactBar.height) } ?? .infinity
     }
 
-    /// Before the bar shows the title too: until the serif title is more
+    /// Before the bar shows the title too: until the large title is more
     /// than half under it, so a page that can't scroll it wholly away still
     /// names itself.
     private var titleOffset: CGFloat {
@@ -511,7 +511,7 @@ extension EnvironmentValues {
     /// Closes the iPad's task column: its page's ×, and VoiceOver's escape.
     @Entry var olCloseColumn: OLColumnClose?
     /// The task open in the iPad's task column, on the page beside it: its
-    /// row there shows selected, as a list's row does beside an inspector.
+    /// row there shows selected, as a list's row does beside the Mac's details card.
     /// Set, it also says the column is open: the page's own buttons in the
     /// window's toolbar (a list's Select and ⋯) stand down while it is, so
     /// the bar over the column holds only Say tasks and the +, and the
@@ -560,8 +560,8 @@ struct OLTopBar<Leading: View, Trailing: View>: View {
 
     var body: some View {
         if let sidebar, sidebar.closesColumn {
-            // The task column's page: × closes the column, as an
-            // inspector's does, where the way back would read as going to
+            // The task column's page: × closes the column, as the Mac's
+            // details card's does, where the way back would read as going to
             // the page that's still beside it.
             HStack(spacing: 8) {
                 OLIconButton("xmark", label: "Close", kind: .bare, iconSize: 20, tint: OL.ink) { closeColumn?() }

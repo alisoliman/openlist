@@ -18,7 +18,7 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -DDEBUG \
   openlist/Services/MediaStore.swift openlist/Services/EditorUndo.swift \
   openlist/Services/DateParser.swift openlist/Services/RegexCache.swift openlist/Services/RecurrenceEngine.swift \
   openlist/Services/AppSettings.swift openlist/Services/CaptureDraft.swift openlist/Services/NextLibraryCore.swift \
-  openlist/Services/SpokenCapture.swift openlist/Services/VoiceTaskInterpreter.swift openlist/Services/VoiceListener.swift \
+  openlist/Services/SpokenCapture.swift openlist/Services/SpokenCorrection.swift openlist/Services/VoiceTaskInterpreter.swift openlist/Services/VoiceListener.swift \
   openlist/Services/VoiceCapture.swift openlist/Next/NextFormat.swift \
   openlist/Services/QuickCaptureRequest.swift openlist/Services/QuickCaptureHotKey.swift \
   openlist/Services/OnDeviceModel.swift openlist/Services/StepSuggester.swift openlist/Services/MeetingNotes.swift openlist/Services/AskOpenlist.swift \

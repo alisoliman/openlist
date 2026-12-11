@@ -32,25 +32,9 @@ struct ListsFindPartsTests {
         #expect(kyoto.open == 7)
         #expect(kyoto.late == 1, "The Nishiki market tour, two days late")
         #expect(kyoto.total > kyoto.open, "Its done tasks count towards the whole")
-        #expect(kyoto.note(now: phone.env.now, calendar: calendar) == OLListNote(text: "1 late", tone: .late))
 
         let garden = lib.figures(for: phone.store.createList(title: "Garden"), now: phone.env.now, calendar: calendar)
         #expect(garden == ListFigures())
-        #expect(garden.note(now: phone.env.now, calendar: calendar).text == "Empty")
-    }
-
-    @Test func aCardsLineNamesTheMostPressingFact() {
-        let now = TestClock.mockupNow
-        let calendar = Calendar(identifier: .gregorian)
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: now)!
-        #expect(ListFigures(open: 3, total: 4, late: 2, nextDue: tomorrow).note(now: now, calendar: calendar)
-            == OLListNote(text: "2 late", tone: .late), "Late wins over what's next")
-        #expect(ListFigures(open: 3, total: 4, nextDue: tomorrow).note(now: now, calendar: calendar).text
-            == "Next due \(CompactText.day(tomorrow, now: now, calendar: calendar))")
-        #expect(ListFigures(open: 0, total: 2).note(now: now, calendar: calendar) == OLListNote(text: "All done", tone: .done))
-        #expect(ListFigures().note(now: now, calendar: calendar).text == "Empty")
-        #expect(ListFigures(open: 2, total: 2).note(now: now, calendar: calendar) == OLListNote(text: "Nothing due"),
-                "Every card has its line, so the shelf's cards line up")
     }
 
     // MARK: Find
@@ -89,25 +73,6 @@ struct ListsFindPartsTests {
         #expect(FindScreen.sharedList(of: [], in: lib) == nil)
         #expect(FindScreen.resultsTitle(count: 4, list: "Weekend in Kyoto") == "4 tasks in Weekend in Kyoto")
         #expect(FindScreen.resultsTitle(count: 1, list: nil) == "1 task")
-    }
-
-    // MARK: The shelf
-
-    @Test func theShelfFillsItsRows() {
-        let shelf = OLShelfGrid(spacing: 10)
-        // An iPad's column (about 720 pt) fits four; six cards take three and three.
-        let pad = shelf.plan(cards: 6, hasFiller: true, width: 720)
-        #expect(pad.columns == 3 && pad.rows == 2)
-        #expect(pad.fillerRow == 2 && pad.fillerSpan == 3, "A full shelf puts the labels in a row of their own")
-        // Five cards in three columns leave one slot, which the labels take.
-        let five = shelf.plan(cards: 5, hasFiller: true, width: 720)
-        #expect(five.columns == 3 && five.rows == 2)
-        #expect(five.fillerRow == 1 && five.fillerColumn == 2 && five.fillerSpan == 1)
-        // A phone's two columns.
-        let phone = shelf.plan(cards: 6, hasFiller: false, width: 370)
-        #expect(phone.columns == 2 && phone.rows == 3 && phone.fillerRow == nil)
-        let single = OLShelfGrid(spacing: 10, single: true).plan(cards: 3, hasFiller: true, width: 720)
-        #expect(single.columns == 1 && single.rows == 3 && single.fillerRow == 3)
     }
 
     @Test func matchesAreLitWhereverTheyOccur() {

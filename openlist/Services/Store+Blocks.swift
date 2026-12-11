@@ -37,6 +37,29 @@ extension Store {
         return block
     }
 
+    /// Inserts a new block directly before `reference` at the same depth.
+    @discardableResult
+    func insertBlock(
+        kind: BlockKind = .paragraph,
+        text: String = "",
+        before reference: Block
+    ) -> Block {
+        let siblings = orderedSiblings(of: reference)
+        let index = siblings.firstIndex { $0.id == reference.id } ?? 0
+        let previous = index > 0 ? siblings[index - 1].sortIndex : nil
+
+        let block = Block(
+            kind: kind,
+            text: text,
+            listID: resolvedListID(reference.listID),
+            parentID: reference.parentID,
+            sortIndex: BlockTree.index(after: previous, before: reference.sortIndex)
+        )
+        context.insert(block)
+        respaceIfNeeded(parentID: reference.parentID, listID: reference.listID)
+        return block
+    }
+
     /// Where a new child lands among its parent's existing children.
     enum ChildPosition {
         case first
@@ -178,7 +201,7 @@ extension Store {
     /// styling the outline editor may have applied.
     func setText(_ text: String, for block: Block) {
         guard block.text != text else { return }
-        // Inspector fields commit on Return/blur; this is a fallback if the
+        // Details fields commit on Return/blur; this is a fallback if the
         // user pauses without leaving the field. Fast keystrokes coalesce.
         defer { scheduleSave(after: .seconds(1)) }
         guard block.richData != nil else {

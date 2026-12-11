@@ -100,19 +100,22 @@ let report = task("Write the report")
 check(processor.apply(tap(.startWork, report)) && coordinator.activeSession?.taskID == report.id, "Start records work on the task")
 check(!coordinator.isWorkPanelPresented, "without opening the Work panel")
 check(processor.apply(tap(.pauseWork, report)) && coordinator.activeSession == nil && workbench.workTask?.id == report.id
-      && workbench.isWorkPaused, "Pause pauses the notch's work")
+      && workbench.isWorkPaused, "Pause pauses the work in hand")
 check(processor.apply(tap(.resumeWork, report)) && coordinator.activeSession?.taskID == report.id && !workbench.isWorkPaused,
       "Resume records again")
 check(processor.apply(tap(.finishWork, report)) && report.isCompleted, "Done completes the work in progress")
-check(coordinator.activeSession == nil && workbench.workTask == nil, "and takes it off the notch")
-check(workbench.log.first?.taskID == report.id && workbench.canUndo, "logged and undoable, as the notch's Done is")
+check(coordinator.activeSession == nil && workbench.workTask == nil, "and it is no longer in hand")
+check(workbench.log.first?.taskID == report.id && workbench.canUndo, "logged and undoable, as the Work panel's Done is")
 workbench.undoLast()
 check(!report.isCompleted && workbench.workTask?.id == report.id, "Undo reopens it and offers the work to resume again")
 
 // MARK: - Fit into calendar, several at once
 
 // The window's own step, as Today's Fit into calendar and Find a Slot on a
-// selection take it, not a widget's.
+// selection take it, not a widget's. Fit looks for free time from now, so the
+// run script pins the app's clock to a Monday morning (`ReviewClock`).
+check(ReviewClock.isPinned && Calendar.current.component(.weekday, from: .now) == 2,
+      "fixture: the app's clock is pinned to a Monday, whatever day the checks run")
 let errands = ["Book the dentist", "Renew the passport", "Order paint"].map { task($0) }
 let marathons = ["Repaint the house", "Sort the attic"].map { task($0) }
 // Longer than any day's hours, so no week has a slot for them.
@@ -140,16 +143,11 @@ try await runWorkbenchAdjudicationChecks()
 try await runVoiceWorkbenchChecks()
 runWindowWorkbenchChecks()
 
-// The details beside the screen keep the width they're dragged to, between
-// 420 and 720pt, on this Mac.
-check(workbench.detailsWidth == 520, "the details start 520pt wide")
-workbench.detailsWidth = 300
-check(workbench.detailsWidth == 420, "dragged narrower, the details stop at 420")
-workbench.detailsWidth = 1000
-check(workbench.detailsWidth == 720, "dragged wider, they stop at 720")
-workbench.detailsWidth = 610.4
-let reopened = Workbench(store: store, navigator: Navigator(defaults: defaults), settings: settings, calendar: coordinator,
-                         defaults: defaults)
-check(reopened.detailsWidth == 610, "the width is kept for the next window")
+// The details card has the design's width: the width an older build kept
+// for the details it let you drag goes.
+defaults.set(610.0, forKey: "nextDetailsWidth")
+_ = Workbench(store: store, navigator: Navigator(defaults: defaults), settings: settings, calendar: coordinator,
+              defaults: defaults)
+check(defaults.object(forKey: "nextDetailsWidth") == nil, "the details' old dragged width is let go")
 
 print("✅ \(checks) widget workbench checks passed")

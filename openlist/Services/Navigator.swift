@@ -79,7 +79,7 @@ final class Navigator {
     private static let openTaskKey = "openTaskID"
 
     /// Where this Mac last left the window: the page, and the task the
-    /// inspector showed. Read as the navigator is made, and only read: the
+    /// details showed. Read as the navigator is made, and only read: the
     /// launch opens on them once the library says they're still there
     /// (`launchPlace`), on Today until then.
     let launchRoute: AppRoute?
@@ -99,7 +99,7 @@ final class Navigator {
     /// as the library still has them. `list` follows a list merged into
     /// another and says nil for one gone or in Trash; `label` does the same
     /// for a label, and `isTask` says whether the task is still there. A
-    /// page that's gone opens Today; a task that's gone, no inspector.
+    /// page that's gone opens Today; a task that's gone, no details.
     func launchPlace(list: (UUID) -> UUID?, label: (UUID) -> UUID?, isTask: (UUID) -> Bool) -> (route: AppRoute, taskID: UUID?) {
         let route: AppRoute = switch launchRoute {
         case let .list(id)?: list(id).map { self.route(showing: $0) } ?? .today
@@ -201,7 +201,7 @@ final class Navigator {
     /// targets.
     var documentOwnsEditorCommands: Bool { documentListID != nil }
 
-    /// The task the inspector shows, if any.
+    /// The task the details card shows, if any.
     var openTaskID: UUID? {
         didSet { if openTaskID != oldValue { defaults?.set(openTaskID?.uuidString, forKey: Self.openTaskKey) } }
     }
@@ -242,7 +242,7 @@ final class Navigator {
         // Exact-content navigation must reveal prose and collapsed hierarchy,
         // including when this list was last viewed as a task-only queue. The
         // document is for this visit: the list's saved presentation stays.
-        // A task, which opens in the inspector, and a list itself land on the
+        // A task, which opens in its details, and a list itself land on the
         // list as this Mac shows it, as a search hit does; only a line, its
         // note or a list's description needs the document. The Inbox's
         // document draws no description, so only a line opens it. A document
@@ -316,7 +316,7 @@ final class Navigator {
     var forwardRoute: AppRoute? { forwardStack.last?.route }
 
     /// Navigates, pushing the current route onto the back stack. The open task
-    /// stays open, as it does going Back and Forward: the inspector belongs to
+    /// stays open, as it does going Back and Forward: the details belong to
     /// the window, not to the screen.
     func go(to newRoute: AppRoute) {
         guard newRoute != route else { return }
@@ -354,7 +354,7 @@ final class Navigator {
     }
 
     /// Replaces the current route without disturbing history — used when the
-    /// list you are viewing is deleted underneath you. The inspector stays,
+    /// list you are viewing is deleted underneath you. The details stay,
     /// as it does going anywhere else: what took its task away closes it.
     func replace(with newRoute: AppRoute) {
         route = newRoute

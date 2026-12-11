@@ -8,17 +8,18 @@ and plan your day with a calendar and desktop widgets.
 
 - **Tasks and notes together:** rich documents with headings, nested tasks,
   images, attachments, and child lists.
-- **Task planning:** due dates, reminders, repeating tasks, labels, priorities,
-  and reusable templates.
-- **Quick capture:** a global shortcut, menu bar access, natural-language
+- **Task planning:** days, deadlines, Someday and Tonight, reminders, repeating
+  tasks, labels, a flag, and reusable templates.
+- **Quick capture:** a global shortcut, the menu bar's Today panel, natural-language
   dates such as “tomorrow at 6pm,” `@list` and `#label` with suggestions, notes,
   pasted lists as a task a line, Services ▸ Add to Openlist on the Mac and the
   Share sheet on iPhone and iPad.
 - **Voice capture:** on-device dictation and Apple Intelligence turn spoken
   requests into tasks. Review them first, or choose automatic saving per device.
-  Hold the dock’s **+** or click the iPad or Mac toolbar mic. On the Mac, you
-  can also enable the configurable global voice shortcut (initially **⌃⇧⌥Space**,
-  off by default).
+  Hold the **+** on iPhone and iPad. On the Mac, ⌥⌘R, the toolbar mic or the
+  new-task row's **Say it instead**, or from any app the configurable voice shortcut (initially
+  **⌃⇧⌥Space**) or holding **fn**, both off by default, show each task as it’s
+  heard; say “make that Friday” to fix the last one.
 - **Daily organization:** Inbox triage that suggests where each task goes,
   files and dates it in one step and snoozes it until a day; Today, search, and
   a calendar with time blocking and work sessions.
@@ -73,7 +74,7 @@ setup, and release builds.
 
 ## AI clients through MCP
 
-Enable **Settings → AI Agents**, copy the configuration for your client, and keep
+Enable **Settings → Agents**, copy the configuration for your client, and keep
 Openlist running. The bundled server supports stdio and Streamable HTTP; no
 additional runtime is required.
 
@@ -84,6 +85,7 @@ contain that token. Connected AI clients may send content to their model provide
 ## Documentation
 
 - [Capture](docs/CAPTURE.md), [Inbox](docs/INBOX.md) and [nested lists](docs/NESTED_LISTS.md)
+- [Selecting and dragging rows](docs/BLOCK_SELECTION.md), [the menu bar](docs/MENU_BAR.md) and [notifications](docs/NOTIFICATIONS.md)
 - [Calendar, planning, and work sessions](docs/ADAPTIVE_CALENDAR.md)
 - [Voice capture](docs/VOICE_CAPTURE.md)
 - [Widgets](docs/WIDGETS.md)

@@ -13,7 +13,12 @@ figures are WCAG ratios computed from the tokens' sRGB values, not estimated fro
 
 ## Summary
 
-> This review records an earlier appearance. The [Openlist interface design](design/TASTE.md) describes the current visual system. The native accessibility checks below still apply.
+> This review records an earlier appearance and interface. The Openlist 2030 redesign
+> ([its plan](design/openlist-2030/PLAN.md)) has since replaced much of what it names: one
+> flag in place of priority levels and their rings, the Today ring's menu bar panel in place
+> of the menu bar extra, an icon-only dock, the Mac's details card in place of the inspector,
+> and no Serif titles, Instrument Serif or bottom composer. The native accessibility checks
+> below, and [Keeping it this way](#keeping-it-this-way), still apply.
 
 Openlist's thesis is a calm, monochrome paper notebook for tasks and notes. Ink on neutral
 paper carries everything, colour is kept for what it means (late, done, priority, a list's

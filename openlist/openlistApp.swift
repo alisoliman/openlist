@@ -19,7 +19,6 @@ struct openlistApp: App {
     init() {
         // Observe before opening the store so early CloudKit setup errors are
         // visible. Review/unsigned builds explicitly opt out, not into another DB.
-        NX.registerFonts()
         let reason = ICloudConfiguration.unavailableReason
         let sync = ICloudSyncMonitor(unavailableReason: reason)
         let storage = LibraryRestoreStorage(originalStoreURL: StoreLocation.storeURL, originalMediaURL: MediaStore.defaultDirectory)
@@ -49,6 +48,11 @@ struct openlistApp: App {
             _env = State(initialValue: environment)
             // Quick Add floats in a panel of its own rather than a scene.
             QuickCapturePanel.shared.install(env: environment, container: loaded.container)
+            // So does voice capture's card and pill, over any app.
+            VoicePanel.shared.install(env: environment, container: loaded.container)
+            // The menu bar's Today ring and its panel (MacMenuBar), AppKit's
+            // own, so the window's scenes don't redraw with it.
+            NXMenuBarItem.shared.install(env: environment, container: loaded.container)
             // Menu-bar-only launches must also migrate files and start sync,
             // and take ⌃Space, which needs no window.
             applicationDelegate.onDidLaunch = { [weak environment] in
@@ -129,17 +133,19 @@ struct openlistApp: App {
             }
         }
 
-        MenuBarExtra("Openlist", systemImage: "checkmark.circle", isInserted: menuBarBinding) {
+        // A task's details in a window of their own (Open in new window).
+        WindowGroup("Task", id: WindowID.task, for: UUID.self) { $id in
             if let env, let container {
-                // Its motion is the Next style's, which follows Reduce Motion.
-                MenuBarView()
+                NXTaskWindow(taskID: id)
                     .environment(env)
                     .modelContainer(container)
-                    .environment(\.calendar, env.settings.calendar)
                     .preferredColorScheme(env.settings.appearance.colorScheme)
+                    .environment(\.calendar, env.settings.calendar)
             }
         }
-        .menuBarExtraStyle(.window)
+        .commandsRemoved()
+        .defaultSize(width: 540, height: 760)
+        .windowResizability(.contentMinSize)
 
         // Beside the main window rather than over it, so a key can be tried
         // while its line is read; Help ▸ and ⌘/ show and hide it.
@@ -156,18 +162,12 @@ struct openlistApp: App {
         .defaultSize(width: 820, height: 640)
         .windowResizability(.contentSize)
     }
-
-    private var menuBarBinding: Binding<Bool> {
-        Binding(
-            get: { env?.settings.showsMenuBarExtra ?? false },
-            set: { env?.settings.showsMenuBarExtra = $0 }
-        )
-    }
 }
 
 enum WindowID {
     static let main = "main"
     static let shortcuts = "shortcuts"
+    static let task = "task"
 }
 
 /// The window when the library can't open: no shell, tray or notices, just

@@ -12,71 +12,6 @@ import UIKit
 
 // MARK: - Metadata chips
 
-/// A row's value as a small capsule (`OLTrailing`'s chip form): a date on a
-/// well (today in `accentSoft`, done in `successSoft`, any other day in
-/// `sunken`, late too) with a calendar glyph, or a clock for a due time
-/// ("18:00", "Fri 25, 18:00", as the Mac's chip), so the chip says "date"
-/// by its shape as well as its colour; a star or a repeat alone as a bare
-/// glyph. Late is `danger` words and a calendar with a "!" on the neutral
-/// well every other day's chip has: a red fill under red words was the
-/// heaviest thing on a dark screen, and the glyph says late without the
-/// red. 21 pt high at the default text size.
-struct OLTaskChip: View {
-    let trailing: OLTrailing
-    @ScaledMetric(relativeTo: .caption) private var glyphSize: CGFloat = 10.5
-    @ScaledMetric(relativeTo: .caption) private var bareGlyphSize: CGFloat = 12
-
-    init(_ trailing: OLTrailing) { self.trailing = trailing }
-
-    var body: some View {
-        HStack(spacing: 3) {
-            if let symbol {
-                Image(systemName: symbol)
-                    .font(.system(size: isBare ? bareGlyphSize : glyphSize, weight: .semibold))
-            }
-            if let text = trailing.text { Text(text) }
-        }
-        .font(OLTaskRowMetrics.chipFont)
-        .foregroundStyle(foreground)
-        .lineLimit(1)
-        .padding(.horizontal, isBare ? 0 : 7)
-        .padding(.vertical, 2.5)
-        .background { if !isBare { Capsule().fill(fill) } }
-        .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(trailing.accessibilityLabel ?? trailing.text ?? "")
-    }
-
-    /// A glyph with no words: a star, a repeat.
-    private var isBare: Bool { trailing.text == nil }
-
-    private var symbol: String? {
-        if let symbol = trailing.symbol { return symbol }
-        guard trailing.text != nil else { return nil }
-        if trailing.isDue {
-            if trailing.tone == .late { return "calendar.badge.exclamationmark" }
-            return trailing.hasTime ? "clock" : "calendar"
-        }
-        switch trailing.tone {
-        case .due: return "clock"
-        case .done: return "checkmark"
-        default: return nil
-        }
-    }
-
-    private var foreground: Color {
-        switch trailing.tone {
-        case .muted, .due, .late, .done: OL.muted
-        case .deadline: OL.danger
-        case .star: OL.star
-        }
-    }
-
-    private var fill: Color {
-        trailing.tone == .deadline ? OL.dangerSoft : OL.sunken
-    }
-}
-
 /// Where a task comes from, as a row's metadata: its list's glyph and name
 /// (or a parent's), quiet and unboxed beside the chips.
 struct OLTaskSource: View {
@@ -94,112 +29,6 @@ struct OLTaskSource: View {
         }
         .font(OLFont.meta)
         .foregroundStyle(OL.muted)
-    }
-}
-
-/// A row's chips, left to right, wrapping onto another line when they
-/// don't fit; an item wider than the line (a long list path) is offered the
-/// line's width, so it truncates rather than spilling out of the card.
-nonisolated struct OLTaskMetaFlow: Layout {
-    var spacing: CGFloat = 8
-    var lineSpacing: CGFloat = 4
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let lines = arrange(width: proposal.width ?? .infinity, subviews: subviews)
-        let width = lines.map(\.width).max() ?? 0
-        let height = lines.map(\.height).reduce(0, +) + lineSpacing * CGFloat(max(0, lines.count - 1))
-        return CGSize(width: proposal.width ?? width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for line in arrange(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX
-            for (index, size) in zip(line.indices, line.sizes) {
-                subviews[index].place(at: CGPoint(x: x, y: y + (line.height - size.height) / 2),
-                                      proposal: ProposedViewSize(size))
-                x += size.width + spacing
-            }
-            y += line.height + lineSpacing
-        }
-    }
-
-    private struct Line {
-        var indices: [Int] = []
-        var sizes: [CGSize] = []
-        var width: CGFloat = 0
-        var height: CGFloat = 0
-    }
-
-    private func arrange(width limit: CGFloat, subviews: Subviews) -> [Line] {
-        var lines: [Line] = []
-        var line = Line()
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(ProposedViewSize(width: limit.isFinite ? limit : nil, height: nil))
-            let needed = line.indices.isEmpty ? size.width : line.width + spacing + size.width
-            if needed > limit, !line.indices.isEmpty {
-                lines.append(line)
-                line = Line()
-            }
-            line.width = line.indices.isEmpty ? size.width : line.width + spacing + size.width
-            line.height = max(line.height, size.height)
-            line.indices.append(index)
-            line.sizes.append(CGSize(width: min(size.width, limit), height: size.height))
-        }
-        if !line.indices.isEmpty { lines.append(line) }
-        return lines
-    }
-}
-
-// MARK: - Marks
-
-/// A task's priority as Task detail's PRIORITY field draws it: the flag
-/// (`flag.fill`) at its words' size, one step smaller (`.imageScale(.small)`),
-/// then its level word, "Low", "Medium" or "High", both in ink at every
-/// level. The word says the level, so it reads without colour or a count
-/// of bars, and red stays lateness's alone. No priority, no flag. The
-/// flag is hidden from VoiceOver; the word says it. A row's in the chips'
-/// 12 pt medium, growing with Dynamic Type.
-struct OLRowPriorityFlag: View {
-    let priority: TaskPriority
-
-    init(_ priority: TaskPriority) { self.priority = priority }
-
-    var body: some View {
-        if priority != .none {
-            HStack(spacing: 3) {
-                Image(systemName: "flag.fill")
-                    .imageScale(.small)
-                    .accessibilityHidden(true)
-                Text(priority.title)
-                    .accessibilityLabel("\(priority.title) priority")
-            }
-            .font(OLTaskRowMetrics.chipFont)
-            .foregroundStyle(OL.ink)
-            .lineLimit(1)
-            .fixedSize()
-        }
-    }
-}
-
-/// An open task's marks, its priority's flag and its star, as a row holds
-/// them at the end of its title's first line.
-struct OLTaskMarks: View {
-    var priority: TaskPriority = .none
-    var starred = false
-    @ScaledMetric(relativeTo: .caption) private var starSize: CGFloat = 12
-
-    var body: some View {
-        HStack(spacing: 8) {
-            OLRowPriorityFlag(priority)
-            if starred {
-                Image(systemName: "star.fill")
-                    .font(.system(size: starSize, weight: .semibold))
-                    .foregroundStyle(OL.star)
-                    .accessibilityLabel("Starred")
-            }
-        }
-        .fixedSize()
     }
 }
 
@@ -252,15 +81,6 @@ enum OLMatchHighlight {
 // MARK: - The row
 
 enum OLTaskRowMetrics {
-    /// The DNA's list row: 54 pt with one line.
-    static let rowHeight = OLMetrics.rowHeight
-    static let checkbox: CGFloat = 24
-    /// Beside the checkbox: 16 to its left, 12 between it and the words,
-    /// which keeps the row hairline's 52 pt inset (`OLSeparator.task`).
-    static let side: CGFloat = 16
-    static let gap: CGFloat = 12
-    /// A chip's words: 12 pt medium, tabular.
-    static let chipFont = Font.caption.weight(.medium).monospacedDigit()
     /// The date chip's target: the HIG's 44 pt and a point to spare, so it
     /// still measures 44 wherever the row lands. A row under a header of
     /// fractional height sits between points, where a 44 pt frame turned to
@@ -408,8 +228,9 @@ struct OLTaskChipRow<DueControl: View>: View {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
                     titleText
                     if showsFlag {
+                        // 11 pt at the default size, growing with the title.
                         Image(systemName: "flag.fill")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.caption2.weight(.semibold))
                             .foregroundStyle(OL.ink)
                             .accessibilityHidden(true)
                     }

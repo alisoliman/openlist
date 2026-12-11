@@ -6,6 +6,7 @@
 import Foundation
 import SwiftData
 import Testing
+import UserNotifications
 @testable import OpenlistiOS
 
 /// The phone repeats the Mac's launch and sync steps: these are what keep
@@ -28,7 +29,8 @@ struct PhoneEnvironmentTests {
     }
 
     /// What the share extension leaves in the App Group is filed as typed
-    /// capture files it, link as the note, once, with one Undo for all.
+    /// capture files it, once, with one Undo for all; an older share's link,
+    /// kept as its note, is where it came from.
     @Test func sharesAreFiledIntoTheInboxOnce() throws {
         let phone = try TestPhone(seeded: true)
         let container = FileManager.default.temporaryDirectory.appendingPathComponent("SharedCaptures-\(UUID().uuidString)")
@@ -42,18 +44,70 @@ struct PhoneEnvironmentTests {
         let before = phone.store.blocks(inList: inbox.id).count
         phone.env.takeSharedCaptures(container: container)
         let guide = try #require(phone.task("Read the ryokan guide"))
-        #expect(guide.listID == inbox.id && guide.note == "https://example.com/ryokan")
+        #expect(guide.listID == inbox.id && guide.note.isEmpty, "The link is where it came from, not a note too")
         #expect(guide.source?.kind == .shareSheet && guide.source?.url?.absoluteString == "https://example.com/ryokan",
                 "A share keeps where it came from, its link read from an older share's note")
         let pass = try #require(phone.task("Pack the rail pass"))
         #expect(pass.listID == phone.list("Weekend in Kyoto")?.id && phone.store.labels(for: pass).map(\.name) == ["travel"])
         #expect(phone.task("https://example.com/onsen")?.listID == inbox.id, "A link alone goes by its address")
         #expect(phone.store.blocks(inList: inbox.id).count == before + 2)
-        #expect(SharedCaptures.takeAll(container: container).isEmpty, "Each share is filed once")
+        #expect(SharedCaptures.pending(container: container).isEmpty, "Each share is filed once")
         phone.env.takeSharedCaptures(container: container)
         #expect(phone.store.blocks(inList: inbox.id).count == before + 2)
         phone.env.actions.undoLatest()
         #expect(phone.task("Read the ryokan guide") == nil && phone.task("Pack the rail pass") == nil, "One Undo takes them all back")
+    }
+
+    /// PhoneNotify: a held reminder's Done and snoozes act on the task it
+    /// was about, each with Undo, and leave a repeating task's next
+    /// occurrence alone.
+    @Test func reminderButtonsActOnTheirTask() async throws {
+        let phone = try TestPhone(seeded: true)
+        let calendar = phone.env.settings.calendar
+        let now = TestClock.mockupNow
+        let ten = try #require(calendar.date(bySettingHour: 10, minute: 0, second: 0, of: now))
+        let task = try #require(phone.store.allLists().flatMap { phone.store.blocks(inList: $0.id) }
+            .first { $0.isTask && !$0.isCompleted && $0.recurrence == nil })
+        // The OS's side in memory, to read back the moment the handler returns,
+        // as iOS may suspend a background launch then.
+        let reminders = TestReminderClient(), deadlines = TestDeadlineClient()
+        phone.store.notifications = NotificationService(
+            reminders: ReminderRecovery(client: reminders, now: { now }),
+            deadlines: DeadlineNotices(client: deadlines, defaults: phone.defaults, now: { now }))
+        task.dueDate = ten
+        task.includesTime = true
+        task.reminderAt = nil
+        task.deadline = calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now))
+        phone.store.save()
+        func response(_ action: TaskNotificationAction, occurrence: UUID? = nil) -> TaskNotificationResponse {
+            TaskNotificationResponse(kind: .action(action), taskID: task.id, occurrenceID: occurrence ?? task.occurrenceID,
+                                     remindedAt: ten)
+        }
+        await phone.env.handleTaskNotification(response(.inOneHour))
+        let minute = try #require(calendar.dateInterval(of: .minute, for: now)?.start)
+        #expect(task.reminderAt == minute.addingTimeInterval(3_600) && task.dueDate == ten,
+                "In 1 hour moves the reminder an hour on; the task keeps its time")
+        #expect(reminders.requests[task.id]?.date == minute.addingTimeInterval(3_600),
+                "the snoozed reminder is with the OS by the time the handler returns")
+        phone.env.actions.undoLatest()
+        #expect(task.reminderAt == nil, "Undo takes the snooze back")
+        await phone.env.handleTaskNotification(response(.tomorrow))
+        #expect(task.dueDate == calendar.date(byAdding: .day, value: 1, to: ten) && task.reminderAt == nil,
+                "Tomorrow plans the task for tomorrow at the same time, which reminds")
+        await phone.env.handleTaskNotification(response(.done, occurrence: UUID()))
+        #expect(!task.isCompleted, "a button on an occurrence that has moved on leaves the task alone")
+        // The fixture's other deadlines have notices of their own.
+        let notice = "\(DeadlineNotice.prefix)\(task.id.uuidString)"
+        #expect(deadlines.notices[notice] != nil, "(its deadline's notice set)")
+        await phone.env.handleTaskNotification(response(.done))
+        #expect(task.isCompleted, "Done completes it at once")
+        #expect(deadlines.notices[notice] == nil && reminders.requests[task.id] == nil,
+                "and its deadline notice and reminder are gone from the OS by the time the handler returns")
+        #expect(NotificationService.categories.map(\.identifier).sorted()
+                == [TaskNotificationCategory.deadline, TaskNotificationCategory.reminder, TaskNotificationCategory.eveningReminder].sorted(),
+                "the iPhone registers only the task categories: planned work's nudges are the Mac's")
+        #expect(NotificationService.categories.first { $0.identifier == TaskNotificationCategory.reminder }?.actions.map(\.title)
+                == ["Done", "In 1 hour", "This evening", "Tomorrow"], "held, a reminder offers Done and the three snoozes")
     }
 
     @Test func seedsOnlyAnEmptyLibraryOnce() throws {

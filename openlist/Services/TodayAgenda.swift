@@ -19,14 +19,6 @@ extension Block {
     }
 }
 
-/// Tonight: the evening of a day, from 18:00, the hour capture reads
-/// "evening" as. Choosing Tonight makes a task this evening's
-/// (`Block.isEvening`), which Today keeps apart from the day's own; a task
-/// merely timed at 18:00 or later stays the day's, at its time.
-enum Tonight {
-    static let hour = 18
-}
-
 /// Today's tasks: overdue, due today, planned for today (or with a deadline
 /// today or earlier) and starred, open or still in their completion dwell,
 /// and those done today. A nearby day shows its dated tasks, plan and
@@ -337,6 +329,23 @@ struct TodayTasks {
         guard !task.isSomeday else { return false }
         if let due = task.dueDate, calendar.startOfDay(for: due) <= today { return true }
         return task.isPlanned(on: now, calendar: calendar)
+    }
+
+    /// What tomorrow's Today will hold, as Today says when everything on it
+    /// is done ("Tomorrow has 4 tasks."): the open tasks on Today as of
+    /// tomorrow's start, Tonight's included.
+    static func tomorrowCount(in tasks: [Block], now: Date, calendar: Calendar = .current) -> Int {
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) else { return 0 }
+        return TodayTasks(tasks: tasks, now: tomorrow, calendar: calendar).openCount
+    }
+
+    /// Whether the latest of the day's completions, `finished`, was just
+    /// now: All done's ring fills only as the day's last task finishes
+    /// (PhoneAllDone), a repeat's that went on to its next day included, and
+    /// shows full on a day opened already done.
+    static func finishedJustNow(_ finished: [Date], now: Date) -> Bool {
+        guard let last = finished.max() else { return false }
+        return abs(now.timeIntervalSince(last)) < 15
     }
 
     /// The morning prompt's "N left from yesterday": open tasks whose

@@ -47,8 +47,10 @@ off initially; enabling it uses port **45874** and the client configuration key
 Development's global quick-capture shortcut is off initially so opening Dev
 does not take production's shortcut. You can enable it in Dev settings.
 The separate global voice shortcut is opt-in in every build, initially
-Control-Shift-Option-Space, and can be changed in Settings. Review fixtures never
-register either real global shortcut, even if their saved settings enable it.
+Control-Shift-Option-Space, and can be changed in Settings; so is Hold fn to
+talk, which asks for Input Monitoring only when turned on. Review fixtures never
+register either real global shortcut or the fn monitor, even if their saved
+settings enable them.
 `OPENLIST_DEV_CHECKS=1 ./Tools/run-mcp-checks.sh` verifies the development MCP
 defaults and exported client names through the actual local listener and helper.
 
@@ -84,7 +86,21 @@ or `UIBackgroundModes`. Unsigned builds and `OpenlistReviewSession` fixtures
 always disable CloudKit, even on a Mac signed in to iCloud.
 
 Run `./Tools/run-sync-checks.sh` for offline migration and synchronization
-regressions. For real service verification, use
+regressions, and `./Tools/run-sync-conflict-checks.sh` for sync conflicts
+(`openlist/Services/SyncConflicts.swift`): two simulated devices' stores, with
+CloudKit's import played by a context authored as
+`NSCloudKitMirroringDelegate.import`. SwiftData's CloudKit sync keeps the
+last write; an import that writes over an edit this device hasn't exported yet
+is found in the store's persistent history, and the overwritten version kept
+on this device for the "Changed on two devices" sheet. It compares the title,
+day, deadline and note (not the flag, labels or repeat). History keeps no old
+values and records no exports, so each save that's written notes what it wrote
+(a failed save notes nothing), export events say when it has gone up, and
+history is read at once on each import or remote change, and again before an
+export clears anything. An expired token reads on from now; the log is keyed
+by the store's identity, so a restored library starts afresh; `Block.lastEditDevice` and `lastEditAt` (optional,
+synced, a schema change under the gate below) say which device wrote the
+version that came in. A real two-device check stays manual (step 3 of the gate). For real service verification, use
 `Tools/run-cloud-sync-checks.sh /path/to/Debug/openlist.app --account-only`,
 then `--connection`, `--initialize-schema` and `--run`. These commands require a matching
 development signing identity in the Keychain, use only synthetic data and
@@ -120,23 +136,74 @@ runs `OpenlistiOSUITests/CaptureGalleryUITests` (skipped unless
 disposable review copy of Openlist Dev with its `OpenlistOpenRoute` launch
 variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calendar`,
 `tasks`, `lists`, `activity`, `trash`, `settings` (the Settings window), `list:<title>`,
-`task:<title>`, `search:<query>`, `actions`, `new-task:<text>`, `quick-add`,
-`today-schedule`, `date:<task title>[|<typed>]` for the date panel open on a
+`task:<title>`, `card:<title>` (its list with the task open into its card),
+`nested:<title>` (that list with a child list and an archived one made in it),
+`details` (MacTask's list with its task's details card open;
+`details:closed` with the card closed), `search:<query>`, `actions`,
+`new-task:[<row title>|]<typed>` for Today's new-task row under that row (at
+the top with none) with the words typed into it, "↵" or "⇧↵" at the end
+adding, `quick-add[:<typed>]`,
+`today-schedule`, `all-done[:last|hide-done|flagged]` for Today with every task on it done (or
+all but the last, to tick, or with Show Done Today off or only the flagged), `empty-list[:<name>]` for a list just made with
+nothing in it, `date:<task title>[|<typed>]` for the date panel open on a
 row, `move:<task title>|<typed>` for a move and its toast, `calendar-free` for
 the Calendar with no work under way, `focus:<task title>[|<m:ss>]` for Focus with its work recorded to 31:18
 (6:18 into round two) or to `<m:ss>`,
-`agent-review` for an agent's changes on Today, `steps:<task title>` and
+`agent-review` for an agent's changes on Today, `conflict` for Today offering
+"Changed on two devices" (MacStates), `menubar[:focus]` for the
+menu bar's Today panel open under its item ([MacMenuBar](docs/MENU_BAR.md);
+`:focus` with Focus on Draft Q3 OKRs shrunk there, its time left beside the
+ring), `voice[:fn|shortcut|window|review|added|denied|settings]`
+for the voice card and pill (MacVoice: listening on the artboard's tasks as held
+fn, the voice shortcut or ⌥⌘R over the window, waiting for ↵, the toast, a
+denied microphone, or Settings with Hold fn to talk on, whose
+`OpenlistFnHoldStatus=denied` shows Input Monitoring denied; `OpenlistVoiceFixture` says other tasks, a last line starting
+`~` is still being said, and `OpenlistVoiceFixturePace` says them a word at a
+time; `denied` is "Openlist can't hear you"), `steps:<task title>` and
 `new-list:<name>` for suggested steps, `meeting[:inbox]` for a meeting's notes
-or the Inbox card, and `meeting-recording` or `meeting-summarising` for the
-recording indicator; `OpenlistReviewMeetings` = `week` in the copy's
-Info.plist gives the Calendar a week of meetings and striped busy time),
+or the Inbox card, and `meeting-recording`, `meeting-summarising` or `meeting-denied` (the
+microphone off) for the recording indicator; `OpenlistReviewMeetings` = `week` in the copy's
+Info.plist gives the Calendar a week of meetings and striped busy time, and
+`NO` no calendar, for "See your events next to your tasks"; the launch
+variable `OpenlistReviewOffline=1` shows the Offline line under the lists, and
+`OpenlistReviewBrowserPage=Safari|<title>|<URL>` is the page ⌥ attaches to
+Quick capture, with no browser or Automation prompt),
 so it needs Screen Recording but no keystrokes or Accessibility. To record
 motion, `OpenlistReviewScript` plays steps into the same review copy, such as
 `wait 5; key j; key d; key right; key 3; key cmd+z`, `click 89,181`,
-`hover <task title>`, `toggle <task title>`, `key space`, `zoom <hour height>`
+`move x,y`, `hold x,y` (a click held a third of a second), `type <words>` (a
+key at a time), `quick <words>` (Quick capture's panel, typed into),
+`hover <task title>`, `toggle <task title>`, `open <task title>` and `close` for its
+details card, `detach <task title>` for its task window, `window <task title>`
+(`window main` back) to send what follows to that window, `undo` and `redo`
+as Edit ▸ Undo sends them, `undo-state` for each window's Undo and Redo
+written to `openlist-undo-state.txt` in the app's temporary folder,
+`closewindow`, `key space`, `zoom <hour height>`
 for the Calendar, `drop <task title>|<weekday, 0 Monday>|<HH:mm>` to hold a task
-over the Calendar (`drop off` ends it) or `pane <name>` for a Settings pane
-(`openlist/Services/ReviewScript.swift`). Both apps
+over the Calendar (`drop off` ends it), `voice stop|add|esc|undo|window`, `voice hover <row>`
+and `voice drop <row>` for the voice card, `pane <name>` for a Settings pane,
+`voice type` for Openlist can't hear you's Type instead, `offline on|off`
+for the Offline line coming and going,
+`new [<row title>|]<typed>` for the page's new-task row typed into, `row
+<typed>` for more typed into it, `paste <line>/<line>` for lines pasted into
+it, `pastetext <line>/<line>` for lines pasted into the field being
+written as Edit ▸ Paste does, `newtask date|deadline|say` for the open
+row's date panel or its Say it instead, `pick`, `select` and `extend <task
+title>` for a click, ⌘-click or ⇧-click on its row, `lift x,y|<list
+title>` or `lift x,y|day:<n>` to hold the selected rows up as a drag lifts
+them, over a sidebar list or the Calendar day n days from today (`lift off`
+lets go), `land` to drop them there, `bardate` for the select bar's
+Date panel, `donefold` to open or close Today's Done today fold,
+`rows-state` for the rows the page publishes, the selection and the focus
+written to `openlist-rows-state.txt` in the app's temporary folder, or
+`menubar open|close|add|field|esc`, `menubar type <words>` and `menubar
+state <label>` for the menu bar's panel, its New task given the keyboard,
+typed into and added, Esc pressed in it, and whether it's open noted in
+`menubar-state.txt` in the app's temporary folder
+(`openlist/Services/ReviewScript.swift`). Status items' windows can't be
+captured, so `OpenlistReviewMenuBarFrames=1` has a review session write the
+menu bar item as drawn, each time it's drawn, into `menubar-item/` in the
+app's temporary folder. Both apps
 open on the same library and moment: the Mac's review sample
 (`openlist/Services/SampleData.swift`) is the iPhone fixture's
 (`OpenlistiOS/Fixtures/PhoneFixture.swift`), so change them together, and
@@ -237,21 +304,31 @@ isolated store, media and defaults, with iCloud and system notifications off.
 | Dev | `solimanali.openlist.ios.dev` | `solimanali.openlist.ios.dev.widget` | `solimanali.openlist.ios.dev.share` |
 
 A review session's first launch seeds the library the iPhone mockups show
-(`OpenlistiOS/Fixtures/PhoneFixture.swift`), never outside one. Debug builds
+(`OpenlistiOS/Fixtures/PhoneFixture.swift`), never outside one. First launch
+(`PhoneWelcome`) shows once on a library with nothing in it but the Inbox, so
+never on the fixture unless `OpenlistOpenRoute` is `welcome`. Debug builds
 also read these launch variables in a review session, for UI tests and
 screenshots (`xcrun simctl launch` passes them as `SIMCTL_CHILD_<name>`):
 
 | Variable | Effect |
 |---|---|
 | `OpenlistFixtureNow` | Pins the app's clock (`AppClock`) to an ISO 8601 moment; `2026-09-23T10:40:00` is the mockups' |
-| `OpenlistOpenRoute` | Opens a screen at launch: `today`, `timeline`, `inbox`, `lists`, `work`, `settings`, `trash`, `capture`, `voice` (Capture, listening), `working`, `triage`, `triage:undated` (its No date pass), `activity`, `find:#travel`, `list:<title>`, `task:<title>` |
+| `OpenlistOpenRoute` | Opens a screen at launch: `today`, `calendar`, `timeline` (the Calendar's hours), `inbox`, `lists`, `settings`, `trash`, `capture`, `voice` (Capture, listening), `working`, `triage`, `triage:undated` (its No date pass), `welcome` (First launch, over the fixture), `all-done[:last]` (Today with its tasks done, or all but the last), `activity`, `find:#travel`, `list:<title>`, `task:<title>`, `conflict` (Today offering "Changed on two devices") |
+| `OpenlistReviewOffline` | `1` shows the Offline line under the lists, as when sync can't reach the network |
+| `OpenlistMicrophone` | `off` stands in for a microphone turned down: Voice shows "Openlist can't hear you" |
 | `OpenlistShowTray` | Shows its text in the tray, with Undo |
+| `OpenlistTraysStay=1` | Keeps the tray's messages up until they're dismissed, for screenshots |
+| `OpenlistMorning=1` | Lets the morning card (`PhoneMorning`) greet a review session, which it otherwise never does (also `-OpenlistMorning 1`) |
+| `OpenlistBusyDay=1` | Adds nine more meetings, 08:00 to 18:30, for Today's folded events |
+| `OpenlistStepSuggestions` | Suggested steps, `\|`-separated (`_` for a space), standing in for Apple Intelligence (also a launch argument) |
+| `OpenlistDocumentFixture=1`, `OpenlistInboxHierarchyFixture=1` | Add to a first launch's fixture two list documents with headings, notes and subtasks, or subtasks under an Inbox capture |
 | `OpenlistReviewMeetings` | The review calendar: `NO` leaves no calendar connected, `none` gives a connected calendar with nothing on it; otherwise the fixture's meetings |
 | `OpenlistCaptureText` | Types its text into the Capture sheet |
 | `OpenlistVoiceRecording` | A recording's path, which voice capture listens to in place of the microphone (the Mac's Dev and Debug builds too) |
-| `OpenlistVoiceFixture` | Offline voice UX fixture: shows Listening until Done/Return, then reads each newline-separated task without a microphone, permission prompt or model (Debug/Dev review sessions only) |
+| `OpenlistVoiceFixture` | Offline voice UX fixture: shows Listening until Done/Return, then reads each newline-separated task without a microphone, permission prompt or model; a last line starting `~` is still being said (Debug/Dev review sessions only) |
 | `OpenlistComponentGallery=1` | Opens the design components' gallery (`OpenlistGalleryPage` 0–4 shows one part); Settings links to it too |
 | `OpenlistLibraryFailure` | Opens no library and shows the failure screen with its text as the reason, as a library that can't be read does |
+| `OpenlistReviewNotify` | Posts that task's reminder, or with `deadline:` before the title its deadline's morning notice, a few seconds after launch, as the app words it, asking for notification permission first (also read from the app's Info.plist for a simulator copy); the only notification a review session posts. `NotificationCaptureUITests` holds it to show its buttons (with `OPENLIST_CAPTURE=1`) |
 | `OpenlistRestoresPlace=1` | Puts back the place the scene saved, as release builds do after the system ends the app in the background (review sessions otherwise start where their launch variables say) |
 
 The app's code is in `OpenlistiOS/`: `App/` (entry, `PhoneEnvironment`,
@@ -263,11 +340,11 @@ time from `env.clock`, never `.now`.
 
 Screens read the library from `\.phoneLibrary`, the Mac's `NextLibrary` built
 once a render from the root's queries (`App/PhoneLibrary.swift`), and word rows
-through `PhoneTaskRow`. What's worked on now (Today's Now card, Working, the
+through `PhoneTaskRow`. What's worked on now (Today's Up next, Working, the
 timeline's working block and the Live Activity) is `PhoneWork`, read from the
 calendar coordinator. The rest of the day's schedule, what's on now and next,
 meetings included, comes from the Mac's `TodaySchedule` through
-`Features/Today/PhoneSchedule.swift`, which Today's Now card and the
+`Features/Today/PhoneSchedule.swift`, which Today's Up next and the
 Timeline both read. The widget extension draws Today, Inbox and Up next from
 the published snapshot with the Mac widgets' model, and the work Live Activity
 from `SharediOS/WorkActivity.swift`, which the app starts, updates and ends
@@ -308,14 +385,25 @@ distribution is not automated yet.
 ### App icon
 
 The default app icon is `openlist/Openlist.icon`, an editable Icon Composer
-document that draws the Today ring the app draws for Today's tab and each
-list (`OLProgressGlyph`): an ink ring and a 40% progress wedge, each an SVG
-layer of its own. Open it in Icon Composer to adjust the artwork, background,
-and glass effects. Keep the layers as filled outlines: `actool` fills stroked
-SVG circles. Both Debug and Release select `Openlist` as their app icon; Xcode
-compiles its default, dark, tinted and clear appearances. Local `Dev` selects
+document that draws the 2030 `AppIcon` artboard: the Today ring the app draws
+for Today's tab and each list (`OLProgressGlyph`), about two thirds full. On
+the 1024 canvas the ring's outer radius is 268 and its inner 232, and the 62%
+wedge, from twelve o'clock clockwise, reaches 208 with its corners rounded 8;
+each is an SVG layer of its own. The background runs #FFFFFF to #ECEAE6 at
+160° under an ink (#111214) glyph; dark runs #1C1D20 to #000 under #F4F4F6, and
+tinted #3A3B40 to #1C1D20 under #C9CBD1. Open it in Icon Composer to adjust
+the artwork, background, and glass effects. Keep the layers as filled
+outlines: `actool` fills stroked SVG circles. Icon Composer draws one artwork
+at every size, so at 16 points the ring and wedge read as one disc with a
+notch, where the artboard holds the ring at 1.5 points and drops the wedge. Both Debug and
+Release select `Openlist` as their app icon; Xcode compiles its default,
+dark, tinted and clear appearances. Local `Dev` selects
 `openlist/OpenlistDev.icon`, which turns the wedge blue and adds a separate
-**DEV** capsule and label.
+**DEV** capsule and label over the ring's foot. To check a change, render
+each appearance with `ictool` (inside Icon Composer.app), for example
+`ictool openlist/Openlist.icon --export-image --output-file out.png --platform
+iOS --rendition Dark --width 1024 --height 1024 --scale 1`, at 1024 and down
+to 16.
 
 ## Releases
 

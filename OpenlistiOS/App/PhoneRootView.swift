@@ -106,12 +106,16 @@ private struct PhoneShell: View {
                 .symbolEffectsRemoved(style.reduceMotion)
         }
         // Voice (`PhoneVoice`), from holding the +.
-        .fullScreenCover(item: $navigator.voice) { request in
+        .fullScreenCover(item: $navigator.voice, onDismiss: navigator.voiceDismissed) { request in
             VoiceCaptureScreen(request: request, finished: { _ in navigator.voice = nil }, typeInstead: {
                 // New task for the same place, once Voice has gone.
                 var typed = request
                 typed.listens = false
                 navigator.open(.capture(typed))
+            }, microphoneOff: {
+                // Turned down as it asked: "Openlist can't hear you" instead.
+                navigator.micOffAfterVoice = request
+                navigator.voice = nil
             })
                 .environment(env)
                 .environment(\.phoneLibrary, library)
@@ -119,6 +123,8 @@ private struct PhoneShell: View {
                 .environment(\.appClock, env.clock)
                 .symbolEffectsRemoved(style.reduceMotion)
         }
+        // The microphone off and a sync conflict (MacStates).
+        .modifier(PhoneStatesPresenter())
         // The lifted row's Move to list….
         .sheet(item: Binding(get: { navigator.liftMovesTaskID.flatMap { env.store.block(id: $0) } },
                              set: { if $0 == nil { navigator.liftMovesTaskID = nil } })) { task in
@@ -155,6 +161,7 @@ private struct PhoneShell: View {
             if ReviewSession.identifier == nil, MobileAppearance.publish(appearance.rawValue) {
                 WidgetCenter.shared.reloadAllTimelines()
             }
+            env.appearanceChanged()
         }
         .onAppear {
             Self.followSystemMotionAndHaptics(env.settings)
@@ -278,8 +285,8 @@ private struct PhoneShell: View {
     }
 
     /// What floats over either layout: a held row lifted over the dimmed,
-    /// blurred page with its menu (`PhoneLongPress`), and search pulled down
-    /// over the page (`PhoneSearch`).
+    /// blurred page with its menu (`PhoneLongPress`), search pulled down
+    /// over the page (`PhoneSearch`), and First launch (`PhoneWelcome`).
     private func overlays(_ content: some View) -> some View {
         let navigator = env.navigator
         // The page clears as the lifted row is put down, with its card.
@@ -311,6 +318,17 @@ private struct PhoneShell: View {
                     SearchScreen(request: search)
                         .id(search.id)
                         .transition(.opacity)
+                }
+            }
+            // Under First launch, nothing but it for VoiceOver.
+            .accessibilityHidden(env.showsWelcome)
+            // First launch over everything; Start hands over to Today as it
+            // fades and opens out (`PhoneWelcome`).
+            .overlay {
+                if env.showsWelcome {
+                    PhoneWelcome { withAnimation(style.fading(OLStyle.smooth)) { env.finishWelcome() } }
+                        .accessibilityAddTraits(.isModal)
+                        .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.04)))
                 }
             }
             .animation(style.fading(OLStyle.snappy), value: lifted)
@@ -351,7 +369,6 @@ private struct PhoneShell: View {
 struct PhoneTabStack: View {
     let tab: PhoneTab
     let env: PhoneEnvironment
-    @Environment(\.olStyle) private var style
     @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
 
     var body: some View {

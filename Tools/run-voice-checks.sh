@@ -17,12 +17,12 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -DDEBUG \
   openlist/Services/MediaStore.swift openlist/Services/EditorUndo.swift \
   openlist/Services/DateParser.swift openlist/Services/RegexCache.swift openlist/Services/RecurrenceEngine.swift \
   openlist/Services/AppSettings.swift openlist/Services/CaptureDraft.swift openlist/Services/NextLibraryCore.swift \
-  openlist/Services/SpokenCapture.swift openlist/Services/VoiceTaskInterpreter.swift openlist/Services/VoiceListener.swift \
+  openlist/Services/SpokenCapture.swift openlist/Services/SpokenCorrection.swift openlist/Services/VoiceTaskInterpreter.swift openlist/Services/VoiceListener.swift \
   openlist/Services/VoiceCapture.swift openlist/Next/NextFormat.swift \
   openlist/Services/QuickCaptureRequest.swift openlist/Services/QuickCaptureHotKey.swift Tools/VoiceChecks/ShortcutChecks.swift \
   OpenlistiOS/Design/CapturePress.swift Tools/VoiceChecks/GestureChecks.swift \
   OpenlistiOS/App/PhoneRoute.swift OpenlistiOS/App/PhoneNavigator.swift OpenlistiOS/App/PhoneOverlayRequests.swift \
   OpenlistiOS/Features/Capture/CaptureDueDate.swift \
   Tools/VoiceChecks/PhoneEntryChecks.swift \
-  Tools/EditorChecks/Support.swift Tools/VoiceChecks/CompletionChecks.swift Tools/VoiceChecks/SessionChecks.swift Tools/VoiceChecks/AdjudicationChecks.swift Tools/VoiceChecks/main.swift
+  Tools/EditorChecks/Support.swift Tools/VoiceChecks/CompletionChecks.swift Tools/VoiceChecks/SessionChecks.swift Tools/VoiceChecks/AdjudicationChecks.swift Tools/VoiceChecks/CorrectionChecks.swift openlist/Services/FnHoldMonitor.swift Tools/VoiceChecks/FnHoldChecks.swift Tools/VoiceChecks/main.swift
 "$OUT/voice-checks"

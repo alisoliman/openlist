@@ -16,8 +16,8 @@ struct TriageDraft: Equatable {
 }
 
 /// What each decision on a Filing card does. Each is one step with Undo in
-/// the tray, and each is kept on its pass (`TriageSession`), so the counts
-/// and the finished tally agree.
+/// the tray, and each is kept on its pass (`TriageSession`), so the count
+/// of what's been reviewed agrees.
 @MainActor
 struct TriageDecider {
     let env: PhoneEnvironment
@@ -33,7 +33,7 @@ struct TriageDecider {
     func snooze(_ task: Block, until day: Date) -> Bool {
         guard env.actions.snooze([task], until: day) else { return false }
         env.haptics.play(.selection)
-        session.finish(task.id, as: .snoozed)
+        session.finish(task.id)
         return true
     }
 
@@ -55,11 +55,11 @@ struct TriageDecider {
         }
         guard env.actions.file(task, to: list, when: dates ? draft.when : nil) else { return false }
         if moves {
-            env.triage.finish(task.id, as: .filed)
+            env.triage.finish(task.id)
         } else if let due = env.store.block(id: task.id)?.dueDate ?? draft.when?.date {
             env.triage.schedule(task.id, due: due)
         } else {
-            env.triage.keep(task.id, as: .dated)
+            env.triage.keep(task.id)
         }
         return true
     }
@@ -72,7 +72,7 @@ struct TriageDecider {
     func date(_ task: Block, as when: TaskWhen) -> Bool {
         guard when.hasDay || when.isSomeday, env.actions.file(task, to: nil, when: when) else { return false }
         env.haptics.play(.selection)
-        env.undatedTriage.finish(task.id, as: .dated)
+        env.undatedTriage.finish(task.id)
         return true
     }
 }

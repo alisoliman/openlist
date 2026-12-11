@@ -29,15 +29,6 @@ enum VoiceIntelligence: Equatable {
             return .unsupported
         }
     }
-
-    /// What the capture says about it, when it isn't helping.
-    var note: String? {
-        switch self {
-        case .available, .unsupported: nil
-        case .off: "Turn on Apple Intelligence to say several tasks at once."
-        case .notReady: "Apple Intelligence is getting ready; this reads as one task."
-        }
-    }
 }
 
 /// The to-dos Apple Intelligence heard: each one's title, the words said
@@ -87,9 +78,44 @@ final class VoiceTaskInterpreter {
         self.session = session
     }
 
-    func interpret(_ transcript: String, vocabulary: SpokenCapture.Vocabulary, reference: Date) async -> Result {
+    /// Reads `transcript` into tasks. Corrections said along the way ("make
+    /// that Friday", "scratch that", `SpokenCorrection`) are taken out
+    /// first, and each applies to the last task read before it, so the
+    /// model only ever reads tasks. Without the model, everything said is
+    /// one task, or with `splitsSentences` a task a sentence, as the Mac's
+    /// voice card shows them while listening (`SpokenReading`).
+    func interpret(_ transcript: String, vocabulary: SpokenCapture.Vocabulary, reference: Date,
+                   splitsSentences: Bool = false) async -> Result {
         let transcript = String(transcript.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000))
         guard !transcript.isEmpty else { return Result(tasks: [], usedIntelligence: false) }
+        let parts = SpokenCorrection.parts(of: transcript, vocabulary: vocabulary, reference: reference)
+        guard parts.contains(where: { if case .correction = $0 { true } else { false } }) else {
+            return await read(transcript, vocabulary: vocabulary, reference: reference, splitsSentences: splitsSentences)
+        }
+        return await Self.reading(parts) { words in
+            await self.read(words, vocabulary: vocabulary, reference: reference, splitsSentences: splitsSentences)
+        }
+    }
+
+    /// The tasks in `parts`, each run of words read by `read`, in order,
+    /// with each correction made to the last task read before it.
+    static func reading(_ parts: [SpokenCorrection.Part], read: (String) async -> Result) async -> Result {
+        var result = Result(tasks: [], usedIntelligence: false)
+        for part in parts {
+            switch part {
+            case let .said(words):
+                let heard = await read(words)
+                result.tasks += heard.tasks
+                result.usedIntelligence = result.usedIntelligence || heard.usedIntelligence
+            case let .correction(correction):
+                correction.apply(to: &result.tasks)
+            }
+        }
+        return result
+    }
+
+    private func read(_ transcript: String, vocabulary: SpokenCapture.Vocabulary, reference: Date,
+                      splitsSentences: Bool) async -> Result {
         if VoiceIntelligence.current(for: locale) == .available {
             let session = self.session ?? LanguageModelSession(instructions: Self.instructions)
             // One transcript per session: a session remembers its turns.
@@ -99,6 +125,10 @@ final class VoiceTaskInterpreter {
                                        translatesDates: locale.language.languageCode != .english)
                 if !tasks.isEmpty { return Result(tasks: tasks, usedIntelligence: true) }
             }
+        }
+        if splitsSentences {
+            return Result(tasks: SpokenReading.read(transcript, final: true, vocabulary: vocabulary, reference: reference).tasks.map(\.task),
+                          usedIntelligence: false)
         }
         return Result(tasks: SpokenCapture.fallback(transcript, vocabulary: vocabulary, reference: reference),
                       usedIntelligence: false)

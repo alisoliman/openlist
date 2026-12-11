@@ -22,7 +22,6 @@ extension WidgetSnapshotSources {
         sources.libraryID = libraryID
         sources.appearance = { settings.appearance.rawValue }
         sources.accentHex = { settings.accent.hex }
-        sources.serifTitles = { settings.serifTitles }
         sources.calendar = { settings.calendar }
         let meetings = MeetingCache()
         sources.agenda = { interval in agenda(in: interval, coordinator: coordinator, meetings: meetings) }

@@ -459,8 +459,6 @@ struct NavigationTests {
                          today: TestClock.calendar.startOfDay(for: TestClock.mockupNow), hasWork: false)
         #expect(restored.tab == .calendar)
         #expect(restored.calendarMode == .hours)
-        // Nothing switched: nothing slides in from the days.
-        #expect(restored.calendarSwitchedFrom == nil)
         #expect(restored.timelineDay == navigator.timelineDay)
         #expect(restored.listsPath == [.list(Self.id), .taskDetail(Self.id)])
         #expect(restored.captureDraft == navigator.captureDraft)

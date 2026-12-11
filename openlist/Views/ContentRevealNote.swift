@@ -8,7 +8,7 @@ struct ContentRevealNoteReadyKey: PreferenceKey {
     }
 }
 
-/// Non-task notes have no inspector editor. Reveal the matching passage in
+/// Non-task notes have no details card to edit them in. Reveal the matching passage in
 /// its owning document, with the full retained note available for reading.
 /// It reads as the design's note block, with the match marked as its search
 /// hits have it.

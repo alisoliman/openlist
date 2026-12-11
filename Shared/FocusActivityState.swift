@@ -12,8 +12,6 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
 
     var phase: Phase
     var title: String
-    /// The list's name.
-    var listLine: String
     /// When the round under way ends (earlier versions: the block or the
     /// estimate), what the timer counts down to.
     var endsAt: Date
@@ -24,18 +22,26 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
     /// Focus's round, its break, and its clock; absent from activities an
     /// earlier version started, which draw as one round of `startedAt…endsAt`.
     var pomodoro: Pomodoro?
+    /// What's done of Today, 0–1: the Today ring the activity wears, as the
+    /// dock's Today tab does. Absent from earlier versions' (empty).
+    var todayFraction: Double?
+    /// Whether the Lock Screen card is dark: the app's own appearance if it
+    /// sets one, else the system's as the app last saw it (it updates the
+    /// activity when that changes). The Lock Screen hands the card a dark
+    /// scheme in either appearance (iOS 27), so the card can't tell. Absent
+    /// from earlier versions', whose card follows the Lock Screen's scheme.
+    var prefersDark: Bool?
 
-    var isPaused: Bool { phase == .paused && pomodoro?.phase != .rest }
-
-    init(phase: Phase, title: String, listLine: String, endsAt: Date, startedAt: Date, pausedMinutesLeft: Int? = nil,
-         pomodoro: Pomodoro? = nil) {
+    init(phase: Phase, title: String, endsAt: Date, startedAt: Date, pausedMinutesLeft: Int? = nil,
+         pomodoro: Pomodoro? = nil, todayFraction: Double? = nil, prefersDark: Bool? = nil) {
         self.phase = phase
         self.title = title
-        self.listLine = listLine
         self.endsAt = endsAt
         self.startedAt = startedAt
         self.pausedMinutesLeft = pausedMinutesLeft
         self.pomodoro = pomodoro
+        self.todayFraction = todayFraction
+        self.prefersDark = prefersDark
     }
 
     /// The pomodoro to draw at `now`.
@@ -47,12 +53,14 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
 
     /// Whether showing `self` where `shown` is up needs an update. The
     /// timers run on the activity's own clock, so only a change of task,
-    /// phase, round or pause, a round run out since `shown` was sent, or a
-    /// clock more than a minute off, is worth one. Paused, the clock is
+    /// phase, round or pause, a round run out since `shown` was sent, a
+    /// clock more than a minute off, Today's ring filling (a task done or
+    /// reopened), or the appearance changing, is worth one. Paused, the clock is
     /// what's left, which doesn't drift; with all four rounds run, nothing
     /// counts down, so its moving end is no change.
     func needsUpdate(from shown: FocusActivityState?, at now: Date) -> Bool {
         guard let shown, shown.title == title, shown.phase == phase else { return true }
+        if abs((shown.todayFraction ?? 0) - (todayFraction ?? 0)) >= 0.005 || shown.prefersDark != prefersDark { return true }
         // An activity from before the pomodoro, now with one.
         if shown.pomodoro == nil, pomodoro != nil { return true }
         // A round (or a break) the shown one ran past: its stale date is
@@ -78,12 +86,5 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
         let clock = clock(at: now)
         guard !clock.isPaused, !clock.isFinished(at: now) else { return nil }
         return clock.end
-    }
-
-    /// How far through the block it is at `now`, 0–1 (earlier versions' bar).
-    func progress(at now: Date) -> Double {
-        let length = endsAt.timeIntervalSince(startedAt)
-        guard length > 0 else { return 0 }
-        return min(1, max(0, now.timeIntervalSince(startedAt) / length))
     }
 }

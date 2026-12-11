@@ -39,9 +39,16 @@ func runVoiceSessionChecks() async throws {
     var deliveries = 0
     var saves = 0
     func listen(_ text: String, mode: AppSettings.AfterVoiceCapture = .saveAutomatically) {
+        // As the Mac's voice card and the iPhone's voice screen take it:
+        // saved at once, or waiting for review.
         voice.onHeard = { tasks in
             deliveries += 1
-            if draft.receiveVoice(tasks, afterCapture: voice.completionMode) != nil { saves += 1 }
+            if voice.completionMode == .saveAutomatically, !draft.hasCaptureDraft {
+                draft.spokenTasks = tasks
+                if case .savedSeveral = draft.addSpokenTasks() { saves += 1 }
+            } else {
+                draft.spokenTasks += tasks
+            }
         }
         voice.start(.fixture(text), vocabulary: vocabulary, afterCapture: mode, hasDraft: draft.hasCaptureDraft)
     }

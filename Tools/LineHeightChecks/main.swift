@@ -1,4 +1,4 @@
-// Checks NX.lineHeight and NX.serifLineHeight against the line SwiftUI lays
+// Checks NX.lineHeight against the line SwiftUI lays
 // out, which the Next UI's CSS line boxes are fitted over: a label's
 // (size − line) / 2 padding, a paragraph's size × line-height − line leading,
 // and the exact lines of a text whose CSS line is under SwiftUI's. Compiled
@@ -104,23 +104,6 @@ MainActor.assumeIsolated {
         check(abs(stack - design) < 0.01, "\(box.name) ×10 at \(box.size)/\(box.lineHeight)", "\(stack) against \(design)")
     }
 
-    // Instrument Serif, the serif titles' face, from the app's bundle copy:
-    // its line at every whole point, and the titles' boxes over it (the
-    // Changes and day titles' 22/1.1, Today is clear's and the sheets' 26/1.1,
-    // the screen header's 34/1.05), ten stacked.
-    let serifURL = URL(fileURLWithPath: "Shared/Fonts/InstrumentSerif-Regular.ttf")
-    check(CTFontManagerRegisterFontsForURL(serifURL as CFURL, .process, nil), "Instrument Serif registers")
-    for size in stride(from: CGFloat(10), through: 48, by: 1) {
-        let line = exactHeight(Text("Hg").font(.custom("InstrumentSerif-Regular", size: size)))
-        check(line == NX.serifLineHeight(size), "\(size)pt serif line", "SwiftUI \(line), helper \(NX.serifLineHeight(size).map { "\($0)" } ?? "none")")
-    }
-    for (size, lineHeight) in [(CGFloat(22), CGFloat(1.1)), (26, 1.1), (34, 1.05)] {
-        let pad = (size * lineHeight - (NX.serifLineHeight(size) ?? 0)) / 2
-        let stack = exactHeight(VStack(spacing: 0) {
-            ForEach(0..<10, id: \.self) { _ in Text("Hg").font(.custom("InstrumentSerif-Regular", size: size)).padding(.vertical, pad) }
-        })
-        check(abs(stack - 10 * size * lineHeight) < 0.01, "serif title ×10 at \(size)/\(lineHeight)", "\(stack) against \(10 * size * lineHeight)")
-    }
     // The shortcuts sheet's key caps: SF Mono 10/1 inside 2 pt padding, 14 pt.
     let keys = height(VStack(spacing: 0) {
         ForEach(0..<10, id: \.self) { _ in

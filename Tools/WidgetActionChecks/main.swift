@@ -51,11 +51,12 @@ let report = task("File the expense report")
 // would move the second and has to be confirmed.
 let okrs = task("Draft Q3 OKRs")
 let notes = task("Write interview notes")
-for (task, priority) in [(okrs, 3), (notes, 2)] {
+for task in [okrs, notes] {
     task.selectedForDay = now
     task.schedulingEstimateMinutes = 30
-    task.priorityRaw = priority
 }
+// The flagged one first.
+okrs.isFlagged = true
 store.save()
 store.toggleCompletion(report, now: date(22, 9))
 

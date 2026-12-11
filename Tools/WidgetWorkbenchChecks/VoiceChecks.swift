@@ -1,165 +1,200 @@
+import AppKit
 import Foundation
 
+/// MacVoice through the app's own Workbench (`NXVoiceDraft`): rows heard
+/// while listening, stopping the way it started, review and ↵, saving
+/// without review, corrections, ×, saying more, Escape, Undo, partial
+/// failures and the chips each row shows. Fixtures stand in for the
+/// microphone and the speech model.
 @MainActor
 func runVoiceWorkbenchChecks() async throws {
-    let previousFixture = ProcessInfo.processInfo.environment["OpenlistVoiceFixture"]
-    defer {
-        if let previousFixture { setenv("OpenlistVoiceFixture", previousFixture, 1) }
-        else { unsetenv("OpenlistVoiceFixture") }
-        workbench.closeCapture()
+    let previousAfter = settings.afterVoiceCapture
+    defer { settings.afterVoiceCapture = previousAfter }
+    func settle() async { for _ in 0..<30 { await Task.yield() } }
+    func captured(_ prefix: String, in listID: UUID = home.id) -> [Block] {
+        store.blocks(inList: listID).filter { $0.kind == .task && $0.text.hasPrefix(prefix) && $0.trashID == nil }
     }
-    func fixture(_ text: String) { setenv("OpenlistVoiceFixture", text, 1) }
-    func settle() async { for _ in 0..<20 { await Task.yield() } }
-    func captured(_ prefix: String) -> [Block] {
-        store.blocks(inList: home.id).filter { $0.kind == .task && $0.text.hasPrefix(prefix) }
-    }
+    let inbox = store.inboxList()!
+    let draft = NXVoiceDraft(store: store, settings: settings)
+    draft.workbench = workbench
+    var ended = 0
+    draft.onListeningEnded = { ended += 1 }
+    let toHome = NXVoiceDraft.Destination(listID: home.id)
+    let shortcut = NXVoiceDraft.Trigger.key("⌃⇧⌥Space")
 
-    settings.afterVoiceCapture = .saveAutomatically
-    fixture("Voice window first\nVoice window second")
-    workbench.openCapture(listID: home.id, listens: true)
-    check(workbench.captureOpen && workbench.voice.phase == .listening, "the toolbar voice action opens the main capture already listening")
-    workbench.openCapture(listens: true)
-    check(workbench.voice.phase == .listening && captured("Voice window").isEmpty, "retriggering the main voice entry cannot stop or save a recording")
-    workbench.voice.stop()
-    await settle()
-    check(!workbench.captureOpen && captured("Voice window").count == 2, "main-window automatic capture saves all heard tasks and closes")
-    check(workbench.canUndo && workbench.tray?.undoable == true, "main-window automatic saves keep normal feedback and Undo")
-    workbench.undoLast()
-    check(captured("Voice window").isEmpty, "one Undo removes the entire automatic voice batch")
-
-    var followupFailures: [String] = []
-    func expectFollowup(_ condition: Bool, _ message: String) {
-        print("\(condition ? "PASS" : "FAIL"): followup: \(message)")
-        if !condition { followupFailures.append(message) }
-    }
-    for alreadyUnderstanding in [false, true] {
-        fixture("Voice passive first\nVoice passive second")
-        workbench.openCapture(listID: home.id, listens: true)
-        if alreadyUnderstanding { workbench.voice.stop() }
-        let generation = workbench.voice.generation
-        workbench.closeCapture(keepsDraft: true)
-        expectFollowup(workbench.captureOpen && workbench.voice.phase == .understanding
-                       && workbench.voice.generation == generation && !workbench.voice.listener.isActive,
-                       "passive close during \(alreadyUnderstanding ? "understanding" : "listening") stops audio without hiding or cancelling")
-        workbench.closeCapture(keepsDraft: true)
-        expectFollowup(workbench.captureOpen, "repeated passive close cannot hide pending interpretation")
-        await settle()
-        expectFollowup(workbench.captureOpen && workbench.spokenTasks.count == 2
-                       && workbench.voice.completionMode == .reviewBeforeSaving && captured("Voice passive").isEmpty,
-                       "passive close retains interpreted speech for review, not automatic save")
-        let heardIDs = workbench.spokenTasks.map(\.id)
-        workbench.closeCapture(keepsDraft: true)
-        expectFollowup(!workbench.captureOpen, "a later passive close stashes the completed draft")
-        workbench.openCapture()
-        expectFollowup(workbench.spokenTasks.count == 2 && workbench.spokenTasks.map(\.id) == heardIDs
-                       && workbench.captureListID == home.id,
-                       "reopening restores the completed speech and destination")
-        workbench.closeCapture()
-    }
-    for alreadyUnderstanding in [false, true] {
-        fixture("Voice explicitly cancelled")
-        workbench.openCapture(listID: home.id, listens: true)
-        let lateStop = workbench.voice.listener.onStop
-        if alreadyUnderstanding { workbench.voice.stop() }
-        workbench.closeCapture(keepsDraft: false)
-        lateStop?("Voice explicitly cancelled late")
-        await settle()
-        expectFollowup(!workbench.captureOpen && workbench.voice.phase == .idle
-                       && captured("Voice explicitly cancelled").isEmpty,
-                       "explicit close cancels \(alreadyUnderstanding ? "understanding" : "listening") and suppresses late delivery")
-        workbench.openCapture()
-        expectFollowup(!workbench.hasCaptureDraft, "explicitly cancelled speech cannot reappear on reopen")
-        workbench.closeCapture()
-    }
-    fixture("Voice escaped after passive close")
-    workbench.openCapture(listID: home.id, listens: true)
-    let escapedStop = workbench.voice.listener.onStop
-    workbench.closeCapture(keepsDraft: true)
-    workbench.voice.cancel()
-    escapedStop?("Voice escaped after passive close late")
-    await settle()
-    expectFollowup(workbench.voice.phase == .idle && !workbench.hasCaptureDraft
-                   && captured("Voice escaped").isEmpty,
-                   "Escape's voice cancel suppresses pending review and late delivery after passive close")
-    workbench.closeCapture()
-    check(followupFailures.isEmpty, "Voice passive-close regressions: \(followupFailures.joined(separator: "; "))")
-
+    // Rows as they're heard, the words still being said under them.
     settings.afterVoiceCapture = .reviewBeforeSaving
-    fixture("Voice reviewed")
-    workbench.openCapture(listID: home.id, listens: true)
-    workbench.voice.stop()
+    check(draft.start(shortcut, destination: toHome, source: .fixture("Voice card first\nVoice card second\n~Voice card still")),
+          "the voice shortcut opens the voice card listening")
     await settle()
-    check(workbench.captureOpen && workbench.captureText == "Voice reviewed" && captured("Voice reviewed").isEmpty,
-          "the main capture's default review mode does not save until Add")
-    workbench.createFromCapture(keepOpen: false)
-    check(!workbench.captureOpen && captured("Voice reviewed").count == 1, "reviewed speech follows the ordinary Add action")
-    workbench.undoLast()
+    check(draft.isOpen && draft.isListening && draft.rows.map(\.task.snapshot.title) == ["Voice card first", "Voice card second"]
+          && draft.pending == "Voice card still", "each finished sentence is a row as it's said, the one still being said under them")
+    let firstIDs = draft.rows.map(\.id)
+    check(!draft.start(.click, destination: NXVoiceDraft.Destination(), source: .fixture("Other")) && draft.isListening,
+          "Say Tasks again while listening neither stops nor restarts it")
+    check(!draft.start(shortcut, destination: toHome) && !draft.isListening, "the key that started listening stops it")
+    await settle()
+    check(draft.rows.map(\.task.snapshot.title) == ["Voice card first", "Voice card second", "Voice card still"]
+          && draft.rows.prefix(2).map(\.id) == firstIDs && draft.pending.isEmpty && ended > 0,
+          "once stopped, everything said is read, and rows already shown keep their place")
+    check(captured("Voice card").isEmpty && draft.isOpen, "by default the rows wait for ↵")
+    draft.drop(draft.rows[1].id)
+    check(draft.rows.map(\.task.snapshot.title) == ["Voice card first", "Voice card still"], "× leaves a row out")
+    draft.addAll()
+    check(captured("Voice card").map(\.text).sorted() == ["Voice card first", "Voice card still"] && draft.rows.isEmpty
+          && draft.added?.count == 2 && draft.added?.text == "Added 2 tasks", "↵ adds every row, and the toast says how many")
+    check(draft.canUndo && workbench.canUndo, "what ↵ added can be undone, from the toast and the window")
+    draft.undo()
+    check(captured("Voice card").isEmpty && draft.added?.undone == true && !draft.canUndo, "Undo takes all of them back")
 
+    // Hold fn with "Save spoken tasks without review": letting go saves.
     settings.afterVoiceCapture = .saveAutomatically
-    fixture("Voice separate")
-    workbench.openCapture(listID: home.id)
-    workbench.captureText = "Original typed draft"
-    workbench.toggleVoice()
-    workbench.voice.stop()
+    draft.start(.fn, destination: toHome, source: .fixture("Voice held one\nVoice held two"))
+    check(draft.trigger == .fn && draft.trigger.stopHint.lead == "release" && draft.trigger.stopHint.key == "fn",
+          "held fn says to release fn to stop")
+    check(draft.voice.listener.length == .held, "a hold doesn't stop at a pause")
+    draft.releaseFn()
     await settle()
-    check(workbench.captureText == "Original typed draft" && workbench.spokenTasks.count == 1 && captured("Voice separate").isEmpty,
-          "speaking over a main-window draft always retains both for review")
-    workbench.createFromCapture(keepOpen: false)
-    check(workbench.captureOpen && workbench.captureText == "Original typed draft" && workbench.spokenTasks.isEmpty,
-          "saving reviewed voice tasks does not close or auto-save the original text")
-    workbench.closeCapture(keepsDraft: true)
-    workbench.openCapture()
-    check(workbench.captureText == "Original typed draft", "the preserved typed draft survives a click away")
-    workbench.closeCapture()
+    check(captured("Voice held").count == 2 && draft.added?.count == 2, "letting go of fn saves at once without review")
     workbench.undoLast()
-    workbench.openCapture(listID: home.id)
-    let unsaved = SpokenTask(snapshot: CaptureSnapshot(title: "Kept spoken draft"))
-    workbench.spokenTasks = [unsaved]
-    workbench.closeCapture(keepsDraft: true)
-    workbench.openCapture()
-    check(workbench.spokenTasks.map(\.id) == [unsaved.id], "a click away also retains unsaved spoken rows")
-    workbench.closeCapture()
+    check(captured("Voice held").isEmpty, "one Undo removes the whole batch")
 
-    let quick = QuickCaptureDraft(store: store, settings: settings, request: QuickCaptureRequest(listID: home.id))
-    var closes = 0
-    fixture("Voice floating first\nVoice floating second")
-    quick.voice.toggle(for: quick, lists: store.allLists(), labels: []) { [weak quick] outcome in
-        quick?.complete(outcome, workbench: workbench, keepOpen: false, automatically: true) { _ in closes += 1 }
+    // ↵ while listening adds what's read, even in review mode.
+    settings.afterVoiceCapture = .reviewBeforeSaving
+    draft.start(.click, destination: toHome, source: .fixture("Voice enter one\nVoice enter two"))
+    check(draft.trigger.stopHint.key == nil && draft.voice.listener.length == .capture, "a click stops at a pause")
+    draft.addAll()
+    await settle()
+    check(captured("Voice enter").count == 2 && draft.added?.count == 2, "↵ while listening adds everything once it's read")
+    workbench.undoLast()
+
+    // ↵ while what was said is being read adds all of it, the words still
+    // being said when listening stopped included.
+    draft.start(shortcut, destination: toHome, source: .fixture("Voice reading one\nVoice reading two\n~Voice reading three"))
+    draft.stop()
+    check(draft.isReading, "stopped, what was said is being read")
+    draft.addAll()
+    await settle()
+    check(captured("Voice reading").map(\.text).sorted() == ["Voice reading one", "Voice reading three", "Voice reading two"]
+          && draft.added?.count == 3, "↵ while reading adds every row and the sentence that was still being said")
+    workbench.undoLast()
+    // ↵ over rows waiting, with nothing more heard, still adds them.
+    draft.start(shortcut, destination: toHome, source: .fixture("Voice kept one\nVoice kept two"))
+    draft.stop()
+    await settle()
+    draft.start(shortcut, destination: toHome, source: .fixture("   "))
+    draft.addAll()
+    await settle()
+    check(captured("Voice kept").count == 2 && draft.added?.count == 2 && draft.failure == nil,
+          "↵ while saying more over rows waiting, with nothing more heard, adds the rows")
+    workbench.undoLast()
+
+    // Escape forgets, and a late callback can't bring it back.
+    draft.start(shortcut, destination: toHome, source: .fixture("Voice escaped"))
+    let lateStop = draft.voice.listener.onStop
+    draft.discard()
+    lateStop?("Voice escaped late")
+    await settle()
+    check(!draft.isOpen && draft.rows.isEmpty && !draft.isListening && captured("Voice escaped").isEmpty,
+          "esc discards, and late words never save")
+    draft.start(shortcut, destination: toHome, source: .fixture("Voice newer"))
+    let staleStop = draft.voice.listener.onStop
+    draft.discard()
+    draft.start(shortcut, destination: toHome, source: .fixture("Voice newest"))
+    staleStop?("Voice stale")
+    check(draft.isListening && captured("Voice").isEmpty, "an old callback cannot stop or save a newer recording")
+    draft.discard()
+
+    // Corrections, read as they're said.
+    draft.start(shortcut, destination: toHome, source: .fixture("Voice call Manar tomorrow\nMake that Friday\nVoice buy milk\nScratch that"))
+    await settle()
+    let friday = draft.rows.first?.task.snapshot.date.map { Calendar.current.component(.weekday, from: $0) }
+    check(draft.rows.count == 1 && friday == 6, "“make that Friday” moves the last row, “scratch that” drops one")
+    draft.stop()
+    await settle()
+    check(draft.rows.count == 1 && draft.rows[0].task.snapshot.date.map { Calendar.current.component(.weekday, from: $0) } == 6,
+          "and the final reading agrees")
+
+    // Saying more keeps the rows waiting, and where they go, for review.
+    settings.afterVoiceCapture = .saveAutomatically
+    draft.start(.fn, destination: NXVoiceDraft.Destination(listID: inbox.id), source: .fixture("Voice more"))
+    check(draft.destination.listID == home.id && draft.rows.count == 1, "saying more keeps the rows and their destination")
+    draft.releaseFn()
+    await settle()
+    check(draft.rows.map(\.task.snapshot.title) == ["Voice call Manar", "Voice more"] && draft.added == nil && captured("Voice").isEmpty,
+          "speech over rows waiting stays for review, even with automatic saving")
+    draft.addAll()
+    check(captured("Voice call Manar").count == 1 && captured("Voice more").count == 1, "both are added together")
+    workbench.undoLast()
+    settings.afterVoiceCapture = .reviewBeforeSaving
+
+    // A list that can't take tasks keeps what it couldn't add, with why.
+    let gone = store.createList(title: "Voice gone")
+    store.setArchived(true, for: gone)
+    draft.start(shortcut, destination: NXVoiceDraft.Destination(listID: gone.id),
+                source: .fixture("Voice partial first on the Home list\nVoice partial second"))
+    draft.stop()
+    await settle()
+    draft.addAll()
+    check(captured("Voice partial first").count == 1 && draft.rows.map(\.task.snapshot.title) == ["Voice partial second"]
+          && draft.saveFailure?.hasPrefix("“Voice partial second” wasn’t added.") == true && draft.isOpen,
+          "a partial failure adds what it can and keeps the rest, with why")
+    workbench.undoLast()
+    draft.discard()
+
+    // Nothing heard: the card says so, and closes by itself.
+    draft.start(shortcut, destination: toHome, source: .fixture("   "))
+    draft.stop()
+    await settle()
+    check(draft.failure == .nothingHeard && draft.isOpen, "silence says it didn't catch that")
+    draft.discard()
+    draft.start(shortcut, destination: toHome, source: .fixtureFailure(.microphoneDenied))
+    await settle()
+    check(draft.failure == .microphoneDenied && draft.isOpen && !draft.isListening, "a denied microphone says so on the card")
+    check(draft.isMicrophoneOff, "a denied microphone is \"Openlist can't hear you\" in the card's place")
+    // Type instead: the typed field of where voice started, aimed the same way.
+    var typedInstead: [(NXVoiceDraft.Typing, NXVoiceDraft.Destination)] = []
+    let typesInstead = draft.onTypeInstead
+    draft.onTypeInstead = { typedInstead.append(($0, $1)) }
+    draft.typeInstead()
+    check(!draft.isOpen && typedInstead.count == 1 && typedInstead[0].0 == .quickCapture && typedInstead[0].1 == toHome,
+          "Type instead from another app closes the card and opens Quick capture for the same list")
+    draft.start(.key("⌥⌘R"), destination: toHome, typing: .window, source: .fixtureFailure(.microphoneDenied))
+    await settle()
+    draft.typeInstead()
+    check(typedInstead.count == 2 && typedInstead[1].0 == .window, "Type instead from the window opens its new-task row")
+    draft.onTypeInstead = typesInstead
+
+    // Each row's chips: its day (Today from Today), its list unless it's
+    // the Inbox, its red deadline, labels and the flag.
+    let today = NXVoiceDraft.Destination(listID: inbox.id, forToday: true)
+    draft.start(shortcut, destination: today, source: .fixture("Voice chips plain\nVoice chips on the Home list, due tomorrow, it's urgent"))
+    draft.stop()
+    await settle()
+    let plain = NXVoiceChip.chips(for: draft.rows[0], in: draft)
+    let rich = NXVoiceChip.chips(for: draft.rows[1], in: draft)
+    check(plain.map(\.text) == ["Today"], "an undated row from Today shows Today, and no Inbox chip: \(plain.map(\.text))")
+    check(rich.map(\.kind) == [.day, .list(home.id), .deadline, .flag] && rich[1].text == "Home" && rich[2].text == "Due tomorrow",
+          "a list named, a deadline and the flag each have a chip: \(rich.map(\.text))")
+    draft.discard()
+    let calendar = Calendar.current
+    let thursday = calendar.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 20, minute: 58))!
+    let february = calendar.date(from: DateComponents(year: 2027, month: 2, day: 28))!
+    check(NXVoiceChip.deadlineText(february, now: thursday) == "Due Sun 28 Feb", "a deadline months off reads as MacVoice writes it")
+
+    // Where tasks said in the window go.
+    workbench.go(.list(home.id))
+    check(workbench.voiceDestination().listID == home.id && !workbench.voiceDestination().forToday, "in a list, into that list")
+    workbench.go(.today)
+    check(workbench.voiceDestination().listID == inbox.id && workbench.voiceDestination().forToday, "on Today, due today")
+
+    // The panel's keys.
+    func key(_ code: UInt16, _ characters: String, _ flags: NSEvent.ModifierFlags = []) -> VoicePanel.Key? {
+        NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                         characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
+            .flatMap(VoicePanel.key(for:))
     }
-    quick.voice.stop()
-    await settle()
-    check(closes == 0 && captured("Voice floating").count == 2 && !quick.hasCaptureDraft && quick.notice != nil && quick.canUndoCapture,
-          "floating capture uses the same automatic save path and keeps success and Undo visible")
-    check(workbench.canUndo, "floating automatic saves register normal Undo")
-    workbench.undoLast()
-    check(captured("Voice floating").isEmpty, "floating automatic saves undo as a single batch")
-    quick.voice.cancel()
-
-    let unavailable = store.createList(title: "Unavailable voice destination")
-    store.setArchived(true, for: unavailable)
-    quick.captureListID = unavailable.id
-    let partial = [SpokenTask(snapshot: CaptureSnapshot(title: "Voice partial first"), listID: home.id),
-                   SpokenTask(snapshot: CaptureSnapshot(title: "Voice partial second"))]
-    guard let result = quick.receiveVoice(partial, afterCapture: .saveAutomatically) else { preconditionFailure("automatic save attempted") }
-    quick.complete(result, workbench: workbench, keepOpen: false) { _ in closes += 1 }
-    check(closes == 0 && quick.notice?.failed == true && quick.spokenTasks.map(\.id) == [partial[1].id],
-          "floating partial failure keeps only unsaved rows and the error, without closing")
-    check(captured("Voice partial").count == 1 && workbench.canUndo, "partial successes are saved and undoable")
-    quick.captureListID = home.id
-    quick.complete(quick.addCapture(), workbench: workbench, keepOpen: false) { _ in closes += 1 }
-    check(closes == 1 && captured("Voice partial").count == 2, "manual recovery saves only the remainder and closes once")
-
-    quick.captureText = "Keep quick text"
-    quick.captureListID = home.id
-    quick.apply(QuickCaptureRequest(listens: true))
-    check(quick.captureText == "Keep quick text" && quick.captureListID == home.id,
-          "a voice request cannot re-aim an existing floating draft")
-
-    quick.show(NXCaptureNotice(text: "A previous success"))
-    await settle()
-    let failure = NXCaptureNotice(text: "Manual recovery needed", failed: true)
-    quick.show(failure)
-    try await Task.sleep(for: .milliseconds(2250))
-    await settle()
-    check(quick.notice == failure, "a previous success timer cannot hide a later save error")
+    check(key(36, "\r") == .add && key(76, "\r") == .add && key(53, "\u{1B}") == .discard && key(6, "z", .command) == .undo
+          && key(15, "r", [.command, .option]) == .stopInApp && key(36, "\r", .shift) == nil,
+          "↵ adds, esc discards, ⌘Z undoes and ⌥⌘R stops in the panel")
 }

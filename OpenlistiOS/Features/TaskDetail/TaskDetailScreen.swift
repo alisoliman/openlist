@@ -15,6 +15,8 @@ struct TaskDetailScreen: View {
     var body: some View {
         if let task = env.store.block(id: taskID), task.isTask, task.trashID == nil {
             TaskDetailPage(task: task)
+                // Its sync conflict, waiting, is offered as it shows.
+                .olOffersSyncConflict(taskID: taskID)
         } else {
             OLScreen(identifier: PhoneRoute.taskDetail(taskID).screenIdentifier) {
                 OLTopBar { OLBackButton(env.backTitle(for: .taskDetail(taskID))) { env.navigator.pop() } }
@@ -37,12 +39,10 @@ struct TaskDetailPage: View {
     let task: Block
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.olStyle) private var style
     @Environment(\.olSidebarTopBar) private var sidebarTopBar
     @Environment(\.olFocusZoom) private var focusZoom
-    @Environment(\.openURL) private var openURL
     @State private var title = SyncedTextDraft()
     @State private var note = SyncedTextDraft()
     @State private var newStep = ""
@@ -351,12 +351,17 @@ struct TaskDetailPage: View {
         .padding(.horizontal, OLMetrics.gutter)
         .padding(.top, 10)
         .background(alignment: .bottom) {
-            // The page fades under the foot rather than ending at a line.
-            LinearGradient(colors: [OL.ground.opacity(0), OL.ground], startPoint: .top, endPoint: .init(x: 0.5, y: 0.4))
-                .padding(.top, -24)
-                .ignoresSafeArea(edges: .bottom)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
+            // The page fades under the foot rather than ending at a line,
+            // and is gone under its words however tall they grow.
+            VStack(spacing: 0) {
+                LinearGradient(colors: [OL.ground.opacity(0), OL.ground], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 24)
+                OL.ground
+            }
+            .padding(.top, -24)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 

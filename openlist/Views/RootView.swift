@@ -130,7 +130,7 @@ struct RootView: View {
         }
         .onChange(of: env.navigator.documentOwnsEditorCommands) { _, ownsCommands in
             // Switching the Inbox's presentation can remove the editor
-            // without changing the route or closing an inspector.
+            // without changing the route or closing a task's details.
             if !ownsCommands {
                 env.activeDocument = nil
                 focusClearedFor = nil
@@ -167,9 +167,12 @@ struct RootView: View {
         return false
     }
 
+    /// The window undoes from the app's one Undo (`NXSharedUndo`), as the
+    /// tasks' own windows do.
     private func installUndo(in window: NSWindow?) {
         guard let window else { return }
-        env.workbench.undoManager = window.undoManager
+        NXSharedUndo.share(env.workbench.sharedUndo, with: window)
+        env.workbench.undoManager = env.workbench.sharedUndo
         env.workbench.installCompletionUndo()
     }
 
@@ -223,7 +226,7 @@ struct RootView: View {
     /// or open task, and this route not already settled.
     private func mayClearFocus(on route: AppRoute) -> Bool {
         focusClearedFor != route
-            && !env.navigator.isSearchOpen && !env.navigator.isCommandPaletteOpen && !env.workbench.captureOpen
+            && !env.navigator.isSearchOpen && !env.navigator.isCommandPaletteOpen
             && env.navigator.openTaskID == nil
     }
 
@@ -235,7 +238,7 @@ struct RootView: View {
     private func releaseUnaskedFocus(in window: NSWindow) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak window] in
             guard let window, window === NSApp.keyWindow, window.attachedSheet == nil,
-                  env.navigator.contentReveal == nil, !env.workbench.captureOpen,
+                  env.navigator.contentReveal == nil,
                   let text = window.firstResponder as? NSTextView, !text.isFieldEditor else { return }
             if text is BlockNSTextView, env.workbench.document?.focus.token != 0 { return }
             window.makeFirstResponder(nil)

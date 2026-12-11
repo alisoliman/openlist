@@ -94,7 +94,7 @@ struct NXPanelButtonStyle: ButtonStyle {
 }
 
 /// A quiet chevron that shows or hides the part below it, as the design's
-/// carets do: right while closed, down once open. The inspector's More
+/// carets do: right while closed, down once open. The More
 /// options and Full history, Work history's Originally planned and a
 /// matched note's Full note share it. Its text lines up with the column.
 struct NXDisclosureButton: View {
@@ -176,21 +176,17 @@ struct NXPanelRowStyle: ButtonStyle {
 
 // MARK: - Titles & fields
 
-/// A sheet's display title, set in Instrument Serif like the design's
-/// "Inbox triaged", or in bold when the settings turn serif titles off.
+/// A sheet's display title, in bold, like the design's "Inbox triaged".
 struct NXPanelTitle: View {
-    @Environment(\.nextStyle) private var style
     let text: String
 
     init(_ text: String) { self.text = text }
 
     var body: some View {
         Text(text)
-            .font(style.serifTitles ? NX.serif(26) : .system(size: NXType.largeTitle, weight: .bold))
+            .font(.system(size: NXType.largeTitle, weight: .bold))
             .foregroundStyle(NX.ink)
             .fixedSize(horizontal: false, vertical: true)
-            // The design's 26px/1.1 line box, not the serif's taller metrics.
-            .padding(.vertical, style.serifTitles ? NX.serifLeading(26, lineHeight: 1.1) : 0)
             .accessibilityAddTraits(.isHeader)
     }
 }

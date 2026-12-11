@@ -546,14 +546,15 @@ do {
     check(run("overdue") == titles([tour, tap]), "Overdue is an earlier day")
     check(run("week") == titles([passports, deposit, passes]) && run("undated") == titles([ryokan, week, review])
           && run("tomorrow").isEmpty && run("later").isEmpty, "The other date words go by day offset")
-    check(Set(run("starred")) == Set(titles([ryokan, tap])) && run("flagged") == run("starred") && run("high") == titles([tap]),
-          "Starred and flagged are the one flag, a priority included; high is still a high priority")
+    check(Set(run("starred")) == Set(titles([ryokan, tap])) && run("flagged") == run("starred") && run("high") == run("starred"),
+          "Starred, flagged and high are the one flag, a priority included")
     check(run("planned") == titles([week]), "Planned is picked for today, by default")
     check(titles(query.apply("planned", to: pool, now: now, isPlanned: { $0.id == passports.id })) == titles([passports]),
           "The Mac's workbench decides planned")
     check(run("kyoto overdue") == titles([tour]) && run("home kyoto").count == 7 && run("#travel #focus").count == 6,
           "Lists and labels match any of theirs; kinds combine")
-    check(run("starred high") == titles([tap]) && run("planned high").isEmpty, "Flags all have to match")
+    check(run("starred high") == run("starred") && run("planned high").isEmpty && run("planned starred").isEmpty,
+          "Flags all have to match")
     check(run("RYOKAN") == titles([ryokan]) && run("gion").isEmpty, "Free words match the title only, as the Mac's Tasks")
     check(run("gion", searchesNotes: true) == titles([ryokan]) && run("cafe", searchesNotes: true) == titles([ryokan])
           && run("CAFÉ near", searchesNotes: true) == titles([ryokan]),
@@ -973,8 +974,7 @@ do {
     let defaults = UserDefaults(suiteName: suite)!
     defer { defaults.removePersistentDomain(forName: suite) }
     let fresh = AppSettings(defaults: defaults)
-    check(fresh.appearance == .system && fresh.accent == .lavender && !fresh.serifTitles && fresh.motion == .restrained,
-          "The default follows the system's appearance, lavender, with sans titles and restrained motion")
+    check(fresh.appearance == .system && fresh.accent == .lavender, "The default follows the system's appearance, with lavender")
     for previous in ["neutral", "honey"] {
         defaults.removeObject(forKey: "settings.usesLavenderPalette")
         defaults.set(previous, forKey: "settings.accent")
@@ -982,27 +982,18 @@ do {
     }
     for choice in [NextAccent.violet, .neutral] {
         fresh.accent = choice
-        check(AppSettings(defaults: defaults).accent == choice, "A \(choice.title) choice is kept on relaunch")
+        check(AppSettings(defaults: defaults).accent == choice, "A \(choice.rawValue) choice is kept on relaunch")
     }
     defaults.removeObject(forKey: "settings.usesLavenderPalette")
     fresh.accent = .blue
     fresh.appearance = .light
-    fresh.serifTitles = true
     let restored = AppSettings(defaults: defaults)
-    check(restored.accent == .blue && restored.appearance == .light && !restored.serifTitles,
-          "An upgrade preserves a selected hue and explicit appearance; an older build's serif titles give way")
-    // What Settings no longer offers comes back as the 2030 design has it,
-    // whatever an older build saved.
-    defaults.set("today", forKey: "settings.defaultDestination")
-    defaults.set(false, forKey: "settings.confirmDelete")
-    defaults.set("sentence", forKey: "settings.tasksFilterStyle")
-    defaults.set("compact", forKey: "settings.density")
-    defaults.set("playful", forKey: "settings.motion")
+    check(restored.accent == .blue && restored.appearance == .light,
+          "An upgrade preserves a selected hue and explicit appearance")
+    // The Mac's Settings no longer offers Reduce motion: what an older build
+    // saved gives way to the system's.
     defaults.set(true, forKey: "settings.reducesMotion")
-    let upgraded = AppSettings(defaults: defaults)
-    check(upgraded.defaultDestination == .inbox && upgraded.confirmsBeforeDeletingLists && upgraded.tasksFilterStyle == .query
-          && upgraded.density == .comfortable && upgraded.motion == .restrained && !upgraded.serifTitles && !upgraded.reducesMotion,
-          "Settings no longer offered read as the 2030 design's, not as an older build saved them")
+    check(!AppSettings(defaults: defaults).reducesMotion, "An older build's Reduce motion gives way to the system's")
     check((["YES", "yes", "1", "true", "TRUE", true] as [Any]).allSatisfy { AppSettings.launchReducesMotion($0) }
           && !([nil, "NO", "0", "", false] as [Any?]).contains { AppSettings.launchReducesMotion($0) },
           "Only a launch argument that says yes turns Reduce motion on")
@@ -1150,6 +1141,22 @@ do {
     check(TodayTasks(tasks: [nextWeek], now: now).main.isEmpty && TodayTasks(tasks: [nextWeek], now: later).main.map(\.id) == [nextWeek.id],
           "Once its deadline has come, a task planned for later joins Today")
 
+    // All done's "Tomorrow has 4 tasks." (PhoneAllDone): what tomorrow's
+    // Today holds, Tonight's and a deadline coming due included, a task
+    // already Today's too, and nothing done or Someday.
+    let tomorrowEvening = task("Charge the camera") { $0.dueDate = at(1, 0); $0.isEvening = true }
+    let someday = task("Learn the tea ceremony") { $0.isSomeday = true }
+    let all = [movedOn, missed, tonightDue, somedayDue, ahead, doneDue, nextWeek, tomorrowEvening, someday]
+    check(TodayTasks.tomorrowCount(in: all, now: now, calendar: calendar)
+          == TodayTasks(tasks: all, now: at(1, 0), calendar: calendar).openCount
+          && TodayTasks.tomorrowCount(in: [ahead, tomorrowEvening, nextWeek, someday, doneDue], now: now, calendar: calendar) == 3,
+          "Tomorrow counts what its Today will hold: the flights, the camera and the visa forms' deadline")
+    let finished = [doneDue].compactMap(\.completedAt)
+    check(TodayTasks.finishedJustNow(finished, now: at(0, 9, 0)) && !TodayTasks.finishedJustNow(finished, now: at(0, 10))
+          && !TodayTasks.finishedJustNow([], now: now)
+          && TodayTasks.finishedJustNow(finished + [at(0, 10)], now: at(0, 10, 0)),
+          "All done's ring fills only as the last task finishes, a repeat's gone to its next day too, not on a day opened done")
+
     let agenda = TodayAgenda(tasks: [movedOn, missed, tonightDue, somedayDue, ahead, doneDue], now: now)
     check(titles(agenda.planned) == titles([movedOn, missed, somedayDue]) && titles(agenda.tonight) == titles([tonightDue]),
           "The phone's and widgets' agenda holds them too")
@@ -1289,14 +1296,9 @@ do {
     check(parse.title == "Call notary about papers @Ho" && parse.listID == nil, "a half-typed list stays in the text")
     check(parse.schedule?.when == TaskWhen(date: calendar.date(from: DateComponents(year: 2026, month: 12, day: 7, hour: 9))!, includesTime: true),
           "mon 9am is Monday at 09:00")
-    var british = Calendar(identifier: .gregorian)
-    british.locale = Locale(identifier: "en_GB")
-    check(parse.understood(now: saturday, calendar: british) == "Monday 7 December, 09:00", "the understood line under the title")
     let completion = CaptureParse.listCompletion(in: typed, lists: lists)
     check(completion?.query == "Ho" && completion?.matches == [home.id, office.id] && completion.map { String(typed[$0.range]) } == "@Ho",
           "@Ho offers Home and Home office")
-    check(completion.map { CaptureParse.completing($0, with: "Home", in: typed) } == "Call notary about papers mon 9am @Home ",
-          "choosing one completes the token")
     check(CaptureParse.listCompletion(in: "Plan @off", lists: lists)?.matches == [office.id], "a word inside a list's name matches")
     check(CaptureParse.listCompletion(in: "Email a@b", lists: lists) == nil && CaptureParse.listCompletion(in: "Plan @xyz", lists: lists) == nil,
           "no completion inside a word or for no list")
@@ -1312,6 +1314,53 @@ do {
     check(snapshot.isFlagged && snapshot.date != nil && snapshot.includesTime, "the snapshot carries the flag and the day")
     let task = try store.saveCapture(snapshot, destinationID: completed.listID)
     check(task.isFlagged && task.isStarred && task.priority == .none && task.listID == home.id, "saving a flagged capture flags the task, not a priority")
+
+    // MacNewTask's `#home`: a `#word` is a label when one goes by that name,
+    // else the list of that name; `@` stays a list; without the labels
+    // given, every `#word` is a label, as before.
+    let hashed = CaptureParse("Call the landlord fri 10am #home", reference: saturday, lists: lists, labels: ["legal"])
+    check(hashed.listID == home.id && hashed.listName == "Home" && hashed.labels.isEmpty && hashed.title == "Call the landlord",
+          "#home names the Home list when no label is called home")
+    check(hashed.first(.list)?.raw == "#home", "its token is the list's")
+    let labelled = CaptureParse("File the deeds #home", reference: saturday, lists: lists, labels: ["Home"])
+    check(labelled.listID == nil && labelled.labels == ["home"], "a label called home keeps #home a label")
+    check(CaptureParse("Pack #travel @Home", lists: lists, labels: []).listID == home.id
+          && CaptureParse("Pack #travel @Home", lists: lists, labels: []).labels == ["travel"],
+          "an @ list comes first, and the # word stays a label beside it")
+    check(CaptureParse("Desk #home-office", lists: lists, labels: []).listID == office.id, "a list's spaces can be typed as -")
+    check(CaptureParse("Tidy #garage", lists: lists, labels: []).labels == ["garage"], "a # word naming no list is a new label")
+    check(CaptureParse("Call #home", lists: lists).listID == nil, "without the labels given, # is always a label")
+    let cafe = UUID(), sideProjects = UUID(), inboxID = UUID()
+    let more = lists + [(id: cafe, name: "Café"), (id: sideProjects, name: "Side projects"), (id: inboxID, name: "Inbox")]
+    check(CaptureParse("Book a table #CAFE", lists: more, labels: []).listID == cafe, "case and accents fold: #CAFE names Café")
+    check(CaptureParse("Ship it #side-projects", lists: more, labels: []).listID == sideProjects
+          && CaptureParse("Ship it #side_projects", lists: more, labels: []).listID == sideProjects,
+          "a list of several words, its spaces typed as - or _")
+    check(CaptureParse("Sort the receipts #inbox", lists: more, labels: []).listID == inboxID, "#inbox names the Inbox")
+    check(CaptureParse("Sort the receipts #inbox", lists: more, labels: ["Inbox"]).listID == nil, "unless a label is called inbox")
+    let both = CaptureParse("File the deeds #home #legal", lists: more, labels: ["legal"])
+    check(both.listID == home.id && both.labels == ["legal"] && both.title == "File the deeds", "a label and a list in one title")
+    check(CaptureParse("Pack #home #travel", lists: more, labels: []).listID == home.id
+          && CaptureParse("Pack #home #travel", lists: more, labels: []).labels == ["travel"], "only the first # list is the list")
+
+    // Where a capture goes in its list: the end, the start, or after a line.
+    let spots = store.createList(title: "Spots")
+    let one = try store.saveCapture(CaptureSnapshot(title: "One"), destinationID: spots.id)
+    let two = try store.saveCapture(CaptureSnapshot(title: "Two"), destinationID: spots.id)
+    let zero = try store.saveCapture(CaptureSnapshot(title: "Zero"), destinationID: spots.id, spot: .start)
+    let between = try store.saveCapture(CaptureSnapshot(title: "Between"), destinationID: spots.id, spot: .after(one.id))
+    check(store.children(of: nil, listID: spots.id).map(\.id) == [zero.id, one.id, between.id, two.id],
+          "a capture goes at the end, the start, or straight after a line")
+    let stray = try store.saveCapture(CaptureSnapshot(title: "Stray"), destinationID: spots.id, spot: .after(task.id))
+    check(store.children(of: nil, listID: spots.id).last?.id == stray.id, "after a line in another list, it goes at the end")
+    let child = store.insertChild(kind: .task, text: "Under one", of: one, at: .last)
+    let afterTree = try store.saveCapture(CaptureSnapshot(title: "After one's steps"), destinationID: spots.id, spot: .after(one.id))
+    check(afterTree.parentID == nil && child.parentID == one.id
+          && store.children(of: nil, listID: spots.id).map(\.id).prefix(3) == [zero.id, one.id, afterTree.id],
+          "after a line with steps, at its level, past its steps")
+    let empty = store.createList(title: "Empty")
+    let only = try store.saveCapture(CaptureSnapshot(title: "Only"), destinationID: empty.id, spot: .start)
+    check(store.children(of: nil, listID: empty.id).map(\.id) == [only.id], "the start of an empty list is its first line")
 
     let someday = CaptureParse("Learn the cello someday", reference: saturday).snapshot(dueToday: true)
     check(someday.isSomeday && someday.date == nil, "someday stays off today even where captures are due today")
@@ -1341,8 +1390,17 @@ do {
     defer { try? FileManager.default.removeItem(at: container) }
     try SharedCaptures.append([SharedCapture(text: "Read the guide", url: URL(string: "https://example.com/guide"), pageTitle: "Guide")],
                               container: container)
-    let taken = SharedCaptures.takeAll(container: container)
+    let taken = SharedCaptures.pending(container: container)
     check(taken.first?.url?.absoluteString == "https://example.com/guide" && taken.first?.pageTitle == "Guide", "a share carries its page")
+    // Read, it stays queued until filed; filed, it's taken out, and the
+    // file with it once empty, a share added meanwhile kept.
+    let later = SharedCapture(text: "Shared meanwhile")
+    try SharedCaptures.append([later], container: container)
+    try SharedCaptures.remove(Set(taken.map(\.id)), container: container)
+    check(SharedCaptures.pending(container: container).map(\.id) == [later.id], "filing takes out only what was filed")
+    try SharedCaptures.remove([later.id], container: container)
+    check(SharedCaptures.pending(container: container).isEmpty
+          && !FileManager.default.fileExists(atPath: SharedCaptures.url(in: container)!.path), "the queue's file goes once empty")
 }
 
 do {

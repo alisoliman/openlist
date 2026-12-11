@@ -127,7 +127,7 @@ struct NXAgentRow: View {
         let done = task?.isCompleted == true
         let words = NXAgentWords.when(change, task: task, now: now)
         HStack(spacing: 14) {
-            NXCheckbox(filled: done, closing: workbench.closing[change.taskID], priority: .none,
+            NXCheckbox(filled: done, closing: workbench.closing[change.taskID],
                        title: task?.displayTitle ?? change.title, size: 20) {
                 if task != nil { workbench.toggle(change.taskID) }
             }

@@ -37,6 +37,8 @@ final class PhoneEnvironment {
     let settings: AppSettings
     let taskSwipes: TaskSwipePreferences
     let sync: ICloudSyncMonitor
+    /// Edits another device's wrote over, and those not yet gone up to iCloud.
+    let syncConflicts: SyncConflictLog
     let calendar: CalendarCoordinator
     let navigator: PhoneNavigator
     let actions: PhoneActions
@@ -64,6 +66,8 @@ final class PhoneEnvironment {
     /// Whether the window has shown, its saved place put back: links wait
     /// for it, so one that launched the app lands on top of that place.
     private(set) var hasShownWindow = false
+    /// First launch (`PhoneWelcome`) is up, over Today.
+    private(set) var showsWelcome = false
     /// How many remote changes have been merged in, for diagnostics and tests.
     private(set) var remoteChangeCount = 0
     /// How many times the app has saved on its way to the background.
@@ -105,6 +109,20 @@ final class PhoneEnvironment {
         self.settings = settings
         taskSwipes = TaskSwipePreferences(defaults: calendarDefaults)
         self.sync = sync
+        // Kept on this device; the tests' environments keep theirs in memory.
+        let container = context.container
+        let conflicts = SyncConflictLog(isWatching: sync.state.isEnabled,
+                                        fileURL: platform.installsProcessHooks ? SyncConflictLog.defaultURL : nil,
+                                        store: SyncConflictLog.storeIdentity(of: container))
+        syncConflicts = conflicts
+        store.willCommit = { [weak conflicts] in conflicts?.willCommit($0) }
+        store.didCommit = { [weak conflicts] in conflicts?.didCommit($0) }
+        store.stampEdit = { [weak conflicts] in conflicts?.stamp($0) }
+        sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0, container: container) }
+        sync.onImported = { [weak conflicts] in
+            guard let conflicts, conflicts.isWatching else { return }
+            conflicts.readHistory(container)
+        }
         self.clock = clock
         self.libraryID = libraryID
         self.platform = platform
@@ -151,15 +169,6 @@ final class PhoneEnvironment {
         case "links": return ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: PhoneFixture.meetings(now: now, links: true))
         default: return ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: PhoneFixture.meetings(now: now))
         }
-    }
-
-    /// Whether bootstrap carries on this device's open work session instead of
-    /// pausing it at its last heartbeat, as the Mac does: while its Live
-    /// Activity still shows, the work went on, and so does the review
-    /// fixture's session.
-    var adoptsOpenWorkSession: (WorkSession) -> Bool {
-        get { presence.adopts }
-        set { presence.adopts = newValue }
     }
 
     /// Runs `handler` at each `moment`, after the environment's own work.
@@ -242,27 +251,37 @@ final class PhoneEnvironment {
     }
 
     private func installNotificationDelegate() {
-        notificationDelegate.onOpenTask = { [weak self] id in self?.links.openTask(id) }
-        notificationDelegate.onCalendarAction = { [weak self] action, _, taskID, occurrenceID in
-            self?.handleCalendarAction(action, taskID: taskID, occurrenceID: occurrenceID)
-        }
+        notificationDelegate.onTaskResponse = { [weak self] response in await self?.handleTaskNotification(response) }
         NotificationService.shared.install(delegate: notificationDelegate)
     }
 
-    /// A work nudge's buttons, for the occurrence it was about.
-    private func handleCalendarAction(_ action: String, taskID: UUID, occurrenceID: UUID) {
+    /// A task notification's click or button (PhoneNotify): a click opens
+    /// the task; Done completes it at once, as a widget's tick does; In 1
+    /// hour, This evening and Tomorrow move its reminder, and its day when
+    /// that changes. Each is a step Undo takes back. A repeating task that
+    /// has moved on to its next occurrence, or a task done or gone since,
+    /// is left alone. The widgets and the Live Activity have taken the
+    /// change by the time it returns, and the system its reminders and
+    /// deadline notices, as a button can launch the app in the background
+    /// just for this.
+    func handleTaskNotification(_ response: TaskNotificationResponse) async {
         bootstrap()
-        guard let task = store.block(id: taskID), task.isTask, task.occurrenceID == occurrenceID else {
-            return links.openTask(taskID)
-        }
-        switch action {
-        case NotificationService.calendarStartAction:
-            if calendar.start(task: task, now: clock.now) { navigator.show(.working) }
-        case NotificationService.calendarDoneAction:
+        guard case let .action(action) = response.kind else { return links.openTask(response.taskID) }
+        guard let task = store.block(id: response.taskID), task.isTask, !task.isCompleted, !task.isTrashed,
+              response.occurrenceID.map({ $0 == task.occurrenceID }) ?? true else { return }
+        if action == .done {
             actions.complete([task], settleNow: true)
-        default:
-            links.openTask(taskID)
+        } else if let snooze = action.snooze {
+            actions.snoozeReminder(task, snooze, remindedAt: response.remindedAt ?? clock.now)
+        } else {
+            return links.openTask(task.id)
         }
+        widgetPublisher.refreshNow(now: clock.now)
+        liveActivity?.sync()
+        // The snoozed reminder added and a done task's notices taken back
+        // before iOS may suspend the app again, for a few seconds at most.
+        await store.notifications.waitUntilIdle(timeout: .seconds(4))
+        await liveActivity?.settle()
     }
 
     /// Refreshes the widgets when something they show changes without a save:
@@ -307,7 +326,10 @@ final class PhoneEnvironment {
             }
         }
         store.refreshAllReminders()
+        if syncConflicts.isWatching { syncConflicts.readHistory(store.context.container) }
         navigator.inboxListID = store.inboxList()?.id
+        settleWelcome()
+        watchFirstImportForWelcome()
         sync.checkAccount()
         if sync.state.isEnabled { platform.registerForRemoteNotifications() }
         // A pinned clock stops the calendar's own ticks, which read the system clock.
@@ -321,6 +343,9 @@ final class PhoneEnvironment {
         widgetPublisher.refreshNow(now: clock.now)
         links.storeReady()
         if platform.installsProcessHooks { TaskIntentHost.listsChanged() }
+        #if DEBUG
+        if platform.installsProcessHooks { NotificationService.shared.postReviewNotification(from: store) }
+        #endif
         if platform.installsProcessHooks {
             // Taps the extension queued while the app wasn't running.
             WidgetCommandProcessor.adoptEarlierQueue()
@@ -339,14 +364,58 @@ final class PhoneEnvironment {
         notify(.bootstrapped)
     }
 
+    /// First launch (`PhoneWelcome`) once, on a library that's new: nothing
+    /// in it but the Inbox. Not while iCloud's first import may still bring
+    /// the library in (a new device, a reinstall): that's decided once the
+    /// import has finished, or at once with iCloud off or unavailable. A
+    /// library that holds something never needs it, then or later, and
+    /// lists or tasks arriving while it's up put it away. `awaitingImport`
+    /// stands in for the sync state's, for tests.
+    func settleWelcome(awaitingImport: Bool? = nil) {
+        guard !settings.hasWelcomed else { return }
+        guard Self.isNewLibrary(store) else {
+            settings.hasWelcomed = true
+            showsWelcome = false
+            return
+        }
+        guard !(awaitingImport ?? sync.state.isAwaitingFirstImport) else { return }
+        showsWelcome = true
+    }
+
+    /// Settles First launch again each time the first import's state turns,
+    /// until it's had its turn.
+    private func watchFirstImportForWelcome() {
+        guard !settings.hasWelcomed else { return }
+        withObservationTracking {
+            _ = sync.state.isAwaitingFirstImport
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.settleWelcome()
+                self?.watchFirstImportForWelcome()
+            }
+        }
+    }
+
+    /// Nothing in the library but the Inbox.
+    static func isNewLibrary(_ store: Store) -> Bool {
+        store.allLists(includeArchived: true, includeWaitingMeetings: true).allSatisfy(\.isSystemInbox)
+            && (try? store.context.fetchCount(FetchDescriptor<Block>())) == 0
+    }
+
+    /// Start: the welcome hands over to Today, for good.
+    func finishWelcome() {
+        settings.hasWelcomed = true
+        navigator.show(.today)
+        showsWelcome = false
+    }
+
     /// The Mac's rule for sample data: only an isolated review session's
     /// library, iCloud off, never seeded before, with nothing in it but the
     /// Inbox. Seeding anywhere CloudKit may still be importing would upload
     /// a copy from every device.
     static func mayReceiveFixture(_ store: Store, syncEnabled: Bool, reviewSession: String?, hasSeeded: Bool) -> Bool {
         guard !syncEnabled, reviewSession != nil, !hasSeeded else { return false }
-        return store.allLists(includeArchived: true, includeWaitingMeetings: true).allSatisfy(\.isSystemInbox)
-            && (try? store.context.fetchCount(FetchDescriptor<Block>())) == 0
+        return isNewLibrary(store)
     }
 
     #if DEBUG
@@ -354,7 +423,8 @@ final class PhoneEnvironment {
     /// for screenshots and UI tests. A place ("today", "lists", "calendar",
     /// "timeline" for Calendar's hours, "inbox"),
     /// a modal ("settings", "trash", "capture", "voice", "working", "triage",
-    /// "triage:undated"), "activity", "find:#travel", or a list or task by
+    /// "triage:undated"), "welcome" (First launch), "all-done[:last]" (Today with its
+    /// tasks done, or all but the last), "activity", "find:#travel", or a list or task by
     /// its title ("list:Weekend in Kyoto", "task:Draft Q3 OKRs").
     /// `OpenlistShowTray` puts its text in the tray, with Undo, for a
     /// screenshot of it.
@@ -380,6 +450,21 @@ final class PhoneEnvironment {
         case "working": navigator.show(.working)
         case "capture": navigator.open(.capture(CaptureRequest()))
         case "voice": navigator.open(.capture(CaptureRequest(listens: true)))
+        // First launch, over whatever library the session has.
+        case "welcome": showsWelcome = true
+        case "all-done":
+            // Today with everything on it done (`PhoneAllDone`), the work
+            // under way stopped; "all-done:last" leaves its last task to tick.
+            calendar.stopWorking(now: clock.now)
+            calendar.dismissResume()
+            let today = TodayTasks(tasks: store.tasksInOutlineOrder(), now: clock.now, calendar: settings.calendar)
+            let open = today.main + today.tonight
+            for task in name == "last" ? open.dropLast() : open[...] { store.complete(task, now: clock.now) }
+            navigator.show(.today)
+        case "conflict":
+            // "Changed on two devices", offered on Today (MacStates).
+            syncConflicts.addReviewConflict(store: store, now: clock.now, calendar: settings.calendar)
+            navigator.show(.today)
         case "list":
             if let list = store.allLists(includeArchived: true, includeWaitingMeetings: true).first(where: { $0.displayTitle == name }) {
                 navigator.show(list.isSystemInbox ? .inbox : .list(list.id))
@@ -413,6 +498,8 @@ final class PhoneEnvironment {
         store.prepareForSync()
         // A synced Inbox from another device can win the merge and take over.
         navigator.inboxListID = store.inboxList()?.id
+        // The library arriving puts First launch away, for good.
+        settleWelcome()
         calendar.storeDidChange(now: clock.now)
         widgetPublisher.refreshNow(now: clock.now)
         let shown = navigator.visibleRoute
@@ -440,6 +527,11 @@ final class PhoneEnvironment {
 
     // MARK: Scene phases
 
+    /// The app's appearance changed: the Focus card on the Lock Screen takes it.
+    func appearanceChanged() {
+        liveActivity?.sync()
+    }
+
     /// The scene came to the front: reminders reconciled with the system's,
     /// widget taps made while suspended applied, and the snapshot refreshed.
     /// (The sync monitor checks the account and imports on its own.)
@@ -458,37 +550,63 @@ final class PhoneEnvironment {
         notify(.becameActive)
     }
 
-    /// What the Share sheet's Add to Openlist left while the app was away,
-    /// filed as typed capture files it: into the Inbox, or the list an `@`
-    /// in the words names, with its day, labels and the rest, and the link
-    /// as the note. One tray, with Undo, says it. A share that couldn't be
-    /// saved waits for the next time.
+    /// What the Share sheet's Add to Openlist (`PhoneShare`) left while the
+    /// app was away, filed as typed capture files it: into the list its
+    /// chip chose, else the one an `@` in the words names, else the Inbox;
+    /// on the day its chip chose (a day typed in the words wins over the
+    /// chip's Someday), with labels and the rest from the words, and the
+    /// page kept as where it came from. One tray, with Undo, says it. Each
+    /// share leaves the queue only once its task is saved, so one that
+    /// couldn't be, or wasn't reached before the app was ended, waits for
+    /// the next time.
     func takeSharedCaptures(container: URL? = AppGroup.containerURL) {
-        let shared = SharedCaptures.takeAll(container: container)
+        let shared = SharedCaptures.pending(container: container)
         guard !shared.isEmpty else { return }
-        let lists = store.allLists().filter { !$0.isEffectivelyArchived }.map { ($0.id, $0.displayTitle) }
-        var saved: [Block] = [], unsaved: [SharedCapture] = []
+        let open = store.allLists().filter { !$0.isEffectivelyArchived }
+        let lists = open.map { ($0.id, $0.displayTitle) }
+        let calendar = settings.calendar
+        var saved: [Block] = []
         for capture in shared {
-            // A link alone goes by its address.
-            let words = capture.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            let parse = CaptureParse(words.isEmpty ? capture.note : words, parsesDates: settings.parsesNaturalLanguageDates,
-                                     reference: clock.now, lists: lists)
-            var snapshot = parse.snapshot()
-            if !words.isEmpty { snapshot.note = capture.note }
             // An older share has its link only as the note.
             let link = capture.url ?? URL(string: capture.note.trimmingCharacters(in: .whitespacesAndNewlines))
                 .flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+            // A link alone goes by its address.
+            let words = capture.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let parse = CaptureParse(words.isEmpty ? (link?.absoluteString ?? capture.note) : words,
+                                     parsesDates: settings.parsesNaturalLanguageDates, reference: capture.sharedAt, lists: lists)
+            let typedDay = parse.snapshot().date != nil
+            var snapshot = Self.sharedDay(capture.day, typedDay: typedDay, sharedAt: capture.sharedAt, calendar: calendar)
+                .snapshot(parse, defaultDay: nil, calendar: calendar)
+            if !words.isEmpty, capture.note != link?.absoluteString { snapshot.note = capture.note }
             snapshot.source = .shareSheet(title: capture.pageTitle, url: link)
-            guard !snapshot.title.isEmpty else { continue }
-            do {
-                saved.append(try store.saveCapture(snapshot, destinationID: parse.listID ?? store.inboxList()?.id,
-                                                   calendar: settings.calendar))
-            } catch {
-                unsaved.append(capture)
+            // One with nothing to file goes; one that couldn't be saved stays.
+            guard !snapshot.title.isEmpty else {
+                try? SharedCaptures.remove([capture.id], container: container)
+                continue
             }
+            let chosen = capture.listID.flatMap { id in open.first { $0.id == id }?.id }
+            guard let task = try? store.saveCapture(snapshot, destinationID: chosen ?? parse.listID ?? store.inboxList()?.id,
+                                                   calendar: calendar) else { continue }
+            saved.append(task)
+            // Saved: out of the queue now, not before.
+            try? SharedCaptures.remove([capture.id], container: container)
         }
-        if !unsaved.isEmpty { try? SharedCaptures.append(unsaved, container: container) }
         actions.reportCapture(saved)
+    }
+
+    /// The share sheet's day chip as Capture's choice, counted from when it
+    /// was shared: none from an older share, and its Someday giving way to a
+    /// day typed in the words.
+    static func sharedDay(_ day: SharedCapture.Day?, typedDay: Bool, sharedAt: Date, calendar: Calendar) -> CaptureDueDate {
+        let today = calendar.startOfDay(for: sharedAt)
+        switch day {
+        case nil: return .automatic
+        case .someday: return typedDay ? .automatic : .someday
+        case .today: return .chosen(today, includesTime: false)
+        case .tonight: return .evening(today)
+        case .tomorrow: return .chosen(calendar.date(byAdding: .day, value: 1, to: today) ?? today, includesTime: false)
+        case .nextWeek: return .chosen(TaskWhen.nextWeekDay(from: sharedAt, calendar: calendar), includesTime: false)
+        }
     }
 
     /// The scene is leaving the front. iOS may suspend or end the app without

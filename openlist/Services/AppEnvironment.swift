@@ -10,7 +10,7 @@ import SwiftData
 import SwiftUI
 import UserNotifications
 
-/// A picker inside the inspector that a keyboard shortcut can summon.
+/// A schedule popover's section, or the labels a keyboard shortcut can summon in the details.
 enum DetailPicker: String, Identifiable {
     case due, repeatRule, reminder, labels
     var id: String { rawValue }
@@ -28,6 +28,8 @@ final class AppEnvironment {
     let sync: ICloudSyncMonitor
     let calendar: CalendarCoordinator
     let mcp: MCPIntegration
+    /// Edits another device's wrote over, and those not yet gone up to iCloud.
+    let syncConflicts: SyncConflictLog
     /// Open tasks in Spotlight and Siri, while Settings says so.
     @ObservationIgnored private(set) lazy var spotlight = SpotlightIndex(store: store, settings: settings)
     let workbench: Workbench
@@ -68,7 +70,7 @@ final class AppEnvironment {
     /// File ▸ Empty Trash… asks first, as Trash's Hold to Empty Trash does.
     var confirmsEmptyingTrash = false
 
-    /// Which picker the inspector should pop open, set by ⇧⌘D / ⇧⌘L.
+    /// Which picker the details card should pop open, set by ⇧⌘L.
     var requestedPicker: DetailPicker?
 
     /// The document menu commands apply to: the list document on show, which
@@ -106,6 +108,17 @@ final class AppEnvironment {
         }
         calendar = CalendarCoordinator(store: store, externalCalendars: Self.reviewMeetings(), presence: Self.reviewPresence())
         mcp = MCPIntegration(store: store, settings: settings)
+        let container = context.container
+        let conflicts = SyncConflictLog(isWatching: sync.state.isEnabled, store: SyncConflictLog.storeIdentity(of: container))
+        syncConflicts = conflicts
+        store.willCommit = { [weak conflicts] in conflicts?.willCommit($0) }
+        store.didCommit = { [weak conflicts] in conflicts?.didCommit($0) }
+        store.stampEdit = { [weak conflicts] in conflicts?.stamp($0) }
+        sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0, container: container) }
+        sync.onImported = { [weak conflicts] in
+            guard let conflicts, conflicts.isWatching else { return }
+            conflicts.readHistory(container)
+        }
         mcp.calendar = MCPCalendarBridge(calendar: calendar, settings: settings)
         navigator = Navigator(defaults: ReviewSession.defaults)
         reminderNavigation = ReminderNavigation(navigator: navigator)
@@ -161,6 +174,7 @@ final class AppEnvironment {
         store.onDidSave = { [weak widgetPublisher, weak calendar] in
             widgetPublisher?.scheduleRefresh()
             calendar?.storeDidChange()
+            NXMenuBarItem.shared.storeDidChange()
         }
         sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange() }
         installNotificationDelegate()
@@ -186,11 +200,19 @@ final class AppEnvironment {
         WidgetCommandRouter.handler = { [weak widgetCommands] command in widgetCommands?.handle(command) }
         // Quick Add floats over the app in front. The link may have made
         // Openlist active; the card gives focus back as it closes.
-        widgetLinks.capture = { request in QuickCapturePanel.shared.showFromWidget(request) }
+        // Say Tasks (the control, Siri, the Quick Add widget's mic) listens in
+        // the voice panel instead, over the app in front.
+        widgetLinks.capture = { [weak self] request in
+            guard request.listens, let self else { return QuickCapturePanel.shared.showFromWidget(request) }
+            var destination = VoicePanel.anywhere(self)
+            if let list = self.store.list(id: request.listID), !list.isEffectivelyArchived { destination.listID = list.id }
+            destination.forToday = destination.forToday || request.dueToday
+            VoicePanel.shared.start(.click, destination: destination)
+        }
         widgetLinks.activate = { NSApp.activate(ignoringOtherApps: true) }
         widgetLinks.unavailable = { [weak localLinks] in localLinks?.error = .targetUnavailable }
         // Siri and Shortcuts: Add Tasks saves into the library and takes the
-        // tasks in as the window's capture does; Say Tasks opens Quick Add listening.
+        // tasks in as the window's capture does; Say Tasks opens the voice card listening.
         TaskIntentHost.library = { [weak self] in
             self?.bootstrap()
             return self?.store
@@ -213,15 +235,13 @@ final class AppEnvironment {
 
     /// Clears the window for something arriving from outside it, so it lands
     /// where it can be seen and takes the keys: search and the palette close,
-    /// capture puts its draft aside as a click away does, the Work panel and
-    /// the Tasks bar's menu close, and a sheet waiting on an answer goes, as
+    /// capture puts its draft aside as a click away does, the Work panel
+    /// closes, and a sheet waiting on an answer goes, as
     /// its Cancel would.
     func prepareForArrival() {
         navigator.isSearchOpen = false
         navigator.isCommandPaletteOpen = false
-        if workbench.captureOpen { workbench.closeCapture(keepsDraft: true) }
         workbench.endGoChord()
-        workbench.tasksMenu = nil
         calendar.isWorkPanelPresented = false
         templateCopyRequest = nil
         listPendingMove = nil
@@ -279,13 +299,27 @@ final class AppEnvironment {
     /// "calendar", "tasks", "lists", "activity", "trash", "settings"), "list:<title>",
     /// "task:<title>" (its list with the task's details), "card:<title>" (its
     /// list with the task open into its card), "nested:<title>" (with a list
-    /// and an archived list made inside it), "compose:<title>|<typed>" (typed
-    /// into its composer line, "↵" at the end for Return), "search:<query>",
-    /// "actions" (the palette), "new-task:<text>", "quick-add" ("quick-add:<text>" typed), "today-schedule"
+    /// and an archived list made inside it), "search:<query>",
+    /// "actions" (the palette), "new-task:[<row title>|]<typed>" (Today's
+    /// new-task row under that row, or at the top, with the words typed into
+    /// it; "↵" or "⇧↵" at the end adds), "quick-add" ("quick-add:<text>" typed), "today-schedule"
     /// (Today with its schedule shown),
+    /// "details" (MacTask's list, its task open in the details card;
+    /// "details:closed" without it),
     /// "date:<title>" (Today, with the date panel open on that task's row,
     /// "date:<title>|<typed>" with that typed into it) or
-    /// "move:<title>|<typed>" (moved there, the toast up).
+    /// "move:<title>|<typed>" (moved there, the toast up),
+    /// "voice[:fn|shortcut|window|review|added|denied|settings]" (MacVoice),
+    /// "all-done[:last|hide-done|flagged]" (Today with its tasks done, or all
+    /// but the last, or with Show Done Today off or only the flagged),
+    /// "empty-list[:<name>]" (a list just made, empty), "conflict" (Today
+    /// offering MacStates' sync conflict), "focus:<title>[|<m:ss>]" (Focus on
+    /// the task), "menubar[:focus]" (the menu bar's panel open),
+    /// "calendar-free" (the Calendar with no work under way), "agent-review"
+    /// (an agent's changes on Today), "steps:<title>" and "new-list:<name>"
+    /// (suggested steps), or "meeting[:inbox]", "meeting-recording",
+    /// "meeting-summarising" and "meeting-denied" (a meeting's notes and the
+    /// recording indicator).
     private func openLaunchRoute(_ environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard ReviewSession.identifier != nil, let value = environment["OpenlistOpenRoute"], !value.isEmpty else { return }
         let parts = value.split(separator: ":", maxSplits: 1).map(String.init)
@@ -296,6 +330,8 @@ final class AppEnvironment {
         if parts[0] == "settings" { return Self.later(1) { [workbench] in workbench.go(.settings) } }
         if let route = screens[parts[0]] { return workbench.go(route) }
         switch parts[0] {
+        case "details":
+            ReviewTaskDetails.open(name, env: self)
         case "list":
             if let list = store.allLists(includeArchived: true, includeWaitingMeetings: true).first(where: { $0.displayTitle == name }) {
                 workbench.go(.list(list.id))
@@ -317,25 +353,6 @@ final class AppEnvironment {
             archived.isArchived = true
             store.save()
             workbench.go(.list(parent.id))
-        case "compose":
-            // "compose:<list title>|<typed>": the list's composer line, typed
-            // into a key at a time; a final "↵" presses Return there.
-            let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
-            guard let list = store.allLists().first(where: { $0.displayTitle == pieces.first }) else { break }
-            workbench.go(.list(list.id))
-            let typed = pieces.count > 1 ? pieces[1] : ""
-            Self.later(1.2) { [workbench] in workbench.composerFocusRequest += 1 }
-            Self.later(1.8) {
-                let returns = typed.hasSuffix("↵")
-                func field() -> NSTextView? {
-                    (NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain })?.firstResponder as? NSTextView
-                }
-                for character in returns ? String(typed.dropLast()) : typed {
-                    field()?.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
-                    try? await Task.sleep(for: .milliseconds(80))
-                }
-                if returns { field()?.doCommand(by: #selector(NSResponder.insertNewline(_:))) }
-            }
         case "card":
             // The task's list, with the task open into its card (MacList).
             let kind = BlockKind.task.rawValue
@@ -364,16 +381,29 @@ final class AppEnvironment {
         case "actions":
             navigator.isCommandPaletteOpen = true
         case "new-task":
-            workbench.openCapture()
-            Self.later(1) { [workbench] in workbench.captureText = name }
+            workbench.go(.today)
+            Self.later(1.2) { [self] in await ReviewScript.newTask(name, env: self) }
         case "quick-add":
             // Once the window is up, so the card opens in front of it;
             // "quick-add:<text>" types that into it.
             Self.later(1.5) { QuickCapturePanel.shared.show() }
             if !name.isEmpty { Self.later(2) { QuickCapturePanel.shared.reviewType(name) } }
+        case "voice":
+            // MacVoice's card and pill, from a fixture: "voice" or
+            // "voice:fn" as held fn, "voice:shortcut", "voice:window" (⌥⌘R,
+            // over the window), "voice:review" (stopped, waiting for ↵),
+            // "voice:added" (the toast), "voice:denied", or "voice:settings"
+            // for Hold fn to talk in Settings.
+            reviewVoice(name)
         case "today-schedule":
             workbench.go(.today)
             workbench.showsTodaySchedule = true
+        case "conflict":
+            // "Changed on two devices" on Today, as MacStates draws it.
+            syncConflicts.addReviewConflict(store: store)
+            workbench.go(.today)
+            // As though Today had just been shown, once the window is up.
+            Self.later(1.5) { [syncConflicts] in syncConflicts.offered = syncConflicts.conflicts.last?.id }
         case "agent-review":
             // Today with an agent's changes to review, as MacAgentReview: three
             // tasks added and one moved, two minutes ago.
@@ -439,6 +469,10 @@ final class AppEnvironment {
         case "meeting-summarising":
             workbench.go(.today)
             Self.later(1) { [workbench] in workbench.meeting.review(.summarising) }
+        case "meeting-denied":
+            // Record Meeting with the microphone off: Openlist can't hear you.
+            workbench.go(.today)
+            Self.later(1) { [workbench] in workbench.meeting.review(.microphoneOff) }
         case "new-list":
             // A list just made and named, with steps suggested for it from a
             // stand-in for the model, as PhoneDraft on the Mac.
@@ -449,6 +483,30 @@ final class AppEnvironment {
             }
             let list = store.createList(title: name.isEmpty ? "Lisbon trip" : name, icon: "✈️", accent: .pink)
             workbench.go(.list(list.id))
+        case "all-done":
+            // Today with everything on it done (PhoneAllDone on the Mac), the
+            // work under way stopped; "all-done:last" leaves its last task,
+            // "all-done:hide-done" turns View ▸ Show Done Today off and
+            // "all-done:flagged" shows only the flagged.
+            workbench.go(.today)
+            if name == "hide-done" { workbench.todayHidesDone = true }
+            if name == "flagged" { workbench.todayFlaggedOnly = true }
+            Self.later(0.5) { [store, calendar] in
+                calendar.stopWorking()
+                calendar.dismissResume()
+                let today = TodayTasks(tasks: store.tasksInOutlineOrder(), now: .now)
+                let open = today.main + today.tonight
+                for task in name == "last" ? open.dropLast() : open[...] { store.complete(task, now: .now) }
+                store.save()
+            }
+        case "empty-list":
+            // A list just made with nothing in it (PhoneEmptyList on the Mac):
+            // "empty-list:<name>", Garden by default.
+            let list = store.createList(title: name.isEmpty ? "Garden" : name, icon: "📋", accent: .green)
+            // Made two hours ago, so no steps are on offer for it (PhoneDraft).
+            list.createdAt = .now.addingTimeInterval(-7200)
+            store.save()
+            workbench.go(.list(list.id))
         case "calendar-free":
             // The Calendar with no work under way, so its card offers the free time.
             workbench.go(.calendar)
@@ -456,33 +514,21 @@ final class AppEnvironment {
                 calendar.stopWorking()
                 calendar.dismissResume()
             }
-        case "focus":
-            // Focus on that task, its work recorded to 6 min 18 s into its
-            // second round, or to "<title>|<m:ss>".
-            let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
-            let title = pieces.first ?? name
-            let clock = pieces.count > 1 ? pieces[1].split(separator: ":").compactMap { Double($0) } : [31, 18]
-            let recorded = clock.count == 2 ? clock[0] * 60 + clock[1] : 31 * 60 + 18
-            let kind = BlockKind.task.rawValue
-            let tasks = (try? store.context.fetch(FetchDescriptor<Block>(
-                predicate: #Predicate { $0.kindRaw == kind && $0.text == title }))) ?? []
-            guard let task = tasks.first(where: { $0.trashID == nil }) else { break }
+        case "menubar":
+            // MacMenuBar: the panel open under the item; "menubar:focus" with
+            // Focus on Draft Q3 OKRs shrunk to the menu bar, its time left
+            // beside the ring.
             workbench.go(.today)
-            let id = task.id
-            // Once the sample's work under way has been taken up.
-            Self.later(4) { [workbench, calendar, store] in
-                workbench.openFocus(on: id)
-                // All of that time on the running session: the sample's
-                // earlier work on it counts for nothing.
-                let now = Date.now
-                guard let session = calendar.activeSession, session.taskID == id else { return }
-                for earlier in store.workSessions(taskID: id) where earlier.id != session.id && earlier.endedAt != nil {
-                    earlier.correctedMinutes = 0
-                }
-                session.startedAt = now.addingTimeInterval(-recorded)
-                store.save()
-                workbench.syncFocusWithWork(now: now)
+            // Quick capture's shortcut on, as the panel's ⌃Space cap says it
+            // is; a review session still never takes the real one.
+            settings.quickCaptureHotKeyEnabled = true
+            if name == "focus" {
+                reviewFocus("Draft Q3 OKRs")
+                Self.later(5.5) { [workbench] in workbench.shrinkFocus() }
             }
+            Self.later(name == "focus" ? 7 : 2.5) { NXMenuBarItem.shared.openPanel() }
+        case "focus":
+            reviewFocus(name)
         case "date", "move":
             let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
             let kind = BlockKind.task.rawValue, title = pieces.first ?? ""
@@ -504,6 +550,78 @@ final class AppEnvironment {
             }
         default:
             break
+        }
+    }
+
+    /// Focus on a task, its work recorded to 6 min 18 s into its second
+    /// round, or to "<title>|<m:ss>".
+    private func reviewFocus(_ name: String) {
+        let pieces = name.split(separator: "|", maxSplits: 1).map(String.init)
+        let title = pieces.first ?? name
+        let clock = pieces.count > 1 ? pieces[1].split(separator: ":").compactMap { Double($0) } : [31, 18]
+        let recorded = clock.count == 2 ? clock[0] * 60 + clock[1] : 31 * 60 + 18
+        let kind = BlockKind.task.rawValue
+        let tasks = (try? store.context.fetch(FetchDescriptor<Block>(
+            predicate: #Predicate { $0.kindRaw == kind && $0.text == title }))) ?? []
+        guard let task = tasks.first(where: { $0.trashID == nil }) else { return }
+        workbench.go(.today)
+        let id = task.id
+        // Once the sample's work under way has been taken up.
+        Self.later(4) { [workbench, calendar, store] in
+            workbench.openFocus(on: id)
+            // All of that time on the running session: the sample's
+            // earlier work on it counts for nothing.
+            let now = Date.now
+            guard let session = calendar.activeSession, session.taskID == id else { return }
+            for earlier in store.workSessions(taskID: id) where earlier.id != session.id && earlier.endedAt != nil {
+                earlier.correctedMinutes = 0
+            }
+            session.startedAt = now.addingTimeInterval(-recorded)
+            store.save()
+            workbench.syncFocusWithWork(now: now)
+        }
+    }
+
+    /// The voice card over the review library, saying the artboard's tasks
+    /// (`OpenlistVoiceFixture` says others), with a Travel list as MacVoice has.
+    private func reviewVoice(_ mode: String) {
+        // "voice:settings": Settings › General with Hold fn to talk on.
+        if mode == "settings" {
+            settings.voiceHoldsFn = true
+            FnHoldMonitor.shared.refresh(enabled: true)
+            return Self.later(1) { [workbench] in workbench.go(.settings) }
+        }
+        workbench.go(.today)
+        if !store.allLists().contains(where: { $0.displayTitle == "Travel" }) {
+            _ = store.createList(title: "Travel", icon: "✈️", accent: .pink, in: store.defaultSection())
+            store.save()
+        }
+        let said = ProcessInfo.processInfo.environment["OpenlistVoiceFixture"]
+            ?? "Renew my passport for the Travel list, due Sunday the 28th of February\n"
+            + "Call Manar about the flat tomorrow, put it in Home\n~Buy filters for the"
+        let source: VoiceListener.Source = switch mode {
+        case "denied": .fixtureFailure(.microphoneDenied)
+        case "review", "added": .fixture(said.replacingOccurrences(of: "\n~", with: "\n"))
+        default: .fixture(said)
+        }
+        let trigger: NXVoiceDraft.Trigger = switch mode {
+        case "shortcut": .key(settings.voiceCaptureShortcut.display)
+        case "window": .key("⌥⌘R")
+        case "review", "added": .click
+        default: .fn
+        }
+        Self.later(1.5) { [self] in
+            if mode == "window" {
+                VoicePanel.shared.startInWindow(source: source)
+            } else {
+                VoicePanel.shared.start(trigger, destination: VoicePanel.anywhere(self), source: source)
+            }
+            guard let draft = VoicePanel.shared.draft else { return }
+            switch mode {
+            case "review": Self.later(1) { draft.stop() }
+            case "added": Self.later(1) { draft.addAll() }
+            default: break
+            }
         }
     }
 
@@ -538,11 +656,39 @@ final class AppEnvironment {
         notificationDelegate.onCalendarAction = { [weak calendarNotifications] action, identifier, taskID, occurrenceID in
             calendarNotifications?.handle(action: action, identifier: identifier, taskID: taskID, occurrenceID: occurrenceID)
         }
-        notificationDelegate.onOpenTask = { [weak self] id in
-            self?.reminderNavigation.receive(id)
-            NSApp.activate(ignoringOtherApps: true)
-        }
+        notificationDelegate.onTaskResponse = { [weak self] response in self?.handleTaskNotification(response) }
         NotificationService.shared.install(delegate: notificationDelegate)
+    }
+
+    /// A task notification's click or button (MacNotify): Done and the
+    /// Later menu's snoozes act from the notification (`Workbench.act`),
+    /// leaving Openlist where it is, and do nothing to a task that's done,
+    /// gone or on its next occurrence since. Only a click, which opens the
+    /// task, and Pick a day…, which opens the window's date panel on it,
+    /// bring the window forward.
+    func handleTaskNotification(_ response: TaskNotificationResponse) {
+        bootstrap()
+        workbench.act(on: response)
+        guard let destination = Self.destination(of: response) else { return }
+        reminderNavigation.receive(response.taskID, then: destination == .pickDay ? { [workbench] id in
+            guard let task = workbench.store.block(id: id), Workbench.isSchedulable(task) else { return }
+            workbench.focusID = id
+            workbench.openDatePanel([id], anchor: NXDatePanelAnchor.row(id))
+        } : nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Where a task notification's response takes the window, if anywhere:
+    /// a click opens the task and Pick a day… its date panel; Done and the
+    /// snoozes, acted on or left alone, stay out of the way.
+    enum NotificationDestination: Equatable { case task, pickDay }
+
+    static func destination(of response: TaskNotificationResponse) -> NotificationDestination? {
+        switch response.kind {
+        case .open: .task
+        case .action(.pickDay): .pickDay
+        case .action: nil
+        }
     }
 
     func send(_ command: EditorCommand) {
@@ -557,10 +703,13 @@ final class AppEnvironment {
         workbench.newTask()
     }
 
-    /// File ▸ New Tasks by Voice… (⌥⌘R): capture, listening for tasks to be
-    /// said, which Apple Intelligence reads into separate tasks where it can.
-    func presentVoiceCapture() {
-        workbench.openCapture(listens: true)
+    /// File ▸ New Tasks by Voice… (⌥⌘R): the voice card and pill over the
+    /// window, listening for tasks to file on the page on show, or where
+    /// `destination` says (the new-task row's Say it instead), which Apple
+    /// Intelligence reads into separate tasks where it can; again while
+    /// listening, stops.
+    func presentVoiceCapture(for destination: NXVoiceDraft.Destination? = nil) {
+        VoicePanel.shared.startInWindow(destination: destination)
     }
 
     /// Opens an Openlist link, whether a widget sent it or someone put it in
@@ -598,6 +747,7 @@ final class AppEnvironment {
             if store.persistenceError == nil { settings.hasSeededSampleData = true }
         }
         store.refreshAllReminders()
+        if syncConflicts.isWatching { syncConflicts.readHistory(store.context.container) }
         // Review fixtures never reach the Mac's own Spotlight.
         if ReviewSession.identifier == nil { spotlight.start() }
         navigator.inboxListID = store.inboxList()?.id
@@ -612,6 +762,7 @@ final class AppEnvironment {
         if let taskID = place.taskID { navigator.openTask(taskID) }
         #if DEBUG
         openLaunchRoute()
+        NotificationService.shared.postReviewNotification(from: store)
         // Keys and pointer moves for recording motion (Services/ReviewScript.swift).
         if ReviewSession.identifier != nil, let script = ProcessInfo.processInfo.environment["OpenlistReviewScript"] {
             ReviewScript.run(script, env: self)
@@ -627,9 +778,7 @@ final class AppEnvironment {
         calendar.bootstrap()
         // Focus as it was when Openlist last quit, paused in the menu bar,
         // once the calendar knows the work it was on; its clock shows there
-        // whether or not the window opens.
-        NXFocusStatusItem.shared.openMainWindow = { [weak self] in self?.openMainWindow() }
-        NXFocusStatusItem.shared.watch(workbench)
+        // beside the Today ring whether or not the window opens (`NXMenuBarItem`).
         workbench.restoreFocus(from: workbench.savedFocus)
         // After the calendar, so the first snapshot has the day's plan and the
         // work the last run left paused.
@@ -681,6 +830,7 @@ final class AppEnvironment {
         navigator.inboxListID = store.inboxList()?.id
         store.refreshAllReminders()
         calendar.storeDidChange()
+        NXMenuBarItem.shared.storeDidChange()
         // Another device's work on Focus's task, recorded or paused.
         workbench.syncFocusWithWork()
         widgetPublisher.refreshNow()
@@ -722,17 +872,10 @@ extension AppEnvironment {
         }
     }
 
-    /// Sugar so views can write `app.route` instead of reaching through the navigator.
-    var route: AppRoute { navigator.route }
-
-    /// Deletes a list, asking first when the user has asked to be asked.
+    /// Deletes a list, asking first.
     func requestDeleteList(_ list: TaskList) {
         guard !list.isSystemInbox else { return }
-        if settings.confirmsBeforeDeletingLists {
-            listPendingDeletion = list
-        } else {
-            performDeleteList(list)
-        }
+        listPendingDeletion = list
     }
 
     /// Moves the list to Trash as one change with Undo in the tray, stepping

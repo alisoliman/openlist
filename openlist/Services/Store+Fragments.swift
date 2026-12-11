@@ -85,6 +85,7 @@ extension Store {
         }
 
         let staged = StagedContentCopy(container: context.container)
+        staged.stampEdit = stampEdit
         defer { staged.discard() }
         guard try staged.writer.fetch(FetchDescriptor<TaskList>(predicate: #Predicate { $0.id == listID })).first != nil else {
             throw FragmentError.destination

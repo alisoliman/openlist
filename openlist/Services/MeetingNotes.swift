@@ -242,12 +242,6 @@ final class MeetingRecorder {
         summarizer = MeetingSummarizer(locale: locale)
     }
 
-    /// How long it has been recording.
-    func elapsed(at now: Date = .now) -> TimeInterval {
-        guard case .recording = state, let since = listener.listeningSince else { return 0 }
-        return now.timeIntervalSince(since)
-    }
-
     var isRecording: Bool {
         switch state {
         case .preparing, .recording, .summarising: true

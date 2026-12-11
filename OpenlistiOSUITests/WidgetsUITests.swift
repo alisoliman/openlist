@@ -28,10 +28,14 @@ final class WidgetsUITests: XCTestCase {
     private var unsignedWidgets: Bool { ProcessInfo.processInfo.environment["OPENLIST_UNSIGNED_WIDGETS"] == "1" }
 
     /// Focus on a shared pomodoro, as the fixture has Draft Q3 OKRs under
-    /// way: the island's ring and timer, held open to the ring with Pause,
-    /// "Pomodoro 1 of 4" and Done; the Lock Screen card with its ring and
-    /// time; Pause and Resume from the card act in the app and the card
-    /// follows; Done ends it. On the system clock, as the activity's buttons
+    /// way (`PhoneLive`, `PhoneIsland`): the island's ring, which VoiceOver
+    /// reads as Focus and its round, and timer, held open to "Focus · round 1
+    /// of 4" over the task with Pause and Done; the Lock Screen card with
+    /// "Focus", its round dots, the task, Pause and Done; Pause and Resume
+    /// from the card act in the app and the card follows, Pause turning to
+    /// Resume and "Focus" to "Paused"; the card opens Focus, whose Skip to
+    /// break turns it to "Break" with Resume, which ends the break from the
+    /// card; Done ends it. On the system clock, as the activity's buttons
     /// stamp their taps: a pinned clock would find them from days ahead.
     @MainActor
     func testFocusLiveActivity() throws {
@@ -43,13 +47,17 @@ final class WidgetsUITests: XCTestCase {
         XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10))
         sleep(2)
         snap("island-compact")
+        // The compact ring tells VoiceOver the round, as the minimal island's does.
+        let ring = springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Focus · round'")).firstMatch
+        XCTAssertTrue(ring.waitForExistence(timeout: 5), "The compact island's ring reads as Focus and its round")
 
         // Held, the island opens to the expanded presentation.
         expandIsland()
         snap("island-expanded")
-        XCTAssertTrue(springboard.buttons["Pause"].waitForExistence(timeout: 3), "The expanded island has Pause in its ring")
+        XCTAssertTrue(springboard.buttons["Pause"].waitForExistence(timeout: 3), "The expanded island has Pause")
         XCTAssertTrue(springboard.buttons["Done"].exists, "The expanded island has Done")
-        try assertRenderedText(["Draft Q3 OKRs"], anyOf: ["Pomodoro 1 of 4", "Pomodoro 2 of 4", "Pomodoro 3 of 4", "Pomodoro 4 of 4"])
+        try assertRenderedText(["Draft Q3 OKRs", "Pause", "Done"],
+                               anyOf: ["round 1 of 4", "round 2 of 4", "round 3 of 4", "round 4 of 4"])
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
         sleep(1)
 
@@ -58,24 +66,44 @@ final class WidgetsUITests: XCTestCase {
         snap("lock-live-activity")
         // The first activity asks once whether Openlist may show them; the
         // card moves down as the question goes, so let it settle.
-        let allow = springboard.buttons["Allow"]
+        // Later, the system asks again whether to keep allowing them.
+        let allow = springboard.buttons["Allow"].exists ? springboard.buttons["Allow"] : springboard.buttons["Always Allow"]
         if allow.waitForExistence(timeout: 2) {
             allow.tap()
             sleep(3)
         }
         let pause = springboard.buttons["Pause"].firstMatch
-        XCTAssertTrue(pause.waitForExistence(timeout: 5), "The Lock Screen card has Pause in its ring")
-        try assertRenderedText(["Draft Q3 OKRs"], anyOf: ["Pomodoro 1 of 4", "Pomodoro 2 of 4", "Pomodoro 3 of 4", "Pomodoro 4 of 4"])
-        // Pause from the card acts in the app, and the card follows: the
-        // ring says Resume and the label Paused. The system can take a while
+        XCTAssertTrue(pause.waitForExistence(timeout: 5), "The Lock Screen card has Pause")
+        XCTAssertTrue(springboard.buttons["Done"].exists, "The Lock Screen card has Done")
+        try assertRenderedText(["Focus", "Draft Q3 OKRs", "Pause", "Done"])
+        // Pause from the card acts in the app, and the card follows: Pause
+        // turns to Resume, "Focus" to "Paused", and the timer holds. The system can take a while
         // to run the first intent on a loaded machine (19 s was seen on CI),
         // so each step waits up to a minute.
         pause.tap()
         XCTAssertTrue(springboard.buttons["Resume"].waitForExistence(timeout: 60), "Pause from the card pauses the work")
-        try assertRenderedText(["Paused"])
+        try assertRenderedText(["Paused", "Resume"])
         snap("lock-live-activity-paused")
         springboard.buttons["Resume"].firstMatch.tap()
         XCTAssertTrue(springboard.buttons["Pause"].waitForExistence(timeout: 60), "Resume from the card resumes it")
+
+        // The card opens Focus (a tap on its task, above the buttons), where
+        // Skip to break starts the round's break; the card follows.
+        let card = springboard.buttons["Pause"].firstMatch.frame
+        springboard.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: card.minX + 60, dy: card.minY - 44)).tap()
+        app.waitForScreen("screen.working", timeout: 20)
+        app.buttons["focus.skip"].tap()
+        sleep(1)
+        XCUIDevice.shared.press(.home)
+        XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10))
+        openNotificationCenter()
+        let resume = springboard.buttons["End the break and resume"].firstMatch
+        XCTAssertTrue(resume.waitForExistence(timeout: 60), "On a break the card offers Resume, which ends it")
+        try assertRenderedText(["Break", "Resume", "Done"])
+        snap("lock-live-activity-break")
+        resume.tap()
+        XCTAssertTrue(springboard.buttons["Pause"].waitForExistence(timeout: 60), "Resume on a break ends it from the card")
         closeNotificationCenter()
 
         // Done, from the expanded island, completes the task in the app,

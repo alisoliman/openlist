@@ -509,14 +509,14 @@ final class PhoneActions {
 
     // MARK: Lists
 
-    /// A new list: "Created “Garden”" with Undo, which takes it back out
-    /// while nothing has been put in it. Each new list gets the next colour.
+    /// A new list in `accent` (New list's pick, `NewListSheet`): "Created
+    /// “Garden”" with Undo, which takes it back out while nothing has been
+    /// put in it. Without one, a list inside another wears its parent's
+    /// colour and any other New list's suggestion.
     @discardableResult
-    func createList(named title: String, under parent: TaskList? = nil) -> TaskList? {
+    func createList(named title: String, under parent: TaskList? = nil, accent: ListAccent? = nil) -> TaskList? {
         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
-        let accents: [ListAccent] = [.violet, .green, .amber, .blue, .pink, .teal, .orange, .indigo]
-        let count = store.allLists(includeArchived: true).count { !$0.isSystemInbox }
         let list: TaskList
         if let parent {
             guard let child = store.createChildList(in: parent) else {
@@ -525,9 +525,12 @@ final class PhoneActions {
                 return nil
             }
             store.rename(child, to: name)
+            let colour = accent ?? parent.accent
+            if colour != child.accent { store.setAppearance(icon: nil, accent: colour, for: child) }
             list = child
         } else {
-            list = store.createList(title: name, icon: "📋", accent: accents[count % accents.count])
+            let colour = accent ?? NewListSheet.suggestedColour(besides: store.allLists(includeArchived: true))
+            list = store.createList(title: name, icon: "📋", accent: colour)
         }
         let id = list.id
         let changes = Self.makeUndoManager()
@@ -937,24 +940,6 @@ final class PhoneActions {
         if store.persistenceError == nil { requestReminderPermissionIfNeeded(for: open) }
     }
 
-    /// Plans tasks for this evening (`Block.isEvening`, `TaskWhen.tonight`):
-    /// Today's quiet Tonight section, no time of their own. "“X” planned
-    /// for tonight" with Undo.
-    func scheduleTonight(_ tasks: [Block]) {
-        let open = tasks.filter { $0.isTask && !$0.isCompleted }
-        guard !open.isEmpty else { return }
-        let now = clock.now
-        let tonight = TaskWhen.tonight(now: now, calendar: settings.calendar)
-        // A repeating task from another day asks first, as `schedule` does.
-        if open.count == 1, let question = RepeatMoveRequest(task: open[0], to: tonight, calendar: settings.calendar) {
-            return askRepeatMove(question)
-        }
-        let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
-        edit(open, "\(what) planned for tonight", icon: "moon") { task in
-            store.applyWhen(tonight, to: task, now: now, calendar: settings.calendar)
-        }
-    }
-
     /// How long the date sheet's toast stays, with its Undo (`OneClickDate`).
     static let dateToastSeconds: Double = 4
 
@@ -969,7 +954,7 @@ final class PhoneActions {
         guard !open.isEmpty else { return false }
         let now = clock.now
         // One repeating task moved to another day, or tonight, asks first
-        // (`PhoneRepeatMove`), as `schedule` and `scheduleTonight` do.
+        // (`PhoneRepeatMove`), as `schedule` does.
         if open.count == 1, let day = when.date {
             let target = keepsTime && !when.includesTime && !when.isEvening
                 ? open[0].when.moved(to: day, calendar: settings.calendar) : when
@@ -1039,6 +1024,17 @@ final class PhoneActions {
         if date != nil, store.persistenceError == nil { requestReminderPermissionIfNeeded(for: [task]) }
     }
 
+    /// A reminder snoozed from its notification (PhoneNotify): it moves to
+    /// in an hour, this evening or tomorrow, and the task's day with it when
+    /// that changes (`Store.applySnooze`), with Undo.
+    func snoozeReminder(_ task: Block, _ snooze: ReminderSnooze, remindedAt: Date) {
+        let now = clock.now, calendar = settings.calendar
+        let date = snooze.date(remindedAt: remindedAt, now: now, calendar: calendar)
+        edit([task], NXFormat.reminds(at: date, atDueTime: false, now: now), icon: "bell") { task in
+            store.applySnooze(task, remindAt: date, now: now, calendar: calendar)
+        }
+    }
+
     /// Flags tasks, or clears their flag (and any old priority with it).
     func setFlagged(_ flagged: Bool, for tasks: [Block]) {
         let open = tasks.filter(\.isTask)
@@ -1076,30 +1072,6 @@ final class PhoneActions {
         return edit(open, "Snoozed \(what) until \(when)", icon: "moon.zzz", rollsBack: "Couldn’t snooze \(what).") {
             store.snooze($0, until: day)
         }
-    }
-
-    /// Triage's edit line written over a task as one step: a new title, and
-    /// the repeat, labels, priority and estimate it names, "Edited “X”" with
-    /// Undo, which takes back a label it made too. A line that would change
-    /// nothing does nothing.
-    @discardableResult
-    func write(_ snapshot: CaptureSnapshot, over task: Block) -> Bool {
-        guard task.isTask, task.trashID == nil, let listID = task.listID else { return false }
-        let labels = Set(store.labels(for: task).map { $0.name.lowercased() })
-        let unchanged = (snapshot.title.isEmpty || snapshot.title == task.text) && snapshot.date == nil
-            && snapshot.recurrence == nil && snapshot.labels.allSatisfy { labels.contains($0.lowercased()) }
-            && (snapshot.priority == .none || snapshot.priority == task.priority)
-            && (snapshot.estimateMinutes == 0 || snapshot.estimateMinutes == task.schedulingEstimateMinutes)
-        guard !unchanged else { return true }
-        NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
-        let text = "Edited “\(snapshot.title.isEmpty ? task.displayTitle : snapshot.title)”"
-        let succeeded = perform(text, icon: "pencil", tone: .accent) { [store] changes in
-            store.undoableEditorEdit(in: listID, name: text, undoManager: changes, includingNewLabels: true) {
-                store.applyCapture(snapshot, to: task)
-            }
-        } failure: { "Couldn’t change “\(task.displayTitle)”. Try again." }
-        if succeeded { requestReminderPermissionIfNeeded(for: [task]) }
-        return succeeded
     }
 
     /// Files a task as Filing's card has it, as one step with one Undo: into

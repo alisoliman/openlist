@@ -44,29 +44,19 @@ struct NextTasksScreen: View {
     }
 
     @MainActor
-    static func pool(tasks: [Block], library: NextLibrary, workbench: Workbench, queryMode: Bool, now: Date) -> [Block] {
-        var pool = tasks.filter { task in
+    static func pool(tasks: [Block], library: NextLibrary, workbench: Workbench, now: Date) -> [Block] {
+        let pool = tasks.filter { task in
             switch workbench.tasksStatus {
             case .open: !task.isCompleted || workbench.closing[task.id] != nil
             case .done: task.isCompleted
             case .all: true
             }
         }
-        if queryMode {
-            pool = TaskQuery(library: library).apply(workbench.tasksQuery, to: pool, workbench: workbench, now: now)
-        } else {
-            if !workbench.tasksListFilter.isEmpty {
-                pool = pool.filter { $0.listID.map(workbench.tasksListFilter.contains) == true }
-            }
-            let text = workbench.tasksTitleFilter.trimmingCharacters(in: .whitespaces).lowercased()
-            if !text.isEmpty { pool = pool.filter { $0.displayTitle.lowercased().contains(text) } }
-        }
-        return pool
+        return TaskQuery(library: library).apply(workbench.tasksQuery, to: pool, workbench: workbench, now: now)
     }
 
     @MainActor
-    static func groups(pool: [Block], library: NextLibrary, workbench: Workbench, queryMode: Bool,
-                       now: Date) -> [NXGroup] {
+    static func groups(pool: [Block], library: NextLibrary, workbench: Workbench, now: Date) -> [NXGroup] {
         var groups: [NXGroup] = []
         switch workbench.tasksGrouping {
         case .list:
@@ -101,21 +91,18 @@ struct NextTasksScreen: View {
                 groups.append(NXGroup(id: "all", title: "All tasks", icon: "checklist", color: NX.ink(0.45), rows: pool))
             }
         }
-        if groups.isEmpty { groups.append(emptyGroup(library: library, workbench: workbench, queryMode: queryMode)) }
+        if groups.isEmpty { groups.append(emptyGroup(library: library, workbench: workbench)) }
         return groups
     }
 }
 
 extension NextTasksScreen {
-    /// Why the page is empty, from what the filters of the mode in use hide:
+    /// Why the page is empty, from what the status and the query hide:
     /// nothing yet, nothing open, or a filter, with the way back to every
     /// open task when there are some for it to show.
     @MainActor
-    static func emptyGroup(library: NextLibrary, workbench: Workbench, queryMode: Bool) -> NXGroup {
-        let trimmed = { (text: String) in text.trimmingCharacters(in: .whitespaces) }
-        let filtered = workbench.tasksStatus != .open || (queryMode
-            ? !trimmed(workbench.tasksQuery).isEmpty
-            : !workbench.tasksListFilter.isEmpty || !trimmed(workbench.tasksTitleFilter).isEmpty)
+    static func emptyGroup(library: NextLibrary, workbench: Workbench) -> NXGroup {
+        let filtered = workbench.tasksStatus != .open || !workbench.tasksQuery.trimmingCharacters(in: .whitespaces).isEmpty
         if library.tasks.isEmpty {
             return NXGroup(id: "none", rows: [], showHead: false, emptyText: "No tasks in your lists. Press N to capture one.")
         }
@@ -128,8 +115,6 @@ extension NextTasksScreen {
         return NXGroup(id: "none", rows: [], showHead: false, emptyText: "Nothing matches these filters.",
                        actionLabel: "Show All Open Tasks") {
             workbench.tasksStatus = .open
-            workbench.tasksListFilter = []
-            workbench.tasksTitleFilter = ""
             workbench.tasksQuery = ""
         }
     }
@@ -139,6 +124,7 @@ extension NextTasksScreen {
 private struct NXTasksPage: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
+    @Environment(\.nextStyle) private var style
     let tasks: [Block]
 
     var body: some View {
@@ -151,26 +137,23 @@ private struct NXTasksPage: View {
 
     private func page(now: Date) -> some View {
         let workbench = env.workbench
-        let queryMode = env.settings.tasksFilterStyle == .query
-        let pool = NextTasksScreen.pool(tasks: tasks, library: library, workbench: workbench, queryMode: queryMode, now: now)
-        let groups = NextTasksScreen.groups(pool: pool, library: library, workbench: workbench, queryMode: queryMode,
-                                            now: now)
+        let pool = NextTasksScreen.pool(tasks: tasks, library: library, workbench: workbench, now: now)
+        let groups = NextTasksScreen.groups(pool: pool, library: library, workbench: workbench, now: now)
         // The Inbox by name, as the sidebar and Lists count only the lists.
         let listCount = library.destinations.count
         let lists = "\(listCount) \(listCount == 1 ? "list" : "lists")"
         return NXPage(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
             NXScreenHeader(tile: .icon("checklist"), place: .olive, title: "Tasks",
-                           subtitle: "\(library.open.count) open across " + (library.inbox == nil ? lists : "Inbox and \(lists)"))
-            Group {
-                if queryMode {
-                    NXTasksQueryBar(count: pool.count)
-                } else {
-                    NXTasksSentenceBar(count: pool.count)
-                }
+                           subtitle: "\(library.open.count) open across " + (library.inbox == nil ? lists : "Inbox and \(lists)")) {
+                NXNewTaskButton()
             }
-            .zIndex(10)
+            NXTasksQueryBar(count: pool.count)
+                .zIndex(10)
+            NXNewTaskSlot()
             NXGroupsStack(groups: groups, options: NXRowOptions(showList: workbench.tasksGrouping != .list, now: now))
         }
+        .nxPartsForNewTask(workbench, style: style)
+        .nxNewTaskHints(readingColumn: NXPageMeasure.reading)
     }
 }
 
@@ -178,7 +161,6 @@ private struct NXTasksPage: View {
 
 private struct NXTasksQueryBar: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
     let count: Int
     @FocusState private var fieldFocused: Bool
@@ -760,281 +742,5 @@ private struct NXClickRegion: NSViewRepresentable {
 private extension View {
     func nxClickRegion(_ name: String, in clicks: NXBarClicks) -> some View {
         background(NXClickRegion(name: name, clicks: clicks))
-    }
-}
-
-// MARK: - Sentence bar
-
-/// The sentence bar's menus. The workbench holds the open one so Esc can close it first.
-enum NXTasksMenu { case status, lists, group }
-
-private struct NXTasksSentenceBar: View {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextLibrary) private var library
-    let count: Int
-    @FocusState private var titleFocused: Bool
-    @State private var clicks = NXBarClicks()
-    /// The bar's width and where each token starts in it, so a menu stays on the page.
-    @State private var barWidth: CGFloat = .infinity
-    @State private var tokenStarts: [NXTasksMenu: CGFloat] = [:]
-    /// Whether the open menu pops in, decided as it opens and kept while it's
-    /// open. The design's is one card, so a menu opened straight from another
-    /// moves to its token without its popIn.
-    @State private var menuPops = true
-
-    private nonisolated static let space = "tasks-sentence-bar"
-    private static let menuWidth: CGFloat = 250
-
-    private var menu: NXTasksMenu? {
-        get { env.workbench.tasksMenu }
-        nonmutating set { env.workbench.tasksMenu = newValue }
-    }
-
-    var body: some View {
-        let workbench = env.workbench
-        // The sentence wraps, and the title field drops below it when the page is too narrow for both.
-        NXWrapBar(gap: 12, alignment: .center) {
-            NXFlow(spacing: 3, alignment: .center) {
-                Text("Showing")
-                token(.status, workbench.tasksStatus.word)
-                Text("tasks in")
-                token(.lists, listsToken.label, list: listsToken.list)
-                Text("by")
-                token(.group, workbench.tasksGrouping.word)
-                if isDirty {
-                    Button("Reset") {
-                        workbench.tasksStatus = .open
-                        workbench.tasksGrouping = .list
-                        workbench.tasksListFilter = []
-                        workbench.tasksTitleFilter = ""
-                        menu = nil
-                    }
-                    .font(.system(size: NXType.callout, weight: .medium))
-                    .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.05), radius: 6,
-                                                    padding: EdgeInsets(top: 5, leading: 7, bottom: 5, trailing: 7),
-                                                    foreground: NX.textTertiary, hoverForeground: NX.ink))
-                    .padding(.leading, 4)
-                    // The design's fadeIn, 160ms ease, whatever the Motion
-                    // setting; it goes at once.
-                    .transition(.asymmetric(insertion: .opacity.animation(NX.ease(160)), removal: .identity))
-                }
-            }
-            .font(.system(size: NXType.body))
-            .foregroundStyle(NX.textTertiary)
-            .padding(.bottom, 10)
-            // An open menu stays over the title field once that wraps below the sentence.
-            .zIndex(1)
-
-            HStack(spacing: 6) {
-                Image(systemName: "line.3.horizontal.decrease")
-                    .font(.system(size: NXType.body))
-                    .foregroundStyle(NX.ink(0.35))
-                TextField("Filter by title", text: Binding(get: { workbench.tasksTitleFilter },
-                                                            set: { workbench.tasksTitleFilter = $0 }))
-                    .textFieldStyle(.plain)
-                    .font(.system(size: NXType.body))
-                    .focused($titleFocused)
-                    .onKeyPress(.escape) {
-                        workbench.tasksTitleFilter = ""
-                        titleFocused = false
-                        return .handled
-                    }
-                if !workbench.tasksTitleFilter.isEmpty {
-                    Text("\(count)")
-                        .font(.system(size: NXType.caption, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(NX.textTertiary)
-                        .accessibilityLabel(count == 1 ? "1 matching task" : "\(count) matching tasks")
-                }
-            }
-            // 200 pt wide inside the padding, as the design's box measures it, and no wider than the bar.
-            .frame(minWidth: 0, idealWidth: 200, maxWidth: 200, minHeight: 28, maxHeight: 28)
-            .padding(.leading, 2)
-            .padding(.trailing, 4)
-            // The design's transparent 1 pt bottom border.
-            .padding(.bottom, 1)
-            .nxClickRegion("title", in: clicks)
-            .padding(.bottom, 10)
-        }
-        .coordinateSpace(.named(Self.space))
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { barWidth = $0 }
-        .padding(.top, 18)
-        .padding(.bottom, 4)
-        .overlay(alignment: .bottom) { NXHairline(NX.border) }
-        .onChange(of: env.navigator.route) { _, _ in menu = nil }
-        .onAppear {
-            clicks.install { clicks, event in
-                // A click outside the open menu closes it; the tokens open and close their own.
-                if clicks.shows("menu", in: event.window), !clicks.contains(event, in: "menu", "tokens") {
-                    menu = nil
-                }
-                // Clicking anywhere else blurs the title field, as in a browser, so J, K and E
-                // reach the rows instead of the filter.
-                if let window = event.window, clicks.isEditing(in: "title", window: window),
-                   !clicks.contains(event, in: "title") {
-                    window.makeFirstResponder(nil)
-                }
-            }
-        }
-        // The menu goes with the bar, so Esc never closes one that isn't on screen.
-        .onDisappear {
-            clicks.uninstall()
-            menu = nil
-        }
-    }
-
-    private var isDirty: Bool {
-        let workbench = env.workbench
-        return workbench.tasksStatus != .open || workbench.tasksGrouping != .list
-            || !workbench.tasksListFilter.isEmpty || !workbench.tasksTitleFilter.isEmpty
-    }
-
-    /// The lists token's words, and the one list whose glyph leads them.
-    private var listsToken: (label: String, list: TaskList?) {
-        let filter = env.workbench.tasksListFilter
-        if filter.isEmpty { return ("all lists", nil) }
-        if filter.count == 1, let list = library.list(filter.first) { return (list.displayTitle, list) }
-        return ("\(filter.count) lists", nil)
-    }
-
-    private func token(_ key: NXTasksMenu, _ label: String, list: TaskList? = nil) -> some View {
-        NXSentenceToken(label: label, list: list, isOpen: menu == key) {
-            menuPops = menu == nil
-            menu = menu == key ? nil : key
-        }
-        .nxClickRegion("tokens", in: clicks)
-        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .named(Self.space)).minX }) { tokenStarts[key] = $0 }
-        // The design's dropdown: a card flush with the token's leading edge, 6 pt below it.
-        .overlay(alignment: .bottomLeading) {
-            if menu == key {
-                // Moved left only as far as keeps it inside the page's trailing edge.
-                let start = tokenStarts[key] ?? 0
-                let shift = max(0, min(start, start + Self.menuWidth - barWidth))
-                menuView(key)
-                    .alignmentGuide(.bottom) { $0[.top] - 6 }
-                    // Guides rather than an offset, so its click region moves with it.
-                    .alignmentGuide(.leading) { $0[.leading] + shift }
-                    // The design's popIn, 160ms whatever the Motion setting,
-                    // as it opens; it goes at once.
-                    .transition(.asymmetric(
-                        insertion: menuPops
-                            ? .scale(scale: 0.97, anchor: .topLeading).combined(with: .opacity)
-                                .combined(with: .offset(y: -4)).animation(NX.ease(160))
-                            : .identity,
-                        removal: .identity))
-            }
-        }
-        // Over the words and tokens after it.
-        .zIndex(menu == key ? 1 : 0)
-    }
-
-    private func menuView(_ key: NXTasksMenu) -> some View {
-        let workbench = env.workbench
-        return VStack(alignment: .leading, spacing: 1) {
-            switch key {
-            case .status:
-                let counts: [TasksStatusFilter: Int] = [.open: library.open.count,
-                                                        .done: library.tasks.count - library.open.count,
-                                                        .all: library.tasks.count]
-                ForEach(TasksStatusFilter.allCases) { status in
-                    menuRow(label: status.title, count: counts[status], isOn: workbench.tasksStatus == status) {
-                        workbench.tasksStatus = status
-                        menu = nil
-                    }
-                }
-            case .group:
-                ForEach(TasksGroupingMode.allCases) { mode in
-                    menuRow(label: mode == .none ? "Nothing — One List" : mode == .list ? "List" : "Due Date",
-                            isOn: workbench.tasksGrouping == mode) {
-                        workbench.tasksGrouping = mode
-                        menu = nil
-                    }
-                }
-            case .lists:
-                menuRow(label: "All Lists", isOn: workbench.tasksListFilter.isEmpty) { workbench.tasksListFilter = [] }
-                ForEach(library.lists, id: \.id) { list in
-                    menuRow(label: list.displayTitle, list: list, count: library.openCount(in: list.id),
-                            isOn: workbench.tasksListFilter.contains(list.id)) {
-                        if workbench.tasksListFilter.contains(list.id) {
-                            workbench.tasksListFilter.remove(list.id)
-                        } else {
-                            workbench.tasksListFilter.insert(list.id)
-                        }
-                    }
-                }
-            }
-        }
-        .padding(5)
-        .frame(width: Self.menuWidth)
-        .background(NX.card, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-        .nxClickRegion("menu", in: clicks)
-        .nxCardShadow(radius: 11, drop: 0.18, y: 16, blur: 40)
-        .fixedSize()
-    }
-
-    private func menuRow(label: String, list: TaskList? = nil, count: Int? = nil, isOn: Bool,
-                         action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 9) {
-                Group {
-                    if let list { NXListGlyph(list: list, size: 12) } else { Color.clear }
-                }
-                .frame(width: 16)
-                .accessibilityHidden(true)
-                Text(label).font(.system(size: NXType.body, weight: .medium)).foregroundStyle(NX.ink).lineLimit(1)
-                Spacer(minLength: 6)
-                if let count {
-                    Text("\(count)").font(.system(size: NXType.caption, weight: .medium)).monospacedDigit().foregroundStyle(NX.textTertiary)
-                }
-            }
-        }
-        .buttonStyle(NXPanelRowStyle(isOn: isOn))
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-private struct NXSentenceToken: View {
-    let label: String
-    /// A single list, whose glyph leads the label.
-    var list: TaskList?
-    let isOpen: Bool
-    let action: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        // A button, so Tab reaches the sentence's tokens with keyboard
-        // navigation on and Space opens a token's menu, as a click does.
-        Button(action: action) {
-            HStack(spacing: 1) {
-                // One run, as the design's `emoji + " " + name`, the emoji at the design's size.
-                Group {
-                    if let list { Text("\(NXListGlyph.text(list, size: 13)) \(label)") } else { Text(label) }
-                }
-                .font(.system(size: NXType.body, weight: .semibold)).foregroundStyle(NX.ink).lineLimit(1)
-                // The design's 14 pt icon box, which spaces the chevron from the label and the edge.
-                Image(systemName: "chevron.down").font(.system(size: NXType.micro, weight: .semibold)).foregroundStyle(NX.ink(0.5))
-                    .frame(width: 14, height: 14)
-            }
-            .padding(.vertical, 5)
-            .padding(.leading, 7)
-            .padding(.trailing, 4)
-            // The design's `background 140ms ease`, under the pointer and as its
-            // menu opens and closes. Only the fill eases: a pick's new label and
-            // width land at once, as the design's.
-            .background {
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .animation(NX.ease(140)) {
-                        $0.foregroundStyle(isOpen ? NX.ink(0.07) : hovering ? NX.ink(0.06) : .clear)
-                    }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(NXBareButtonStyle())
-        .onHover { hovering = $0 }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
-        .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { action() }
     }
 }

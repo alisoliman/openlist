@@ -401,7 +401,7 @@ final class SearchOrder {
 
     /// Where everything is, cheaply, and what a sorted list orders by: each
     /// list's id, place and sorting; each block's id, list, parent, place
-    /// and kind, its due date, priority and when it was made, as a list's
+    /// and kind, its due date, flag and when it was made, as a list's
     /// sorting reads them (`ListSorting.precedes`), and its words only in a
     /// list sorted by them.
     static func fingerprint(library: NextLibrary, blocks: [Block]) -> Int {
@@ -420,7 +420,7 @@ final class SearchOrder {
             hasher.combine(block.sortIndex)
             hasher.combine(block.kindRaw)
             hasher.combine(block.dueDate)
-            hasher.combine(block.priorityRaw)
+            hasher.combine(block.isFlagged)
             hasher.combine(block.createdAt)
             if let listID = block.listID, alphabetical.contains(listID) { hasher.combine(block.text) }
         }

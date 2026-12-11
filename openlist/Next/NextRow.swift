@@ -17,7 +17,7 @@ struct NXRowOptions {
     /// The group's heading is the star, as Today's Starred: rows don't repeat it.
     var starInHeading = false
     /// The most chips a row shows; the rest fold into a "+N" chip, whose
-    /// help and VoiceOver name them. The inspector shows them all.
+    /// help and VoiceOver name them. The details card shows them all.
     var maxChips = 3
     /// The clock the due and done-ago chips read. Screens on a timeline pass its
     /// date so rows refresh with it; nil reads the time when the row draws.
@@ -52,7 +52,8 @@ struct NextTaskRow: View {
             NXStrikeText(text: task.displayTitle,
                          struck: closing ?? task.isCompleted,
                          closing: closing != nil,
-                         dimmed: task.isCompleted && closing == nil)
+                         dimmed: task.isCompleted && closing == nil,
+                         weight: env.navigator.openTaskID == task.id ? .semibold : .regular)
                 // A glyph with no room after the last line takes the next.
                 .padding(.bottom, placement?.wraps == true ? NXNoteGlyph.linePitch : 0)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -164,7 +165,8 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         let id = task.id
         let closing = workbench.closing[id]
         let flying = workbench.flying.contains(id)
-        let focused = workbench.focusID == id || env.navigator.openTaskID == id
+        let opened = env.navigator.openTaskID == id && !editing
+        let focused = workbench.focusID == id || opened
         let selected = workbench.selection.contains(id)
         let fresh = workbench.fresh.contains(id)
         let entering = fresh && !entered && entrance != nil
@@ -172,11 +174,11 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         let freshChip = workbench.freshChip.contains(id)
 
         HStack(alignment: .top, spacing: 0) {
-            if indent > 0 {
-                Color.clear.frame(width: indent, height: 1)
+            if indent > 0 || opened {
+                Color.clear.frame(width: indent + (opened ? NXListRowMetrics.openInset : 0), height: 1)
             }
             NXCheckbox(filled: task.isCompleted || closing != nil,
-                       closing: closing, priority: task.priority, title: task.displayTitle) {
+                       closing: closing, title: task.displayTitle) {
                 // A line being written is left first, as a click on the box leaves it in the design.
                 NXDocumentEditing.end()
                 workbench.toggle(id)
@@ -208,9 +210,6 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
                         NXChip(chip: chip, fresh: pops)
                     }
                 }
-                // It pops in with its own chipIn and goes at once, as the
-                // design's; the chips beside it jump to make room.
-                if selected { NXSelectionMark().transition(.identity) }
                 buttons()
             }
             .padding(.top, 1)
@@ -227,7 +226,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         // and the bars above them, and nothing moves as it comes and goes.
         .overlay(alignment: .topTrailing) {
             Button {
-                // The inspector takes the keys, not the line being written.
+                // The details take the keys, not the line being written.
                 NXDocumentEditing.end()
                 workbench.inspect(task.id)
             } label: {
@@ -260,23 +259,28 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         }
         .background {
             let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
-            // The focused and selected rows take the sidebar's selection
-            // fill, as a Mac list's selection does, not a raised card: grey
-            // whatever the accent, at once as the focus moves. A row that
-            // just arrived or came back eases its highlight out over 700ms on
-            // a layer of its own, as the design's, and the pointer's wash
-            // follows the pointer at once. Each animation covers only its
-            // colour, so a row that resizes in the same update never drags
-            // its background.
-            let chosen = (focused || selected) && !editing
-            let highlight = editing ? NX.ink(0.035) : !chosen && (fresh || restored) ? NX.highlightFill : Color.clear
+            // The focused row takes the sidebar's selection fill, as a Mac
+            // list's focus does, not a raised card; a selected row sits in
+            // the select well (MacDragSelect, radius 11). Both are grey
+            // whatever the accent. A row that just arrived or came back
+            // eases its highlight out over 700ms on a layer of its own, as
+            // the design's, and the pointer's wash follows the pointer at
+            // once. Each animation covers only its colour, so a row that
+            // resizes in the same update never drags its background.
+            let chosen = focused && !selected && !editing && !opened
+            let highlight = editing ? NX.ink(0.035) : !chosen && !selected && (fresh || restored) ? NX.highlightFill : Color.clear
             let washes = hovering && hoverFill && !editing && !focused && !selected && !fresh && !restored
             ZStack {
                 shape.animation(NX.ease(editing ? 180 : 700)) { $0.foregroundStyle(highlight) }
                 shape.animation(NX.ease(120)) { $0.foregroundStyle(chosen ? style.selectedFill : .clear) }
+                RoundedRectangle(cornerRadius: NXRowWell.radius, style: .continuous)
+                    .animation(NXMotion.hover) { $0.foregroundStyle(selected && !editing ? NX.selectedRow : .clear) }
                 shape.animation(NXMotion.hover) { $0.foregroundStyle(washes ? NX.ink(0.03) : .clear) }
+                NXOpenRowBackground(radius: 9, shown: opened && !selected)
+                    .animation(NXMotion.layout(style), value: opened)
             }
         }
+        .animation(NXMotion.layout(style), value: opened)
         .contentShape(Rectangle())
         // rowIn: a freshly captured row slides down into place.
         .opacity(entering ? 0 : 1)
@@ -299,6 +303,9 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         .modifier(NXRowDrag(id: id, isEnabled: draggable))
         // D's date panel hangs from the row it was pressed on.
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
+        // VoiceOver says a row in the multi-selection is selected, as the grey well shows it.
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .id(id)
     }
 
@@ -315,10 +322,11 @@ extension NXTaskRowChrome where Buttons == EmptyView {
     }
 }
 
-/// Drags a whole row to a list in the sidebar, or to a line of the list
-/// document, in this library's own payload: never text a line could take in.
-/// A selected row takes the rows selected alongside it, in screen order, as
-/// a line's grip does and as every other action acts on the selection.
+/// Drags a whole row to a list in the sidebar, a day on the Calendar, or a
+/// line of the list document, in this library's own payload: never text a
+/// line could take in. A selected row takes the rows selected alongside it,
+/// in screen order, as a line's grip does and as every other action acts on
+/// the selection; what it lifts is `NXDragCard`.
 struct NXRowDrag: ViewModifier {
     @Environment(AppEnvironment.self) private var env
     let id: UUID
@@ -326,7 +334,12 @@ struct NXRowDrag: ViewModifier {
 
     func body(content: Content) -> some View {
         if isEnabled {
-            content.onDrag { NXBlockDrag.provider(for: draggedIDs, session: env.navigator.blockDragSessionID) }
+            // The card is drawn as the row is; the rows it carries are read
+            // as the drag starts.
+            let ids = draggedIDs
+            content.onDrag { NXBlockDrag.provider(for: draggedIDs, session: env.navigator.blockDragSessionID) } preview: {
+                NXDragCard(title: env.store.block(id: ids.first ?? id)?.displayTitle ?? "", count: ids.count)
+            }
         } else {
             content
         }
@@ -338,6 +351,66 @@ struct NXRowDrag: ViewModifier {
         let selected = workbench.selectedVisibleIDs
         return selected.contains(id) ? selected : [id]
     }
+}
+
+/// What a drag lifts (MacDragSelect): a white card turned 2° with the first
+/// task's ring and title and, when more go with it, their count in an ink
+/// badge and a second card peeking out behind. The rows stay in their places.
+struct NXDragCard: View {
+    static let width: CGFloat = 280
+    let title: String
+    let count: Int
+    /// A heading or text line a document's grip drags has no ring.
+    var isTask = true
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        ZStack {
+            if count > 1 {
+                shape.fill(NX.rowRaised)
+                    .opacity(0.6)
+                    // 0 6px 18px rgba(30,30,60,.12)
+                    .shadow(color: NX.raisedShadow, radius: 9, y: 6)
+                    .frame(width: Self.width, height: 42)
+                    .rotationEffect(.degrees(3))
+                    .offset(x: 8, y: 8)
+            }
+            HStack(spacing: 10) {
+                if isTask {
+                    Circle().strokeBorder(NX.openRing, lineWidth: 1.5).frame(width: 16, height: 16)
+                }
+                Text(title)
+                    .font(.system(size: NXType.subhead))
+                    .foregroundStyle(NX.ink)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if count > 1 {
+                    Text("\(count)")
+                        .font(.system(size: NXType.callout, weight: .bold))
+                        .monospacedDigit()
+                        .foregroundStyle(NX.onPrimary)
+                        .padding(.horizontal, count > 9 ? 6 : 0)
+                        .frame(minWidth: 22, minHeight: 22)
+                        .background(NX.ink, in: Capsule())
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(width: Self.width, height: 42)
+            .background(NX.rowRaised, in: shape)
+            // 0 14px 34px rgba(30,30,60,.22)
+            .shadow(color: NX.dragShadow, radius: 17, y: 14)
+        }
+        .rotationEffect(.degrees(-2))
+        // Room for the turn and the shadow in the drag's image.
+        .padding(30)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(count > 1 ? "\(title) and \(count - 1) more" : title)
+    }
+}
+
+extension NX {
+    /// The lifted card's shadow, `0 14px 34px rgba(30,30,60,.22)`.
+    static let dragShadow = dynamicAlpha(light: (0x1E1E3C, 0.22), dark: (0x000000, 0.6))
 }
 
 /// The rows a drag carries, readable only by this app.
@@ -353,31 +426,9 @@ enum NXBlockDrag {
     }
 }
 
-/// The ink check a selected row shows, with the design's chipIn entrance.
-/// Selection stays grey whatever the accent, so it never reads as status.
-struct NXSelectionMark: View {
-    @Environment(\.nextStyle) private var style
-    @State private var shown = false
-
-    var body: some View {
-        // With Reduce Motion it only fades, as the chips do.
-        let risen = shown || !style.slides
-        RoundedRectangle(cornerRadius: 5, style: .continuous)
-            .fill(NX.ink)
-            .frame(width: 16, height: 16)
-            .overlay(Image(systemName: "checkmark").font(.system(size: NXGlyph.check, weight: .bold)).foregroundStyle(NX.onPrimary))
-            .scaleEffect(risen ? 1 : 0.85)
-            .offset(y: risen ? 0 : 3)
-            .opacity(shown ? 1 : 0)
-            .onAppear {
-                // Plays on insertion whether or not the selection change was
-                // animated, at the design's 180ms whatever the Motion setting.
-                withAnimation(NX.ease(180)) { shown = true }
-            }
-            // Read with the row's chips, where the check shows.
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Selected")
-    }
+/// The select well a selected row sits in (MacDragSelect).
+enum NXRowWell {
+    static let radius: CGFloat = 11
 }
 
 /// Task text with an animated strike-through line.
@@ -392,6 +443,8 @@ struct NXStrikeText: View {
     /// the secondary ink.
     var dimmedColor: Color = NX.ink(0.42)
     var strikeColor: Color = NX.ink(0.36)
+    /// 600 on a row whose details are open (MacTask).
+    var weight: Font.Weight = .regular
 
     var body: some View {
         // The design's 1.45 line height: the extra leading goes between lines
@@ -399,7 +452,7 @@ struct NXStrikeText: View {
         let line = NX.lineHeight(size)
         let leading = max(0, size * 1.45 - line)
         Text(text)
-            .font(.system(size: size))
+            .font(.system(size: size, weight: weight))
             .lineSpacing(leading)
             .foregroundStyle(dimmed ? dimmedColor : NX.ink)
             .fixedSize(horizontal: false, vertical: true)
@@ -442,21 +495,31 @@ struct NXStrikeText: View {
     private static var lineWidths: [LineWidthKey: CGFloat] = [:]
 }
 
+/// A row whose details are open beside the page (MacTask): white, ringed
+/// 1.5pt in the ink, fading in and out with the row's move.
+struct NXOpenRowBackground: View {
+    let radius: CGFloat
+    let shown: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+        shape.fill(NX.rowRaised)
+            .overlay(shape.strokeBorder(NX.ink, lineWidth: 1.5))
+            .opacity(shown ? 1 : 0)
+            // A fade of its own, which Reduce Motion keeps as the row stays put.
+            .animation(NXMotion.fade, value: shown)
+            .accessibilityHidden(true)
+    }
+}
+
 /// The round checkbox with its pop, tick and completion ring.
 struct NXCheckbox: View {
     @Environment(\.nextStyle) private var style
     let filled: Bool
     let closing: Bool?
-    /// Said with an open task's state; the ring doesn't draw it: red is
-    /// lateness alone, and the row's meter shows the priority in the ink.
-    let priority: TaskPriority
     /// Spoken with the action, e.g. "Complete Buy milk".
     var title = ""
     var size: CGFloat = 16
-    /// The list row's pop: the box grows at the dwell's start and the tick
-    /// springs in. Without it, as the design's inspector boxes, only the fill
-    /// fades, over a fixed 200ms, and the outline and tick change at once.
-    var pops = true
     var action: () -> Void
 
     var body: some View {
@@ -464,28 +527,23 @@ struct NXCheckbox: View {
             ZStack {
                 // The design's row box: its fill's `background 200*ms ease`, and
                 // its outline's `border-color 160ms ease` whatever the Motion
-                // setting. Its inspector boxes ease only the fill, `background
-                // 200ms ease`, also whatever the setting.
-                // A tick is the ink's, settling or done (Openlist 2030).
+                // setting. A tick is the ink's, settling or done (Openlist 2030).
                 Circle()
-                    .animation(pops ? NXMotion.state(style) : NX.ease(200)) {
+                    .animation(NXMotion.state(style)) {
                         $0.foregroundStyle(filled ? NX.ink : .clear)
                     }
                 Circle()
                     .strokeBorder(lineWidth: 1.5)
-                    .animation(pops ? NX.ease(160) : nil) {
+                    .animation(NX.ease(160)) {
                         $0.foregroundStyle(filled ? .clear : NX.openRing)
                     }
-                // The design's row tick: a 140ms fade and a 200ms spring, at
-                // those speeds whatever the Motion setting. Its inspector
-                // ticks show and go at once.
-                // On the accent while it settles, then on done's green.
+                // The design's row tick: a 140ms fade and a spring.
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.6, weight: .heavy))
                     .foregroundStyle(NX.onPrimary)
-                    .animation(pops ? NX.ease(140) : nil) { $0.opacity(filled ? 1 : 0) }
+                    .animation(NX.ease(140)) { $0.opacity(filled ? 1 : 0) }
                     // The tick springs in (`NXMotion.bouncy`), or fades with Reduce Motion.
-                    .animation(pops ? NXMotion.tick(style) : nil) { $0.scaleEffect(filled || !pops || !style.slides ? 1 : 0.3) }
+                    .animation(NXMotion.tick(style)) { $0.scaleEffect(filled || !style.slides ? 1 : 0.3) }
                     .accessibilityHidden(true)
             }
             .frame(width: size, height: size)
@@ -494,9 +552,8 @@ struct NXCheckbox: View {
         .buttonStyle(NXPressStyle())
         // Filled covers the completion dwell too; clicking then cancels it, so it reads as Reopen.
         .accessibilityLabel("\(filled ? "Reopen" : "Complete") \(title.isEmpty ? "task" : title)")
-        // Its value says it's done, and an open task's priority, which the
-        // row's meter shows: "selected" is for a row's selection.
-        .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : priority.spokenState)
+        // Its value says whether it's done: "selected" is for a row's selection.
+        .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : "Open")
     }
 }
 
@@ -648,12 +705,6 @@ enum NXRowChips {
         var chips: [NXChipModel] = []
         let done = task.isCompleted
         let now = options.now ?? .now
-        // An open task's priority as the phone's meter, first, where the
-        // phone's row marks it before the title.
-        if !done, task.priority != .none {
-            chips.append(NXChipModel(id: "priority", label: "\(task.priority.title) priority", pops: .onChange,
-                                     priority: task.priority))
-        }
         // The list as its glyph alone, and only on a task of its own: a
         // subtask is in its parent's list.
         if options.showList, task.listID != options.listID, let list = library.list(task.listID),
@@ -677,8 +728,9 @@ enum NXRowChips {
         if !done, let due = due(task, now: now, dayInHeading: options.dayInHeading) {
             chips.append(due)
         }
-        if task.isStarred, !options.starInHeading {
-            chips.append(NXChipModel(id: "star", label: "", icon: "star.fill", tone: .amber, fill: true, pops: .onChange))
+        // The one flag, which an older library's priority reads as.
+        if task.isFlagged, !options.starInHeading {
+            chips.append(NXChipModel(id: "star", label: "", icon: "flag.fill", tone: .amber, fill: true, pops: .onChange))
         }
         // Snoozed, or deferred, to a day still ahead: when it's back.
         if !done, let until = task.deferredUntil, InboxPolicy.isSnoozed(task, now: now) {
@@ -727,13 +779,12 @@ enum NXRowChips {
     }
 
     /// The order a row keeps its chips in when it can't show them all:
-    /// when it's due or was done, its list, priority and star, then the
-    /// rest as they come.
+    /// when it's due or was done, its list and flag, then the rest as they
+    /// come.
     private static func rank(_ chip: NXChipModel) -> Int {
         switch chip.id {
         case "due", "done", "snoozed": 0
         case "list": 1
-        case "priority": 2
         case "star": 3
         default: chip.id.hasPrefix("label-") ? 4 : 5
         }
@@ -939,49 +990,26 @@ struct NXGroupView: View {
     private func toggle() { group.toggle(in: env.workbench) }
 }
 
-/// "Add to …" row that opens capture.
-struct NXAddRow: View {
-    @Environment(AppEnvironment.self) private var env
-    let text: String
-    var listID: UUID?
-    var forToday = false
-    @State private var hovering = false
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Circle()
-                .strokeBorder(NX.ink(0.24), style: StrokeStyle(lineWidth: 1.5, dash: [2.5, 2]))
-                .frame(width: 15, height: 15)
-            // 400 13/1.3, as the document's add row.
-            Text(text)
-                .font(.system(size: NXType.body))
-                .padding(.vertical, (NXType.body * 1.3 - NX.lineHeight(NXType.body)) / 2)
-            Spacer()
-        }
-        .foregroundStyle(hovering ? NX.textTertiary : NX.textQuaternary)
-        .padding(.vertical, 7)
-        .padding(.horizontal, 10)
-        .background(hovering ? NX.ink(0.035) : .clear, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        .onTapGesture(perform: open)
-        .pointerStyle(.horizontalText)
-        .help("New Task (N)")
-        .padding(.top, 8)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(text)
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { open() }
-    }
-
-    private func open() { env.workbench.openCapture(listID: listID, forToday: forToday) }
+/// What a task's details change in their own ⋯ menu: no Open Details,
+/// their planning after Find a Slot, and the note written in them.
+struct NXTaskMenuDetails {
+    var planning: AnyView
+    /// Edit Note and Add Note: the details' own note takes the keyboard.
+    var writeNote: () -> Void
 }
 
-/// Right-click actions for a row or the current selection.
+/// Right-click actions for a row or the current selection, and a task's
+/// details' ⋯ (`NXTaskMenuDetails`).
 struct NXTaskMenu: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
     let ids: [UUID]
+    /// The details' own menu, for the task they show.
+    var details: NXTaskMenuDetails?
+    /// Before what shows in the main window (a task's details, Focus, a
+    /// copy, Use as Template…): from a task's own window, the main window
+    /// comes forward, opened again if it was closed.
+    var showMain: (() -> Void)?
 
     var body: some View {
         let workbench = env.workbench
@@ -1009,12 +1037,13 @@ struct NXTaskMenu: View {
         Button("Due Tomorrow", systemImage: "sun.horizon") { workbench.schedule(ids, offset: 1) }
             .disabled(!schedules)
         // Both skip completed tasks, so they're off when every target is done,
-        // as the inspector's plan switch and Task ▸'s items are.
+        // as Task ▸'s items are.
         let plans = workbench.canPlan(tasks)
         Button("Plan for Today", systemImage: "calendar.badge.clock") { workbench.plan(ids) }
             .disabled(!plans)
         Button("Find a Slot", systemImage: "sparkles") { workbench.fit(ids) }
             .disabled(!plans)
+        if let details { details.planning }
         // The one flag toggles, so it reads every target as Task ▸ does: all flagged unflags them.
         let unflags = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
         Button(unflags ? "Unflag" : "Flag", systemImage: unflags ? "flag.slash" : "flag") { workbench.star(ids) }
@@ -1026,20 +1055,37 @@ struct NXTaskMenu: View {
         }
         Divider()
         if ids.count == 1 {
-            Button("Open Details", systemImage: "sidebar.right") { workbench.inspect(ids[0]) }
+            if details == nil {
+                Button("Open Details", systemImage: "sidebar.right") {
+                    showMain?()
+                    workbench.inspect(ids[0])
+                }
+            }
             // Written in the details, never in the row.
             Button(tasks.first?.note.isEmpty == false ? "Edit Note" : "Add Note", systemImage: "text.alignleft") {
-                workbench.writeNote(ids[0])
+                if let details {
+                    details.writeNote()
+                } else {
+                    showMain?()
+                    workbench.writeNote(ids[0])
+                }
             }
             // Off where work can't start, a done task included, as Task ▸'s is.
-            Button("Start Focus", systemImage: "play") { workbench.openFocus(on: ids[0]) }
+            Button("Start Focus", systemImage: "play") {
+                showMain?()
+                workbench.openFocus(on: ids[0])
+            }
                 .disabled(tasks.first.flatMap { env.calendar.validWorkTask(WorkTaskReference($0)) } == nil)
             CopyItemLinkButton(target: .task(ids[0]), iconed: true)
             Button("Copy Text", systemImage: "doc.on.clipboard") { workbench.copyText(ids[0]) }
             Button("Copy Content and Subtasks", systemImage: "list.bullet.clipboard") { workbench.copyContent(ids[0]) }
             Divider()
-            Button("Duplicate", systemImage: "plus.square.on.square") { workbench.duplicate(ids[0]) }
+            Button("Duplicate", systemImage: "plus.square.on.square") {
+                showMain?()
+                workbench.duplicate(ids[0])
+            }
             Button("Use as Template…", systemImage: "doc.on.doc") {
+                showMain?()
                 env.templateCopyRequest = TemplateCopyRequest(source: .task(ids[0]))
             }
         }

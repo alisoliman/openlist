@@ -2,8 +2,8 @@ import SwiftUI
 import SwiftData
 
 /// The Work panel's task: its timer while it runs, else when it is planned and
-/// how to start. Pause, Stop and Complete go through the workbench, as the
-/// notch's buttons do.
+/// how to start. Pause, Stop and Complete go through the workbench, as
+/// Focus's and the menu bar's buttons do.
 struct WorkSessionCard: View {
     let task: Block
     let chooseTask: () -> Void
@@ -27,11 +27,9 @@ struct WorkSessionCard: View {
                     .kerning(0.74)
                     .textCase(.uppercase)
                     .foregroundStyle(NX.textTertiary)
-                // A task on its own is a title, in the serif as the iPhone's
-                // Working sets it, and the inspector and triage card here.
+                // A task on its own is a title.
                 Text(task.displayTitle)
-                    .font(style.serifTitles ? NX.serif(26) : .system(size: NXType.headline, weight: .semibold))
-                    .padding(.vertical, style.serifTitles ? NX.serifLeading(26, lineHeight: 1.1) : 0)
+                    .font(.system(size: NXType.headline, weight: .semibold))
                     .foregroundStyle(NX.ink)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
@@ -94,7 +92,7 @@ struct WorkSessionCard: View {
                             caption("\(minutes(env.calendar.recordedMinutes(for: previous))) recorded in the last session")
                         }
                         if let plan {
-                            // The Calendar's 24-hour times, as the inspector's slot line, "Today 10:00–11:30".
+                            // The Calendar's 24-hour times, as the details' Show in Calendar, "Today 10:00–11:30".
                             detail("\(NXFormat.moment(plan.start, now: context.now))–\(NXFormat.clock(plan.end)) · \(Int(plan.durationMinutes)) min",
                                    icon: "calendar")
                         } else {
@@ -182,14 +180,14 @@ struct WorkSessionCard: View {
 
     private func start() { env.calendar.requestWork(WorkTaskReference(task)) }
 
-    /// As the notch's ✕, running or paused: ends the work with its "Stopped"
+    /// Stop, running or paused: ends the work with its "Stopped"
     /// tray, and the panel goes with it.
     private func stop() {
         env.calendar.isWorkPanelPresented = false
         env.workbench.stopWork()
     }
 
-    /// As the notch's ✓ for the task it shows; any other task completes as its row would.
+    /// Complete: the work in hand finishes; any other task completes as its row would.
     private func complete() {
         env.calendar.isWorkPanelPresented = false
         if env.workbench.workTask?.id == task.id { env.workbench.finishWork() } else { env.workbench.complete([task.id]) }

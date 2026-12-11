@@ -8,15 +8,14 @@ import SwiftUI
 /// Lists as the 2030 canvas draws them (`PhoneLists`): the Inbox first, its
 /// captures to file, then each list as a tile of its progress ring in its
 /// colour over its name, two to a row, and under them Someday and Done.
-/// The bar has only + (a new list), as drawn: Settings is Today's ⋯,
+/// The bar has only + (New list, `NewListSheet`), as drawn: Settings is Today's ⋯,
 /// labels are in Settings › Labels, pulling the page down searches (its
 /// Open filter, nothing typed, lists every open task), and archived lists
 /// end the Done chip's page.
 struct ListsScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
-    @State private var namesList = false
-    @State private var newName = ""
+    @State private var makesList = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
@@ -25,10 +24,7 @@ struct ListsScreen: View {
         let toFile = library.inboxQueue(triage: env.triage, closing: env.actions.closing, now: env.now).count
         OLScreen(identifier: PhoneRoute.lists.screenIdentifier, mode: .utility) {
             OLPageBar {
-                OLRoundButton("plus", label: "New list", identifier: "lists.new") {
-                    newName = ""
-                    namesList = true
-                }
+                OLRoundButton("plus", label: "New list", identifier: "lists.new") { makesList = true }
             }
             OLPageTitle("Lists")
                 // Pulling the page down searches; VoiceOver has it here.
@@ -47,28 +43,30 @@ struct ListsScreen: View {
                     }
                 }
                 .padding(.top, 20)
-                HStack(spacing: 8) {
-                    OLChipLink(title: "Someday", symbol: "moon") { navigator.open(.find(Self.somedayQuery)) }
-                        .accessibilityIdentifier("lists.someday")
-                    // What's done, and at its end the archived lists.
-                    OLChipLink(title: "Done", symbol: "checkmark") { navigator.open(.find(Self.doneQuery)) }
-                        .accessibilityIdentifier("lists.done")
+                // Side by side, or one under the other when their words are
+                // too large for that, rather than breaking a word.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { chipLinks }
+                    VStack(alignment: .leading, spacing: 0) { chipLinks }
                 }
                 .padding(.horizontal, OLMetrics.contentInset)
                 .padding(.top, 14)
             }
         }
         .olPullToSearch { navigator.openSearch() }
-        .alert("New list", isPresented: $namesList) {
-            TextField("Name", text: $newName)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") {
-                if let list = env.actions.createList(named: newName) { navigator.open(.list(list.id)) }
-            }
-            .disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        .sheet(isPresented: $makesList) {
+            NewListSheet(lists: library.lists) { navigator.open(.list($0.id)) }
         }
-        // Somewhere else taking the screen takes the question with it.
-        .onChange(of: env.navigator.arrivals) { namesList = false }
+    }
+
+    /// Someday and Done.
+    @ViewBuilder private var chipLinks: some View {
+        let navigator = env.navigator
+        OLChipLink(title: "Someday", symbol: "moon") { navigator.open(.find(Self.somedayQuery)) }
+            .accessibilityIdentifier("lists.someday")
+        // What's done, and at its end the archived lists.
+        OLChipLink(title: "Done", symbol: "checkmark") { navigator.open(.find(Self.doneQuery)) }
+            .accessibilityIdentifier("lists.done")
     }
 
     /// Someday's tasks: Find's "someday" (`Block.isSomeday`).
@@ -93,17 +91,6 @@ struct ListFigures: Equatable {
     var total = 0
     var late = 0
     var nextDue: Date?
-
-    /// The card's line, always one, by one rule: what's late first, then
-    /// the next due date, otherwise "Nothing due" ("All done" with nothing
-    /// open, "Empty" with nothing at all).
-    func note(now: Date, calendar: Calendar) -> OLListNote {
-        if late > 0 { return OLListNote(text: "\(late) late", tone: .late) }
-        if let nextDue { return OLListNote(text: "Next due \(CompactText.day(nextDue, now: now, calendar: calendar))") }
-        if total == 0 { return OLListNote(text: "Empty") }
-        if open == 0 { return OLListNote(text: "All done", tone: .done) }
-        return OLListNote(text: "Nothing due")
-    }
 }
 
 extension NextLibrary {
