@@ -73,8 +73,8 @@ struct FocusLockScreenView: View {
 }
 
 /// The Today ring at the head of the card and the island: the ring the
-/// dock's Today tab, the Mac's menu bar and the app icon wear, filled as
-/// far as Today's tasks are done.
+/// dock's Today tab and the app icon wear, filled as far as Today's tasks
+/// are done.
 struct FocusTodayRing: View {
     let state: FocusActivityState
     var size: CGFloat
@@ -183,16 +183,13 @@ struct FocusButtons: View {
         let resumes = clock.isPaused || clock.phase == .rest
         HStack(spacing: 8) {
             if let taskID, let occurrenceID {
-                Group {
-                    if resumes {
-                        Button(intent: ResumeWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) { pause(resumes) }
-                            .accessibilityLabel(clock.phase == .rest ? "End the break and resume" : "Resume")
-                    } else {
-                        Button(intent: PauseWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) { pause(resumes) }
-                            .accessibilityLabel("Pause")
-                    }
-                }
-                .buttonStyle(.plain)
+                // One button whose intent changes, so its glyph and word
+                // replace each other rather than one button another.
+                let intent: any AppIntent = resumes ? ResumeWorkIntent(taskID: taskID, occurrenceID: occurrenceID)
+                    : PauseWorkIntent(taskID: taskID, occurrenceID: occurrenceID)
+                Button(intent: intent) { pause(resumes) }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(resumes ? clock.phase == .rest ? "End the break and resume" : "Resume" : "Pause")
                 Button(intent: FinishWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) { done }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Done")

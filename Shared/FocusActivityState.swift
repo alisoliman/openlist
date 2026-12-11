@@ -25,7 +25,7 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
     /// earlier version started, which draw as one round of `startedAt…endsAt`.
     var pomodoro: Pomodoro?
     /// What's done of Today, 0–1: the Today ring the activity wears, as the
-    /// dock and the Mac's menu bar do. Absent from earlier versions' (empty).
+    /// dock's Today tab does. Absent from earlier versions' (empty).
     var todayFraction: Double?
 
     var isPaused: Bool { phase == .paused && pomodoro?.phase != .rest }
@@ -84,12 +84,5 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
         let clock = clock(at: now)
         guard !clock.isPaused, !clock.isFinished(at: now) else { return nil }
         return clock.end
-    }
-
-    /// How far through the block it is at `now`, 0–1 (earlier versions' bar).
-    func progress(at now: Date) -> Double {
-        let length = endsAt.timeIntervalSince(startedAt)
-        guard length > 0 else { return 0 }
-        return min(1, max(0, now.timeIntervalSince(startedAt) / length))
     }
 }

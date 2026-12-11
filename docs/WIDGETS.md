@@ -28,9 +28,9 @@ Done. Paused, or on a break, Pause becomes Resume (on a break it ends the break
 early), "Focus" becomes "Paused" or "Break", and the timer holds or counts the
 break. The Dynamic Island shows the ring and the timer compact, the ring
 minimal, and expanded the same card in white on black, headed "Focus · round 2
-of 4". The ring is the Today ring the dock's tab, the Mac's menu bar and the
-app icon wear, filled as far as Today's tasks are done; the app updates the
-activity when that changes. Say tasks (`OpenlistSayTasks`) is a control for
+of 4". The ring is the Today ring the dock's tab and the app icon wear, filled as
+far as Today's tasks are done; the app updates the activity when that
+changes. Say tasks (`OpenlistSayTasks`) is a control for
 Control Center, the menu bar, the Lock Screen and the Action button.
 
 ## Behavior
