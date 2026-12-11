@@ -2,10 +2,10 @@ import AppKit
 import SwiftData
 import SwiftUI
 
-/// Quick Add's card: the main window's capture card on its own, floating in
-/// `QuickCapturePanel`. Return adds the task and closes, Shift-Return adds it
-/// and keeps the card for the next, Tab steps the destination and Escape
-/// closes, keeping a draft, as they do in the main window.
+/// Quick Add's card, floating in `QuickCapturePanel`, reading what's typed
+/// as the new-task row does. Return adds the task and closes, Shift-Return
+/// adds it and opens it in Openlist, Tab steps the destination and Escape
+/// closes, keeping a draft.
 struct QuickCaptureView: View {
     @Environment(AppEnvironment.self) private var env
     @Query(filter: TaskList.availablePredicate) private var allLists: [TaskList]
