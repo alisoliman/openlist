@@ -828,8 +828,16 @@ extension PhoneNavigator.Place {
         // Work's tab: Today, with what was pushed there still on show, and
         // not an older Today stack when Work was at its root.
         let work = stack(.work, in: legacy)
-        if oldTab == "work" { today = work }
         showsTimeline = (try? container.decodeIfPresent(Bool.self, forKey: .showsTimeline)) ?? false
+        // Before Calendar had its own tab, the timeline and pages pushed on
+        // it belonged to Today. A four-tab payload always carried these keys;
+        // don't move a modern Today stack when Calendar is merely in hours mode.
+        if (legacy.contains(.inbox) || legacy.contains(.work)), showsTimeline {
+            calendar = today
+            today = []
+            if oldTab == "today" { tab = .calendar }
+        }
+        if oldTab == "work" { today = work }
         timelineDay = try? container.decodeIfPresent(Date.self, forKey: .timelineDay)
         sheet = try? container.decodeIfPresent(PhoneSheet.self, forKey: .sheet)
         settingsPath = stack(.settingsPath, in: container)

@@ -159,7 +159,7 @@ private struct PhoneShell: View {
         .onAppear {
             Self.followSystemMotionAndHaptics(env.settings)
             env.actions.sceneUndoManager = undoManager
-            env.windowAppeared(restoring: savedPlace)
+            if let migrated = env.windowAppeared(restoring: savedPlace) { savedPlace = migrated }
             if isLaidOut { navigator.layoutChanged(usesSidebar: usesSidebar) }
         }
         // Once the layout is known, and as it changes.

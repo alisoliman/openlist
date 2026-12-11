@@ -562,6 +562,144 @@ struct NavigationTests {
         #expect(pad.listsPath == [.settings, .trash])
     }
 
+    @Test func legacySavedPlaceKeepsCaptureDraftAndBecomesScoped() throws {
+        let list = UUID()
+        var place = PhoneNavigator.Place()
+        place.tab = .lists
+        place.lists = [.list(list)]
+        place.sheet = .capture(CaptureRequest(listID: list))
+        place.captureDraft = CaptureDraft(text: "Unfinished task", listID: list, note: "Unfinished note")
+        let legacy = try JSONEncoder().encode(place)
+        let read = try #require(PhoneEnvironment.readSavedPlace(legacy, library: "current"))
+        #expect(read.legacy)
+        #expect(read.place == place)
+
+        let phone = try TestPhone(seeded: true, restoresPlacesOverride: true)
+        let realList = try #require(phone.list("Weekend in Kyoto"))
+        place.lists = [.list(realList.id), .taskDetail(UUID())]
+        place.sheet = .capture(CaptureRequest(listID: realList.id))
+        place.captureDraft?.listID = realList.id
+        let migrated = try #require(phone.env.windowAppeared(restoring: JSONEncoder().encode(place)))
+        #expect(phone.navigator.listsPath == [.list(realList.id)]) // missing task was repaired
+        #expect(phone.navigator.captureDraft == place.captureDraft)
+        let wrapper = try #require(JSONSerialization.jsonObject(with: migrated) as? [String: Any])
+        let scope = try #require(wrapper["library"] as? String)
+        let reread = try #require(PhoneEnvironment.readSavedPlace(migrated, library: scope))
+        #expect(!reread.legacy)
+        #expect(reread.place == phone.navigator.place)
+        #expect(PhoneEnvironment.readSavedPlace(migrated, library: "other")?.legacy == nil)
+    }
+
+    @Test func fourTabLegacyPlaceMigratesItsDraft() throws {
+        for oldTab in ["inbox", "work"] {
+            let phone = try TestPhone(seeded: true, restoresPlacesOverride: true)
+            let list = try #require(phone.list("Weekend in Kyoto"))
+            let draft = CaptureDraft(text: "Unfinished tomorrow", listID: list.id, dueDate: .cleared,
+                                     note: "Keep this note", deadline: TestClock.mockupNow, literals: ["tomorrow"])
+            let draftObject = try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft))
+            let legacy: [String: Any] = ["tab": oldTab, "today": [], "inbox": [], "lists": [],
+                                         "work": [], "showsTimeline": false, "settingsPath": [],
+                                         "coverPath": [], "triageMode": "inbox", "captureDraft": draftObject]
+            let data = try JSONSerialization.data(withJSONObject: legacy)
+            let migrated = try #require(phone.env.windowAppeared(restoring: data))
+            #expect(phone.navigator.captureDraft == draft)
+            #expect(phone.navigator.tab == (oldTab == "inbox" ? .lists : .today))
+            if oldTab == "inbox" { #expect(phone.navigator.listsPath == [.inbox]) }
+            let scoped = try #require(JSONSerialization.jsonObject(with: migrated) as? [String: Any])
+            let library = try #require(scoped["library"] as? String)
+            let reread = try #require(PhoneEnvironment.readSavedPlace(migrated, library: library))
+            #expect(!reread.legacy && reread.place == phone.navigator.place)
+        }
+    }
+
+    @Test func olderBarePlaceMigratesDraftWithoutNewerFields() throws {
+        let phone = try TestPhone(seeded: true, restoresPlacesOverride: true)
+        let list = try #require(phone.list("Weekend in Kyoto"))
+        let json = """
+        {"tab":"inbox","today":[],"inbox":[],"lists":[],"work":[],"showsTimeline":false,
+         "settingsPath":[],"coverPath":[],"triageMode":"inbox",
+         "captureDraft":{"text":"Unfinished task","listID":"\(list.id.uuidString)",
+                         "dueDate":{"automatic":{}},"note":"Unfinished note"}}
+        """
+        let migrated = try #require(phone.env.windowAppeared(restoring: Data(json.utf8)))
+        let draft = try #require(phone.navigator.captureDraft)
+        #expect(draft.text == "Unfinished task" && draft.note == "Unfinished note" && draft.listID == list.id)
+        #expect(draft.deadline == nil && draft.literals == nil)
+        let scoped = try #require(JSONSerialization.jsonObject(with: migrated) as? [String: Any])
+        let library = try #require(scoped["library"] as? String)
+        #expect(PhoneEnvironment.readSavedPlace(migrated, library: library)?.place.captureDraft == draft)
+    }
+
+    @Test func oldTimelineRestoresInCalendarWithoutMovingModernToday() throws {
+        let legacy = #"{"tab":"today","today":[{"activity":{}}],"inbox":[],"lists":[],"work":[],"showsTimeline":true}"#
+        let phone = try TestPhone(restoresPlacesOverride: true)
+        let migrated = try #require(phone.env.windowAppeared(restoring: Data(legacy.utf8)))
+        #expect(phone.navigator.tab == .calendar && phone.navigator.calendarMode == .hours)
+        #expect(phone.navigator.calendarPath == [.activity] && phone.navigator.todayPath.isEmpty)
+        let scope = try #require((JSONSerialization.jsonObject(with: migrated) as? [String: Any])?["library"] as? String)
+        #expect(PhoneEnvironment.readSavedPlace(migrated, library: scope)?.place == phone.navigator.place)
+
+        let scopedPhone = try TestPhone(restoresPlacesOverride: true)
+        let initial = try #require(scopedPhone.env.savedPlace(PhoneNavigator.Place()))
+        let ownScope = try #require((JSONSerialization.jsonObject(with: initial) as? [String: Any])?["library"] as? String)
+        let legacyObject = try JSONSerialization.jsonObject(with: Data(legacy.utf8))
+        let scoped = try JSONSerialization.data(withJSONObject: ["library": ownScope, "place": legacyObject])
+        #expect(scopedPhone.env.windowAppeared(restoring: scoped) == nil)
+        #expect(scopedPhone.navigator.tab == .calendar && scopedPhone.navigator.calendarPath == [.activity])
+
+        let inactive = legacy.replacingOccurrences(of: #""tab":"today""#, with: #""tab":"lists""#)
+        let inactivePlace = try JSONDecoder().decode(PhoneNavigator.Place.self, from: Data(inactive.utf8))
+        #expect(inactivePlace.tab == .lists && inactivePlace.calendar == [.activity] && inactivePlace.today.isEmpty)
+        let work = #"{"tab":"work","today":[{"activity":{}}],"inbox":[],"lists":[],"work":[{"taskDetail":{"_0":"00000000-0000-0000-0000-000000000001"}}],"showsTimeline":true}"#
+        let workPlace = try JSONDecoder().decode(PhoneNavigator.Place.self, from: Data(work.utf8))
+        #expect(workPlace.tab == .today && workPlace.calendar == [.activity])
+        #expect(workPlace.today == [.taskDetail(UUID(uuidString: "00000000-0000-0000-0000-000000000001")!)])
+        let modern = #"{"tab":"today","today":[{"activity":{}}],"calendar":[],"showsTimeline":true}"#
+        let modernPlace = try JSONDecoder().decode(PhoneNavigator.Place.self, from: Data(modern.utf8))
+        #expect(modernPlace.tab == .today && modernPlace.today == [.activity] && modernPlace.calendar.isEmpty)
+    }
+
+    @Test func savedPlaceDoesNotOverrideLaunchRouteOrAnotherLibrary() throws {
+        let first = try TestPhone(restoresPlacesOverride: true)
+        var saved = PhoneNavigator.Place()
+        saved.tab = .lists
+        let data = try #require(first.env.savedPlace(saved))
+        let other = try TestPhone(restoresPlacesOverride: true)
+        #expect(other.env.windowAppeared(restoring: data) == nil)
+        #expect(other.navigator.tab == .today)
+
+        let routed = try TestPhone(restoresPlacesOverride: true)
+        routed.navigator.open(.inbox)
+        let legacy = try JSONEncoder().encode(saved)
+        #expect(routed.env.windowAppeared(restoring: legacy) == nil)
+        #expect(routed.navigator.tab == .today && routed.navigator.todayPath == [.inbox])
+
+        let matched = try TestPhone(restoresPlacesOverride: true)
+        let scoped = try #require(matched.env.savedPlace(saved))
+        #expect(matched.env.windowAppeared(restoring: scoped) == nil)
+        #expect(matched.navigator.tab == .lists)
+
+        let review = try TestPhone(restoresPlacesOverride: false)
+        #expect(review.env.windowAppeared(restoring: legacy) == nil)
+        #expect(review.navigator.tab == .today)
+    }
+
+    @Test func invalidSavedPlacesCannotBypassLibraryScope() throws {
+        let raw = try JSONEncoder().encode(PhoneNavigator.Place())
+        var object = try #require(JSONSerialization.jsonObject(with: raw) as? [String: Any])
+        // A broken scoped wrapper must not fall through to a bare Place even
+        // when it also contains all of the old top-level keys.
+        object["library"] = "other"
+        object["place"] = "invalid"
+        let invalid = try JSONSerialization.data(withJSONObject: object)
+        #expect(PhoneEnvironment.readSavedPlace(invalid, library: "current")?.legacy == nil)
+        #expect(PhoneEnvironment.readSavedPlace(Data("not json".utf8), library: "current")?.legacy == nil)
+        for json in ["{}", #"{"junk":1}"#, #"{"tab":"unknown"}"#, #"{"tab":123}"#] {
+            #expect(PhoneEnvironment.readSavedPlace(Data(json.utf8), library: "current") == nil)
+        }
+        #expect(PhoneEnvironment.readSavedPlace(Data(#"{"tab":"lists"}"#.utf8), library: "current")?.legacy == true)
+    }
+
     /// A review session starts where its launch variables say: the window's
     /// appearing opens links but puts no saved place back.
     @Test func reviewSessionsDontRestore() throws {

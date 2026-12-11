@@ -97,13 +97,14 @@ struct TestPhone {
     ///   `platform` stands in for the OS; `.inert` does nothing.
     ///   `commitContext` saves, or (a full disk, say) throws.
     init(seeded: Bool = false, bootstrap: Bool = true, clock: AppClock = TestClock.mockup,
-         platform: PhonePlatform = .inert,
+         platform: PhonePlatform = .inert, restoresPlacesOverride: Bool? = nil,
          commitContext: @escaping (ModelContext) throws -> Void = { try $0.save() }) throws {
         container = try TestLibrary.makeContainer()
         defaults = TestDefaults.make()
         env = PhoneEnvironment(context: container.mainContext, sync: ICloudSyncMonitor(unavailableReason: "Tests run local-only."),
                                libraryID: UUID(), settings: AppSettings(defaults: defaults), clock: clock,
                                platform: platform, seedsReviewFixture: seeded, calendarDefaults: defaults,
+                               restoresPlacesOverride: restoresPlacesOverride,
                                commitContext: commitContext)
         if bootstrap { env.bootstrap() }
     }
