@@ -163,7 +163,8 @@ details card, `key space`, `zoom <hour height>`
 for the Calendar, `drop <task title>|<weekday, 0 Monday>|<HH:mm>` to hold a task
 over the Calendar (`drop off` ends it), `voice stop|add|esc|undo|window`, `voice hover <row>`
 and `voice drop <row>` for the voice card, `pane <name>` for a Settings pane,
-`voice type` for Openlist can't hear you's Type instead,
+`voice type` for Openlist can't hear you's Type instead, `offline on|off`
+for the Offline line coming and going,
 `new [<row title>|]<typed>` for the page's new-task row typed into, `row
 <typed>` for more typed into it, `paste <line>/<line>` for lines pasted into
 it, `pastetext <line>/<line>` for lines pasted into the field being

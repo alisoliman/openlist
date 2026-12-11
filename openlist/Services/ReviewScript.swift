@@ -98,6 +98,9 @@ enum ReviewScript {
                     case "type": draft.typeInstead()
                     default: break
                     }
+                case "offline":
+                    // The Offline line coming and going: "offline on" or "offline off".
+                    env.sync.reviewOffline = argument != "off"
                 case "pane":
                     // The Settings window's pane, as its sidebar picks it.
                     env.workbench.settingsPane = NXSettingsTab(rawValue: argument)

@@ -386,6 +386,8 @@ final class AppEnvironment {
             // "Changed on two devices" on Today, as MacStates draws it.
             syncConflicts.addReviewConflict(store: store)
             workbench.go(.today)
+            // As though Today had just been shown, once the window is up.
+            Self.later(1.5) { [syncConflicts] in syncConflicts.offered = syncConflicts.conflicts.last?.id }
         case "agent-review":
             // Today with an agent's changes to review, as MacAgentReview: three
             // tasks added and one moved, two minutes ago.
