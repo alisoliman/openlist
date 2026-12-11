@@ -269,7 +269,6 @@ struct DatePanel: View {
     var startsOnDeadline = false
     let apply: (Change) -> Void
 
-    @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var typed = ""

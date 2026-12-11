@@ -82,20 +82,6 @@ enum TriageMode: String, CaseIterable, Identifiable, Hashable, Codable {
     case inbox, undated
 
     var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .inbox: "Inbox"
-        case .undated: "No date"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .inbox: "tray"
-        case .undated: "calendar"
-        }
-    }
 }
 
 /// Every screen of the iPhone app, and how each is presented.

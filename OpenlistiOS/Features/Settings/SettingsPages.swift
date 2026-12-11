@@ -12,7 +12,6 @@ import UserNotifications
 /// One of Settings' pages, in Settings' style: back, the title, cards.
 struct SettingsPageScreen: View {
     let page: SettingsPage
-    @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
         OLScreen(identifier: PhoneRoute.settingsPage(page).screenIdentifier) {

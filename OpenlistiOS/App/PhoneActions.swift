@@ -940,24 +940,6 @@ final class PhoneActions {
         if store.persistenceError == nil { requestReminderPermissionIfNeeded(for: open) }
     }
 
-    /// Plans tasks for this evening (`Block.isEvening`, `TaskWhen.tonight`):
-    /// Today's quiet Tonight section, no time of their own. "“X” planned
-    /// for tonight" with Undo.
-    func scheduleTonight(_ tasks: [Block]) {
-        let open = tasks.filter { $0.isTask && !$0.isCompleted }
-        guard !open.isEmpty else { return }
-        let now = clock.now
-        let tonight = TaskWhen.tonight(now: now, calendar: settings.calendar)
-        // A repeating task from another day asks first, as `schedule` does.
-        if open.count == 1, let question = RepeatMoveRequest(task: open[0], to: tonight, calendar: settings.calendar) {
-            return askRepeatMove(question)
-        }
-        let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
-        edit(open, "\(what) planned for tonight", icon: "moon") { task in
-            store.applyWhen(tonight, to: task, now: now, calendar: settings.calendar)
-        }
-    }
-
     /// How long the date sheet's toast stays, with its Undo (`OneClickDate`).
     static let dateToastSeconds: Double = 4
 
@@ -972,7 +954,7 @@ final class PhoneActions {
         guard !open.isEmpty else { return false }
         let now = clock.now
         // One repeating task moved to another day, or tonight, asks first
-        // (`PhoneRepeatMove`), as `schedule` and `scheduleTonight` do.
+        // (`PhoneRepeatMove`), as `schedule` does.
         if open.count == 1, let day = when.date {
             let target = keepsTime && !when.includesTime && !when.isEvening
                 ? open[0].when.moved(to: day, calendar: settings.calendar) : when
@@ -1090,30 +1072,6 @@ final class PhoneActions {
         return edit(open, "Snoozed \(what) until \(when)", icon: "moon.zzz", rollsBack: "Couldn’t snooze \(what).") {
             store.snooze($0, until: day)
         }
-    }
-
-    /// Triage's edit line written over a task as one step: a new title, and
-    /// the repeat, labels, priority and estimate it names, "Edited “X”" with
-    /// Undo, which takes back a label it made too. A line that would change
-    /// nothing does nothing.
-    @discardableResult
-    func write(_ snapshot: CaptureSnapshot, over task: Block) -> Bool {
-        guard task.isTask, task.trashID == nil, let listID = task.listID else { return false }
-        let labels = Set(store.labels(for: task).map { $0.name.lowercased() })
-        let unchanged = (snapshot.title.isEmpty || snapshot.title == task.text) && snapshot.date == nil
-            && snapshot.recurrence == nil && snapshot.labels.allSatisfy { labels.contains($0.lowercased()) }
-            && (snapshot.priority == .none || snapshot.priority == task.priority)
-            && (snapshot.estimateMinutes == 0 || snapshot.estimateMinutes == task.schedulingEstimateMinutes)
-        guard !unchanged else { return true }
-        NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
-        let text = "Edited “\(snapshot.title.isEmpty ? task.displayTitle : snapshot.title)”"
-        let succeeded = perform(text, icon: "pencil", tone: .accent) { [store] changes in
-            store.undoableEditorEdit(in: listID, name: text, undoManager: changes, includingNewLabels: true) {
-                store.applyCapture(snapshot, to: task)
-            }
-        } failure: { "Couldn’t change “\(task.displayTitle)”. Try again." }
-        if succeeded { requestReminderPermissionIfNeeded(for: [task]) }
-        return succeeded
     }
 
     /// Files a task as Filing's card has it, as one step with one Undo: into

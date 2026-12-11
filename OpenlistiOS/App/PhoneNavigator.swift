@@ -22,11 +22,7 @@ final class PhoneNavigator {
     var listsPath: [PhoneRoute] = []
     var calendarPath: [PhoneRoute] = []
     /// Calendar's seven days, or a day's hours in their place.
-    var calendarMode: CalendarMode = .days {
-        didSet { if calendarMode != oldValue { switchedFrom = oldValue } }
-    }
-    /// The view Calendar just switched from, until the new one reads it.
-    @ObservationIgnored private var switchedFrom: CalendarMode?
+    var calendarMode: CalendarMode = .days
     /// The hours' day; Today always shows today. Nil follows the current day.
     var timelineDay: Date?
     var sheet: PhoneSheet? {
@@ -383,16 +379,6 @@ final class PhoneNavigator {
         if changed, case let .capture(request) = sheet {
             presentOnceClosed { $0.sheet = .capture(request) }
         }
-    }
-
-    /// The view Calendar just switched from, until the page switched to has
-    /// appeared.
-    var calendarSwitchedFrom: CalendarMode? { switchedFrom }
-
-    /// Reads the switch once, as the page switched to appears.
-    func takeCalendarSwitch() -> CalendarMode? {
-        defer { switchedFrom = nil }
-        return switchedFrom
     }
 
     /// A day's hours in Calendar's place, on `day` (nil for today).
@@ -771,8 +757,6 @@ final class PhoneNavigator {
         listsPath = pushed(place.lists)
         calendarPath = pushed(place.calendar)
         calendarMode = place.showsTimeline ? .hours : .days
-        // The toggle didn't move; there's nothing to slide from.
-        switchedFrom = nil
         timelineDay = place.timelineDay.flatMap { $0 >= today ? $0 : nil }
         triageMode = place.triageMode
         captureDraft = place.captureDraft

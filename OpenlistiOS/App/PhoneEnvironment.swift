@@ -168,15 +168,6 @@ final class PhoneEnvironment {
         }
     }
 
-    /// Whether bootstrap carries on this device's open work session instead of
-    /// pausing it at its last heartbeat, as the Mac does: while its Live
-    /// Activity still shows, the work went on, and so does the review
-    /// fixture's session.
-    var adoptsOpenWorkSession: (WorkSession) -> Bool {
-        get { presence.adopts }
-        set { presence.adopts = newValue }
-    }
-
     /// Runs `handler` at each `moment`, after the environment's own work.
     func on(_ moment: Lifecycle, _ handler: @escaping () -> Void) {
         handlers[moment, default: []].append(handler)

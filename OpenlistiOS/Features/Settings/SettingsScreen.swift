@@ -342,7 +342,6 @@ struct SettingsTile: View {
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 30
 
     static func symbol(_ symbol: String) -> SettingsTile { SettingsTile(symbol: symbol) }
-    static func icon(_ icon: OLIcon) -> SettingsTile { SettingsTile(symbol: "", icon: icon) }
 
     var body: some View {
         let side = min(self.side, 44)

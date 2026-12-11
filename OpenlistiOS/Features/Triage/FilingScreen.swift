@@ -307,7 +307,7 @@ struct FilingScreen: View {
                     store.setWhen(when, for: [task], now: env.now, calendar: env.settings.calendar, undoManager: changes)
                 }
                 filed.append(id)
-                env.triage.finish(id, as: .filed)
+                env.triage.finish(id)
             }
         }
         return filed

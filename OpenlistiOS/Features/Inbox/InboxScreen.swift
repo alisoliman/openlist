@@ -179,17 +179,6 @@ struct InboxScreen: View {
         if !expanded.insert(id).inserted { expanded.remove(id) }
     }
 
-    /// How many of `tasks` came in today, yesterday and before, by `now`'s days.
-    static func ages(of tasks: [Block], now: Date, calendar: Calendar) -> [(title: String, count: Int)] {
-        let today = calendar.startOfDay(for: now)
-        let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
-        var counts = [0, 0, 0]
-        for task in tasks {
-            counts[task.createdAt >= today ? 0 : task.createdAt >= yesterday ? 1 : 2] += 1
-        }
-        return [("today", counts[0]), ("yesterday", counts[1]), ("earlier", counts[2])]
-    }
-
     /// Open Inbox tasks and those dwelling, newest first, without what's
     /// snoozed past `now`'s day; a subtask goes with the open task above it,
     /// as its card does in triage.

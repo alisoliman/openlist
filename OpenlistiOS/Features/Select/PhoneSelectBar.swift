@@ -12,7 +12,6 @@ import SwiftUI
 /// ends it once a date is set.
 struct PhoneSelectBar: View {
     @Environment(PhoneEnvironment.self) private var env
-    @Environment(\.olStyle) private var style
     @State private var picksList = false
     /// Trash's warning, played as it goes.
     @State private var trashed = 0

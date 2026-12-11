@@ -39,12 +39,10 @@ struct TaskDetailPage: View {
     let task: Block
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.legibilityWeight) private var legibilityWeight
     @Environment(\.olStyle) private var style
     @Environment(\.olSidebarTopBar) private var sidebarTopBar
     @Environment(\.olFocusZoom) private var focusZoom
-    @Environment(\.openURL) private var openURL
     @State private var title = SyncedTextDraft()
     @State private var note = SyncedTextDraft()
     @State private var newStep = ""

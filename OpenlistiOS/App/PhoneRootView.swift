@@ -369,7 +369,6 @@ private struct PhoneShell: View {
 struct PhoneTabStack: View {
     let tab: PhoneTab
     let env: PhoneEnvironment
-    @Environment(\.olStyle) private var style
     @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
 
     var body: some View {

@@ -18,7 +18,6 @@ struct MorningCard: View {
     let now: Date
     let moveAll: () -> Void
     let oneByOne: () -> Void
-    @Environment(\.olStyle) private var style
     @Environment(\.calendar) private var calendar
 
     var body: some View {

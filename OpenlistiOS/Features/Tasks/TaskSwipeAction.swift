@@ -24,10 +24,6 @@ enum TaskSwipeAction: String, CaseIterable, Identifiable {
         }
     }
 
-    /// What VoiceOver offers on a row: "Change date". A flagged task's Flag
-    /// says "Unflag" (`actionTitle(flagged:)`).
-    var actionTitle: String { actionTitle(flagged: false) }
-
     func actionTitle(flagged: Bool) -> String {
         switch self {
         case .date: "Change date"

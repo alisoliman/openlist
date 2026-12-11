@@ -12,7 +12,6 @@ final class TaskSwipePreferences {
 
         var title: String { self == .right ? "Swipe right" : "Swipe left" }
         var key: String { "phone.swipe.\(rawValue)" }
-        var standard: TaskSwipeAction { self == .right ? .date : .select }
     }
 
     private(set) var right: TaskSwipeAction

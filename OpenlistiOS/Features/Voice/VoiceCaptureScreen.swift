@@ -26,7 +26,6 @@ struct VoiceCaptureScreen: View {
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var voice = VoiceCapture()
     /// What was read once listening stopped.
     @State private var heard: [SpokenTask]?

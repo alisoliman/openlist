@@ -50,9 +50,6 @@ final class PhoneSelection {
         return true
     }
 
-    /// Picks exactly `ids`.
-    func set(_ ids: [UUID]) { self.ids = ids }
-
     /// Leaves selection.
     func end() {
         scope = nil
