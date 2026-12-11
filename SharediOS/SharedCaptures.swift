@@ -5,17 +5,55 @@
 
 import Foundation
 
-/// What the Share sheet's Add to Openlist hands the app: the words, and a
-/// link or other note to go with them.
+/// What the Share sheet's Add to Openlist hands the app: the words, the
+/// page they came from, and where the task goes.
 nonisolated struct SharedCapture: Codable, Equatable, Identifiable, Sendable {
+    /// The day the share sheet's chip picks, counted from when it was
+    /// shared.
+    enum Day: String, Codable, CaseIterable, Sendable {
+        case today, tonight, tomorrow, nextWeek, someday
+
+        var title: String {
+            switch self {
+            case .today: "Today"
+            case .tonight: "Tonight"
+            case .tomorrow: "Tomorrow"
+            case .nextWeek: "Next week"
+            case .someday: "Someday"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .today: "sun.max"
+            case .tonight: "moon"
+            case .tomorrow: "sunrise"
+            case .nextWeek: "calendar"
+            case .someday: "archivebox"
+            }
+        }
+    }
+
     var id = UUID()
     var text: String
+    /// A note to go with it: an older version's link.
     var note = ""
     var sharedAt = Date.now
     /// The page shared, and its title, which the task keeps as its source.
     /// Absent from shares queued by an older version.
     var url: URL?
     var pageTitle: String?
+    /// The list chosen, nil for the Inbox (or an `@list` in the words).
+    var listID: UUID?
+    /// The day chosen; nil from an older version, which left it to the words.
+    var day: Day?
+
+    /// The task a share makes (`PhoneShare`): a page as "Read: <its
+    /// title>" when only its title came with it; otherwise the words shared.
+    static func title(words: String, pageTitle: String?, hasLink: Bool) -> String {
+        guard hasLink, let pageTitle, !pageTitle.isEmpty, words.isEmpty || words == pageTitle else { return words }
+        return "Read: \(pageTitle)"
+    }
 }
 
 /// The shares waiting in the App Group for the app to file. The extension

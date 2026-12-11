@@ -102,12 +102,18 @@ saved with the task, without trailing space, and a capture put aside keeps it.
 - **Mac:** select words or right-click a link in any app, then Services ▸
   **Add to Openlist**. Quick Add opens with them as the title and a link as the
   note, to edit, aim and add; nothing is saved until Return.
-- **iPhone:** the Share sheet's **Add to Openlist** takes a page, a link or
-  text, with the words to edit and the link as the note. It's left in the App
-  Group, and the app files it into the Inbox, or the list an `@` names, the
-  next time it comes forward, with one tray and Undo for everything shared
-  meanwhile. The extension never opens the library. Unsigned builds have no
-  App Group and say so.
+- **iPhone:** the Share sheet's **Add to Openlist** (`PhoneShare`) is a card
+  over the app that shared: a page becomes "Read: <its title>", text the
+  words shared, to edit; a page's address shows under it and stays with the
+  task as where it came from (Share sheet, with the page's title and link).
+  Its chips choose the list (the Inbox until changed, from the lists the app
+  last published for its widgets) and the day (Someday until changed: Today,
+  Tonight, Tomorrow, Next week). It's left in the App Group, and the app files
+  it the next time it comes forward, into the list chosen, else the one an
+  `@` in the words names, else the Inbox, on the day chosen (a day typed in
+  the words wins over the chip's Someday), with one tray and Undo for
+  everything shared meanwhile. The extension never opens the library.
+  Unsigned builds have no App Group and say so.
 
 ## Checks
 

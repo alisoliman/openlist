@@ -484,37 +484,59 @@ final class PhoneEnvironment {
         notify(.becameActive)
     }
 
-    /// What the Share sheet's Add to Openlist left while the app was away,
-    /// filed as typed capture files it: into the Inbox, or the list an `@`
-    /// in the words names, with its day, labels and the rest, and the link
-    /// as the note. One tray, with Undo, says it. A share that couldn't be
-    /// saved waits for the next time.
+    /// What the Share sheet's Add to Openlist (`PhoneShare`) left while the
+    /// app was away, filed as typed capture files it: into the list its
+    /// chip chose, else the one an `@` in the words names, else the Inbox;
+    /// on the day its chip chose (a day typed in the words wins over the
+    /// chip's Someday), with labels and the rest from the words, and the
+    /// page kept as where it came from. One tray, with Undo, says it. A
+    /// share that couldn't be saved waits for the next time.
     func takeSharedCaptures(container: URL? = AppGroup.containerURL) {
         let shared = SharedCaptures.takeAll(container: container)
         guard !shared.isEmpty else { return }
-        let lists = store.allLists().filter { !$0.isEffectivelyArchived }.map { ($0.id, $0.displayTitle) }
+        let open = store.allLists().filter { !$0.isEffectivelyArchived }
+        let lists = open.map { ($0.id, $0.displayTitle) }
+        let calendar = settings.calendar
         var saved: [Block] = [], unsaved: [SharedCapture] = []
         for capture in shared {
-            // A link alone goes by its address.
-            let words = capture.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            let parse = CaptureParse(words.isEmpty ? capture.note : words, parsesDates: settings.parsesNaturalLanguageDates,
-                                     reference: clock.now, lists: lists)
-            var snapshot = parse.snapshot()
-            if !words.isEmpty { snapshot.note = capture.note }
             // An older share has its link only as the note.
             let link = capture.url ?? URL(string: capture.note.trimmingCharacters(in: .whitespacesAndNewlines))
                 .flatMap { ["http", "https"].contains($0.scheme?.lowercased() ?? "") ? $0 : nil }
+            // A link alone goes by its address.
+            let words = capture.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let parse = CaptureParse(words.isEmpty ? (link?.absoluteString ?? capture.note) : words,
+                                     parsesDates: settings.parsesNaturalLanguageDates, reference: capture.sharedAt, lists: lists)
+            let typedDay = parse.snapshot().date != nil
+            var snapshot = Self.sharedDay(capture.day, typedDay: typedDay, sharedAt: capture.sharedAt, calendar: calendar)
+                .snapshot(parse, defaultDay: nil, calendar: calendar)
+            if !words.isEmpty, capture.note != link?.absoluteString { snapshot.note = capture.note }
             snapshot.source = .shareSheet(title: capture.pageTitle, url: link)
             guard !snapshot.title.isEmpty else { continue }
+            let chosen = capture.listID.flatMap { id in open.first { $0.id == id }?.id }
             do {
-                saved.append(try store.saveCapture(snapshot, destinationID: parse.listID ?? store.inboxList()?.id,
-                                                   calendar: settings.calendar))
+                saved.append(try store.saveCapture(snapshot, destinationID: chosen ?? parse.listID ?? store.inboxList()?.id,
+                                                   calendar: calendar))
             } catch {
                 unsaved.append(capture)
             }
         }
         if !unsaved.isEmpty { try? SharedCaptures.append(unsaved, container: container) }
         actions.reportCapture(saved)
+    }
+
+    /// The share sheet's day chip as Capture's choice, counted from when it
+    /// was shared: none from an older share, and its Someday giving way to a
+    /// day typed in the words.
+    static func sharedDay(_ day: SharedCapture.Day?, typedDay: Bool, sharedAt: Date, calendar: Calendar) -> CaptureDueDate {
+        let today = calendar.startOfDay(for: sharedAt)
+        switch day {
+        case nil: return .automatic
+        case .someday: return typedDay ? .automatic : .someday
+        case .today: return .chosen(today, includesTime: false)
+        case .tonight: return .evening(today)
+        case .tomorrow: return .chosen(calendar.date(byAdding: .day, value: 1, to: today) ?? today, includesTime: false)
+        case .nextWeek: return .chosen(TaskWhen.nextWeekDay(from: sharedAt, calendar: calendar), includesTime: false)
+        }
     }
 
     /// The scene is leaving the front. iOS may suspend or end the app without

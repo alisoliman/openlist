@@ -28,7 +28,8 @@ struct PhoneEnvironmentTests {
     }
 
     /// What the share extension leaves in the App Group is filed as typed
-    /// capture files it, link as the note, once, with one Undo for all.
+    /// capture files it, once, with one Undo for all; an older share's link,
+    /// kept as its note, is where it came from.
     @Test func sharesAreFiledIntoTheInboxOnce() throws {
         let phone = try TestPhone(seeded: true)
         let container = FileManager.default.temporaryDirectory.appendingPathComponent("SharedCaptures-\(UUID().uuidString)")
@@ -42,7 +43,7 @@ struct PhoneEnvironmentTests {
         let before = phone.store.blocks(inList: inbox.id).count
         phone.env.takeSharedCaptures(container: container)
         let guide = try #require(phone.task("Read the ryokan guide"))
-        #expect(guide.listID == inbox.id && guide.note == "https://example.com/ryokan")
+        #expect(guide.listID == inbox.id && guide.note.isEmpty, "The link is where it came from, not a note too")
         #expect(guide.source?.kind == .shareSheet && guide.source?.url?.absoluteString == "https://example.com/ryokan",
                 "A share keeps where it came from, its link read from an older share's note")
         let pass = try #require(phone.task("Pack the rail pass"))
