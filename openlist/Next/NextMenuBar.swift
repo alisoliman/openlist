@@ -577,7 +577,7 @@ private struct NXMenuBarHeader: View {
                 .accessibilityAddTraits(.isHeader)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: actions.openApp) {
-                Image(systemName: "square.and.arrow.up").font(.system(size: 13, weight: .medium))
+                Image(systemName: "square.and.arrow.up").font(.system(size: NXGlyph.chip, weight: .medium))
             }
             .buttonStyle(NXIconButtonStyle(size: 28, radius: 8))
             .keyboardShortcut("o", modifiers: .command)
@@ -629,7 +629,7 @@ private struct NXMenuBarUpNext: View {
                 let running = env.calendar.activeSession != nil
                 Button { workbench.toggleWorkPause() } label: {
                     Image(systemName: running ? "pause.fill" : "play.fill")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(size: NXGlyph.chip, weight: .bold))
                         .contentTransition(.symbolEffect(.replace))
                         .symbolEffectsRemoved(!style.slides)
                 }
@@ -638,7 +638,7 @@ private struct NXMenuBarUpNext: View {
                 .accessibilityLabel(running ? "Pause" : "Resume")
             } else if let id = item.taskID {
                 Button { actions.startFocus(id) } label: {
-                    Image(systemName: "play.fill").font(.system(size: 11, weight: .bold))
+                    Image(systemName: "play.fill").font(.system(size: NXGlyph.chip, weight: .bold))
                 }
                 .buttonStyle(NXMenuBarPlayStyle())
                 .disabled(!startable)
@@ -767,7 +767,7 @@ private struct NXMenuBarNewTask: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                Image(systemName: "plus").font(.system(size: 12, weight: .medium))
+                Image(systemName: "plus").font(.system(size: NXGlyph.chip, weight: .medium))
                     .foregroundStyle(NX.textSecondary)
                     .accessibilityHidden(true)
                 // The placeholder in the secondary ink, as drawn.
