@@ -94,12 +94,17 @@ current local time zone. Calendar week display follows Openlist’s existing
 Until Openlist may read the calendar, wherever its events would show says so
 (MacStates): four grey blocks, **See your events next to your tasks**, "Openlist
 reads busy time to plan around it. It never edits your calendars." and **Allow
-calendar**, which asks for access and then shows the calendar. On the Mac that's
-the Calendar page, in place of the week, and the Today schedule; on iPhone the
-Calendar page, in place of the days, and Today where its events go (⋯'s **Show
-events** and Settings › **Events on Today** hide it). Once access has been turned
-down, Allow calendar opens Privacy & Security › Calendars in System Settings (on
-iPhone, Openlist's page in Settings) instead. `ExternalCalendarSource.access`
+calendar**, which asks for access and then shows the events. The Calendar never
+locks: its week (Mac) or days (iPhone) show the tasks as always, with the state
+as a card where events would be: at the top of the Calendar's rail on the Mac,
+above the days on iPhone, and on Today's schedule (Mac) and Today's events
+(iPhone; ⋯'s **Show events** and Settings › **Events on Today** hide it). It
+shows in full only where there's nothing else: the Mac's empty Today schedule,
+and an iPhone Calendar with nothing on its days, which then drops its subtitle,
+its + and Select tasks. Allow calendar opens Privacy & Security › Calendars in
+System Settings (on iPhone, Openlist's page in Settings) only if access was
+already turned down, or allows writing only (reading needs full access), before
+the tap; a no given to the prompt just now is left at that. `ExternalCalendarSource.access`
 (allowed, not yet, denied) and `allow()` are the one path both platforms use.
 A review session's calendar is the fixture's, so it's allowed; to see the state,
 leave the copy with no calendar (Mac: `OpenlistReviewMeetings` = `NO` in its

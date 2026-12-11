@@ -92,9 +92,13 @@ CloudKit's import played by a context authored as
 `NSCloudKitMirroringDelegate.import`. SwiftData's CloudKit sync keeps the
 last write; an import that writes over an edit this device hasn't exported yet
 is found in the store's persistent history, and the overwritten version kept
-on this device for the "Changed on two devices" sheet. History keeps no old
-values and records no exports, so each save notes what it wrote and export
-events say when it has gone up; `Block.lastEditDevice` and `lastEditAt` (optional,
+on this device for the "Changed on two devices" sheet. It compares the title,
+day, deadline and note (not the flag, labels or repeat). History keeps no old
+values and records no exports, so each save that's written notes what it wrote
+(a failed save notes nothing), export events say when it has gone up, and
+history is read at once on each import or remote change, and again before an
+export clears anything. An expired token reads on from now; the log is keyed
+by the store's identity, so a restored library starts afresh; `Block.lastEditDevice` and `lastEditAt` (optional,
 synced, a schema change under the gate below) say which device wrote the
 version that came in. A real two-device check stays manual (step 3 of the gate). For real service verification, use
 `Tools/run-cloud-sync-checks.sh /path/to/Debug/openlist.app --account-only`,
@@ -150,8 +154,8 @@ denied microphone, or Settings with Hold fn to talk on, whose
 `~` is still being said, and `OpenlistVoiceFixturePace` says them a word at a
 time; `denied` is "Openlist can't hear you"), `steps:<task title>` and
 `new-list:<name>` for suggested steps, `meeting[:inbox]` for a meeting's notes
-or the Inbox card, and `meeting-recording` or `meeting-summarising` for the
-recording indicator; `OpenlistReviewMeetings` = `week` in the copy's
+or the Inbox card, and `meeting-recording`, `meeting-summarising` or `meeting-denied` (the
+microphone off) for the recording indicator; `OpenlistReviewMeetings` = `week` in the copy's
 Info.plist gives the Calendar a week of meetings and striped busy time, and
 `NO` no calendar, for "See your events next to your tasks"; the launch
 variable `OpenlistReviewOffline=1` shows the Offline line under the lists),

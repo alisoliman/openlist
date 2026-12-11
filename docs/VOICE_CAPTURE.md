@@ -54,7 +54,8 @@ new-task row from ⌥⌘R, a mic in the window and the row's **Say it
 instead**. On iPhone it opens New task for the same place, or goes back to
 the field Capture's mic was pressed in. **Open Settings** opens System
 Settings › Privacy & Security › Microphone (on iPhone, Openlist's page in
-Settings). A microphone turned down at the first prompt shows the same.
+Settings). A microphone turned down at the first prompt shows the same, and
+so does **Record Meeting**'s indicator, with Open Settings.
 
 Listening stops when you pause (1.3 seconds once every word has settled),
 when you press Stop or the key again, let go of fn, or after 90 seconds;

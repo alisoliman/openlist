@@ -21,8 +21,10 @@ attachments.
   changed on two devices before either synced, the change that reached iCloud
   last would replace the other. Openlist keeps the replaced version on this
   device for three days and asks, the next time Today or the task shows,
-  which to keep: **Keep selected**, or **Keep both**, which copies the task
-  with the other version.
+  which to keep: **Keep selected**, or **Keep both**, which copies the task,
+  steps, labels and all, with the other version. The title, day, deadline and
+  note are compared; a flag, labels or repeat changed on two devices keep the
+  last change.
 - **Voice capture:** "Openlist can't hear you" means the microphone is off for
   Openlist: **Open Settings** goes where to allow it, and **Type instead**
   writes the task. Speech models may need to download before first use.
