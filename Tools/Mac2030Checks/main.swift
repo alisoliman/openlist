@@ -1063,11 +1063,24 @@ check(NXTaskHistory.lines(source: nil, createdAt: made, events: saved + [duplica
       "the agent's change isn't said twice")
 check(NXTaskHistory.lines(source: nil, createdAt: made, events: [], agentChange: nil).map(\.text) == ["Created"],
       "a task older than its history still says it was made")
-check(NXTaskHistory.time(at(2026, 12, 5, 10, 38), now: historyNow) == "2 min"
-      && NXTaskHistory.time(at(2026, 12, 5, 8, 5), now: historyNow) == "08:05"
-      && NXTaskHistory.time(at(2026, 12, 4, 9), now: historyNow) == "Yesterday"
-      && NXTaskHistory.time(made, now: historyNow) == "Tue"
-      && NXTaskHistory.time(at(2026, 11, 2), now: historyNow) == "2 Nov", "History's times read 2 min, 08:05, Yesterday, Tue, 2 Nov")
+var historyCalendar = calendar
+historyCalendar.locale = Locale(identifier: "en_GB")
+check(NXTaskHistory.time(at(2026, 12, 5, 10, 38), now: historyNow, calendar: historyCalendar) == "2 min"
+      && NXTaskHistory.time(at(2026, 12, 5, 8, 5), now: historyNow, calendar: historyCalendar) == "08:05"
+      && NXTaskHistory.time(at(2026, 12, 4, 9), now: historyNow, calendar: historyCalendar) == "Yesterday"
+      && NXTaskHistory.time(made, now: historyNow, calendar: historyCalendar) == "Tue"
+      && NXTaskHistory.time(at(2026, 11, 2), now: historyNow, calendar: historyCalendar) == "2 Nov", "History's times read 2 min, 08:05, Yesterday, Tue, 2 Nov")
+var americanHistoryCalendar = historyCalendar
+americanHistoryCalendar.locale = Locale(identifier: "en_US")
+check(NXTaskHistory.time(at(2026, 11, 2), now: historyNow, calendar: americanHistoryCalendar) == "Nov 2",
+      "History's older dates respect the calendar's locale")
+var pacificHistoryCalendar = historyCalendar
+pacificHistoryCalendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+let pacificLate = pacificHistoryCalendar.date(from: DateComponents(year: 2026, month: 11, day: 2, hour: 23, minute: 30))!
+let pacificRecent = pacificHistoryCalendar.date(from: DateComponents(year: 2026, month: 12, day: 1, hour: 23, minute: 30))!
+check(NXTaskHistory.time(pacificLate, now: historyNow, calendar: pacificHistoryCalendar) == "2 Nov"
+      && NXTaskHistory.time(pacificRecent, now: historyNow, calendar: pacificHistoryCalendar) == "Tue",
+      "History's older dates and weekdays respect the calendar's time zone near midnight")
 
 // Add a step: a task after the last, one Undo step, logged.
 spin(0.1)

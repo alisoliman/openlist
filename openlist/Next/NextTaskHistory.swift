@@ -194,11 +194,13 @@ enum NXTaskHistory {
         case 0: return TaskWhen.clock(date, calendar: calendar)
         case -1: return "Yesterday"
         case -6 ... -2:
-            return date.formatted(Date.FormatStyle(calendar: calendar).weekday(.abbreviated))
+            return date.formatted(Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone)
+                .weekday(.abbreviated).locale(calendar.locale ?? .current))
         default:
             let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-            return date.formatted(sameYear ? Date.FormatStyle(calendar: calendar).day().month(.abbreviated)
-                                           : Date.FormatStyle(calendar: calendar).day().month(.abbreviated).year())
+            let style = sameYear ? Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).day().month(.abbreviated)
+                                 : Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone).day().month(.abbreviated).year()
+            return date.formatted(style.locale(calendar.locale ?? .current))
         }
     }
 }

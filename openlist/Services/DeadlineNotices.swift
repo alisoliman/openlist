@@ -31,6 +31,7 @@ final class DeadlineNotices {
     private let client: (any DeadlineNoticeClient)?
     private let defaults: UserDefaults
     private let now: () -> Date
+    private let calendar: () -> Calendar
     private var subjects: [DeadlineNotice.Subject] = []
     /// Whether `subjects` came from the library: before its first read, an
     /// empty list isn't the truth, and nothing is set or taken back.
@@ -44,10 +45,12 @@ final class DeadlineNotices {
     /// one notice and not one each morning.
     static let scheduleKey = "notifications.deadlineNotices"
 
-    init(client: (any DeadlineNoticeClient)?, defaults: UserDefaults, now: @escaping () -> Date = Date.init) {
+    init(client: (any DeadlineNoticeClient)?, defaults: UserDefaults, now: @escaping () -> Date = Date.init,
+         calendar: @escaping () -> Calendar = { .current }) {
         self.client = client
         self.defaults = defaults
         self.now = now
+        self.calendar = calendar
     }
 
     /// The moments kept, by deadline.
@@ -104,7 +107,7 @@ final class DeadlineNotices {
     private func pass(_ revision: Int) async {
         guard hasSnapshot, let client, await client.isAuthorized(), revision == self.revision else { return }
         let saved = scheduled
-        let plan = DeadlineNotice.plan(subjects, scheduled: saved, now: now())
+        let plan = DeadlineNotice.plan(subjects, scheduled: saved, now: now(), calendar: calendar())
         let pending = await client.pending()
         let delivered = await client.delivered()
         guard revision == self.revision else { return }
