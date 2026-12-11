@@ -90,11 +90,52 @@ final class MotionFramesUITests: XCTestCase {
         }
     }
 
-    private func launch(reducesMotion: Bool = false) -> XCUIApplication {
-        let app = XCUIApplication.reviewSession()
+    // MARK: When things don't work (MacStates)
+
+    /// "Changed on two devices" rising on Today, a version picked (the
+    /// ring fills), then Keep selected settling it; and with Reduce Motion.
+    func testConflictPickedAndKept() throws {
+        for reduces in [false, true] {
+            let app = launch(reducesMotion: reduces, environment: ["OpenlistOpenRoute": "conflict"], screen: "states.conflict")
+            let suffix = reduces ? "-reduce-motion" : ""
+            let start = Date()
+            app.buttons["states.conflict.local"].tap()
+            frames("states-conflict-pick" + suffix, since: start, for: 1.0)
+            let kept = Date()
+            app.buttons["states.conflict.keep"].tap()
+            frames("states-conflict-keep" + suffix, since: kept, for: 1.6)
+        }
+    }
+
+    /// The + held with the microphone off: "Openlist can't hear you" rises
+    /// in Voice's place; and with Reduce Motion.
+    func testMicrophoneOffRises() throws {
+        for reduces in [false, true] {
+            let app = launch(reducesMotion: reduces, environment: ["OpenlistMicrophone": "off"])
+            let start = Date()
+            app.buttons["dock.capture"].press(forDuration: 0.9)
+            frames("states-mic-off" + (reduces ? "-reduce-motion" : ""), since: start, for: 1.6)
+        }
+    }
+
+    /// The Calendar before it's allowed: the grey blocks settle in one after
+    /// another; with Reduce Motion they fade.
+    func testCalendarBlocksSettle() throws {
+        for reduces in [false, true] {
+            let app = launch(reducesMotion: reduces, environment: ["OpenlistReviewMeetings": "NO", "OpenlistOpenRoute": "lists"],
+                             screen: "screen.lists")
+            let start = Date()
+            app.dock("calendar").tap()
+            frames("states-calendar" + (reduces ? "-reduce-motion" : ""), since: start, for: 1.4)
+        }
+    }
+
+    private func launch(reducesMotion: Bool = false, environment: [String: String] = [:],
+                        screen: String = "screen.today") -> XCUIApplication {
+        let app = XCUIApplication.reviewSession(environment: environment)
         if reducesMotion { app.launchArguments += ["-settings.reducesMotion", "YES"] }
         app.launch()
-        app.waitForScreen("screen.today", timeout: 45)
+        app.waitForScreen(screen, timeout: 45)
         return app
     }
 

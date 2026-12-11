@@ -302,7 +302,7 @@ struct OLNowCardFold: View {
 }
 
 /// A quiet note under the Now card's lines, with one small button: "4 tasks
-/// have no time yet · Fit", "No calendar connected · Connect".
+/// have no time yet · Fit".
 struct OLNowNote: View {
     let text: String
     let actionTitle: String
