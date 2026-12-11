@@ -28,13 +28,14 @@ final class WidgetsUITests: XCTestCase {
     private var unsignedWidgets: Bool { ProcessInfo.processInfo.environment["OPENLIST_UNSIGNED_WIDGETS"] == "1" }
 
     /// Focus on a shared pomodoro, as the fixture has Draft Q3 OKRs under
-    /// way (`PhoneLive`, `PhoneIsland`): the island's ring and timer, held
-    /// open to "Focus · round 1 of 4" over the task with Pause and Done; the
-    /// Lock Screen card with "Focus", its round dots, the task, Pause and
-    /// Done; Pause and Resume from the card act in the app and the card
-    /// follows, Pause turning to Resume and "Focus" to "Paused"; the card
-    /// opens Focus, whose Skip to break turns it to "Break" with Resume,
-    /// which ends the break from the card; Done ends it. On the system clock, as the activity's buttons
+    /// way (`PhoneLive`, `PhoneIsland`): the island's ring, which VoiceOver
+    /// reads as Focus and its round, and timer, held open to "Focus · round 1
+    /// of 4" over the task with Pause and Done; the Lock Screen card with
+    /// "Focus", its round dots, the task, Pause and Done; Pause and Resume
+    /// from the card act in the app and the card follows, Pause turning to
+    /// Resume and "Focus" to "Paused"; the card opens Focus, whose Skip to
+    /// break turns it to "Break" with Resume, which ends the break from the
+    /// card; Done ends it. On the system clock, as the activity's buttons
     /// stamp their taps: a pinned clock would find them from days ahead.
     @MainActor
     func testFocusLiveActivity() throws {
@@ -46,6 +47,9 @@ final class WidgetsUITests: XCTestCase {
         XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10))
         sleep(2)
         snap("island-compact")
+        // The compact ring tells VoiceOver the round, as the minimal island's does.
+        let ring = springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Focus · round'")).firstMatch
+        XCTAssertTrue(ring.waitForExistence(timeout: 5), "The compact island's ring reads as Focus and its round")
 
         // Held, the island opens to the expanded presentation.
         expandIsland()

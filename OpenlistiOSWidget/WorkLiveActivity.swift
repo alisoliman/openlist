@@ -4,7 +4,6 @@
 //
 
 import ActivityKit
-import UIKit
 import SwiftUI
 import WidgetKit
 
@@ -18,15 +17,8 @@ import WidgetKit
 struct WorkLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkActivityAttributes.self) { context in
-            // The Lock Screen hands a Live Activity a dark colour scheme in
-            // either appearance (iOS 27, which draws it on its glass), so the
-            // card reads the system's appearance from the trait collection:
-            // `PhoneLive`'s light card in light, the island's colours in dark.
-            let palette: FocusPalette = UITraitCollection.current.userInterfaceStyle == .dark ? .dark : .light
-            FocusLockScreenView(state: context.state, taskID: UUID(uuidString: context.attributes.taskID),
-                                occurrenceID: UUID(uuidString: context.attributes.occurrenceID), palette: palette)
-                .activityBackgroundTint(palette.card)
-                .activitySystemActionForegroundColor(palette.text)
+            FocusLockScreen(state: context.state, taskID: UUID(uuidString: context.attributes.taskID),
+                            occurrenceID: UUID(uuidString: context.attributes.occurrenceID))
                 .widgetURL(WidgetLink.working.url)
         } dynamicIsland: { context in
             let taskID = UUID(uuidString: context.attributes.taskID)
@@ -49,5 +41,22 @@ struct WorkLiveActivity: Widget {
             .widgetURL(WidgetLink.working.url)
             .keylineTint(FocusPalette.dark.text)
         }
+    }
+}
+
+/// The card in the appearance the app sent (`FocusActivityState.prefersDark`):
+/// the Lock Screen hands it a dark scheme in either appearance (iOS 27), so
+/// its own only decides for activities an earlier version started.
+private struct FocusLockScreen: View {
+    let state: FocusActivityState
+    let taskID: UUID?
+    let occurrenceID: UUID?
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let palette: FocusPalette = state.prefersDark ?? (scheme == .dark) ? .dark : .light
+        FocusLockScreenView(state: state, taskID: taskID, occurrenceID: occurrenceID, palette: palette)
+            .activityBackgroundTint(palette.card)
+            .activitySystemActionForegroundColor(palette.text)
     }
 }

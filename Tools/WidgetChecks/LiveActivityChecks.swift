@@ -5,7 +5,7 @@ import Foundation
 func liveActivityChecks() {
     let now = WidgetSnapshot.canvasNow(calendar: calendar)
     let round2 = Pomodoro.at(recorded: 25 * 60 + 6 * 60 + 18, running: true, breakSince: nil, now: now)
-    let content = FocusActivityState(phase: .working, title: "Excellence proposal", listLine: "Work", endsAt: round2.end,
+    let content = FocusActivityState(phase: .working, title: "Excellence proposal", endsAt: round2.end,
                                      startedAt: round2.start, pomodoro: round2)
     let encoder = JSONEncoder()
     let decoded = try? JSONDecoder().decode(FocusActivityState.self, from: try encoder.encode(content))
@@ -20,7 +20,7 @@ func liveActivityChecks() {
     // whether it's worth an update over what's showing.
     func state(recorded: TimeInterval, running: Bool, breakSince: Date? = nil, at moment: Date) -> FocusActivityState {
         let pomodoro = Pomodoro.at(recorded: recorded, running: running, breakSince: breakSince, now: moment)
-        return FocusActivityState(phase: running ? .working : .paused, title: "Draft", listLine: "Work", endsAt: pomodoro.end,
+        return FocusActivityState(phase: running ? .working : .paused, title: "Draft", endsAt: pomodoro.end,
                                   startedAt: pomodoro.start,
                                   pausedMinutesLeft: pomodoro.pausedRemaining.map { Int(($0 / 60).rounded(.up)) },
                                   pomodoro: pomodoro)
@@ -61,11 +61,16 @@ func liveActivityChecks() {
     filled.todayFraction = 0.62
     var same = filled
     same.todayFraction = 0.62
+    var dark = filled
+    dark.prefersDark = true
+    check(dark.needsUpdate(from: filled, at: now) && old?.prefersDark == nil
+          && (try? JSONDecoder().decode(FocusActivityState.self, from: try encoder.encode(dark)))?.prefersDark == true,
+          "the appearance turning is an update, carried in the state; an earlier version's has none")
     check(filled.needsUpdate(from: running, at: now) && !same.needsUpdate(from: filled, at: now)
           && (try? JSONDecoder().decode(FocusActivityState.self, from: try encoder.encode(filled)))?.todayFraction == 0.62,
           "Today's ring filling is an update, carried in the activity's state; the same ring isn't")
     check(state(recorded: 1878, running: true, at: now).needsUpdate(from: nil, at: now)
-          && running.needsUpdate(from: FocusActivityState(phase: .working, title: "Other", listLine: "", endsAt: running.endsAt,
+          && running.needsUpdate(from: FocusActivityState(phase: .working, title: "Other", endsAt: running.endsAt,
                                                           startedAt: running.startedAt, pomodoro: running.pomodoro), at: now),
           "a first showing, or another task, is an update")
 
@@ -87,7 +92,7 @@ func liveActivityChecks() {
     check(sent.pomodoro?.round == 3 && sent.staleDate(at: minute) == started.addingTimeInterval(3 * Pomodoro.focusLength),
           "and it then shows round 3, going stale as round 3 ends")
     check(sent.clock(at: minute).label == "Focus · round 3 of 4", "so it never sits on 2 of 4 at 0:00")
-    let legacy = FocusActivityState(phase: .working, title: "Draft", listLine: "Work", endsAt: now.addingTimeInterval(600),
+    let legacy = FocusActivityState(phase: .working, title: "Draft", endsAt: now.addingTimeInterval(600),
                                     startedAt: now.addingTimeInterval(-600))
     check(state(recorded: 600, running: true, at: now).needsUpdate(from: legacy, at: now),
           "an activity from before the pomodoro is updated to carry one")

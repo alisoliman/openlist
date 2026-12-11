@@ -34,7 +34,7 @@ func focusChecks() {
     check(afterEarly.round == 1 && afterEarly.phase == .focus && afterEarly.pausedRemaining == 13 * 60
           && afterEarly.end == early.end.addingTimeInterval(13 * 60) && afterEarly.start == early.end.addingTimeInterval(-12 * 60),
           "the activity's own clock goes on to round one at 13:00, as `at` does, not at 25:00")
-    let earlyActivity = FocusActivityState(phase: .paused, title: "Draft", listLine: "", endsAt: early.end, startedAt: early.start,
+    let earlyActivity = FocusActivityState(phase: .paused, title: "Draft", endsAt: early.end, startedAt: early.start,
                                            pomodoro: early)
     check(earlyActivity.clock(at: early.end.addingTimeInterval(30)).pausedRemaining == 13 * 60,
           "so the Live Activity shows 13:00 once the break is over, with no update to correct it")

@@ -222,13 +222,15 @@ Where WidgetKit, or the app, sets other terms than the design:
 - The artboard's title for the planned block is "Engineering excellence
   proposal" in the Agenda and "Excellence proposal" elsewhere; the sample day
   uses one title.
-- iOS 27 draws a Lock Screen Live Activity on its glass, tinted by the card's
-  colour, and hands it a dark colour scheme in either appearance. The card
-  therefore reads the system's appearance from the trait collection: the
-  artboard's light card with ink type in light, and in dark the island's
-  colours (#F4F4F6 type, a white Done) on a dark tint. The glass lets the
-  wallpaper through, so the light card is greyer than the artboard's
-  rgba(245,245,247,.82).
+- iOS 27 draws a Lock Screen Live Activity on its glass, which lets the
+  wallpaper through, and hands it a dark colour scheme in either appearance.
+  So the card paints its own fill at .9 over the glass (the light card reads
+  as the artboard's, its #63656B secondary at 4.8:1 over a dark wallpaper),
+  and the app sends the appearance in the activity's state: its own if set,
+  else the system's. The card follows a change while the app runs; switched
+  while it's away, the card catches up the next time the app runs (opening,
+  or a button on the card). In dark it takes the island's colours (#F4F4F6
+  type, a white Done).
 - The expanded island sits its whole card, ring, words and timer, under the
   camera, where the artboard runs the first row past it; the regions beside
   the camera are too narrow for the task beside its ring.

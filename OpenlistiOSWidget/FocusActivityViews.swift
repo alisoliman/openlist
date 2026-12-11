@@ -12,8 +12,11 @@ import SwiftUI
 import WidgetKit
 
 /// The Live Activity's colours. On the Lock Screen (`PhoneLive`) the card
-/// is a light platter, rgba(245,245,247,.82) over the blurred wallpaper,
-/// under ink type with an ink Done; in dark it takes the island's colours.
+/// is a light platter under ink type with an ink Done; in dark it takes the
+/// island's colours. iOS 27 draws the card on its glass, which lets the
+/// wallpaper through, so the card fills itself at .9 over it: the light
+/// card reads as the artboard's rgba(245,245,247,.82), and its #63656B
+/// secondary measured 4.8:1 on it over a dark wallpaper.
 /// The Dynamic Island is always dark: #F4F4F6 type and ring, #A1A3AA
 /// secondary, Pause on a white .14 well and a #F4F4F6 Done.
 nonisolated struct FocusPalette: Sendable {
@@ -27,15 +30,17 @@ nonisolated struct FocusPalette: Sendable {
     /// Done's fill, and its glyph and word.
     let primary: Color
     let onPrimary: Color
+    /// What the card paints under its content, over the system's glass.
+    var fill: Color = .clear
 
     static let light = FocusPalette(card: WidgetStyle.rgb(0xF5F5F7, 0.82), text: WidgetStyle.rgb(0x111214),
                                     secondary: WidgetStyle.rgb(0x63656B), dotOff: WidgetStyle.rgb(0x111214, 0.2),
                                     well: WidgetStyle.rgb(0x111214, 0.07), primary: WidgetStyle.rgb(0x111214),
-                                    onPrimary: .white)
+                                    onPrimary: .white, fill: WidgetStyle.rgb(0xF5F5F7, 0.9))
     static let dark = FocusPalette(card: WidgetStyle.rgb(0x14151A, 0.82), text: WidgetStyle.rgb(0xF4F4F6),
                                    secondary: WidgetStyle.rgb(0xA1A3AA), dotOff: WidgetStyle.rgb(0xF4F4F6, 0.25),
                                    well: WidgetStyle.rgb(0xFFFFFF, 0.14), primary: WidgetStyle.rgb(0xF4F4F6),
-                                   onPrimary: .black)
+                                   onPrimary: .black, fill: WidgetStyle.rgb(0x14151A, 0.9))
 
 }
 
@@ -46,8 +51,8 @@ struct FocusLockScreenView: View {
     let state: FocusActivityState
     let taskID: UUID?
     let occurrenceID: UUID?
-    /// Light or dark as the system's appearance is, which the Lock Screen's
-    /// own colour scheme doesn't say (`WorkLiveActivity`).
+    /// Light or dark as the app says (`WorkLiveActivity`), which the Lock
+    /// Screen's own colour scheme doesn't.
     let palette: FocusPalette
     var now = Date.now
 
@@ -67,6 +72,7 @@ struct FocusLockScreenView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
+        .background(palette.fill)
         // Words grow with the text size up to what the card holds.
         .dynamicTypeSize(...WidgetType.largest)
     }
@@ -277,13 +283,16 @@ struct FocusIslandCard: View {
 }
 
 /// Compact, leading, and minimal: the Today ring at 18 points (r 7, a
-/// 2-point ring round a pie of r 4).
+/// 2-point ring round a pie of r 4). Alone in the minimal island, it's what
+/// VoiceOver reads of Focus: "Focus · round 2 of 4", "Paused …", "Break …".
 struct FocusCompactRing: View {
     let state: FocusActivityState
+    var now = Date.now
 
     var body: some View {
         FocusTodayRing(state: state, size: 18, lineWidth: 2, color: FocusPalette.dark.text)
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(state.clock(at: now).label)
     }
 }
 
@@ -308,13 +317,13 @@ enum FocusActivityRender {
         let recorded: TimeInterval = 25 * 60 + 6 * 60 + 18
         let title = "Draft the proposal"
         let pomodoro = Pomodoro.at(recorded: recorded, running: true, breakSince: nil, now: now)
-        let state = FocusActivityState(phase: .working, title: title, listLine: "Work", endsAt: pomodoro.end,
+        let state = FocusActivityState(phase: .working, title: title, endsAt: pomodoro.end,
                                        startedAt: pomodoro.start, pomodoro: pomodoro, todayFraction: 0.62)
         let held = Pomodoro.at(recorded: recorded, running: false, breakSince: nil, now: now)
-        let paused = FocusActivityState(phase: .paused, title: title, listLine: "Work", endsAt: held.end,
+        let paused = FocusActivityState(phase: .paused, title: title, endsAt: held.end,
                                         startedAt: held.start, pomodoro: held, todayFraction: 0.62)
         let resting = Pomodoro.at(recorded: 50 * 60, running: false, breakSince: now.addingTimeInterval(-120), now: now)
-        let rest = FocusActivityState(phase: .paused, title: title, listLine: "Work", endsAt: resting.end,
+        let rest = FocusActivityState(phase: .paused, title: title, endsAt: resting.end,
                                       startedAt: resting.start, pomodoro: resting, todayFraction: 0.62)
         let id = UUID()
         // The strip of the artboard's wallpaper (#2B2E3A → #5A5262 → #B99A86
@@ -377,7 +386,8 @@ enum FocusActivityRender {
             + LockScreenRender.cases
     }
 
-    /// The card on its platter, in the appearance the render's mode sets.
+    /// The card, which paints its own fill, in the appearance the render's
+    /// mode sets, clipped as the system's platter clips it.
     private struct LockCard: View {
         let state: FocusActivityState
         let id: UUID
@@ -385,9 +395,8 @@ enum FocusActivityRender {
         @Environment(\.colorScheme) private var scheme
 
         var body: some View {
-            let palette: FocusPalette = scheme == .dark ? .dark : .light
-            FocusLockScreenView(state: state, taskID: id, occurrenceID: id, palette: palette, now: now)
-                .background(palette.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+            FocusLockScreenView(state: state, taskID: id, occurrenceID: id, palette: scheme == .dark ? .dark : .light, now: now)
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
     }
 }
