@@ -4,51 +4,42 @@
 //
 
 import ActivityKit
+import UIKit
 import SwiftUI
 import WidgetKit
 
-/// Focus on the Lock Screen and in the Dynamic Island (`Widgets` artboard):
-/// a dark card with the round's ring draining round Pause, "Pomodoro 2 of
-/// 4", the task, and "18:42" counting down on the activity's own clock, so
-/// it moves without updates and doesn't flash when one comes. The island
-/// shows the ring and the timer compact, the ring alone minimal, and the
-/// card with Done expanded; the system animates between them.
+/// Focus on the Lock Screen (`PhoneLive`) and in the Dynamic Island
+/// (`PhoneIsland`): the Today ring, "Focus" with the four rounds as dots,
+/// the task, and "18:42" counting down on the activity's own clock, so it
+/// moves without updates and doesn't flash when one comes; Pause (Resume)
+/// and Done under them. The island shows the ring and the timer compact,
+/// the ring alone minimal, and the card with "Focus · round 2 of 4"
+/// expanded; the system animates between them.
 struct WorkLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkActivityAttributes.self) { context in
+            // The Lock Screen hands a Live Activity a dark colour scheme in
+            // either appearance (iOS 27, which draws it on its glass), so the
+            // card reads the system's appearance from the trait collection:
+            // `PhoneLive`'s light card in light, the island's colours in dark.
+            let palette: FocusPalette = UITraitCollection.current.userInterfaceStyle == .dark ? .dark : .light
             FocusLockScreenView(state: context.state, taskID: UUID(uuidString: context.attributes.taskID),
-                                occurrenceID: UUID(uuidString: context.attributes.occurrenceID))
-                .activityBackgroundTint(FocusInk.card)
-                .activitySystemActionForegroundColor(FocusInk.text)
+                                occurrenceID: UUID(uuidString: context.attributes.occurrenceID), palette: palette)
+                .activityBackgroundTint(palette.card)
+                .activitySystemActionForegroundColor(palette.text)
                 .widgetURL(WidgetLink.working.url)
         } dynamicIsland: { context in
             let taskID = UUID(uuidString: context.attributes.taskID)
             let occurrenceID = UUID(uuidString: context.attributes.occurrenceID)
             let clock = context.state.clock(at: .now)
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    FocusRingButton(state: context.state, clock: clock, taskID: taskID, occurrenceID: occurrenceID, size: 52)
-                        .padding(.leading, 4)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    FocusTimer(clock: clock, size: 30)
-                        .dynamicTypeSize(...WidgetType.largest)
-                        .padding(.trailing, 4)
-                        .frame(maxHeight: .infinity)
-                }
-                DynamicIslandExpandedRegion(.center) {
-                    FocusHeadline(state: context.state, clock: clock)
-                        .dynamicTypeSize(...WidgetType.largest)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                }
                 DynamicIslandExpandedRegion(.bottom) {
-                    FocusExpandedBottom(state: context.state, taskID: taskID, occurrenceID: occurrenceID)
+                    FocusIslandCard(state: context.state, clock: clock, taskID: taskID, occurrenceID: occurrenceID)
                         .dynamicTypeSize(...WidgetType.largest)
-                        .padding(.horizontal, 4)
-                        .padding(.top, 6)
                 }
             } compactLeading: {
                 FocusCompactRing(state: context.state)
+                    .padding(.leading, 2)
             } compactTrailing: {
                 FocusCompactTimer(state: context.state)
                     .dynamicTypeSize(...WidgetType.largest)
@@ -56,7 +47,7 @@ struct WorkLiveActivity: Widget {
                 FocusCompactRing(state: context.state)
             }
             .widgetURL(WidgetLink.working.url)
-            .keylineTint(FocusInk.text)
+            .keylineTint(FocusPalette.dark.text)
         }
     }
 }

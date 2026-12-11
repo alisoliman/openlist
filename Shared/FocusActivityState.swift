@@ -24,11 +24,14 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
     /// Focus's round, its break, and its clock; absent from activities an
     /// earlier version started, which draw as one round of `startedAt…endsAt`.
     var pomodoro: Pomodoro?
+    /// What's done of Today, 0–1: the Today ring the activity wears, as the
+    /// dock and the Mac's menu bar do. Absent from earlier versions' (empty).
+    var todayFraction: Double?
 
     var isPaused: Bool { phase == .paused && pomodoro?.phase != .rest }
 
     init(phase: Phase, title: String, listLine: String, endsAt: Date, startedAt: Date, pausedMinutesLeft: Int? = nil,
-         pomodoro: Pomodoro? = nil) {
+         pomodoro: Pomodoro? = nil, todayFraction: Double? = nil) {
         self.phase = phase
         self.title = title
         self.listLine = listLine
@@ -36,6 +39,7 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
         self.startedAt = startedAt
         self.pausedMinutesLeft = pausedMinutesLeft
         self.pomodoro = pomodoro
+        self.todayFraction = todayFraction
     }
 
     /// The pomodoro to draw at `now`.
@@ -47,12 +51,14 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
 
     /// Whether showing `self` where `shown` is up needs an update. The
     /// timers run on the activity's own clock, so only a change of task,
-    /// phase, round or pause, a round run out since `shown` was sent, or a
-    /// clock more than a minute off, is worth one. Paused, the clock is
+    /// phase, round or pause, a round run out since `shown` was sent, a
+    /// clock more than a minute off, or Today's ring filling (a task done or
+    /// reopened), is worth one. Paused, the clock is
     /// what's left, which doesn't drift; with all four rounds run, nothing
     /// counts down, so its moving end is no change.
     func needsUpdate(from shown: FocusActivityState?, at now: Date) -> Bool {
         guard let shown, shown.title == title, shown.phase == phase else { return true }
+        if abs((shown.todayFraction ?? 0) - (todayFraction ?? 0)) >= 0.005 { return true }
         // An activity from before the pomodoro, now with one.
         if shown.pomodoro == nil, pomodoro != nil { return true }
         // A round (or a break) the shown one ran past: its stale date is

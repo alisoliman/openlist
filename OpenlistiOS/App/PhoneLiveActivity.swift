@@ -5,6 +5,7 @@
 
 import ActivityKit
 import Foundation
+import SwiftData
 
 /// Keeps the work Live Activity in step with the calendar: one for the work
 /// in hand while it runs or is paused, none once it stops or is done.
@@ -69,7 +70,8 @@ final class PhoneLiveActivity {
             pausedMinutesLeft: pomodoro.pausedRemaining.map { Int(($0 / 60).rounded(.up)) },
             pomodoro: Pomodoro(round: pomodoro.round, phase: pomodoro.phase, start: pomodoro.start.addingTimeInterval(shift),
                                end: pomodoro.end.addingTimeInterval(shift), pausedRemaining: pomodoro.pausedRemaining,
-                               afterRestRemaining: pomodoro.afterRestRemaining))
+                               afterRestRemaining: pomodoro.afterRestRemaining),
+            todayFraction: Self.todayFraction(env: env, now: now))
         // The clocks run on the activity's own; only a change of task, phase,
         // round or pause, or a clock a minute off, is worth an update, while
         // the activity is still up (`FocusActivityState.needsUpdate`).
@@ -83,6 +85,19 @@ final class PhoneLiveActivity {
         let content = ActivityContent(state: state, staleDate: state.staleDate(at: Date.now))
         let attributes = WorkActivityAttributes(taskID: task.id.uuidString, occurrenceID: task.occurrenceID.uuidString)
         want(.show(content, attributes, key: key))
+    }
+
+    /// What's done of Today, as the dock's Today ring counts it: the ring
+    /// the activity wears. Read only while work is in hand, at each save.
+    static func todayFraction(env: PhoneEnvironment, now: Date) -> Double {
+        let context = env.store.context
+        let lists = (try? context.fetch(FetchDescriptor<TaskList>(predicate: TaskList.availablePredicate))) ?? []
+        let tasks = (try? context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil && $0.kindRaw == "task" })))
+            ?? []
+        let library = NextLibrary(lists: lists, sections: [], labels: [], tasks: tasks)
+        let progress = TodayAgenda(tasks: library.tasks, closing: env.actions.closing, now: now,
+                                   calendar: env.settings.calendar).progress
+        return progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0
     }
 
     /// When `task`'s work paused for a break, if that's why it's paused: the

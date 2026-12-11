@@ -20,10 +20,17 @@ ones, so a Summary left on a desktop reads as unavailable until it's removed.
 | List | `OpenlistLists` | S · M · L | S · M · L | A chosen list's ring and name over its tasks (configurable, optionally with done ones) |
 | Agenda | `OpenlistAgenda` | L · XL | L | Today's meetings (in their calendar's colour) and planned tasks with the now line, and "No time yet"; XL is the week |
 
-The Live Activity (`WorkLiveActivity`) is the artboard's dark card: the round's
-ring draining round Pause, "Pomodoro 2 of 4", the task and the round's time
-left; the Dynamic Island shows the ring and timer compact, the ring minimal and
-the card with Done expanded. Say tasks (`OpenlistSayTasks`) is a control for
+The Live Activity (`WorkLiveActivity`) follows the `PhoneLive` and
+`PhoneIsland` artboards. On the Lock Screen it's a light card: the Today ring,
+"Focus" with the four rounds as dots (filled up to the one on now), the task,
+the round's time left in semibold tabular figures, and Pause beside an ink
+Done. Paused, or on a break, Pause becomes Resume (on a break it ends the break
+early), "Focus" becomes "Paused" or "Break", and the timer holds or counts the
+break. The Dynamic Island shows the ring and the timer compact, the ring
+minimal, and expanded the same card in white on black, headed "Focus · round 2
+of 4". The ring is the Today ring the dock's tab, the Mac's menu bar and the
+app icon wear, filled as far as Today's tasks are done; the app updates the
+activity when that changes. Say tasks (`OpenlistSayTasks`) is a control for
 Control Center, the menu bar, the Lock Screen and the Action button.
 
 ## Behavior
@@ -215,11 +222,16 @@ Where WidgetKit, or the app, sets other terms than the design:
 - The artboard's title for the planned block is "Engineering excellence
   proposal" in the Agenda and "Excellence proposal" elsewhere; the sample day
   uses one title.
-- The Dynamic Island's compact leading view is the round's ring, 18 points,
-  draining on the system's circular timer view, where the artboard draws the
-  Today ring with a pie. Only the system's timer views run live in an island,
-  and they draw rings; an 8-point one inside the Today ring read as a hairline
-  on the device.
+- iOS 27 draws a Lock Screen Live Activity on its glass, tinted by the card's
+  colour, and hands it a dark colour scheme in either appearance. The card
+  therefore reads the system's appearance from the trait collection: the
+  artboard's light card with ink type in light, and in dark the island's
+  colours (#F4F4F6 type, a white Done) on a dark tint. The glass lets the
+  wallpaper through, so the light card is greyer than the artboard's
+  rgba(245,245,247,.82).
+- The expanded island sits its whole card, ring, words and timer, under the
+  camera, where the artboard runs the first row past it; the regions beside
+  the camera are too narrow for the task beside its ring.
 - A tick queued while Openlist is quit stays drawn closing until the app applies
   it, where the design's row settles out after its dwell; the counts already
   show it. A task published done and reopened in the widget goes after the
@@ -254,5 +266,5 @@ Before a release, check on real hosts what only the renders cover:
 - the iPhone's tinted and clear Home Screens, which the harness only
   approximates.
 
-The Live Activity (Lock Screen card, compact and expanded island) has been
-seen on the simulator.
+The Live Activity (Lock Screen card running, paused and on a break, compact and
+expanded island) is driven on the simulator by `WidgetsUITests`.

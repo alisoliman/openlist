@@ -2,84 +2,143 @@
 //  FocusActivityViews.swift
 //  OpenlistiOSWidget
 //
-//  The Live Activity's and Dynamic Island's views (`Widgets` artboard):
-//  plain SwiftUI over `FocusActivityState`, so the Mac's render harness
-//  draws the same views the iPhone does.
+//  Focus's Live Activity on the Lock Screen (`PhoneLive`) and in the Dynamic
+//  Island (`PhoneIsland`): plain SwiftUI over `FocusActivityState`, so the
+//  Mac's render harness draws the same views the iPhone does.
 //
 
 import AppIntents
 import SwiftUI
 import WidgetKit
 
-/// The Live Activity's colours: the artboard draws it on a dark card in
-/// either appearance, #14151A at .88 under #F4F4F6.
-enum FocusInk {
-    static let card = WidgetStyle.rgb(0x14151A, 0.88)
-    static let text = WidgetStyle.rgb(0xF4F4F6)
-    static let secondary = WidgetStyle.rgb(0xF4F4F6, 0.65)
-    static let track = WidgetStyle.rgb(0xFFFFFF, 0.12)
-    static let well = WidgetStyle.rgb(0xFFFFFF, 0.14)
+/// The Live Activity's colours. On the Lock Screen (`PhoneLive`) the card
+/// is a light platter, rgba(245,245,247,.82) over the blurred wallpaper,
+/// under ink type with an ink Done; in dark it takes the island's colours.
+/// The Dynamic Island is always dark: #F4F4F6 type and ring, #A1A3AA
+/// secondary, Pause on a white .14 well and a #F4F4F6 Done.
+nonisolated struct FocusPalette: Sendable {
+    let card: Color
+    let text: Color
+    let secondary: Color
+    /// A round still to come.
+    let dotOff: Color
+    /// Pause's (Resume's) well.
+    let well: Color
+    /// Done's fill, and its glyph and word.
+    let primary: Color
+    let onPrimary: Color
+
+    static let light = FocusPalette(card: WidgetStyle.rgb(0xF5F5F7, 0.82), text: WidgetStyle.rgb(0x111214),
+                                    secondary: WidgetStyle.rgb(0x63656B), dotOff: WidgetStyle.rgb(0x111214, 0.2),
+                                    well: WidgetStyle.rgb(0x111214, 0.07), primary: WidgetStyle.rgb(0x111214),
+                                    onPrimary: .white)
+    static let dark = FocusPalette(card: WidgetStyle.rgb(0x14151A, 0.82), text: WidgetStyle.rgb(0xF4F4F6),
+                                   secondary: WidgetStyle.rgb(0xA1A3AA), dotOff: WidgetStyle.rgb(0xF4F4F6, 0.25),
+                                   well: WidgetStyle.rgb(0xFFFFFF, 0.14), primary: WidgetStyle.rgb(0xF4F4F6),
+                                   onPrimary: .black)
+
 }
 
-/// The Lock Screen card, 364 × 96 on the artboard: the round's ring with
-/// Pause in it, "Pomodoro 2 of 4" over the task, and the round's time left
-/// in big light tabular figures.
+/// The Lock Screen card (`PhoneLive`): the Today ring, "Focus" with the
+/// four rounds as dots over the task, the round's time left, and Pause
+/// (Resume once paused or on a break) beside an ink Done.
 struct FocusLockScreenView: View {
     let state: FocusActivityState
     let taskID: UUID?
     let occurrenceID: UUID?
+    /// Light or dark as the system's appearance is, which the Lock Screen's
+    /// own colour scheme doesn't say (`WorkLiveActivity`).
+    let palette: FocusPalette
     var now = Date.now
 
     var body: some View {
         let clock = state.clock(at: now)
-        HStack(spacing: 14) {
-            FocusRingButton(state: state, clock: clock, taskID: taskID, occurrenceID: occurrenceID, size: 52)
-            FocusHeadline(state: state, clock: clock)
+        VStack(spacing: 14) {
+            HStack(spacing: 14) {
+                FocusTodayRing(state: state, size: 44, lineWidth: 2.6, color: palette.text)
+                VStack(alignment: .leading, spacing: 2) {
+                    FocusRounds(clock: clock, palette: palette)
+                    FocusTitle(title: state.title, size: 16, color: palette.text)
+                }
                 .frame(maxWidth: .infinity, alignment: .leading)
-            FocusTimer(clock: clock, size: 30)
+                FocusTimer(clock: clock, size: 30, tracking: -0.01, color: palette.text)
+            }
+            FocusButtons(clock: clock, taskID: taskID, occurrenceID: occurrenceID, palette: palette)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 22)
-        .foregroundStyle(FocusInk.text)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
         // Words grow with the text size up to what the card holds.
         .dynamicTypeSize(...WidgetType.largest)
     }
 }
 
-/// "Pomodoro 2 of 4" in 13 at .65 over the task in 15 semibold.
-struct FocusHeadline: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+/// The Today ring at the head of the card and the island: the ring the
+/// dock's Today tab, the Mac's menu bar and the app icon wear, filled as
+/// far as Today's tasks are done.
+struct FocusTodayRing: View {
     let state: FocusActivityState
-    let clock: Pomodoro
+    var size: CGFloat
+    var lineWidth: CGFloat
+    var color: Color
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(clock.label)
-                .widgetFont(13, digits: true)
-                .foregroundStyle(FocusInk.secondary)
-                .contentTransition(reduceMotion ? .opacity : .numericText())
-            Text(state.title)
-                .widgetFont(15, .semibold)
-                .foregroundStyle(FocusInk.text)
-                // A task's name on the Lock Screen: hidden while the phone
-                // is locked if the person keeps Live Activity data private.
-                .privacySensitive()
+        DayRing(fraction: state.todayFraction ?? 0, size: size, color: color, lineWidth: lineWidth)
+    }
+}
+
+/// "Focus ● ● ○ ○": the phase in 13 secondary, then the four rounds as
+/// 6-point dots, filled up to the one on now. Paused it says "Paused", on a
+/// break "Break".
+struct FocusRounds: View {
+    let clock: Pomodoro
+    let palette: FocusPalette
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(clock.phaseName)
+                .widgetFont(13)
+                .foregroundStyle(palette.secondary)
+                .contentTransition(.opacity)
+            ForEach(1...Pomodoro.rounds, id: \.self) { index in
+                Circle()
+                    .fill(index <= clock.roundsReached ? palette.text : palette.dotOff)
+                    .frame(width: 6, height: 6)
+            }
         }
         .lineLimit(1)
-        .accessibilityElement(children: .combine)
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy, value: "\(clock.round)\(clock.phase)\(clock.isPaused)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(clock.label)
+    }
+}
+
+/// The task, one line, semibold: hidden on a locked phone when Live
+/// Activity data is kept private.
+struct FocusTitle: View {
+    let title: String
+    var size: CGFloat
+    var color: Color
+
+    var body: some View {
+        Text(title)
+            .widgetFont(size, .semibold)
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .privacySensitive()
     }
 }
 
 /// The round's time left, counting down on the activity's own clock, or
-/// held while paused: "18:42" in light tabular figures, −.03 em.
+/// held while paused: "18:42" in semibold tabular figures.
 struct FocusTimer: View {
     let clock: Pomodoro
     var size: CGFloat = 30
-    var weight: Font.Weight = .light
-    /// Letter-spacing in ems: the Lock Screen's −.03, none in the island.
-    var tracking: CGFloat = -0.03
+    /// Letter-spacing in ems: the Lock Screen's −.01, none in the island.
+    var tracking: CGFloat = 0
+    var color: Color
     /// The width the timer holds, in multiples of its type size: "25:00".
-    var width: CGFloat = 2.8
+    var width: CGFloat = 2.9
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -92,201 +151,211 @@ struct FocusTimer: View {
                 LiveClock.countdown(to: clock.end, from: clock.start)
             }
         }
-        .widgetFont(size, weight, digits: true)
+        .widgetFont(size, .semibold, digits: true)
         .tracking(tracking * scaled)
-        .foregroundStyle(FocusInk.text)
+        .foregroundStyle(color)
         .multilineTextAlignment(.trailing)
         .lineLimit(1)
         .contentTransition(reduceMotion ? .opacity : .numericText(countsDown: true))
         // A timer's text takes all the width it can; this holds it.
         .frame(width: scaled * width, alignment: .trailing)
-        // The time itself is what VoiceOver reads, after the headline.
+        // The time itself is what VoiceOver reads, after the rounds.
         .accessibilityHint(clock.phase == .rest ? "Left of the break" : "Left of the round")
     }
 }
 
-/// The round's ring, draining from twelve as it runs, round the pause (or,
-/// paused, the play) that stops and starts it in the app.
-struct FocusRingButton: View {
-    let state: FocusActivityState
+/// Pause and Done, two capsules side by side: Pause (two bars) on a quiet
+/// well, swapping to Resume (play) once paused or on a break, where it ends
+/// the break early; Done (a tick) filled. Both run the app's own intents.
+struct FocusButtons: View {
     let clock: Pomodoro
     let taskID: UUID?
     let occurrenceID: UUID?
-    var size: CGFloat = 52
+    let palette: FocusPalette
+    /// The Lock Screen's 40-point capsules in 15; the island's are 38 in 14.
+    var height: CGFloat = 40
+    var size: CGFloat = 15
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // Paused, or on a break, ▶ resumes the work (a break ends early);
         // running, Pause stops it.
         let resumes = clock.isPaused || clock.phase == .rest
-        let ring = FocusRing(clock: clock, size: size, lineWidth: size >= 40 ? 4 : 2)
-            .overlay {
-                Image(systemName: resumes ? "play.fill" : "pause")
-                    .font(.system(size: size * 0.26, weight: .heavy))
-                    .foregroundStyle(FocusInk.text)
-                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
-            }
-        if let taskID, let occurrenceID {
-            Group {
-                if resumes {
-                    Button(intent: ResumeWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) { ring }
-                        .accessibilityLabel(clock.phase == .rest ? "End the break and resume" : "Resume")
-                } else {
-                    Button(intent: PauseWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) { ring }
-                        .accessibilityLabel("Pause")
+        HStack(spacing: 8) {
+            if let taskID, let occurrenceID {
+                Group {
+                    if resumes {
+                        Button(intent: ResumeWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) { pause(resumes) }
+                            .accessibilityLabel(clock.phase == .rest ? "End the break and resume" : "Resume")
+                    } else {
+                        Button(intent: PauseWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) { pause(resumes) }
+                            .accessibilityLabel("Pause")
+                    }
                 }
-            }
-            .buttonStyle(.plain)
-        } else {
-            ring.accessibilityHidden(true)
-        }
-    }
-}
-
-/// What's left of the round as a ring on its faint track, from twelve
-/// clockwise. Running, it drains on the activity's own clock; paused, or
-/// in the render harness, it's drawn at the moment.
-struct FocusRing: View {
-    let clock: Pomodoro
-    var size: CGFloat = 52
-    var lineWidth: CGFloat = 4
-
-    var body: some View {
-        Group {
-            #if WIDGET_RENDER
-            still
-            #else
-            if clock.isPaused || clock.end <= LiveClock.now {
-                still
+                .buttonStyle(.plain)
+                Button(intent: FinishWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) { done }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Done")
             } else {
-                ProgressView(timerInterval: clock.start...clock.end, countsDown: true) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-                .progressViewStyle(.circular)
-                .tint(FocusInk.text)
-                .labelsHidden()
+                pause(resumes)
+                done
             }
-            #endif
         }
-        .frame(width: size, height: size)
     }
 
-    private var still: some View {
-        ZStack {
-            Circle().inset(by: lineWidth / 2).stroke(FocusInk.track, lineWidth: lineWidth)
-            Circle()
-                .inset(by: lineWidth / 2)
-                .trim(from: 0, to: clock.remainingFraction(at: LiveClock.now))
-                .stroke(FocusInk.text, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
+    private func pause(_ resumes: Bool) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: resumes ? "play.fill" : "pause")
+                .font(.system(size: size - 2, weight: resumes ? .regular : .medium))
+                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+            Text(resumes ? "Resume" : "Pause")
+                .widgetFont(size, .medium)
+                .contentTransition(.opacity)
         }
+        .foregroundStyle(palette.text)
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, minHeight: height)
+        .background(Capsule().fill(palette.well))
+        .contentShape(Capsule())
+    }
+
+    private var done: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "checkmark")
+                .font(.system(size: size - 2, weight: .semibold))
+            Text("Done")
+                .widgetFont(size, .semibold)
+        }
+        .foregroundStyle(palette.onPrimary)
+        .lineLimit(1)
+        .frame(maxWidth: .infinity, minHeight: height)
+        .background(Capsule().fill(palette.primary))
+        .contentShape(Capsule())
     }
 }
 
 // MARK: - Dynamic Island
 
-/// Compact, leading: the round's ring at the Today ring's 18 points,
-/// draining on the activity's own clock. (A pie inside a ring, as the
-/// artboard draws it, can't run live: the system's timer views draw rings,
-/// and an 8-point one inside the ring read as a hairline on the device.)
-struct FocusCompactRing: View {
+/// Expanded, the head of the card (`PhoneIsland`): "Focus · round 2 of 4"
+/// in 12 over the task in 15 semibold.
+struct FocusIslandHeadline: View {
     let state: FocusActivityState
-    var now = Date.now
+    let clock: Pomodoro
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        let clock = state.clock(at: now)
-        FocusRing(clock: clock, size: 18, lineWidth: 2.5)
-            .frame(width: 18, height: 18)
-            .accessibilityElement()
-            .accessibilityLabel(clock.label)
+        VStack(alignment: .leading, spacing: 1) {
+            Text(clock.label)
+                .widgetFont(12, digits: true)
+                .foregroundStyle(FocusPalette.dark.secondary)
+                .contentTransition(reduceMotion ? .opacity : .numericText())
+            FocusTitle(title: state.title, size: 15, color: FocusPalette.dark.text)
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// Compact, trailing: "18:42", 14 semibold tabular, held to 44 points.
+/// Expanded (`PhoneIsland`): the ring, the headline and the timer in a row
+/// over Pause and Done, the whole card under the camera, so the task sits
+/// beside its ring as the artboard draws it.
+struct FocusIslandCard: View {
+    let state: FocusActivityState
+    let clock: Pomodoro
+    let taskID: UUID?
+    let occurrenceID: UUID?
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 12) {
+                FocusTodayRing(state: state, size: 36, lineWidth: 2.4, color: FocusPalette.dark.text)
+                FocusIslandHeadline(state: state, clock: clock)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                FocusTimer(clock: clock, size: 28, color: FocusPalette.dark.text)
+            }
+            FocusButtons(clock: clock, taskID: taskID, occurrenceID: occurrenceID, palette: .dark, height: 38, size: 14)
+        }
+        .padding(.horizontal, 6)
+    }
+}
+
+/// Compact, leading, and minimal: the Today ring at 18 points (r 7, a
+/// 2-point ring round a pie of r 4).
+struct FocusCompactRing: View {
+    let state: FocusActivityState
+
+    var body: some View {
+        FocusTodayRing(state: state, size: 18, lineWidth: 2, color: FocusPalette.dark.text)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Compact, trailing: "18:42", 14 semibold tabular, held to 42 points.
 struct FocusCompactTimer: View {
     let state: FocusActivityState
     var now = Date.now
 
     var body: some View {
-        FocusTimer(clock: state.clock(at: now), size: 14, weight: .semibold, tracking: 0, width: 44.0 / 14)
-    }
-}
-
-/// Expanded: the Lock Screen card's three parts, and Done under them.
-struct FocusExpandedBottom: View {
-    let state: FocusActivityState
-    let taskID: UUID?
-    let occurrenceID: UUID?
-
-    var body: some View {
-        if let taskID, let occurrenceID {
-            Button(intent: FinishWorkIntent(taskID: taskID, occurrenceID: occurrenceID)) {
-                Label("Done", systemImage: "checkmark")
-                    .widgetFont(15, .semibold)
-                    .foregroundStyle(FocusInk.text)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Capsule().fill(FocusInk.well))
-            }
-            .buttonStyle(.plain)
-        }
+        FocusTimer(clock: state.clock(at: now), size: 14, color: FocusPalette.dark.text, width: 3)
     }
 }
 
 #if RENDER_LIVE
-/// The Live Activity, the Dynamic Island's compact pill, and its expanded
-/// state, drawn at the artboard's sizes.
+/// The Lock Screen card on `PhoneLive`'s wallpaper, running, paused and on
+/// a break; the Dynamic Island's compact pill, minimal and expanded
+/// presentations, drawn at the artboards' sizes.
 enum FocusActivityRender {
     static var cases: [RenderCase] {
         let entry = SnapshotEntry.artboard(work: .working)
         let now = entry.date
-        let pomodoro = Pomodoro.at(recorded: 25 * 60 + 6 * 60 + 18, running: true, breakSince: nil, now: now)
-        let state = FocusActivityState(phase: .working, title: "Excellence proposal", listLine: "Work",
-                                       endsAt: pomodoro.end, startedAt: pomodoro.start, pomodoro: pomodoro)
-        let paused = FocusActivityState(phase: .paused, title: "Excellence proposal", listLine: "Work",
-                                        endsAt: pomodoro.end, startedAt: pomodoro.start,
-                                        pomodoro: Pomodoro.at(recorded: 25 * 60 + 6 * 60 + 18, running: false, breakSince: nil, now: now))
-        let rest = FocusActivityState(phase: .paused, title: "Excellence proposal", listLine: "Work",
-                                      endsAt: now.addingTimeInterval(180), startedAt: now.addingTimeInterval(-120),
-                                      pomodoro: Pomodoro.at(recorded: 50 * 60, running: false, breakSince: now.addingTimeInterval(-120), now: now))
+        let recorded: TimeInterval = 25 * 60 + 6 * 60 + 18
+        let title = "Draft the proposal"
+        let pomodoro = Pomodoro.at(recorded: recorded, running: true, breakSince: nil, now: now)
+        let state = FocusActivityState(phase: .working, title: title, listLine: "Work", endsAt: pomodoro.end,
+                                       startedAt: pomodoro.start, pomodoro: pomodoro, todayFraction: 0.62)
+        let held = Pomodoro.at(recorded: recorded, running: false, breakSince: nil, now: now)
+        let paused = FocusActivityState(phase: .paused, title: title, listLine: "Work", endsAt: held.end,
+                                        startedAt: held.start, pomodoro: held, todayFraction: 0.62)
+        let resting = Pomodoro.at(recorded: 50 * 60, running: false, breakSince: now.addingTimeInterval(-120), now: now)
+        let rest = FocusActivityState(phase: .paused, title: title, listLine: "Work", endsAt: resting.end,
+                                      startedAt: resting.start, pomodoro: resting, todayFraction: 0.62)
         let id = UUID()
+        // The strip of the artboard's wallpaper (#2B2E3A → #5A5262 → #B99A86
+        // down the screen) the card sits on, two thirds of the way down.
+        let wallpaper = LinearGradient(colors: [WidgetStyle.rgb(0x77686D), WidgetStyle.rgb(0xA3897E)], startPoint: .top,
+                                       endPoint: .bottom)
         func card(_ name: String?, _ state: FocusActivityState) -> RenderCase {
-            RenderCase("live", .systemMedium, state: name, entry: entry, size: CGSize(width: 364, height: 96)) { _, _, _ in
-                FocusLockScreenView(state: state, taskID: id, occurrenceID: id, now: now)
-                    .background(FocusInk.card, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            RenderCase("live", .systemMedium, state: name, entry: entry, size: CGSize(width: 390, height: 158)) { _, _, _ in
+                LockCard(state: state, id: id, now: now)
+                    .padding(14)
+                    .frame(width: 390, height: 158)
+                    .background(wallpaper)
             }
         }
-        let island = RenderCase("island", .systemMedium, state: "compact", entry: entry, size: CGSize(width: 240, height: 40)) { _, _, _ in
-            HStack {
-                FocusCompactRing(state: state, now: now)
-                Spacer()
+        let island = RenderCase("island", .systemMedium, state: "compact", entry: entry, size: CGSize(width: 176, height: 37)) { _, _, _ in
+            HStack(spacing: 10) {
+                FocusCompactRing(state: state)
+                Spacer(minLength: 70)
                 FocusCompactTimer(state: state, now: now)
             }
             .padding(.horizontal, 14)
-            .frame(width: 240, height: 40)
+            .frame(width: 176, height: 37)
             .background(Color.black, in: Capsule())
         }
-        let minimal = RenderCase("island", .systemMedium, state: "minimal", entry: entry, size: CGSize(width: 40, height: 40)) { _, _, _ in
-            FocusCompactRing(state: state, now: now)
-                .padding(.leading, -2)
-                .frame(width: 40, height: 40)
+        let minimal = RenderCase("island", .systemMedium, state: "minimal", entry: entry, size: CGSize(width: 37, height: 37)) { _, _, _ in
+            FocusCompactRing(state: state)
+                .frame(width: 37, height: 37)
                 .background(Color.black, in: Circle())
         }
-        let expanded = RenderCase("island", .systemMedium, state: "expanded", entry: entry, size: CGSize(width: 371, height: 160)) { _, _, _ in
-            VStack(spacing: 10) {
-                HStack(spacing: 14) {
-                    FocusRingButton(state: state, clock: state.clock(at: now), taskID: id, occurrenceID: id, size: 52)
-                    FocusHeadline(state: state, clock: state.clock(at: now))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    FocusTimer(clock: state.clock(at: now), size: 30)
-                }
-                FocusExpandedBottom(state: state, taskID: id, occurrenceID: id)
+        func expanded(_ name: String, _ state: FocusActivityState) -> RenderCase {
+            RenderCase("island", .systemMedium, state: name, entry: entry, size: CGSize(width: 366, height: 124)) { _, _, _ in
+                FocusIslandCard(state: state, clock: state.clock(at: now), taskID: id, occurrenceID: id)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 18)
+                .frame(width: 366, height: 124)
+                .background(Color.black, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
+                .environment(\.colorScheme, .dark)
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
-            .frame(width: 371, height: 160)
-            .background(Color.black, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
         }
         // The Say tasks control as Control Center draws its label: the mic,
         // then the waveform and "Listening" while the app listens.
@@ -305,8 +374,24 @@ enum FocusActivityRender {
                 }
             }
         }
-        return [card(nil, state), card("paused", paused), card("break", rest), island, minimal, expanded, control(false), control(true)]
+        return [card(nil, state), card("paused", paused), card("break", rest), island, minimal,
+                expanded("expanded", state), expanded("expanded-paused", paused), expanded("expanded-break", rest),
+                control(false), control(true)]
             + LockScreenRender.cases
+    }
+
+    /// The card on its platter, in the appearance the render's mode sets.
+    private struct LockCard: View {
+        let state: FocusActivityState
+        let id: UUID
+        let now: Date
+        @Environment(\.colorScheme) private var scheme
+
+        var body: some View {
+            let palette: FocusPalette = scheme == .dark ? .dark : .light
+            FocusLockScreenView(state: state, taskID: id, occurrenceID: id, palette: palette, now: now)
+                .background(palette.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        }
     }
 }
 #endif

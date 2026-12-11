@@ -12,8 +12,9 @@ func liveActivityChecks() {
     check(decoded == content && decoded?.clock(at: now) == round2, "the Live Activity's state round-trips with its pomodoro")
     let older = #"{"phase":"paused","title":"Draft","listLine":"Work","endsAt":800000000,"startedAt":799998000,"pausedMinutesLeft":12}"#
     let old = try? JSONDecoder().decode(FocusActivityState.self, from: Data(older.utf8))
-    check(old?.pomodoro == nil && old?.clock(at: now).isPaused == true && old?.clock(at: now).remaining(at: now) == 720,
-          "an activity an earlier version started still decodes, as one held round")
+    check(old?.pomodoro == nil && old?.clock(at: now).isPaused == true && old?.clock(at: now).remaining(at: now) == 720
+          && old?.todayFraction == nil,
+          "an activity an earlier version started still decodes, as one held round with an empty Today ring")
 
     // The throttle: what `PhoneLiveActivity.sync` builds at each check, and
     // whether it's worth an update over what's showing.
@@ -54,6 +55,15 @@ func liveActivityChecks() {
           "with four rounds run nothing counts down, so it never goes stale")
     check(!state(recorded: 100 * 60 + 300, running: true, at: later).needsUpdate(from: finished, at: later),
           "and its end moving with the time is no update")
+    // Today's ring: a task done while Focus runs fills it, an update; the
+    // same day is none.
+    var filled = running
+    filled.todayFraction = 0.62
+    var same = filled
+    same.todayFraction = 0.62
+    check(filled.needsUpdate(from: running, at: now) && !same.needsUpdate(from: filled, at: now)
+          && (try? JSONDecoder().decode(FocusActivityState.self, from: try encoder.encode(filled)))?.todayFraction == 0.62,
+          "Today's ring filling is an update, carried in the activity's state; the same ring isn't")
     check(state(recorded: 1878, running: true, at: now).needsUpdate(from: nil, at: now)
           && running.needsUpdate(from: FocusActivityState(phase: .working, title: "Other", listLine: "", endsAt: running.endsAt,
                                                           startedAt: running.startedAt, pomodoro: running.pomodoro), at: now),
@@ -76,7 +86,7 @@ func liveActivityChecks() {
     check(updates == 2, "running from round 1 into round 3, the activity is updated once as each round runs out")
     check(sent.pomodoro?.round == 3 && sent.staleDate(at: minute) == started.addingTimeInterval(3 * Pomodoro.focusLength),
           "and it then shows round 3, going stale as round 3 ends")
-    check(sent.clock(at: minute).label == "Pomodoro 3 of 4", "so it never sits on 2 of 4 at 0:00")
+    check(sent.clock(at: minute).label == "Focus · round 3 of 4", "so it never sits on 2 of 4 at 0:00")
     let legacy = FocusActivityState(phase: .working, title: "Draft", listLine: "Work", endsAt: now.addingTimeInterval(600),
                                     startedAt: now.addingTimeInterval(-600))
     check(state(recorded: 600, running: true, at: now).needsUpdate(from: legacy, at: now),
