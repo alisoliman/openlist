@@ -45,8 +45,8 @@ Control Center, the menu bar, the Lock Screen and the Action button.
   the window, and the task's open subtasks close with it. Actions carry the
   task's occurrence, so a stale tap never completes the next occurrence of a
   repeat. In medium and large widgets, tapping a row's title opens the task.
-- **Work.** Start, Pause, Resume and Done drive the same session as the toolbar's
-  work notch, through the same actions as its buttons. The clock ticks by itself
+- **Work.** Start, Pause, Resume and Done drive the same session as Today's Up
+  next, Focus and the menu bar, through the same actions as their buttons. The clock ticks by itself
   through the system's live stopwatch text. Start never opens the Work panel, and
   records whatever the plan says, as Start in the app does; one that fails to save
   says so in the app's tray. A widget never switches what you are recording: a
@@ -183,8 +183,7 @@ Agenda's now line moves every quarter hour, all without the app running. Tasks t
 minute past midnight, when the widgets also start the new day from the rows the
 app published for tomorrow.
 
-Widgets set every word in SF; the app's Serif titles setting no longer
-reaches them.
+Widgets set every word in SF.
 
 ## Verification
 
