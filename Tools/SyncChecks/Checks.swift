@@ -398,6 +398,24 @@ import SwiftData
         waiting.finish(.upload, id: UUID(), at: Date(timeIntervalSince1970: 7), error: "iCloud storage is full")
         waiting.finish(.upload, id: UUID(), at: Date(timeIntervalSince1970: 8), error: ICloudError.message(for: busy), isTransient: true)
         check(waiting.hasProblem && waiting.detail.contains("storage is full"), "A later attempt that failed only for now leaves a real failure reported")
+        check(ICloudError.isNetwork(unreachable) && ICloudError.isNetwork(offline) && !ICloudError.isNetwork(busy)
+              && !ICloudError.isNetwork(wrapped), "Only a missing network counts as offline, not a busy or full iCloud")
+        var away = ICloudSyncState()
+        away.account = .available
+        check(!away.isOffline, "With a network, sync isn't offline")
+        away.isNetworkReachable = false
+        check(away.isOffline && away.title == "Offline" && away.detail == ICloudSyncState.offlineLine && !away.hasProblem,
+              "With no network path, sync is Offline, said as the quiet line, not as a problem")
+        away.isNetworkReachable = true
+        away.finish(.upload, id: UUID(), at: Date(timeIntervalSince1970: 9), error: ICloudError.message(for: unreachable),
+                    isTransient: true, isNetwork: true)
+        check(away.isOffline && !away.hasProblem, "A transfer that failed for want of the network is offline, though the path is up")
+        away.finish(.download, id: UUID(), at: Date(timeIntervalSince1970: 10), error: nil)
+        check(!away.isOffline, "A transfer that goes through is back online")
+        away.isNetworkReachable = false
+        away.account = .signedOut
+        check(!away.isOffline && away.hasProblem, "Signed out is a problem of its own, not offline")
+        check(!ICloudSyncState(unavailableReason: "Local").isOffline, "A library that doesn't sync is never offline")
     }
 
     @MainActor static func validateConcurrentTreeChanges() {

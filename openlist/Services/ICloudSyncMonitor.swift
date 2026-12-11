@@ -6,6 +6,7 @@ import UIKit
 import CloudKit
 import CoreData
 import Foundation
+import Network
 import OSLog
 
 @Observable
@@ -17,6 +18,16 @@ final class ICloudSyncMonitor {
     @ObservationIgnored var onRemoteChange: (() -> Void)? {
         didSet { if needsRefresh { scheduleRemoteRefresh() } }
     }
+    /// Told when an export that started at the date given has gone through:
+    /// every edit saved before then is in iCloud (`SyncConflictLog`).
+    @ObservationIgnored var onExported: ((Date) -> Void)?
+    #if DEBUG
+    /// A review session's Offline (`OpenlistReviewOffline=1`), whose
+    /// library never syncs.
+    var reviewOffline = ReviewSession.identifier != nil
+        && ProcessInfo.processInfo.environment["OpenlistReviewOffline"] == "1"
+    #endif
+    @ObservationIgnored private var path: NWPathMonitor?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var accountTask: Task<Void, Never>?
@@ -49,6 +60,34 @@ final class ICloudSyncMonitor {
             monitor.checkAccount()
             monitor.scheduleRemoteRefresh()
         }
+        watchNetwork()
+    }
+
+    /// Whether the quiet Offline line shows under the list: sync is on and
+    /// can't reach iCloud.
+    var isOffline: Bool {
+        #if DEBUG
+        if reviewOffline { return true }
+        #endif
+        return state.isOffline
+    }
+
+    /// Follows whether this device has a network path, while sync is on.
+    private func watchNetwork() {
+        guard state.isEnabled else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            let reachable = path.status == .satisfied
+            Task { @MainActor in
+                guard let self, self.state.isNetworkReachable != reachable else { return }
+                self.state.isNetworkReachable = reachable
+                // Back online: CloudKit tries again by itself, and the account
+                // may need checking.
+                if reachable { self.checkAccount() }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "solimanali.openlist.network"))
+        path = monitor
     }
 
     #if os(macOS)
@@ -58,6 +97,7 @@ final class ICloudSyncMonitor {
     #endif
 
     isolated deinit {
+        path?.cancel()
         refreshTask?.cancel()
         accountTask?.cancel()
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
@@ -107,8 +147,10 @@ final class ICloudSyncMonitor {
             state.begin(event.operation, id: event.identifier)
             return
         }
-        state.finish(event.operation, id: event.identifier, at: endDate, error: event.error, isTransient: event.isTransient)
+        state.finish(event.operation, id: event.identifier, at: endDate, error: event.error, isTransient: event.isTransient,
+                     isNetwork: event.isNetwork)
         if let error = event.error { logger.error("iCloud operation failed: \(error)") }
+        if event.operation == .upload, event.error == nil { onExported?(event.startDate) }
         if event.operation == .download, event.error == nil { scheduleRemoteRefresh() }
     }
 
@@ -120,6 +162,8 @@ final class ICloudSyncMonitor {
         let error: String?
         /// The failure is one CloudKit tries again by itself, like being offline.
         let isTransient: Bool
+        /// The failure was for want of the network.
+        let isNetwork: Bool
 
         init?(_ event: NSPersistentCloudKitContainer.Event) {
             switch event.type {
@@ -134,6 +178,7 @@ final class ICloudSyncMonitor {
             error = event.succeeded || event.endDate == nil
                 ? nil : (event.error.map { ICloudError.message(for: $0) } ?? "The iCloud operation did not finish successfully.")
             isTransient = error != nil && event.error.map(ICloudError.isTransient) == true
+            isNetwork = error != nil && event.error.map(ICloudError.isNetwork) == true
         }
     }
 

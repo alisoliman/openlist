@@ -57,6 +57,17 @@ nonisolated enum ICloudError {
         return false
     }
 
+    /// Whether CloudKit couldn't reach iCloud for want of the network:
+    /// offline, as against busy or down.
+    static func isNetwork(_ error: Error) -> Bool {
+        for error in nestedErrors(error as NSError, depth: 0) {
+            if error.domain == CKErrorDomain, let code = CKError.Code(rawValue: error.code),
+               code == .networkFailure || code == .networkUnavailable { return true }
+            if error.domain == NSURLErrorDomain { return true }
+        }
+        return false
+    }
+
     private static func nestedErrors(_ error: NSError, depth: Int) -> [NSError] {
         guard depth < 8 else { return [error] }
         var children: [NSError] = []
