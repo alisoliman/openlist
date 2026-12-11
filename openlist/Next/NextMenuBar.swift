@@ -783,7 +783,7 @@ private struct NXMenuBarRow: View {
             // The window's own completion: the dwell, in which a second
             // click takes it back, then Undo. Made outside the window, it
             // leaves the window's selection as it was.
-            NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing, priority: task.priority,
+            NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing,
                        title: task.displayTitle, size: 16) {
                 if closing != nil { workbench.cancelClosing([task.id]) }
                 else { workbench.complete([task.id], clearsSelection: false) }

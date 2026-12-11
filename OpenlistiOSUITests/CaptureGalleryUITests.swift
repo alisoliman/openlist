@@ -332,8 +332,8 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app, settle: 1.5)
     }
 
-    /// A fuller task's page: high priority (the flag the rows draw, and
-    /// "High"), a note, a label, planned for today and being worked on.
+    /// A fuller task's page: an older library's high priority, read as the
+    /// flag, a note, a label, planned for today and being worked on.
     func test32_task_detail_priority() {
         snap(open("task:Draft Q3 OKRs", screen: "screen.taskDetail"))
     }

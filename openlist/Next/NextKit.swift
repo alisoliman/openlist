@@ -31,7 +31,7 @@ struct NXChipModel: Identifiable {
     /// A list chip's list, whose glyph leads the label.
     var glyph: TaskList?
     /// When it plays chipIn on a task row, as the design's `fresh` key. On
-    /// the capture card every chip pops but a `.never` one.
+    /// the voice card every chip pops but a `.never` one.
     var pops: NXChipPop = .withRow
     /// A task's date or due time: on a row or the triage card, a click on it
     /// opens the Schedule popover (`NXScheduleChip`).
@@ -41,19 +41,16 @@ struct NXChipModel: Identifiable {
     /// A list chip drawn as the list's glyph alone, with no pill, its name
     /// under the pointer and to VoiceOver.
     var glyphOnly = false
-    /// A priority chip, drawn as its flag and level word, with no pill
-    /// (`NXPriorityFlag`).
-    var priority: TaskPriority?
     /// Shown under the pointer, as a "+2" chip names the chips it folds.
     var help: String?
     /// What VoiceOver reads for it, when its label alone doesn't say.
     var spoken: String?
 
-    /// The chip in words, for a "+N" chip that folds it: "Starred",
+    /// The chip in words, for a "+N" chip that folds it: "Flagged",
     /// "Due Fri 25", a list's or label's name.
     var spokenName: String {
         switch id {
-        case "star": "Starred"
+        case "star": "Flagged"
         case "due": spoken ?? "Due \(label)"
         case "planned": "Planned \(label)"
         default: spoken ?? label
@@ -95,12 +92,7 @@ struct NXChip: View {
     }
 
     var body: some View {
-        if let priority = chip.priority {
-            // The checkbox already tells VoiceOver the priority.
-            NXPriorityFlag(priority: priority)
-                .help(chip.label)
-                .accessibilityHidden(true)
-        } else if chip.glyphOnly, let list = chip.glyph {
+        if chip.glyphOnly, let list = chip.glyph {
             NXListGlyph(list: list, size: NXType.callout)
                 .frame(minWidth: 14)
                 .help(chip.label)
@@ -187,33 +179,6 @@ struct NXChip: View {
 }
 
 // MARK: - Priority
-
-/// A task's priority as the phone and the widgets mark it
-/// (`OLRowPriorityFlag`): SF Symbols' `flag.fill` one step smaller than its
-/// words, then the level's word, "Low", "Medium" or "High", both in the ink
-/// at every level. The word says the level, so it reads without colour or a
-/// count of bars, and red stays lateness's alone. `word: false` leaves the
-/// flag alone where there's no room, with the level under the pointer.
-/// Decorative: the checkbox or the words beside it say the priority.
-struct NXPriorityFlag: View {
-    let priority: TaskPriority
-    var word = true
-    var size: CGFloat = NXType.caption
-
-    var body: some View {
-        if priority != .none {
-            HStack(spacing: 3) {
-                Image(systemName: "flag.fill").imageScale(.small)
-                if word { Text(priority.title) }
-            }
-            .font(.system(size: size, weight: .semibold))
-            .foregroundStyle(NX.ink)
-            .lineLimit(1)
-            .fixedSize()
-            .accessibilityHidden(true)
-        }
-    }
-}
 
 // MARK: - A list's tile
 
@@ -596,7 +561,6 @@ private struct NXHeaderFlow: Layout {
 
 /// Screen titles wrap at narrow window sizes and retain their heading trait.
 struct NXHeaderTitle: View {
-    @Environment(\.nextStyle) private var style
     let text: String
 
     var body: some View {

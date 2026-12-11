@@ -844,7 +844,7 @@ struct NXTodayRow: View {
         let tools = (hovered || (focused && workbench.selection.isEmpty && !opened)) && !open
         HStack(alignment: .top, spacing: 12) {
             // No priority levels in the 2030 design: the box says only done or open.
-            NXCheckbox(filled: done || closing != nil, closing: closing, priority: .none, title: task.displayTitle,
+            NXCheckbox(filled: done || closing != nil, closing: closing, title: task.displayTitle,
                        size: Self.ring) {
                 workbench.toggle(id)
             }

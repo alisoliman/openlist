@@ -279,7 +279,7 @@ struct NXListTaskRow<Title: View>: View {
         let tools = (hovering || (focused && workbench.selection.isEmpty && !opened)) && !open && !editing && !role.inCard
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: role.isStep ? 10 : 12) {
-                NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing, priority: .none,
+                NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing,
                            title: task.displayTitle, size: ring) {
                     NXDocumentEditing.end()
                     workbench.toggle(id)

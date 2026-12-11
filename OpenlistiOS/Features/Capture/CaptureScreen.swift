@@ -1018,12 +1018,9 @@ enum CaptureToken {
         OLTokenChip(label, symbol: "timer", fill: OL.collection[2].fill)
     }
 
+    /// A priority token, saved as the one flag whatever its level.
     static func priority(_ priority: TaskPriority) -> OLTokenChip {
-        switch priority {
-        case .high: OLTokenChip(priority.title, symbol: "exclamationmark", fill: OL.dangerSoft, foreground: OL.danger)
-        case .medium: OLTokenChip(priority.title, symbol: "exclamationmark", symbolTint: OL.amber)
-        case .low, .none: OLTokenChip(priority.title, symbol: "exclamationmark", foreground: OL.info)
-        }
+        OLTokenChip("Flagged", symbol: "flag.fill")
     }
 
     static func list(_ list: TaskList) -> OLTokenChip {

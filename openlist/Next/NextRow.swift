@@ -178,7 +178,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
                 Color.clear.frame(width: indent + (opened ? NXListRowMetrics.openInset : 0), height: 1)
             }
             NXCheckbox(filled: task.isCompleted || closing != nil,
-                       closing: closing, priority: task.priority, title: task.displayTitle) {
+                       closing: closing, title: task.displayTitle) {
                 // A line being written is left first, as a click on the box leaves it in the design.
                 NXDocumentEditing.end()
                 workbench.toggle(id)
@@ -517,9 +517,6 @@ struct NXCheckbox: View {
     @Environment(\.nextStyle) private var style
     let filled: Bool
     let closing: Bool?
-    /// Said with an open task's state; the ring doesn't draw it: red is
-    /// lateness alone, and the row's meter shows the priority in the ink.
-    let priority: TaskPriority
     /// Spoken with the action, e.g. "Complete Buy milk".
     var title = ""
     var size: CGFloat = 16
@@ -555,9 +552,8 @@ struct NXCheckbox: View {
         .buttonStyle(NXPressStyle())
         // Filled covers the completion dwell too; clicking then cancels it, so it reads as Reopen.
         .accessibilityLabel("\(filled ? "Reopen" : "Complete") \(title.isEmpty ? "task" : title)")
-        // Its value says it's done, and an open task's priority, which the
-        // row's meter shows: "selected" is for a row's selection.
-        .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : priority.spokenState)
+        // Its value says whether it's done: "selected" is for a row's selection.
+        .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : "Open")
     }
 }
 
@@ -709,12 +705,6 @@ enum NXRowChips {
         var chips: [NXChipModel] = []
         let done = task.isCompleted
         let now = options.now ?? .now
-        // An open task's priority as the phone's meter, first, where the
-        // phone's row marks it before the title.
-        if !done, task.priority != .none {
-            chips.append(NXChipModel(id: "priority", label: "\(task.priority.title) priority", pops: .onChange,
-                                     priority: task.priority))
-        }
         // The list as its glyph alone, and only on a task of its own: a
         // subtask is in its parent's list.
         if options.showList, task.listID != options.listID, let list = library.list(task.listID),
@@ -738,8 +728,9 @@ enum NXRowChips {
         if !done, let due = due(task, now: now, dayInHeading: options.dayInHeading) {
             chips.append(due)
         }
-        if task.isStarred, !options.starInHeading {
-            chips.append(NXChipModel(id: "star", label: "", icon: "star.fill", tone: .amber, fill: true, pops: .onChange))
+        // The one flag, which an older library's priority reads as.
+        if task.isFlagged, !options.starInHeading {
+            chips.append(NXChipModel(id: "star", label: "", icon: "flag.fill", tone: .amber, fill: true, pops: .onChange))
         }
         // Snoozed, or deferred, to a day still ahead: when it's back.
         if !done, let until = task.deferredUntil, InboxPolicy.isSnoozed(task, now: now) {
@@ -788,13 +779,12 @@ enum NXRowChips {
     }
 
     /// The order a row keeps its chips in when it can't show them all:
-    /// when it's due or was done, its list, priority and star, then the
-    /// rest as they come.
+    /// when it's due or was done, its list and flag, then the rest as they
+    /// come.
     private static func rank(_ chip: NXChipModel) -> Int {
         switch chip.id {
         case "due", "done", "snoozed": 0
         case "list": 1
-        case "priority": 2
         case "star": 3
         default: chip.id.hasPrefix("label-") ? 4 : 5
         }

@@ -231,7 +231,7 @@ private struct NXInboxCapture: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 14) {
                 NXCheckbox(filled: task.isCompleted || workbench.closing[id] != nil, closing: workbench.closing[id],
-                           priority: .none, title: task.displayTitle, size: 18) {
+                           title: task.displayTitle, size: 18) {
                     workbench.toggle(id)
                 }
                 .help("Mark as done (E)")

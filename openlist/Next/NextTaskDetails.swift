@@ -426,7 +426,7 @@ struct NXTaskDetails: View {
         let done = task.isCompleted || closing != nil
         let line = NXTaskTextView.metrics(.title).line
         return HStack(alignment: .top, spacing: 14) {
-            NXCheckbox(filled: done, closing: closing, priority: .none, title: task.displayTitle, size: 24) {
+            NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 24) {
                 workbench.toggle(task.id)
             }
             .help(done ? "Reopen  ⌘↵" : "Complete  ⌘↵")

@@ -16,8 +16,8 @@ struct SpokenTask: Identifiable {
 }
 
 extension SpokenTask {
-    /// Chips for what Add saves, as a capture card shows a typed task's: its
-    /// day, time, repeat, labels, priority and estimate.
+    /// Chips for what Add saves: its day, time, repeat, labels, flag and
+    /// estimate.
     func chips(now: Date = .now) -> [CaptureChip] {
         var chips: [CaptureChip] = []
         if let date = snapshot.date {
@@ -29,7 +29,8 @@ extension SpokenTask {
         }
         for label in snapshot.labels { chips.append(CaptureChip(id: "label-\(label)", kind: .label, label: label)) }
         if snapshot.priority != .none {
-            chips.append(CaptureChip(id: "priority", kind: .priority(snapshot.priority), label: snapshot.priority.title))
+            // Saved as the one flag, whatever level was said.
+            chips.append(CaptureChip(id: "priority", kind: .priority(snapshot.priority), label: "Flagged"))
         }
         let minutes = snapshot.estimateMinutes
         if minutes > 0 {

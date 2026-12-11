@@ -588,7 +588,7 @@ private struct NXDetailsStepRow: View {
         let closing = workbench.closing[task.id]
         let done = task.isCompleted || closing != nil
         HStack(spacing: 12) {
-            NXCheckbox(filled: done, closing: closing, priority: .none, title: task.displayTitle, size: 18) {
+            NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 18) {
                 workbench.toggle(task.id)
             }
             .help(done ? "Reopen" : "Complete")

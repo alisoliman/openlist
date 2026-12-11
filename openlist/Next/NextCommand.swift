@@ -553,7 +553,7 @@ private struct NXCommandRow: View {
         case .task:
             if let block {
                 NXCheckbox(filled: block.isCompleted || env.workbench.closing[block.id] != nil,
-                           closing: env.workbench.closing[block.id], priority: .none, title: block.displayTitle, size: 18) {
+                           closing: env.workbench.closing[block.id], title: block.displayTitle, size: 18) {
                     env.workbench.toggle(block.id)
                 }
             } else {
