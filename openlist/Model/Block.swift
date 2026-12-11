@@ -251,7 +251,7 @@ extension Block {
     static func byDueDate(_ lhs: Block, _ rhs: Block) -> Bool {
         switch (lhs.dueDate, rhs.dueDate) {
         case let (left?, right?):
-            return left == right ? lhs.priorityRaw > rhs.priorityRaw : left < right
+            return left == right ? lhs.isFlagged && !rhs.isFlagged : left < right
         case (nil, _?): return false
         case (_?, nil): return true
         case (nil, nil): return lhs.createdAt < rhs.createdAt

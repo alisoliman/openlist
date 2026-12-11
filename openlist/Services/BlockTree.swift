@@ -441,7 +441,7 @@ extension ListSorting {
         case .dueDate: Block.byDueDate(lhs, rhs)
         case .createdAt: lhs.createdAt < rhs.createdAt
         case .alphabetical: lhs.displayTitle.localizedCaseInsensitiveCompare(rhs.displayTitle) == .orderedAscending
-        case .priority: lhs.priorityRaw > rhs.priorityRaw
+        case .flaggedFirst: lhs.isFlagged && !rhs.isFlagged
         }
     }
 }

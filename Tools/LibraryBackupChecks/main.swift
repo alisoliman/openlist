@@ -194,7 +194,7 @@ let inbox = TaskList(title: "Inbox", icon: "📥", accent: .blue, isSystemInbox:
 let list = TaskList(title: "Archived rich document", icon: "🪴", accent: .green)
 list.summary = "Long description with unicode → αβ"
 list.sectionID = section.id; list.isPinned = true; list.isArchived = true
-list.sortIndex = 8.125; list.sidebarIndex = 4.125; list.sorting = .priority
+list.sortIndex = 8.125; list.sidebarIndex = 4.125; list.sorting = .flaggedFirst
 list.completedVisibility = .hide; list.availabilityCategoryRaw = "personal"
 list.lastOpenedAt = fixedDate
 list.inboxWaitingSince = fixedDate

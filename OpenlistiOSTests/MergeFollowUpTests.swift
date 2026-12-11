@@ -457,12 +457,12 @@ struct MergeFollowUpTests {
         places = order.places(library: try library(phone), blocks: try blocks(phone))
         #expect(order.workings == 6, "Words a sorted list reads")
         #expect((places[second.id] ?? .max) < (places[first.id] ?? .max), "Beta before Zeta")
-        list.sorting = .priority
+        list.sorting = .flaggedFirst
         _ = order.places(library: try library(phone), blocks: try blocks(phone))
-        first.priority = .high
+        first.isFlagged = true
         places = order.places(library: try library(phone), blocks: try blocks(phone))
-        #expect(order.workings == 8, "A priority a sorted list reads")
-        #expect((places[first.id] ?? .max) < (places[second.id] ?? .max), "The high one first")
+        #expect(order.workings == 8, "A flag a sorted list reads")
+        #expect((places[first.id] ?? .max) < (places[second.id] ?? .max), "The flagged one first")
         // An empty library is worked out once, and kept.
         let empty = SearchOrder()
         let none = NextLibrary(lists: [], sections: [], labels: [], tasks: [])

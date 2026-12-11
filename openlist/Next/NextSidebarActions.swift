@@ -281,7 +281,7 @@ extension Workbench {
         case .dueDate: "by due date"
         case .createdAt: "by date created"
         case .alphabetical: "alphabetically"
-        case .priority: "by priority"
+        case .flaggedFirst: "flagged first"
         }
         let label = "Sorted \(NXFormat.quoted(list.displayTitle)) \(order)"
         registerUndo(label, undo: { apply($0, previous) }, redo: { apply($0, sorting) })

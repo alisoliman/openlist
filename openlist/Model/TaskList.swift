@@ -213,7 +213,11 @@ enum ListSorting: String, Codable, CaseIterable, Sendable {
     case dueDate
     case createdAt
     case alphabetical
-    case priority
+    /// Flagged tasks first, an older library's priority counting as the
+    /// flag, then the rest in their order. Stored as the Priority sort it
+    /// took the place of, so a list saved sorted by priority opens this way,
+    /// and an older build or backup still reads it.
+    case flaggedFirst = "priority"
 
     var title: String {
         switch self {
@@ -221,7 +225,7 @@ enum ListSorting: String, Codable, CaseIterable, Sendable {
         case .dueDate: "Due date"
         case .createdAt: "Date created"
         case .alphabetical: "Alphabetical"
-        case .priority: "Priority"
+        case .flaggedFirst: "Flagged first"
         }
     }
 
