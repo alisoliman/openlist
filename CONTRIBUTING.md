@@ -86,7 +86,17 @@ or `UIBackgroundModes`. Unsigned builds and `OpenlistReviewSession` fixtures
 always disable CloudKit, even on a Mac signed in to iCloud.
 
 Run `./Tools/run-sync-checks.sh` for offline migration and synchronization
-regressions. For real service verification, use
+regressions, and `./Tools/run-sync-conflict-checks.sh` for sync conflicts
+(`openlist/Services/SyncConflicts.swift`): two simulated devices' stores, with
+CloudKit's import played by a context authored as
+`NSCloudKitMirroringDelegate.import`. SwiftData's CloudKit sync keeps the
+last write; an import that writes over an edit this device hasn't exported yet
+is found in the store's persistent history, and the overwritten version kept
+on this device for the "Changed on two devices" sheet. History keeps no old
+values and records no exports, so each save notes what it wrote and export
+events say when it has gone up; `Block.lastEditDevice` and `lastEditAt` (optional,
+synced, a schema change under the gate below) say which device wrote the
+version that came in. A real two-device check stays manual (step 3 of the gate). For real service verification, use
 `Tools/run-cloud-sync-checks.sh /path/to/Debug/openlist.app --account-only`,
 then `--connection`, `--initialize-schema` and `--run`. These commands require a matching
 development signing identity in the Keychain, use only synthetic data and
@@ -131,17 +141,20 @@ adding, `quick-add`,
 row, `move:<task title>|<typed>` for a move and its toast, `calendar-free` for
 the Calendar with no work under way, `focus:<task title>[|<m:ss>]` for Focus with its work recorded to 31:18
 (6:18 into round two) or to `<m:ss>`,
-`agent-review` for an agent's changes on Today, `voice[:fn|shortcut|window|review|added|denied|settings]`
+`agent-review` for an agent's changes on Today, `conflict` for Today offering
+"Changed on two devices" (MacStates), `voice[:fn|shortcut|window|review|added|denied|settings]`
 for the voice card and pill (MacVoice: listening on the artboard's tasks as held
 fn, the voice shortcut or ⌥⌘R over the window, waiting for ↵, the toast, a
 denied microphone, or Settings with Hold fn to talk on, whose
 `OpenlistFnHoldStatus=denied` shows Input Monitoring denied; `OpenlistVoiceFixture` says other tasks, a last line starting
 `~` is still being said, and `OpenlistVoiceFixturePace` says them a word at a
-time), `steps:<task title>` and
+time; `denied` is "Openlist can't hear you"), `steps:<task title>` and
 `new-list:<name>` for suggested steps, `meeting[:inbox]` for a meeting's notes
 or the Inbox card, and `meeting-recording` or `meeting-summarising` for the
 recording indicator; `OpenlistReviewMeetings` = `week` in the copy's
-Info.plist gives the Calendar a week of meetings and striped busy time),
+Info.plist gives the Calendar a week of meetings and striped busy time, and
+`NO` no calendar, for "See your events next to your tasks"; the launch
+variable `OpenlistReviewOffline=1` shows the Offline line under the lists),
 so it needs Screen Recording but no keystrokes or Accessibility. To record
 motion, `OpenlistReviewScript` plays steps into the same review copy, such as
 `wait 5; key j; key d; key right; key 3; key cmd+z`, `click 89,181`,
@@ -150,6 +163,7 @@ details card, `key space`, `zoom <hour height>`
 for the Calendar, `drop <task title>|<weekday, 0 Monday>|<HH:mm>` to hold a task
 over the Calendar (`drop off` ends it), `voice stop|add|esc|undo|window`, `voice hover <row>`
 and `voice drop <row>` for the voice card, `pane <name>` for a Settings pane,
+`voice type` for Openlist can't hear you's Type instead,
 `new [<row title>|]<typed>` for the page's new-task row typed into, `row
 <typed>` for more typed into it, `paste <line>/<line>` for lines pasted into
 it, `pastetext <line>/<line>` for lines pasted into the field being
@@ -263,7 +277,9 @@ screenshots (`xcrun simctl launch` passes them as `SIMCTL_CHILD_<name>`):
 | Variable | Effect |
 |---|---|
 | `OpenlistFixtureNow` | Pins the app's clock (`AppClock`) to an ISO 8601 moment; `2026-09-23T10:40:00` is the mockups' |
-| `OpenlistOpenRoute` | Opens a screen at launch: `today`, `timeline`, `inbox`, `lists`, `work`, `settings`, `trash`, `capture`, `voice` (Capture, listening), `working`, `triage`, `triage:undated` (its No date pass), `activity`, `find:#travel`, `list:<title>`, `task:<title>` |
+| `OpenlistOpenRoute` | Opens a screen at launch: `today`, `timeline`, `inbox`, `lists`, `work`, `settings`, `trash`, `capture`, `voice` (Capture, listening), `working`, `triage`, `triage:undated` (its No date pass), `activity`, `find:#travel`, `list:<title>`, `task:<title>`, `conflict` (Today offering "Changed on two devices") |
+| `OpenlistReviewOffline` | `1` shows the Offline line under the lists, as when sync can't reach the network |
+| `OpenlistMicrophone` | `off` stands in for a microphone turned down: Voice shows "Openlist can't hear you" |
 | `OpenlistShowTray` | Shows its text in the tray, with Undo |
 | `OpenlistReviewMeetings` | The review calendar: `NO` leaves no calendar connected, `none` gives a connected calendar with nothing on it; otherwise the fixture's meetings |
 | `OpenlistCaptureText` | Types its text into the Capture sheet |

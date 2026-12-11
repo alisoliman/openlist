@@ -56,8 +56,8 @@ and **Show in Calendar**. A session planned now offers **Start**.
 
 When today's tasks have no time yet, a line under the schedule counts them and
 fits each into the next free slot, as **Find a Slot** does. Planning shows on the
-schedule as it lands. With no calendar connected, the schedule says so quietly and
-offers **Connect Calendars**, the same access Settings asks for.
+schedule as it lands. Before Openlist may read the calendar, the schedule shows
+**See your events next to your tasks** instead (below).
 
 On a wide window the schedule is a column beside the task groups. On a narrow
 window it folds to its now and next lines above the groups, and **Schedule**
@@ -89,8 +89,24 @@ current local time zone. Calendar week display follows Openlist’s existing
 **Week starts on** preference. Internally, weekday keys use Foundation’s numbering
 (Sunday = 1, Monday = 2, … Saturday = 7).
 
-Choose **Connect macOS calendars** in Settings → Planning, then select calendars
-from accounts already configured on the Mac. macOS presents its EventKit
+### Calendar not allowed yet
+
+Until Openlist may read the calendar, wherever its events would show says so
+(MacStates): four grey blocks, **See your events next to your tasks**, "Openlist
+reads busy time to plan around it. It never edits your calendars." and **Allow
+calendar**, which asks for access and then shows the calendar. On the Mac that's
+the Calendar page, in place of the week, and the Today schedule; on iPhone the
+Calendar page, in place of the days, and Today where its events go (⋯'s **Show
+events** and Settings › **Events on Today** hide it). Once access has been turned
+down, Allow calendar opens Privacy & Security › Calendars in System Settings (on
+iPhone, Openlist's page in Settings) instead. `ExternalCalendarSource.access`
+(allowed, not yet, denied) and `allow()` are the one path both platforms use.
+A review session's calendar is the fixture's, so it's allowed; to see the state,
+leave the copy with no calendar (Mac: `OpenlistReviewMeetings` = `NO` in its
+Info.plist; iPhone: `OpenlistReviewMeetings=NO`).
+
+Settings → Planning's **Connect macOS calendars** does the same and lets you
+select calendars from accounts already configured on the Mac. macOS presents its EventKit
 **full access** permission because that is the system permission that permits
 reading events. Openlist’s adapter only reads calendars and events: it has no
 external-event creation, edit, save, or deletion path.
