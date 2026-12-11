@@ -807,7 +807,7 @@ final class NextKeyHandler {
         announce(parts.joined(separator: ", "))
     }
 
-    /// The selection bar's count, as VoiceOver reads it there.
+    /// The select bar's count, as VoiceOver reads it there.
     private var selectedCount: String { "\(env.workbench.selectedVisibleIDs.count) selected" }
 
     /// Spoken at once over the last, so a held J reads only the row it

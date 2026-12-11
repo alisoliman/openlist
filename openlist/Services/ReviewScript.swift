@@ -219,14 +219,17 @@ enum ReviewScript {
     }
 
     /// "<x>,<y>[|<list title>|day:<n>]": the selected rows, or the focused
-    /// one, held up at that point as a drag lifts them, over the list or the
-    /// Calendar day n days from today; "off" lets them go.
+    /// one, held up at that point as a drag lifts them (or those already
+    /// held, moved there), over the list or the Calendar day n days from
+    /// today; "off" lets them go.
     static func lift(_ spec: String, env: AppEnvironment) {
         let workbench = env.workbench
         let pieces = spec.split(separator: "|", maxSplits: 1).map(String.init)
         let xy = (pieces.first ?? "").split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
         guard xy.count == 2 else { workbench.reviewLift = nil; return }
-        let ids = workbench.selectedVisibleIDs.isEmpty ? workbench.focusID.map { [$0] } ?? [] : workbench.selectedVisibleIDs
+        // What's held stays held as it moves, onto another page too.
+        let ids = workbench.reviewLift?.ids
+            ?? (workbench.selectedVisibleIDs.isEmpty ? workbench.focusID.map { [$0] } ?? [] : workbench.selectedVisibleIDs)
         guard !ids.isEmpty else { return }
         var lift = Workbench.ReviewLift(ids: ids, point: CGPoint(x: xy[0], y: xy[1]))
         if pieces.count > 1 {

@@ -159,7 +159,7 @@ struct NXTray: View {
         .padding(.leading, 18)
         .padding(.trailing, undoes || message.destination != nil ? 6 : 18)
         .onHover { workbench.holdTray($0, for: message.id) }
-        // Replaced by the selection bar under the pointer, it hears no exit.
+        // Replaced by the select bar under the pointer, it hears no exit.
         .onDisappear { workbench.holdTray(false, for: message.id) }
         .onAppear { undid = live }
         .onChange(of: live) { _, now in if current { undid = now } }

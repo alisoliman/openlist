@@ -1276,12 +1276,12 @@ spin(0.05)
 check([lamp, tickets, oldMonitor].allSatisfy { $0.listID == home.id }, "and Undo puts them back")
 // Dropped on a Calendar day: planned for it, a timed one keeping its time.
 workbench.dismissTray()
-let friday = calendar.date(byAdding: .day, value: 3, to: calendar.startOfDay(for: .now))!
+let dropDay = calendar.date(byAdding: .day, value: 3, to: calendar.startOfDay(for: .now))!
 store.setDueDate(calendar.date(bySettingHour: 9, minute: 30, second: 0, of: .now), includesTime: true, for: oldMonitor)
 workbench.selection = Set(picked)
 workbench.separateUndoStep()
-workbench.plan(picked, forDay: friday)
-check([lamp, tickets, oldMonitor].allSatisfy { $0.dueDate.map { calendar.isDate($0, inSameDayAs: friday) } == true }
+workbench.plan(picked, forDay: dropDay)
+check([lamp, tickets, oldMonitor].allSatisfy { $0.dueDate.map { calendar.isDate($0, inSameDayAs: dropDay) } == true }
       && oldMonitor.includesTime && calendar.component(.hour, from: oldMonitor.dueDate!) == 9 && !lamp.includesTime,
       "dropped on a Calendar day, they're planned for it, a timed one keeping its time")
 check(workbench.selection.isEmpty && workbench.tray?.undoable == true && workbench.tray?.text.hasPrefix("Moved to") == true,
@@ -1290,7 +1290,7 @@ workbench.undoLast()
 spin(0.05)
 check(lamp.dueDate == nil && tickets.dueDate == nil && oldMonitor.dueDate.map { calendar.isDateInToday($0) } == true,
       "Undo takes the day back")
-check(NXDayTarget.isOpen(.now, calendar: calendar) && NXDayTarget.isOpen(friday, calendar: calendar)
+check(NXDayTarget.isOpen(.now, calendar: calendar) && NXDayTarget.isOpen(dropDay, calendar: calendar)
       && !NXDayTarget.isOpen(calendar.date(byAdding: .day, value: -1, to: .now)!, calendar: calendar),
       "a day gone by takes no drop")
 // Flag and Delete act on the whole selection as one change.

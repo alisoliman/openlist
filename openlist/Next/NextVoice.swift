@@ -468,6 +468,12 @@ private struct NXVoiceFooter: View {
 
 /// The black listening pill: a waveform from the input level, the time
 /// rolling, how to stop the way it started, and Stop.
+extension NX {
+    /// The listening pill: black, and in dark mode the dock's #1C1C1E, so
+    /// it stands off a black window.
+    static let voicePill = dynamic(light: 0x000000, dark: 0x1C1C1E, increasedLight: 0x000000, increasedDark: 0x2A2A2D)
+}
+
 private struct NXVoicePill: View {
     @Environment(\.nextStyle) private var style
     let draft: NXVoiceDraft
@@ -494,10 +500,12 @@ private struct NXVoicePill: View {
         .padding(.leading, 20)
         .padding(.trailing, draft.isListening ? 8 : 20)
         .frame(height: 52)
-        .background(Color.black, in: Capsule())
+        .environment(\.colorScheme, .dark)
+        // Outside the dark scheme, so the pill follows the window's
+        // appearance: black, or the dock's raised grey on dark's black.
+        .background(NX.voicePill, in: Capsule())
         .overlay { Capsule().strokeBorder(.white.opacity(0.08), lineWidth: 1) }
         .shadow(color: .black.opacity(0.3), radius: 20, y: 14)
-        .environment(\.colorScheme, .dark)
         .animation(NXMotion.state(style), value: draft.isListening)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Listening")

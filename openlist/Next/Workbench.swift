@@ -73,7 +73,7 @@ final class Workbench {
         didSet {
             visibleRoute = navigator.route
             // A row that leaves the screen leaves the selection, so the
-            // selection bar never counts rows its buttons can't reach.
+            // select bar never counts rows its buttons can't reach.
             if !selection.isEmpty, !selection.isSubset(of: visibleIDs) { selection.formIntersection(visibleIDs) }
         }
     }
@@ -508,7 +508,7 @@ final class Workbench {
     // MARK: Targets
 
     /// The selected rows the current screen shows, in screen order: what the
-    /// selection bar counts and acts on.
+    /// select bar counts and acts on.
     var selectedVisibleIDs: [UUID] { visibleIDs.filter(selection.contains) }
 
     /// Selection, else the task the details card shows while it has the
