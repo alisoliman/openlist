@@ -29,8 +29,10 @@
 //  (more words typed into the open row, "↵" or "⇧↵" too), "paste
 //  <line>/<line>" (lines pasted into the open new-task row), "pastetext
 //  <line>/<line>" (lines pasted into the field being written, as Edit ▸
-//  Paste does, from a pasteboard of the script's own) and "newtask
-//  date|deadline|say" (the open row's date panel, or its Say it instead).
+//  Paste does, from a pasteboard of the script's own), "newtask
+//  date|deadline|say" (the open row's date panel, or its Say it instead)
+//  and "menubar open|close|add" or "menubar type <words>" (MacMenuBar's
+//  panel, its New task typed into and added).
 //
 
 #if DEBUG
@@ -184,6 +186,17 @@ enum ReviewScript {
                     } else {
                         let manager = target?.undoManager
                         if parts[0] == "undo" { manager?.undo() } else { manager?.redo() }
+                    }
+                case "menubar":
+                    // MacMenuBar's panel: "menubar open", "menubar close",
+                    // "menubar type <words>" into its New task, "menubar add".
+                    let pieces = argument.split(separator: " ", maxSplits: 1).map(String.init)
+                    switch pieces.first ?? "" {
+                    case "open": NXMenuBarItem.shared.openPanel()
+                    case "close": NXMenuBarItem.shared.closePanel()
+                    case "type": await NXMenuBarItem.shared.reviewType(pieces.count > 1 ? pieces[1] : "")
+                    case "add": NXMenuBarItem.shared.reviewAdd()
+                    default: break
                     }
                 case "toggle":
                     let kind = BlockKind.task.rawValue

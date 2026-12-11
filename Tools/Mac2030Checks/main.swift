@@ -1354,4 +1354,62 @@ undoManager.undo()
 spin(0.05)
 check(!landlord.isCompleted, "and Undo reopens it")
 
+// MARK: - The menu bar (MacMenuBar)
+
+check(NXMenuBarItem.timeLeft(artboardRound, at: .now) == "18:42", "during Focus the menu bar shows the time left: 18:42")
+func ringAlpha(_ image: NSImage, _ x: CGFloat, _ y: CGFloat) -> CGFloat {
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 60, pixelsHigh: 60, bitsPerSample: 8, samplesPerPixel: 4,
+                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+    image.draw(in: NSRect(x: 0, y: 0, width: 60, height: 60))
+    NSGraphicsContext.restoreGraphicsState()
+    return rep.colorAt(x: Int(x * 4), y: Int((15 - y) * 4))?.alphaComponent ?? 0
+}
+let menuRing = NXMenuBarItem.ringImage(fraction: 0.44)
+check(menuRing.isTemplate && menuRing.size == NSSize(width: 15, height: 15), "the item is a 15pt template the menu bar inks")
+check(ringAlpha(menuRing, 7.5, 13) > 0.5 && ringAlpha(menuRing, 9, 7.5) > 0.5 && ringAlpha(menuRing, 6, 7.5) < 0.1,
+      "the ring, its pie filled from twelve o'clock clockwise: the right of the centre at 44%, not the left")
+check(ringAlpha(NXMenuBarItem.ringImage(fraction: 0), 9, 7.5) < 0.1 && ringAlpha(NXMenuBarItem.ringImage(fraction: 1), 6, 7.5) > 0.5,
+      "empty at the day's start, full once Today is done")
+
+let soon = task("Draft the excellence proposal")
+soon.dueDate = Date.now.addingTimeInterval(3_600)
+soon.includesTime = day.isDate(soon.dueDate!, inSameDayAs: .now)
+soon.schedulingEstimateMinutes = 90
+for title in ["Book Lisbon flights", "Reply to Manar about the documents", "Ship OpenRay 0.9 notes", "Pair hallway Zigbee sensor",
+              "Water the plants", "Pay the electricity bill", "Order a new kettle"] {
+    let row = task(title)
+    row.dueDate = day.startOfDay(for: .now)
+}
+store.save()
+let allTasks = (try? store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil && $0.kindRaw == "task" }))) ?? []
+let emptySchedule = TodaySchedule(blocks: [], busy: [], now: .now, calendar: day, title: { _ in "" }, isDone: { _ in false })
+let panel = NXMenuBarContent.make(tasks: allTasks, lists: store.allLists(), sections: store.allSections(), schedule: emptySchedule,
+                                  workbench: workbench, now: .now)
+if soon.includesTime {
+    check(panel.upNext?.taskID == soon.id && panel.upNext?.minutes == 90 && panel.upNext?.eyebrow.hasPrefix("Next · ") == true,
+          "Up next is the next task with a time today, with how long it takes")
+    check(!panel.rows.contains { $0.id == soon.id }, "and isn't listed again among the rows")
+}
+check(panel.rows.count == NXMenuBarPanel.rowLimit && panel.more > 0 && panel.rows.allSatisfy { !$0.isCompleted },
+      "the panel lists Today's open rows up to its limit and counts the rest")
+check(panel.fraction >= 0 && panel.fraction < 1, "its ring is Today's progress")
+
+let menuBar = NXMenuBarItem.shared
+menuBar.install(env: paletteEnv, container: container)
+paletteEnv.settings.showsMenuBarExtra = true
+for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
+check(menuBar.isShown, "Show in menu bar puts the Today ring there")
+paletteEnv.settings.showsMenuBarExtra = false
+for _ in 0..<10 where menuBar.isShown { spin(0.1) }
+check(!menuBar.isShown, "and turning it off takes it away")
+paletteEnv.workbench.focus = NXFocus(taskID: soon.id, pomodoro: artboardRound, shrunk: true)
+for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
+check(menuBar.isShown, "Focus shrunk to the menu bar keeps it there, setting off or not")
+paletteEnv.workbench.focus = nil
+// A loaded runner can take a moment to deliver the change.
+for _ in 0..<10 where menuBar.isShown { spin(0.1) }
+check(!menuBar.isShown, "until Focus ends")
+
 print("✅ \(checks) Mac 2030 checks passed")

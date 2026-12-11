@@ -131,7 +131,10 @@ adding, `quick-add`,
 row, `move:<task title>|<typed>` for a move and its toast, `calendar-free` for
 the Calendar with no work under way, `focus:<task title>[|<m:ss>]` for Focus with its work recorded to 31:18
 (6:18 into round two) or to `<m:ss>`,
-`agent-review` for an agent's changes on Today, `voice[:fn|shortcut|window|review|added|denied|settings]`
+`agent-review` for an agent's changes on Today, `menubar[:focus]` for the
+menu bar's Today panel open under its item ([MacMenuBar](docs/MENU_BAR.md);
+`:focus` with Focus on Draft Q3 OKRs shrunk there, its time left beside the
+ring), `voice[:fn|shortcut|window|review|added|denied|settings]`
 for the voice card and pill (MacVoice: listening on the artboard's tasks as held
 fn, the voice shortcut or ⌥⌘R over the window, waiting for ↵, the toast, a
 denied microphone, or Settings with Hold fn to talk on, whose
@@ -153,9 +156,13 @@ and `voice drop <row>` for the voice card, `pane <name>` for a Settings pane,
 `new [<row title>|]<typed>` for the page's new-task row typed into, `row
 <typed>` for more typed into it, `paste <line>/<line>` for lines pasted into
 it, `pastetext <line>/<line>` for lines pasted into the field being
-written as Edit ▸ Paste does, or `newtask date|deadline|say` for the open
-row's date panel or its Say it instead
-(`openlist/Services/ReviewScript.swift`). Both apps
+written as Edit ▸ Paste does, `newtask date|deadline|say` for the open
+row's date panel or its Say it instead, or `menubar open|close|add` and
+`menubar type <words>` for the menu bar's panel and its New task
+(`openlist/Services/ReviewScript.swift`). Status items' windows can't be
+captured, so `OpenlistReviewMenuBarFrames=1` has a review session write the
+menu bar item as drawn, each time it's drawn, into `menubar-item/` in the
+app's temporary folder. Both apps
 open on the same library and moment: the Mac's review sample
 (`openlist/Services/SampleData.swift`) is the iPhone fixture's
 (`OpenlistiOS/Fixtures/PhoneFixture.swift`), so change them together, and

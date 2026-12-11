@@ -14,7 +14,7 @@ next date, and subtasks under an open task, which go with its card, are left
 out. Those the card set aside count again once **Review kept tasks** or a
 relaunch starts triage over. The widgets count as the sidebar does, subtasks
 under an open task left out, though they can't see what the card set aside in
-the window; the menu bar counts every open task owned by the system Inbox.
+the window.
 Standalone notes remain visible and do not inflate task counts.
 
 On the Mac the Inbox opens as the Openlist 2030 page (MacInbox): "3 captures
