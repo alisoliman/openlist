@@ -43,12 +43,11 @@ struct ListsScreen: View {
                     }
                 }
                 .padding(.top, 20)
-                HStack(spacing: 8) {
-                    OLChipLink(title: "Someday", symbol: "moon") { navigator.open(.find(Self.somedayQuery)) }
-                        .accessibilityIdentifier("lists.someday")
-                    // What's done, and at its end the archived lists.
-                    OLChipLink(title: "Done", symbol: "checkmark") { navigator.open(.find(Self.doneQuery)) }
-                        .accessibilityIdentifier("lists.done")
+                // Side by side, or one under the other when their words are
+                // too large for that, rather than breaking a word.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { chipLinks }
+                    VStack(alignment: .leading, spacing: 0) { chipLinks }
                 }
                 .padding(.horizontal, OLMetrics.contentInset)
                 .padding(.top, 14)
@@ -58,6 +57,16 @@ struct ListsScreen: View {
         .sheet(isPresented: $makesList) {
             NewListSheet(lists: library.lists) { navigator.open(.list($0.id)) }
         }
+    }
+
+    /// Someday and Done.
+    @ViewBuilder private var chipLinks: some View {
+        let navigator = env.navigator
+        OLChipLink(title: "Someday", symbol: "moon") { navigator.open(.find(Self.somedayQuery)) }
+            .accessibilityIdentifier("lists.someday")
+        // What's done, and at its end the archived lists.
+        OLChipLink(title: "Done", symbol: "checkmark") { navigator.open(.find(Self.doneQuery)) }
+            .accessibilityIdentifier("lists.done")
     }
 
     /// Someday's tasks: Find's "someday" (`Block.isSomeday`).
