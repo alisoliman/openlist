@@ -42,6 +42,8 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     private var clickMonitor: Any?
     /// Where the panel's top-right corner sits, kept as its rows come and go.
     private var anchor: NSPoint?
+    /// When it last closed (the real clock, as clicks keep it).
+    private var closedAt: Date?
 
     /// Hands the item the library at launch.
     func install(env: AppEnvironment, container: ModelContainer) {
@@ -206,7 +208,9 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     // MARK: The panel
 
     @objc private func togglePanel() {
-        if isPanelOpen { closePanel() } else { openPanel() }
+        // A click on the item that took the keyboard from the panel has
+        // just closed it; that click doesn't open it again.
+        if isPanelOpen || closedAt.map({ Date().timeIntervalSince($0) < 0.3 }) == true { closePanel() } else { openPanel() }
     }
 
     /// Opens the panel under the item, growing from it.
@@ -235,7 +239,9 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
         panel.setContentSize(size)
         panel.setFrameTopLeftPoint(NSPoint(x: anchor.x - size.width, y: anchor.y))
         presentation.shown = false
-        presentation.growsFrom = UnitPoint(x: min(1, max(0, (itemFrame.midX - (anchor.x - size.width)) / max(1, size.width))), y: 0)
+        // From the item, as a point of the card inside the window's margins.
+        let cardLeft = anchor.x - margin - NXMenuBarPanel.width
+        presentation.growsFrom = UnitPoint(x: min(1, max(0, (itemFrame.midX - cardLeft) / NXMenuBarPanel.width)), y: 0)
         button.highlight(true)
         panel.makeKeyAndOrderFront(nil)
         DispatchQueue.main.async { [weak self] in
@@ -256,6 +262,7 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
         clickMonitor = nil
         item?.button?.highlight(false)
         guard let panel, panel.isVisible else { return }
+        closedAt = Date()
         guard animated, let env else {
             presentation.shown = false
             return panel.orderOut(nil)
@@ -444,6 +451,8 @@ struct NXMenuBarPanel: View {
     static let topMargin: CGFloat = 0
     /// Today's rows it lists at most; the rest are a line that opens Today.
     static let rowLimit = 6
+    /// The card's width, as drawn.
+    static let width: CGFloat = 340
 
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -512,7 +521,7 @@ struct NXMenuBarPanel: View {
                 .padding(EdgeInsets(top: 8, leading: 4, bottom: 0, trailing: 4))
         }
         .padding(EdgeInsets(top: 14, leading: 10, bottom: 10, trailing: 10))
-        .frame(width: 340, alignment: .leading)
+        .frame(width: Self.width, alignment: .leading)
         .background {
             let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
             ZStack {
