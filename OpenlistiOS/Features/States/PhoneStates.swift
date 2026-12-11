@@ -249,6 +249,8 @@ struct PhoneConflictSheet: View {
         OLFittedSheet {
             VStack(alignment: .leading, spacing: 0) {
                 OLSheetTitle(SyncConflictWords.title)
+                    .onAppear { env.navigator.conflictSheetIsUp = true }
+                    .onDisappear { env.navigator.conflictSheetIsUp = false }
                     .padding(.top, 30)
                 VStack(spacing: 10) {
                     ForEach(conflict.sides, id: \.self) { side in
@@ -388,9 +390,25 @@ struct OfferSyncConflict: ViewModifier {
         // Once whatever is opening has settled.
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
-            guard isShown, env.navigator.conflict == nil, env.navigator.isQuiet else { return }
-            env.navigator.conflict = conflict.id
+            let navigator = env.navigator
+            // Not over the navigator's own layers, nor over a sheet a page
+            // presents itself (a task's Flag and labels, Repeat, Plan at).
+            guard isShown, navigator.conflict == nil, navigator.isQuiet, !Self.windowIsCovered else { return }
+            navigator.conflict = conflict.id
+            // A presentation that couldn't happen gives the offer back, so a
+            // later one can.
+            try? await Task.sleep(for: .milliseconds(1_200))
+            if navigator.conflict == conflict.id, !navigator.conflictSheetIsUp { navigator.conflict = nil }
         }
+    }
+
+    /// Whether anything is presented over the key window's root: any sheet
+    /// or cover, the navigator's or a page's own.
+    static var windowIsCovered: Bool {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .contains { $0.isKeyWindow && $0.rootViewController?.presentedViewController != nil }
     }
 }
 

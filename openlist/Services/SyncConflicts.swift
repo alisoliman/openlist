@@ -229,7 +229,7 @@ final class SyncConflictLog {
         self.isWatching = isWatching
         self.fileURL = fileURL
         self.store = store
-        since = Date()
+        since = now
         if let fileURL, let data = try? Data(contentsOf: fileURL), let saved = try? JSONDecoder().decode(Saved.self, from: data) {
             if store == nil || saved.store == store {
                 conflicts = saved.conflicts
@@ -339,6 +339,17 @@ final class SyncConflictLog {
     /// Returns the conflicts it found.
     @discardableResult
     func readHistory(_ container: ModelContainer, now: Date = .now) -> [SyncConflict] {
+        // Nothing watched, as after most saves once they've gone up and
+        // through a whole first sync: no import can write over anything. Read
+        // on from now next time, rather than fetch what's passed.
+        guard !pending.isEmpty else {
+            if token != nil {
+                token = nil
+                since = Date()
+                persist()
+            }
+            return []
+        }
         let context = ModelContext(container)
         context.autosaveEnabled = false
         var descriptor = HistoryDescriptor<DefaultHistoryTransaction>()
@@ -361,19 +372,25 @@ final class SyncConflictLog {
             return []
         }
         guard !transactions.isEmpty else { return [] }
+        // The tasks watched, in one fetch, by their store identifiers: an
+        // import's changes are looked up, not fetched one by one.
+        let watched = Array(pending.keys)
+        let tasks = (try? context.fetch(FetchDescriptor<Block>(predicate: #Predicate { watched.contains($0.id) }))) ?? []
+        let byIdentifier = Dictionary(tasks.map { ($0.persistentModelID, $0) }, uniquingKeysWith: { first, _ in first })
         var found: [SyncConflict] = []
+        var changed = false
         for transaction in transactions {
             token = transaction.token
             guard transaction.author == Self.importAuthor, !pending.isEmpty else { continue }
             for change in transaction.changes {
                 guard case let .update(update) = change,
                       let identifier = (update as? DefaultHistoryUpdate<Block>)?.changedPersistentIdentifier,
-                      let task = try? context.fetch(FetchDescriptor<Block>(
-                          predicate: #Predicate { $0.persistentModelID == identifier })).first,
+                      let task = byIdentifier[identifier],
                       let mine = pending[task.id],
                       // An edit made after the import wasn't written over.
                       mine.at <= transaction.timestamp else { continue }
                 pending.removeValue(forKey: task.id)
+                changed = true
                 let theirs = TaskVersion(task, device: task.lastEditDevice, at: task.lastEditAt ?? transaction.timestamp)
                 guard !theirs.sameContent(as: mine), !task.isTrashed, !task.isCompleted else { continue }
                 let conflict = SyncConflict(taskID: task.id, local: mine, remote: theirs, detectedAt: now)
@@ -383,7 +400,9 @@ final class SyncConflictLog {
             }
         }
         prune(now: now)
-        persist()
+        // Written when what's watched or found changed; the token alone
+        // isn't, as reading again from an older one finds nothing twice.
+        if changed { persist() }
         return found
     }
 

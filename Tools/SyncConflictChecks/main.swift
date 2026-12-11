@@ -102,6 +102,7 @@ import SwiftData
         try keepBothCopiesStepsLabelsAndSource(in: folder.appendingPathComponent("copy"))
         try keepBothKeepsTheConflictWhenItCant(in: folder.appendingPathComponent("copy-fails"))
         try aDeadlineClashIsAConflict(in: folder.appendingPathComponent("deadline"))
+        try aLargeImportReadsQuickly(in: folder.appendingPathComponent("large"))
         try words()
         print("Sync conflict checks passed (\(count) checks)")
     }
@@ -469,6 +470,43 @@ import SwiftData
         check(found.count == 1 && found[0].local.deadline == day.addingTimeInterval(4 * 86_400),
               "A deadline written over is a conflict, with this Mac's deadline kept")
         check(SyncConflictWords.day(found[0].local, now: Date()).contains("Due"), "The version says its deadline")
+    }
+
+    /// A library of 3,000 tasks: a save with nothing watched reads no
+    /// history at all, and an import changing every task, over one edit
+    /// watched, is read in one fetch of the tasks watched.
+    @MainActor static func aLargeImportReadsQuickly(in folder: URL) throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let mac = try Device("Mac", in: folder)
+        let inbox = mac.store.inboxList()!.id
+        var ids: [UUID] = []
+        for index in 0..<3_000 {
+            let task = Block(kind: .task, text: "Task \(index)", listID: inbox, sortIndex: Double(index))
+            mac.store.context.insert(task)
+            ids.append(task.id)
+        }
+        mac.store.save()
+        mac.exported()
+        var start = Date()
+        for _ in 0..<100 { mac.log.readHistory(mac.container) }
+        let idle = Date().timeIntervalSince(start) / 100
+        check(idle < 0.002, "With nothing watched, a remote change reads no history (\(Int(idle * 1_000_000)) µs a read)")
+        tick()
+        mac.store.setText("Mine", for: mac.task(ids[1_500])!)
+        mac.store.save()
+        tick()
+        let importer = ModelContext(mac.container)
+        importer.author = SyncConflictLog.importAuthor
+        for task in try importer.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.kindRaw == "task" })) {
+            task.text += " (imported)"
+        }
+        try importer.save()
+        start = Date()
+        let found = mac.log.readHistory(mac.container)
+        let read = Date().timeIntervalSince(start)
+        print("An import of 3,000 changed tasks over one watched edit read in \(Int(read * 1_000)) ms")
+        check(found.count == 1 && found[0].local.title == "Mine", "The one edit written over is found among 3,000 changes")
+        check(read < 2, "…in under two seconds on a loaded Mac (\(Int(read * 1_000)) ms)")
     }
 
     @MainActor static func syncDeadline(_ id: UUID, from: Device, to: Device) throws {

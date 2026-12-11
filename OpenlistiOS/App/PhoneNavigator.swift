@@ -47,6 +47,9 @@ final class PhoneNavigator {
     /// "Changed on two devices", offered as Today or its task shows: the
     /// conflict's ID (`SyncConflict.ID`).
     var conflict: UUID?
+    /// The conflict's sheet is on screen: an offer that never got there is
+    /// given back (`OfferSyncConflict`).
+    @ObservationIgnored var conflictSheetIsUp = false
     /// Voice found the microphone turned down as it asked: "Openlist can't
     /// hear you" shows once Voice has gone.
     @ObservationIgnored var micOffAfterVoice: CaptureRequest?
