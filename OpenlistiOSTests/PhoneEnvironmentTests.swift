@@ -95,10 +95,12 @@ struct PhoneEnvironmentTests {
                 "Tomorrow plans the task for tomorrow at the same time, which reminds")
         await phone.env.handleTaskNotification(response(.done, occurrence: UUID()))
         #expect(!task.isCompleted, "a button on an occurrence that has moved on leaves the task alone")
-        #expect(deadlines.notices["\(DeadlineNotice.prefix)\(task.id.uuidString)"] != nil, "(its deadline's notice set)")
+        // The fixture's other deadlines have notices of their own.
+        let notice = "\(DeadlineNotice.prefix)\(task.id.uuidString)"
+        #expect(deadlines.notices[notice] != nil, "(its deadline's notice set)")
         await phone.env.handleTaskNotification(response(.done))
         #expect(task.isCompleted, "Done completes it at once")
-        #expect(deadlines.notices.isEmpty && reminders.requests[task.id] == nil,
+        #expect(deadlines.notices[notice] == nil && reminders.requests[task.id] == nil,
                 "and its deadline notice and reminder are gone from the OS by the time the handler returns")
         #expect(NotificationService.categories.map(\.identifier).sorted()
                 == [TaskNotificationCategory.deadline, TaskNotificationCategory.reminder, TaskNotificationCategory.eveningReminder].sorted(),
