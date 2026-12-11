@@ -1370,6 +1370,8 @@ let runningRound = Pomodoro.at(recorded: 31 * 60 + 18, running: true, breakSince
 check(NXMenuBarItem.ticks(NXFocus(taskID: UUID(), pomodoro: runningRound), at: .now)
       && !NXMenuBarItem.ticks(NXFocus(taskID: UUID(), pomodoro: artboardRound), at: .now) && !NXMenuBarItem.ticks(nil, at: .now),
       "its clock ticks each second only while Focus runs, not while it's paused")
+check(!NXMenuBarItem.ticks(NXFocus(taskID: UUID(), pomodoro: allRun), at: .now),
+      "nor once its rounds have run down to 0:00")
 func ringAlpha(_ image: NSImage, _ x: CGFloat, _ y: CGFloat) -> CGFloat {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 60, pixelsHigh: 60, bitsPerSample: 8, samplesPerPixel: 4,
                                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!

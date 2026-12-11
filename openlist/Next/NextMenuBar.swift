@@ -108,6 +108,11 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
                     // Work stopped or done from elsewhere ends Focus here too.
                     workbench.checkFocus()
                     self.draw()
+                    // A round run down to 0:00 with nothing changed yet stops here.
+                    if !Self.ticks(workbench.focus, at: .now) {
+                        self.ticker?.invalidate()
+                        self.ticker = nil
+                    }
                 }
             }
             ticker.tolerance = 0.1
