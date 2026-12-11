@@ -29,6 +29,34 @@ struct FirstsTests {
         #expect(!PhoneEnvironment.isNewLibrary(new.store), "A list made isn't a new library")
     }
 
+    /// Signed in to iCloud on a new device or after a reinstall, the
+    /// library may be on its way: First launch waits for the first import,
+    /// shows if it brings nothing, never if it brings the library, and goes
+    /// if the library arrives while it's up.
+    @Test func firstLaunchWaitsForICloudsFirstImport() throws {
+        let pending = try TestPhone(bootstrap: false)
+        pending.store.bootstrap()
+        pending.env.settleWelcome(awaitingImport: true)
+        #expect(!pending.env.showsWelcome && !pending.env.settings.hasWelcomed, "Nothing decided while the import is pending")
+        pending.env.settleWelcome(awaitingImport: false)
+        #expect(pending.env.showsWelcome, "The import brought nothing: a new library")
+
+        let restored = try TestPhone(bootstrap: false)
+        restored.store.bootstrap()
+        restored.env.settleWelcome(awaitingImport: true)
+        _ = restored.store.createList(title: "Garden")
+        restored.env.settleWelcome(awaitingImport: false)
+        #expect(!restored.env.showsWelcome && restored.env.settings.hasWelcomed, "The import brought the library")
+        restored.env.settleWelcome(awaitingImport: false)
+        #expect(!restored.env.showsWelcome, "Nor later")
+
+        let arriving = try TestPhone()
+        #expect(arriving.env.showsWelcome, "No iCloud: decided at once")
+        _ = arriving.store.createList(title: "Garden")
+        arriving.env.refreshAfterRemoteChange()
+        #expect(!arriving.env.showsWelcome && arriving.env.settings.hasWelcomed, "The library arriving puts it away")
+    }
+
     // MARK: New list
 
     @Test func newListSuggestsAColourNoListWearsAndMakesItInThePickedOne() throws {
@@ -46,6 +74,12 @@ struct FirstsTests {
         #expect(inside.parentListID == garden.id && inside.accent == .brown)
         phone.env.tray.performAction()
         #expect(phone.list("Seeds") == nil, "Undo takes a list just made back out")
+        let inherited = try #require(phone.env.actions.createList(named: "Bulbs", under: garden))
+        #expect(inherited.accent == .pink, "Without a pick, a list inside wears its parent's colour")
+
+        // A parent in a colour that isn't one of the eight keeps it picked, first.
+        #expect(NewListSheet.offeredColours(starting: .red) == [.red] + NewListSheet.colours)
+        #expect(NewListSheet.offeredColours(starting: .green) == NewListSheet.colours)
     }
 
     // MARK: All done
@@ -89,6 +123,33 @@ struct FirstsTests {
         #expect(SharedCapture.title(words: "the bit about defaults", pageTitle: "Designing calm software", hasLink: true)
             == "the bit about defaults", "Words chosen are the task")
         #expect(SharedCapture.title(words: "Buy milk", pageTitle: nil, hasLink: false) == "Buy milk")
+    }
+
+    /// A share leaves the queue only once its task is saved: one that
+    /// couldn't be waits for the next time, and is filed then, once.
+    @Test func aShareStaysQueuedUntilItsTaskIsSaved() throws {
+        var failing = false
+        let phone = try TestPhone(seeded: true, commitContext: { context in
+            if failing { throw CocoaError(.fileWriteNoPermission) }
+            try context.save()
+        })
+        let container = FileManager.default.temporaryDirectory.appendingPathComponent("SharedCaptures-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: container) }
+        let share = SharedCapture(text: "Read: Designing calm software", url: URL(string: "https://essays.example.com/calm-software"))
+        try SharedCaptures.append([share, SharedCapture(text: "  ")], container: container)
+        failing = true
+        phone.env.takeSharedCaptures(container: container)
+        #expect(phone.task("Read: Designing calm software") == nil)
+        #expect(SharedCaptures.pending(container: container).map(\.id) == [share.id],
+                "Unsaved, it stays; one with nothing to file goes")
+        failing = false
+        phone.env.takeSharedCaptures(container: container)
+        #expect(phone.task("Read: Designing calm software") != nil)
+        #expect(SharedCaptures.pending(container: container).isEmpty, "Saved, it's out of the queue")
+        phone.env.takeSharedCaptures(container: container)
+        let inbox = try #require(phone.store.inboxList())
+        #expect(phone.store.blocks(inList: inbox.id).count { $0.text == "Read: Designing calm software" } == 1, "Filed once")
     }
 
     @Test func aShareGoesToTheListAndDayItsChipsChose() throws {

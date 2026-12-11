@@ -525,7 +525,8 @@ final class PhoneActions {
                 return nil
             }
             store.rename(child, to: name)
-            if let accent, accent != child.accent { store.setAppearance(icon: nil, accent: accent, for: child) }
+            let colour = accent ?? parent.accent
+            if colour != child.accent { store.setAppearance(icon: nil, accent: colour, for: child) }
             list = child
         } else {
             let colour = accent ?? NewListSheet.suggestedColour(besides: store.allLists(includeArchived: true))

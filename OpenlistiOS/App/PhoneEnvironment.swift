@@ -307,7 +307,8 @@ final class PhoneEnvironment {
         }
         store.refreshAllReminders()
         navigator.inboxListID = store.inboxList()?.id
-        welcomeIfNew()
+        settleWelcome()
+        watchFirstImportForWelcome()
         sync.checkAccount()
         if sync.state.isEnabled { platform.registerForRemoteNotifications() }
         // A pinned clock stops the calendar's own ticks, which read the system clock.
@@ -339,16 +340,35 @@ final class PhoneEnvironment {
         notify(.bootstrapped)
     }
 
-    /// First launch (`PhoneWelcome`) once, on a library that's new on this
-    /// device: nothing in it but the Inbox. An iCloud import on its way
-    /// lands under it, so Start opens on what came. A library that already
-    /// holds something never needs it, then or later.
-    private func welcomeIfNew() {
+    /// First launch (`PhoneWelcome`) once, on a library that's new: nothing
+    /// in it but the Inbox. Not while iCloud's first import may still bring
+    /// the library in (a new device, a reinstall): that's decided once the
+    /// import has finished, or at once with iCloud off or unavailable. A
+    /// library that holds something never needs it, then or later, and
+    /// lists or tasks arriving while it's up put it away. `awaitingImport`
+    /// stands in for the sync state's, for tests.
+    func settleWelcome(awaitingImport: Bool? = nil) {
         guard !settings.hasWelcomed else { return }
-        if Self.isNewLibrary(store) {
-            showsWelcome = true
-        } else {
+        guard Self.isNewLibrary(store) else {
             settings.hasWelcomed = true
+            showsWelcome = false
+            return
+        }
+        guard !(awaitingImport ?? sync.state.isAwaitingFirstImport) else { return }
+        showsWelcome = true
+    }
+
+    /// Settles First launch again each time the first import's state turns,
+    /// until it's had its turn.
+    private func watchFirstImportForWelcome() {
+        guard !settings.hasWelcomed else { return }
+        withObservationTracking {
+            _ = sync.state.isAwaitingFirstImport
+        } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.settleWelcome()
+                self?.watchFirstImportForWelcome()
+            }
         }
     }
 
@@ -450,6 +470,8 @@ final class PhoneEnvironment {
         store.prepareForSync()
         // A synced Inbox from another device can win the merge and take over.
         navigator.inboxListID = store.inboxList()?.id
+        // The library arriving puts First launch away, for good.
+        settleWelcome()
         calendar.storeDidChange(now: clock.now)
         widgetPublisher.refreshNow(now: clock.now)
         let shown = navigator.visibleRoute
@@ -505,15 +527,17 @@ final class PhoneEnvironment {
     /// chip chose, else the one an `@` in the words names, else the Inbox;
     /// on the day its chip chose (a day typed in the words wins over the
     /// chip's Someday), with labels and the rest from the words, and the
-    /// page kept as where it came from. One tray, with Undo, says it. A
-    /// share that couldn't be saved waits for the next time.
+    /// page kept as where it came from. One tray, with Undo, says it. Each
+    /// share leaves the queue only once its task is saved, so one that
+    /// couldn't be, or wasn't reached before the app was ended, waits for
+    /// the next time.
     func takeSharedCaptures(container: URL? = AppGroup.containerURL) {
-        let shared = SharedCaptures.takeAll(container: container)
+        let shared = SharedCaptures.pending(container: container)
         guard !shared.isEmpty else { return }
         let open = store.allLists().filter { !$0.isEffectivelyArchived }
         let lists = open.map { ($0.id, $0.displayTitle) }
         let calendar = settings.calendar
-        var saved: [Block] = [], unsaved: [SharedCapture] = []
+        var saved: [Block] = []
         for capture in shared {
             // An older share has its link only as the note.
             let link = capture.url ?? URL(string: capture.note.trimmingCharacters(in: .whitespacesAndNewlines))
@@ -527,16 +551,18 @@ final class PhoneEnvironment {
                 .snapshot(parse, defaultDay: nil, calendar: calendar)
             if !words.isEmpty, capture.note != link?.absoluteString { snapshot.note = capture.note }
             snapshot.source = .shareSheet(title: capture.pageTitle, url: link)
-            guard !snapshot.title.isEmpty else { continue }
-            let chosen = capture.listID.flatMap { id in open.first { $0.id == id }?.id }
-            do {
-                saved.append(try store.saveCapture(snapshot, destinationID: chosen ?? parse.listID ?? store.inboxList()?.id,
-                                                   calendar: calendar))
-            } catch {
-                unsaved.append(capture)
+            // One with nothing to file goes; one that couldn't be saved stays.
+            guard !snapshot.title.isEmpty else {
+                try? SharedCaptures.remove([capture.id], container: container)
+                continue
             }
+            let chosen = capture.listID.flatMap { id in open.first { $0.id == id }?.id }
+            guard let task = try? store.saveCapture(snapshot, destinationID: chosen ?? parse.listID ?? store.inboxList()?.id,
+                                                   calendar: calendar) else { continue }
+            saved.append(task)
+            // Saved: out of the queue now, not before.
+            try? SharedCaptures.remove([capture.id], container: container)
         }
-        if !unsaved.isEmpty { try? SharedCaptures.append(unsaved, container: container) }
         actions.reportCapture(saved)
     }
 

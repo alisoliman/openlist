@@ -347,11 +347,12 @@ struct TodayTasks {
         return TodayTasks(tasks: tasks, now: tomorrow, calendar: calendar).openCount
     }
 
-    /// Whether the last of `done` was finished just now: All done's ring
-    /// fills only as the day's last task finishes (PhoneAllDone), and shows
-    /// full on a day opened already done.
-    static func finishedJustNow(_ done: [Block], now: Date) -> Bool {
-        guard let last = done.compactMap(\.completedAt).max() else { return false }
+    /// Whether the latest of the day's completions, `finished`, was just
+    /// now: All done's ring fills only as the day's last task finishes
+    /// (PhoneAllDone), a repeat's that went on to its next day included, and
+    /// shows full on a day opened already done.
+    static func finishedJustNow(_ finished: [Date], now: Date) -> Bool {
+        guard let last = finished.max() else { return false }
         return abs(now.timeIntervalSince(last)) < 15
     }
 

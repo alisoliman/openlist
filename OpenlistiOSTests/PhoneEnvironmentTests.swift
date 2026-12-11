@@ -50,7 +50,7 @@ struct PhoneEnvironmentTests {
         #expect(pass.listID == phone.list("Weekend in Kyoto")?.id && phone.store.labels(for: pass).map(\.name) == ["travel"])
         #expect(phone.task("https://example.com/onsen")?.listID == inbox.id, "A link alone goes by its address")
         #expect(phone.store.blocks(inList: inbox.id).count == before + 2)
-        #expect(SharedCaptures.takeAll(container: container).isEmpty, "Each share is filed once")
+        #expect(SharedCaptures.pending(container: container).isEmpty, "Each share is filed once")
         phone.env.takeSharedCaptures(container: container)
         #expect(phone.store.blocks(inList: inbox.id).count == before + 2)
         phone.env.actions.undoLatest()

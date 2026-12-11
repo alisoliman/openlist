@@ -317,7 +317,10 @@ struct ListPageScreen: View {
             }
             .pickerStyle(.menu)
             if !list.isSystemInbox {
-                Button("New list inside", systemImage: "plus.square.on.square") { makesChild = true }
+                // An archived list takes no new lists inside it.
+                if !list.isEffectivelyArchived {
+                    Button("New list inside", systemImage: "plus.square.on.square") { makesChild = true }
+                }
                 Divider()
                 // Gone to Trash, its page goes back to where it came from.
                 ListMenuItems(list: list) { env.navigator.pop() }

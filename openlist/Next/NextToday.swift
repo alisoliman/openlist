@@ -35,6 +35,10 @@ struct NXTodayModel {
     var lines: [NXTodayLine] = []
     /// Tonight's, at the end.
     var tonight: [NXTodayLine] = []
+    /// Everything done today that was Today's, Tonight's included, whatever
+    /// View ▸ Show Done Today or the flagged filter leave in the run: All
+    /// done's "Done today · N" (PhoneAllDone), as `progress.done` counts it.
+    var doneToday: [NXTodayLine] = []
     var progress: (done: Int, total: Int) = (0, 0)
     /// Today's open tasks with no time, which the schedule offers to fit.
     var toPlan: [UUID] = []
@@ -64,6 +68,7 @@ struct NXTodayModel {
             TodayTasks.belongsOnToday(task, today: start, now: now, calendar: calendar)
         }
         var main = today.main, tonight = today.tonight, after: [Block] = []
+        let done = today.doneToday.sorted { (position[$0.id] ?? .max) < (position[$1.id] ?? .max) }
         if !hidesDone {
             for task in today.doneToday {
                 if task.isEvening, let due = task.dueDate, calendar.isDate(due, inSameDayAs: now) {
@@ -99,7 +104,7 @@ struct NXTodayModel {
             }
         }
         let progress = NXTodayProgress.of(today)
-        return NXTodayModel(lines: lines(main + after), tonight: lines(tonight), progress: progress,
+        return NXTodayModel(lines: lines(main + after), tonight: lines(tonight), doneToday: lines(done), progress: progress,
                             toPlan: toPlan(today, workbench: workbench, now: now), late: late(today, now: now))
     }
 
@@ -534,15 +539,16 @@ private struct NXTodayRuns: View {
                                tomorrow: TodayTasks.tomorrowCount(in: library.tasks, now: now),
                                // Just finished, its ring fills; a day opened
                                // already done shows it full.
-                               fills: TodayTasks.finishedJustNow(library.tasks, now: .now))
+                               fills: TodayTasks.finishedJustNow(model.doneToday.compactMap(\.task.completedAt), now: now))
                     .padding(.top, 72)
                     // Once the rows have folded away, so nothing's drawn over them.
                     .transition(.asymmetric(insertion: .opacity.animation(NXMotion.state(style).delay(0.25)),
                                             removal: .opacity))
-                let done = model.lines + model.tonight
-                if !done.isEmpty {
-                    NXTodayDoneFold(count: done.count, open: $showsDone) {
-                        rows(done, card: nil, atTop: false)
+                // All of the day's done tasks, whatever Show Done Today or
+                // the flagged filter leave in the run.
+                if !model.doneToday.isEmpty {
+                    NXTodayDoneFold(count: model.doneToday.count, open: $showsDone) {
+                        rows(model.doneToday, card: nil, atTop: false)
                     }
                     .padding(.top, 56)
                     .transition(.asymmetric(insertion: .opacity.animation(NXMotion.state(style).delay(0.25)),

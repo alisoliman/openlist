@@ -1160,9 +1160,11 @@ do {
           == TodayTasks(tasks: all, now: at(1, 0), calendar: calendar).openCount
           && TodayTasks.tomorrowCount(in: [ahead, tomorrowEvening, nextWeek, someday, doneDue], now: now, calendar: calendar) == 3,
           "Tomorrow counts what its Today will hold: the flights, the camera and the visa forms' deadline")
-    check(TodayTasks.finishedJustNow([doneDue], now: at(0, 9, 0)) && !TodayTasks.finishedJustNow([doneDue], now: at(0, 10))
-          && !TodayTasks.finishedJustNow([ahead], now: now),
-          "All done's ring fills only as the last task finishes, not on a day opened already done")
+    let finished = [doneDue].compactMap(\.completedAt)
+    check(TodayTasks.finishedJustNow(finished, now: at(0, 9, 0)) && !TodayTasks.finishedJustNow(finished, now: at(0, 10))
+          && !TodayTasks.finishedJustNow([], now: now)
+          && TodayTasks.finishedJustNow(finished + [at(0, 10)], now: at(0, 10, 0)),
+          "All done's ring fills only as the last task finishes, a repeat's gone to its next day too, not on a day opened done")
 
     let agenda = TodayAgenda(tasks: [movedOn, missed, tonightDue, somedayDue, ahead, doneDue], now: now)
     check(titles(agenda.planned) == titles([movedOn, missed, somedayDue]) && titles(agenda.tonight) == titles([tonightDue]),
@@ -1403,8 +1405,17 @@ do {
     defer { try? FileManager.default.removeItem(at: container) }
     try SharedCaptures.append([SharedCapture(text: "Read the guide", url: URL(string: "https://example.com/guide"), pageTitle: "Guide")],
                               container: container)
-    let taken = SharedCaptures.takeAll(container: container)
+    let taken = SharedCaptures.pending(container: container)
     check(taken.first?.url?.absoluteString == "https://example.com/guide" && taken.first?.pageTitle == "Guide", "a share carries its page")
+    // Read, it stays queued until filed; filed, it's taken out, and the
+    // file with it once empty, a share added meanwhile kept.
+    let later = SharedCapture(text: "Shared meanwhile")
+    try SharedCaptures.append([later], container: container)
+    try SharedCaptures.remove(Set(taken.map(\.id)), container: container)
+    check(SharedCaptures.pending(container: container).map(\.id) == [later.id], "filing takes out only what was filed")
+    try SharedCaptures.remove([later.id], container: container)
+    check(SharedCaptures.pending(container: container).isEmpty
+          && !FileManager.default.fileExists(atPath: SharedCaptures.url(in: container)!.path), "the queue's file goes once empty")
 }
 
 do {

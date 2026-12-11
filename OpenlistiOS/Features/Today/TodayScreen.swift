@@ -290,7 +290,8 @@ private struct TodayPage: View {
                              tomorrowCount: TodayTasks.tomorrowCount(in: outline.map(\.block), now: now, calendar: calendar),
                              // Just finished, its ring fills; a day opened
                              // already done shows it full.
-                             fills: TodayTasks.finishedJustNow(rows.doneToday.map(\.block), now: env.clock.now)) {
+                             fills: TodayTasks.finishedJustNow(rows.doneToday.compactMap(\.block.completedAt)
+                                                                 + additional.map(\.date), now: env.clock.now)) {
                     navigator.openTimeline(on: calendar.date(byAdding: .day, value: 1, to: day))
                 }
                 // In the middle of the room left on the page, as drawn,

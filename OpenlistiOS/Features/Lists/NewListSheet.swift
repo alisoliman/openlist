@@ -34,10 +34,22 @@ struct NewListSheet: View {
     /// and the ink is the Inbox's, so violet takes its place.
     static let colours: [ListAccent] = [.indigo, .orange, .green, .pink, .brown, .blue, .graphite, .violet]
 
+    /// The rings on offer: the eight, and first among them a list inside
+    /// another's own colour when it's none of them (red, amber or teal), so
+    /// it starts picked as it is.
+    private let offered: [ListAccent]
+
     init(parent: TaskList? = nil, lists: [TaskList], created: @escaping (TaskList) -> Void) {
         self.parent = parent
         self.created = created
-        _accent = State(initialValue: parent?.accent ?? Self.suggestedColour(besides: lists))
+        let accent = parent?.accent ?? Self.suggestedColour(besides: lists)
+        _accent = State(initialValue: accent)
+        offered = Self.offeredColours(starting: accent)
+    }
+
+    /// The eight, after `accent` when it isn't one of them.
+    static func offeredColours(starting accent: ListAccent) -> [ListAccent] {
+        colours.contains(accent) ? colours : [accent] + colours
     }
 
     /// The first of the sheet's colours no list wears yet, in the order a
@@ -137,7 +149,7 @@ struct NewListSheet: View {
     /// picked one ringed in ink, the ring sliding to a new pick.
     private var colours: some View {
         HStack(spacing: 0) {
-            ForEach(Self.colours) { colour in
+            ForEach(offered) { colour in
                 let isOn = colour == accent
                 Button {
                     withAnimation(style.fading(OLStyle.snappy)) { accent = colour }
@@ -167,9 +179,12 @@ struct NewListSheet: View {
 
     @Namespace private var picks
 
+    /// Makes the list and opens it. One that can't be made puts the sheet
+    /// away too, so the tray or notice saying why isn't hidden behind it.
     private func create() {
-        guard !trimmed.isEmpty, let list = env.actions.createList(named: trimmed, under: parent, accent: accent) else { return }
+        guard !trimmed.isEmpty else { return }
+        let list = env.actions.createList(named: trimmed, under: parent, accent: accent)
         dismiss()
-        created(list)
+        if let list { created(list) }
     }
 }
