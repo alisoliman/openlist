@@ -12,7 +12,8 @@ import XCTest
 /// is in the runner's environment, as the gallery is: it allows
 /// notifications through SpringBoard's prompt and drives its banners.
 /// `OPENLIST_CAPTURE_DIR` keeps each screenshot; `OPENLIST_CAPTURE_APPEARANCE`
-/// sets the system's appearance and the app's.
+/// sets the system's appearance and the app's, `OPENLIST_CAPTURE_CONTENT_SIZE`
+/// the app's text size.
 @MainActor
 final class NotificationCaptureUITests: XCTestCase {
     private var runner: [String: String] { ProcessInfo.processInfo.environment }
@@ -65,6 +66,10 @@ final class NotificationCaptureUITests: XCTestCase {
         let app = XCUIApplication.reviewSession(now: nil, environment: ["OpenlistReviewNotify": spec])
         if let appearance = runner["OPENLIST_CAPTURE_APPEARANCE"], !appearance.isEmpty {
             app.launchArguments += ["-settings.appearance", appearance]
+        }
+        // The app's text size; the notification keeps the system's.
+        if let size = runner["OPENLIST_CAPTURE_CONTENT_SIZE"], !size.isEmpty {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", size]
         }
         app.launch()
         let allow = springboard.buttons["Allow"]

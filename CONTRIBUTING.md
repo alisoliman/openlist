@@ -278,6 +278,7 @@ screenshots (`xcrun simctl launch` passes them as `SIMCTL_CHILD_<name>`):
 | `OpenlistVoiceFixture` | Offline voice UX fixture: shows Listening until Done/Return, then reads each newline-separated task without a microphone, permission prompt or model; a last line starting `~` is still being said (Debug/Dev review sessions only) |
 | `OpenlistComponentGallery=1` | Opens the design components' gallery (`OpenlistGalleryPage` 0–4 shows one part); Settings links to it too |
 | `OpenlistLibraryFailure` | Opens no library and shows the failure screen with its text as the reason, as a library that can't be read does |
+| `OpenlistReviewNotify` | Posts that task's reminder, or with `deadline:` before the title its deadline's morning notice, a few seconds after launch, as the app words it, asking for notification permission first (also read from the app's Info.plist for a simulator copy); the only notification a review session posts. `NotificationCaptureUITests` holds it to show its buttons (with `OPENLIST_CAPTURE=1`) |
 | `OpenlistRestoresPlace=1` | Puts back the place the scene saved, as release builds do after the system ends the app in the background (review sessions otherwise start where their launch variables say) |
 
 The app's code is in `OpenlistiOS/`: `App/` (entry, `PhoneEnvironment`,
