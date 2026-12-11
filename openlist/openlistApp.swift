@@ -143,6 +143,20 @@ struct openlistApp: App {
         }
         .menuBarExtraStyle(.window)
 
+        // A task's details in a window of their own (Open in new window).
+        WindowGroup("Task", id: WindowID.task, for: UUID.self) { $id in
+            if let env, let container {
+                NXTaskWindow(taskID: id)
+                    .environment(env)
+                    .modelContainer(container)
+                    .preferredColorScheme(env.settings.appearance.colorScheme)
+                    .environment(\.calendar, env.settings.calendar)
+            }
+        }
+        .commandsRemoved()
+        .defaultSize(width: 540, height: 760)
+        .windowResizability(.contentMinSize)
+
         // Beside the main window rather than over it, so a key can be tried
         // while its line is read; Help ▸ and ⌘/ show and hide it.
         UtilityWindow("Keyboard Shortcuts", id: WindowID.shortcuts) {
@@ -170,6 +184,7 @@ struct openlistApp: App {
 enum WindowID {
     static let main = "main"
     static let shortcuts = "shortcuts"
+    static let task = "task"
 }
 
 /// The window when the library can't open: no shell, tray or notices, just

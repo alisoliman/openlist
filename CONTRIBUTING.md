@@ -122,7 +122,8 @@ runs `OpenlistiOSUITests/CaptureGalleryUITests` (skipped unless
 disposable review copy of Openlist Dev with its `OpenlistOpenRoute` launch
 variable (Debug and Dev review sessions only: `today`, `inbox`, `work`, `calendar`,
 `tasks`, `lists`, `activity`, `trash`, `settings` (the Settings window), `list:<title>`,
-`task:<title>`, `search:<query>`, `actions`, `new-task:<text>`, `quick-add`,
+`task:<title>`, `details` (MacTask's list with its task's details card open;
+`details:closed` with the card closed), `search:<query>`, `actions`, `new-task:<text>`, `quick-add`,
 `today-schedule`, `date:<task title>[|<typed>]` for the date panel open on a
 row, `move:<task title>|<typed>` for a move and its toast, `calendar-free` for
 the Calendar with no work under way, `focus:<task title>[|<m:ss>]` for Focus with its work recorded to 31:18
@@ -141,7 +142,8 @@ Info.plist gives the Calendar a week of meetings and striped busy time),
 so it needs Screen Recording but no keystrokes or Accessibility. To record
 motion, `OpenlistReviewScript` plays steps into the same review copy, such as
 `wait 5; key j; key d; key right; key 3; key cmd+z`, `click 89,181`,
-`hover <task title>`, `toggle <task title>`, `key space`, `zoom <hour height>`
+`hover <task title>`, `toggle <task title>`, `open <task title>` and `close` for its
+details card, `key space`, `zoom <hour height>`
 for the Calendar, `drop <task title>|<weekday, 0 Monday>|<HH:mm>` to hold a task
 over the Calendar (`drop off` ends it), `voice stop|add|esc|undo|window`, `voice hover <row>`
 and `voice drop <row>` for the voice card, or `pane <name>` for a Settings pane

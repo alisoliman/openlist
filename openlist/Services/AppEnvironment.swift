@@ -10,7 +10,7 @@ import SwiftData
 import SwiftUI
 import UserNotifications
 
-/// A picker inside the inspector that a keyboard shortcut can summon.
+/// A schedule popover's section, or the labels a keyboard shortcut can summon in the details.
 enum DetailPicker: String, Identifiable {
     case due, repeatRule, reminder, labels
     var id: String { rawValue }
@@ -68,7 +68,7 @@ final class AppEnvironment {
     /// File ▸ Empty Trash… asks first, as Trash's Hold to Empty Trash does.
     var confirmsEmptyingTrash = false
 
-    /// Which picker the inspector should pop open, set by ⇧⌘D / ⇧⌘L.
+    /// Which picker the details card should pop open, set by ⇧⌘L.
     var requestedPicker: DetailPicker?
 
     /// The document menu commands apply to: the list document on show, which
@@ -291,6 +291,8 @@ final class AppEnvironment {
     /// into its composer line, "↵" at the end for Return), "search:<query>",
     /// "actions" (the palette), "new-task:<text>", "quick-add" ("quick-add:<text>" typed), "today-schedule"
     /// (Today with its schedule shown),
+    /// "details" (MacTask's list, its task open in the details card;
+    /// "details:closed" without it),
     /// "date:<title>" (Today, with the date panel open on that task's row,
     /// "date:<title>|<typed>" with that typed into it) or
     /// "move:<title>|<typed>" (moved there, the toast up), or
@@ -305,6 +307,8 @@ final class AppEnvironment {
         if parts[0] == "settings" { return Self.later(1) { [workbench] in workbench.go(.settings) } }
         if let route = screens[parts[0]] { return workbench.go(route) }
         switch parts[0] {
+        case "details":
+            ReviewTaskDetails.open(name, env: self)
         case "list":
             if let list = store.allLists(includeArchived: true, includeWaitingMeetings: true).first(where: { $0.displayTitle == name }) {
                 workbench.go(.list(list.id))

@@ -1,7 +1,7 @@
 import SwiftData
 import SwiftUI
 
-/// Moves a task's remaining work to a later day, from the inspector's plan
+/// Moves a task's remaining work to a later day, from the details' Planning menu
 /// card, through the workbench: one Undo step, with its tray.
 struct TaskDeferralPicker: View {
     let block: Block

@@ -6,8 +6,8 @@
 import SwiftData
 import SwiftUI
 
-/// The whole main window: sidebar, toolbar, the routed screen, the inspector,
-/// the bottom bars and the capture, search and palette overlays.
+/// The whole main window: sidebar, toolbar, the routed screen, the details
+/// card, the bottom bars and the capture, search and palette overlays.
 struct NextShell: View {
     @Environment(AppEnvironment.self) private var env
     @Query(filter: TaskList.availablePredicate) private var allLists: [TaskList]
@@ -89,13 +89,7 @@ struct NextShell: View {
             room.windowWidth = $0
             adaptSidebar()
         }
-        .onChange(of: env.navigator.openTaskID) { _, id in
-            if id == nil { env.workbench.isTaskPageOpen = false }
-            adaptSidebar()
-        }
-        .onChange(of: env.workbench.isTaskPageOpen) { adaptSidebar() }
-        // Dragged wider, the details can take the sidebar's room too.
-        .onChange(of: env.workbench.detailsWidth) { adaptSidebar() }
+        .onChange(of: env.navigator.openTaskID) { adaptSidebar() }
         // Settings has the details' room while it's open.
         .onChange(of: env.navigator.route == .settings) { adaptSidebar() }
         // Shown by hand where there's room anyway, it folds for room again later.
@@ -130,7 +124,7 @@ struct NextShell: View {
 
     /// A reminder, a link or a search hit that opens a task lands as the
     /// design's search does: its row takes the focus, once the new screen is
-    /// up so it scrolls there, and the task stays open in the inspector.
+    /// up so it scrolls there, and the task stays open in its details.
     private func landReveal() {
         let navigator = env.navigator, workbench = env.workbench
         guard let taskID = navigator.contentReveal?.taskID else { return }
@@ -140,22 +134,22 @@ struct NextShell: View {
         }
     }
 
-    /// A narrow window gives the page the sidebar's room while the inspector
-    /// takes its right, and gets the sidebar back once the inspector closes
-    /// or there's room again; a native extra. The inspector squeezes the page
-    /// rather than covering it, so what folding helps is the page's width
-    /// beside the sidebar and the details at the width they were dragged to.
-    /// It folds only while the page would be narrower than 360pt, where past
-    /// its 40pt margins rows show less than 280pt, and comes back 120pt
-    /// wider, so a resize doesn't flip it. View ▸ Hide Sidebar is separate, so this
-    /// never shows a sidebar the user hid, and one the user showed again
-    /// stays, until the inspector closes or there's room. The task opened
-    /// out as a page takes the pane's room rather than squeezing it.
+    /// A narrow window gives the page the sidebar's room while the details
+    /// card takes its right, and gets the sidebar back once the card closes
+    /// or there's room again; a native extra. The card sits beside the page
+    /// rather than over it, so what folding helps is the page's width beside
+    /// the sidebar and the card. It folds only while the page would be
+    /// narrower than 360pt, where past its margins rows show less than
+    /// 280pt, and comes back 120pt wider, so a resize doesn't flip it. View ▸
+    /// Hide Sidebar is separate, so this never shows a sidebar the user hid,
+    /// and one the user showed again stays, until the card closes or there's
+    /// room.
     private func adaptSidebar() {
         let workbench = env.workbench
-        let inspecting = !workbench.isTaskPageOpen && workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }
+        let inspecting = workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }
             .map { $0.isTask && $0.trashID == nil } ?? false
-        let page = width - NXShellMetrics.sidebarColumn - workbench.detailsWidth
+        let room = width - NXShellMetrics.sidebarColumn
+        let page = room - NXDetailsMetrics.taken(room: room)
         let roomy = !inspecting || page >= 480
         if roomy, workbench.isSidebarKeptOverRoom { workbench.isSidebarKeptOverRoom = false }
         var folded = workbench.isSidebarFoldedForRoom
@@ -199,7 +193,9 @@ private struct NXSidebarScrim: View {
     }
 }
 
-/// Everything right of the sidebar.
+/// Everything right of the sidebar: the page, and the details card beside
+/// it (MacTask), which slides in from the trailing edge on a spring and out
+/// the way it came, or fades with Reduce Motion.
 private struct NextMain: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -211,23 +207,18 @@ private struct NextMain: View {
 
     var body: some View {
         let inspected = workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask && $0.trashID == nil ? $0 : nil }
-        let paged = inspected != nil && workbench.isTaskPageOpen
         // Today, the Calendar, Activity, the Inbox and the lists (a meeting's
         // notes among them) draw their own title and toolbar, from the
         // window's top.
         let route = env.navigator.route
-        let bare = !paged && (route == .today || route == .calendar || route == .activity
+        let bare = route == .today || route == .calendar || route == .activity
             || (route == .inbox && !env.navigator.documentOwnsEditorCommands)
-            || { if case .list = route { true } else { false } }())
-        VStack(spacing: 0) {
-            // The page ends the crumb with the task it shows. Over Today it
-            // takes no room, and keeps only Show Sidebar and the work notch.
-            NextToolbar(crumb: NXCrumb.text(for: env.navigator.route, library: library, task: paged ? inspected : nil),
-                        bare: bare)
-                .frame(height: bare ? 0 : nil, alignment: .top)
-            // The inspector takes the right of the window under the toolbar,
-            // and the page gives it the room instead of going under it.
-            HStack(spacing: 0) {
+            || { if case .list = route { true } else { false } }()
+        HStack(spacing: 0) {
+            VStack(spacing: 0) {
+                // Over Today it takes no room, and keeps only Show Sidebar and the work notch.
+                NextToolbar(crumb: NXCrumb.text(for: env.navigator.route, library: library), bare: bare)
+                    .frame(height: bare ? 0 : nil, alignment: .top)
                 ZStack {
                     VStack(spacing: 0) {
                         // Over Today, whose bar takes no room, a notice keeps
@@ -237,21 +228,9 @@ private struct NextMain: View {
                             .onGeometryChange(for: CGFloat.self, of: \.size.height) { noticesHeight = $0 }
                             .padding(.top, bare && noticesHeight > 0
                                      ? (workbench.showsSidebar ? NXShellMetrics.inset : NXWindowChrome.barHeight) : 0)
-                        ZStack {
-                            // Opened out, the task takes the screen's place, which
-                            // stays laid out and scrolled underneath for its return,
-                            // and out of Tab's way, so no key lands in what can't be seen.
-                            NextRoutedScreen()
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                                .clipped()
-                                .opacity(paged ? 0 : 1)
-                                .allowsHitTesting(!paged)
-                                .disabled(paged)
-                                .accessibilityHidden(paged)
-                            if paged, let inspected {
-                                NextInspector(task: inspected, isPage: true)
-                            }
-                        }
+                        NextRoutedScreen()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                            .clipped()
                     }
                     // Over Today's composer, on its own baseline.
                     NXBottomBars(bottom: bare && route == .today ? NXShellMetrics.inset + 20 + 52 + 14 : 26)
@@ -259,25 +238,33 @@ private struct NextMain: View {
                         .allowsHitTesting(workbench.tray != nil || !workbench.selection.isEmpty)
                         .zIndex(35)
                 }
-                if !paged, let inspected {
-                    NextInspector(task: inspected)
-                        .transition(style.slide(.move(edge: .trailing)))
-                        .zIndex(30)
-                }
+            }
+            // A page that can't be as narrow as the card leaves it goes under
+            // the card rather than pushing the window's sides out.
+            .frame(minWidth: 0, maxWidth: .infinity)
+            // The card sits beside the page, 24pt clear of its rows, which
+            // keep their own width beside it.
+            if let inspected {
+                NXTaskDetailsCard(task: inspected)
+                    .padding(.vertical, NXDetailsMetrics.vertical)
+                    .padding(.trailing, NXDetailsMetrics.trailing)
+                    .padding(.leading, -NXDetailsMetrics.overlap)
+                    .transition(NXMotion.appearing(.move(edge: .trailing).combined(with: .opacity), style))
+                    .zIndex(30)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // Opening and closing slide; moving from one task to the next is instant.
-        .animation(style.ease(300), value: inspected != nil)
+        // Opening and closing slide; moving from one task to the next keeps
+        // the card where it is and cross-fades what it shows.
+        .animation(NXMotion.layout(style, NXMotion.smooth), value: inspected != nil)
     }
 }
 
 /// Where the window is, in words: the toolbar's crumb and the window's name.
 enum NXCrumb {
-    /// The page on show, after the section and the lists it's nested in,
-    /// and the task opened out over it.
+    /// The page on show, after the section and the lists it's nested in.
     @MainActor
-    static func text(for route: AppRoute, library: NextLibrary, task: Block? = nil) -> String {
+    static func text(for route: AppRoute, library: NextLibrary) -> String {
         let page: String = switch route {
         case let .list(id):
             if let list = library.list(id) {
@@ -289,14 +276,13 @@ enum NXCrumb {
         case let .label(id): library.label(id).map { "Labels › #\($0.name)" } ?? "Labels"
         default: name(of: route, library: library) ?? ""
         }
-        return task.map { page + " › " + $0.displayTitle } ?? page
+        return page
     }
 
-    /// The window's name: the crumb, the task opened out included.
+    /// The window's name: the crumb.
     @MainActor
     static func title(env: AppEnvironment, library: NextLibrary) -> String {
-        let task = env.workbench.isTaskPageOpen ? env.workbench.inspectedTaskID.flatMap { env.store.block(id: $0) } : nil
-        return text(for: env.navigator.route, library: library, task: task.flatMap { $0.isTask && $0.trashID == nil ? $0 : nil })
+        text(for: env.navigator.route, library: library)
     }
 
     /// A page's own name, as Back names where it goes; nil for a list or
@@ -419,7 +405,7 @@ private struct NXNoRows: ViewModifier {
 // MARK: - Page scaffold
 
 /// The scrolling page every screen sits in: 26/40/120 padding, the full
-/// width beside the sidebar and inspector up to a reading measure, past which
+/// width beside the sidebar and the details card up to a reading measure, past which
 /// the column is centred so a row's chips stay in reach of its title on a
 /// wide display (Calendar, Lists and Activity use every point; see
 /// `NXReadingColumn`), and what `NXPageScroll` does.
@@ -483,7 +469,7 @@ struct NXPageScroll<Content: View>: View {
     }
 
     /// A reveal in the list on show, the Inbox too, once search has stepped
-    /// aside. Tasks reveal in the inspector instead.
+    /// aside. Tasks reveal in their details instead.
     private var readyRevealID: UUID? {
         guard !env.navigator.isSearchOpen, let request = env.navigator.contentReveal,
               request.taskID == nil, env.navigator.shows(request.listID) else { return nil }
@@ -565,7 +551,7 @@ struct NXPageEntrance: ViewModifier {
 }
 
 /// A page's background, where a click clears the focus and the field being
-/// edited, and closes the task open in the inspector.
+/// edited, and closes the task open in the details card.
 struct NXPageBackground: View {
     @Environment(AppEnvironment.self) private var env
 
@@ -590,7 +576,7 @@ enum NXPageMeasure {
     nonisolated static let readable: CGFloat = 720
 
     /// Where `NXReadingColumn` lays a column out in a page `width` wide that
-    /// has `room` with no inspector: centred in the room at most `measure`
+    /// has `room` with no details card: centred in the room at most `measure`
     /// wide, and moved left only to keep a readable width.
     nonisolated static func column(measure: CGFloat?, room: CGFloat, width: CGFloat) -> (x: CGFloat, width: CGFloat) {
         guard let measure else { return (0, width) }
@@ -641,7 +627,7 @@ private struct NXPageRoomKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// The page's width with no inspector docked, which its column centres in.
+    /// The page’s width with no details card beside it, which its column centres in.
     var nxPageRoom: CGFloat {
         get { self[NXPageRoomKey.self] }
         set { self[NXPageRoomKey.self] = newValue }
@@ -654,7 +640,7 @@ extension EnvironmentValues {
 }
 
 /// Lays the page's padded column out at most `measure` wide, centred in the
-/// `room` the page has with no inspector. Docking the inspector takes its
+/// `room` the page has with no details card. The card beside it takes its
 /// width from the right: the column narrows where it stands, and moves left
 /// only to keep a readable width, so the row just clicked stays under the
 /// pointer. A page within the measure fills its width, as before.
@@ -711,7 +697,7 @@ private struct NXScrollRestoration: ViewModifier {
     }
 }
 
-/// Section title used on Lists, Activity, Settings, the inspector and the
+/// Section title used on Lists, Activity, Settings and the
 /// Inbox's triage card: 600 11/1, the caption step, on exact 11pt lines,
 /// which trim SwiftUI's 14 from below, so a title that wraps stacks at 11 a
 /// line. Raised by half the trim, one line inks where SwiftUI's would.

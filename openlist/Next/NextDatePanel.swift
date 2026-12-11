@@ -33,7 +33,6 @@ struct NXDatePanelRequest: Equatable {
 enum NXDatePanelAnchor {
     static func row(_ id: UUID) -> String { "row:\(id)" }
     static func chip(_ id: UUID) -> String { "chip:\(id)" }
-    static func inspector(_ id: UUID) -> String { "inspector:\(id)" }
 }
 
 /// A character typed while the panel's type box didn't have the keyboard.
@@ -150,15 +149,19 @@ extension Workbench {
 struct NXDatePanelLayer: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
+    /// The task whose own window this layer is in, which shows only the
+    /// panels that window's chips open; nil for the main window's, which
+    /// shows only its own.
+    var taskWindowID: UUID?
     @State private var panelHeight: CGFloat = 372
     /// No anchor reported in time: the panel opens centred instead.
     @State private var anchorless = false
 
     var body: some View {
         let workbench = env.workbench
+        let request = workbench.datePanel.flatMap { NXDatePanelAnchor.shows($0.anchor, inTaskWindowOf: taskWindowID) ? $0 : nil }
         GeometryReader { geo in
             let pane = geo.frame(in: .global)
-            let request = workbench.datePanel
             let shown = request != nil && (workbench.datePanelAnchor != nil || anchorless)
             ZStack(alignment: .topLeading) {
                 if request != nil {
@@ -183,9 +186,9 @@ struct NXDatePanelLayer: View {
             }
             .animation(NXMotion.panel(style), value: shown)
         }
-        .task(id: workbench.datePanel?.anchor) {
+        .task(id: request?.anchor) {
             anchorless = false
-            guard workbench.datePanel != nil else { return }
+            guard request != nil else { return }
             try? await Task.sleep(for: .milliseconds(150))
             if !Task.isCancelled, workbench.datePanelAnchor == nil { anchorless = true }
         }
@@ -201,7 +204,10 @@ struct NXDatePanelLayer: View {
             return (CGSize(width: max(margin, (pane.width - width) / 2), height: 90), .top)
         }
         let local = anchor.offsetBy(dx: -pane.minX, dy: -pane.minY)
-        let x = min(max(margin, local.maxX - width), pane.width - width - margin)
+        // A row's panel ends where the row does; a details chip's starts
+        // where the chip does, into the card it's in.
+        let fromStart = NXDatePanelAnchor.isInDetails(request.anchor)
+        let x = min(max(margin, fromStart ? local.minX : local.maxX - width), pane.width - width - margin)
         // Over a row's last 6pt, as the design's, or 6pt clear of a chip.
         let below = request.hangsFromRow ? local.maxY - 6 : local.maxY + 6
         let above = request.hangsFromRow ? local.minY - panelHeight + 6 : local.minY - panelHeight - 6

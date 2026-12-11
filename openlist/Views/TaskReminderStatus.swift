@@ -6,7 +6,7 @@ import SwiftUI
 /// A failed save can leave a newer date/title in the live editor.
 struct TaskReminderStatus: View {
     let block: Block
-    /// The Next inspector only shows a reminder that needs the user, such as
+    /// The details card only shows a reminder that needs the user, such as
     /// missing permission or a failed schedule, in its own type and buttons.
     var attentionOnly = false
     @Environment(AppEnvironment.self) private var env
@@ -119,7 +119,7 @@ struct TaskReminderStatus: View {
                     ReminderRecoveryActions(taskID: block.id, status: status)
                 }
             }
-            // The inspector's quiet text buttons.
+            // The details' quiet text buttons.
             .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .small))
             .padding(.leading, -5)
         }

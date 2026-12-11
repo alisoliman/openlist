@@ -13,9 +13,17 @@
 //  "click 640,300" (points from the window's top-left), "hold 640,300" (a
 //  click held a third of a second), "type <words>" (a key
 //  at a time, into the main window), "toggle <title>"
-//  (the task's checkbox, as a click on it does), "quick <words>" (Quick
-//  capture's panel, the words typed into it), "voice stop|add|esc|undo|window",
-//  "voice hover <row>" and "voice drop <row>" (MacVoice's card).
+//  (the task's checkbox, as a click on it does), "open <title>" (its
+//  details card, as a double click opens it), "close" (the card closed, as
+//  Esc does), "detach <title>" (the task in a window of its own, as Open in
+//  new window does), "window <title>" (the keys and clicks after it go to the
+//  task window of that title, as if it had become key; "window main" back to
+//  the main window), "undo" and "redo" (that window's Undo, as Edit ▸ Undo
+//  sends it), "undo-state" (each window's Undo and Redo, written to the
+//  session's temporary folder), "closewindow" (the task window picked, or
+//  the main window, closed), "quick <words>" (Quick capture's panel, the
+//  words typed into it), "voice stop|add|esc|undo|window", "voice hover
+//  <row>" and "voice drop <row>" (MacVoice's card).
 //
 
 #if DEBUG
@@ -105,6 +113,44 @@ enum ReviewScript {
                           let day = calendar.date(byAdding: .day, value: offset, to: monday),
                           let start = calendar.date(bySettingHour: time[0], minute: time[1], second: 0, of: day) else { continue }
                     env.workbench.reviewDrop = Workbench.ReviewDrop(taskID: task.id, start: start)
+                case "open":
+                    let kind = BlockKind.task.rawValue
+                    let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
+                        predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
+                    if let task = tasks.first(where: { $0.trashID == nil }) { env.workbench.inspect(task.id) }
+                case "close":
+                    env.navigator.closeTask()
+                case "detach":
+                    let kind = BlockKind.task.rawValue
+                    let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
+                        predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
+                    if let task = tasks.first(where: { $0.trashID == nil }) { env.workbench.openInWindow(task.id) }
+                case "window":
+                    targetTitle = argument == "main" ? nil : argument
+                    // As that window becoming key says it, which a locked
+                    // screen never lets one do.
+                    if let target = targetWindow ?? window {
+                        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: target)
+                    }
+                case "undo-state":
+                    // Each window's Undo and Redo as Edit ▸ shows them, into the
+                    // session's temporary folder, for the recording to read.
+                    let lines = NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.map { window in
+                        let manager = window.undoManager
+                        return "\(window.title)\t\(manager?.canUndo == true ? manager!.undoMenuItemTitle : "Undo (off)")"
+                            + "\t\(manager?.canRedo == true ? manager!.redoMenuItemTitle : "Redo (off)")"
+                            + "\t\(manager.map { $0 === env.workbench.sharedUndo } == true ? "shared" : "own")"
+                    }
+                    let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("openlist-undo-state.txt")
+                    let previous = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+                    try? (previous + lines.joined(separator: "\n") + "\n--\n").write(to: file, atomically: true, encoding: .utf8)
+                case "closewindow":
+                    // The task window picked, or with none the main window.
+                    (targetWindow ?? window)?.performClose(nil)
+                    targetTitle = nil
+                case "undo", "redo":
+                    let manager = (targetWindow ?? window)?.undoManager
+                    if parts[0] == "undo" { manager?.undo() } else { manager?.redo() }
                 case "toggle":
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
@@ -121,12 +167,20 @@ enum ReviewScript {
         NSApp.windows.filter { $0.isVisible && $0.canBecomeMain }.max { $0.frame.width < $1.frame.width }
     }
 
+    /// The task window "window <title>" picked, which keys and clicks go to.
+    private static var targetTitle: String?
+    private static var targetWindow: NSWindow? {
+        guard let targetTitle else { return nil }
+        return NSApp.windows.first { $0.isVisible && $0.title == targetTitle }
+    }
+
     /// A key, with modifiers before it: "cmd+z", "opt+cmd+s".
     private static func key(_ spec: String) {
         // The key window, as a key press goes: the Quick Add panel when it's
         // up, or the sheet over the main window (with the screen locked, no
         // window is key).
-        guard let window = NSApp.windows.first(where: \.isKeyWindow) ?? window.map({ $0.attachedSheet ?? $0 }) else { return }
+        guard let window = targetWindow ?? NSApp.windows.first(where: \.isKeyWindow) ?? window.map({ $0.attachedSheet ?? $0 })
+        else { return }
         var parts = spec.count > 1 ? spec.split(separator: "+").map(String.init) : [spec]
         let name = parts.count > 1 ? parts.removeLast() : spec
         var flags: NSEvent.ModifierFlags = []
@@ -168,7 +222,8 @@ enum ReviewScript {
     }
 
     private static func pointer(_ point: CGPoint, types: [NSEvent.EventType]) {
-        guard let window = NSApp.windows.first(where: \.isKeyWindow) ?? window, let content = window.contentView else { return }
+        guard let window = targetWindow ?? NSApp.windows.first(where: \.isKeyWindow) ?? window,
+              let content = window.contentView else { return }
         let location = NSPoint(x: point.x, y: content.frame.height - point.y)
         let screen = window.convertPoint(toScreen: location)
         if let main = NSScreen.screens.first {

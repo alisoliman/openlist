@@ -11,7 +11,7 @@ let app = NSApplication.shared
 
 let schema = Schema([TaskList.self, Block.self, SidebarSection.self, TaskLabel.self, Attachment.self,
     ActivityEvent.self, WorkSession.self, CompletionRecord.self, SchedulePlacement.self])
-let fixtureDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("OpenlistInspectorLifetime-\(UUID())")
+let fixtureDirectory = FileManager.default.temporaryDirectory.appendingPathComponent("OpenlistTaskDetailsLifetime-\(UUID())")
 try FileManager.default.createDirectory(at: fixtureDirectory, withIntermediateDirectories: true)
 defer { try? FileManager.default.removeItem(at: fixtureDirectory) }
 let configuration = ModelConfiguration(schema: schema, url: fixtureDirectory.appendingPathComponent("fixture.store"), cloudKitDatabase: .none)
@@ -19,7 +19,7 @@ let container = try ModelContainer(for: schema, configurations: [configuration])
 let store = Store(context: container.mainContext)
 store.context.autosaveEnabled = false
 store.bootstrap()
-let list = store.createList(title: "Inspector lifetime fixture")
+let list = store.createList(title: "Task details lifetime fixture")
 let source = store.appendBlock(kind: .task, text: "Do the weekly shop", to: .init(listID: list.id))
 source.dueDate = .now.addingTimeInterval(3600)
 source.recurrence = .weekly
@@ -33,7 +33,7 @@ let attachment = Attachment(blockID: source.id, filename: "fixture.txt", display
 store.context.insert(attachment)
 try store.persistChanges()
 
-struct RetainedInspector: View {
+struct RetainedTaskDetails: View {
     let block: Block
     let attachment: Attachment
     var body: some View {
@@ -62,7 +62,7 @@ for mode in [CopyMode.duplicate, .template(keepingRecurrence: false)] {
     let retainedChild = descendants.first!
     let ids = Set([id] + descendants.map(\.id))
     let env = AppEnvironment(store: store)
-    let host = NSHostingView(rootView: RetainedInspector(block: retained, attachment: retainedAttachment).environment(env))
+    let host = NSHostingView(rootView: RetainedTaskDetails(block: retained, attachment: retainedAttachment).environment(env))
     let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 380, height: 600),
                           styleMask: .borderless, backing: .buffered, defer: false)
     // Never order/activate this window or alter the coordinating native app.
@@ -72,7 +72,7 @@ for mode in [CopyMode.duplicate, .template(keepingRecurrence: false)] {
     var removed: Set<UUID> = []
     store.onEditorBlocksRemoved = { values in
         removed = values
-        check(store.block(id: id)?.modelContext != nil, "Inspector can close before copied models are invalidated")
+        check(store.block(id: id)?.modelContext != nil, "The details can close before copied models are invalidated")
     }
     undo.undo()
     check(removed == ids, "Structural Undo publishes the complete removed subtree")
@@ -80,30 +80,30 @@ for mode in [CopyMode.duplicate, .template(keepingRecurrence: false)] {
     check(MediaStore.shared.fileContents(filename: copiedFilename) == nil, "Undo removes only the copied media file")
     check(retainedChild.modelContext == nil || retainedChild.isDeleted, "Undo invalidates the retained copied child task")
     check(retainedAttachment.modelContext == nil || retainedAttachment.isDeleted, "Undo invalidates the retained copied attachment")
-    check(retained.modelContext == nil || retained.isDeleted, "Retained inspector model is invalidated by the saved deletion")
+    check(retained.modelContext == nil || retained.isDeleted, "Retained details model is invalidated by the saved deletion")
     check(store.labels(for: retained).isEmpty, "Late label lookup does not fault an invalidated model")
-    // Force the retained views to render after the inspector would normally
+    // Force the retained views to render after the details card would normally
     // disappear. Deleted models must neither fault nor show stale controls.
-    host.rootView = RetainedInspector(block: retained, attachment: retainedAttachment).environment(env)
+    host.rootView = RetainedTaskDetails(block: retained, attachment: retainedAttachment).environment(env)
     host.layoutSubtreeIfNeeded()
     await Task.yield()
     host.layoutSubtreeIfNeeded()
     // A fresh host also evaluates every retained view after invalidation;
     // its intrinsic size is independent of the old window's fixed height.
-    let invalidHost = NSHostingView(rootView: RetainedInspector(block: retained, attachment: retainedAttachment).environment(env))
+    let invalidHost = NSHostingView(rootView: RetainedTaskDetails(block: retained, attachment: retainedAttachment).environment(env))
     check(invalidHost.fittingSize.height < 30, "Deleted label picker and attachment render empty")
     let attachmentHost = NSHostingView(rootView: AttachmentRow(attachment: retainedAttachment, onDelete: {}).environment(env))
     check(attachmentHost.fittingSize.height == 0, "Retained attachment renders empty independently")
-    check(undo.canRedo, "Inspector invalidation leaves Redo available")
+    check(undo.canRedo, "The details' invalidation leaves Redo available")
     undo.redo()
     let restored = store.block(id: id)!
     check(restored.text == "Do the weekly shop", "Redo keeps the complete literal title")
     if case .template = mode {
         check(restored.dueDate == nil && restored.recurrence == nil, "Opening restored template preserves its fresh schedule defaults")
     }
-    host.rootView = RetainedInspector(block: restored, attachment: store.attachments(for: id).first!).environment(env)
+    host.rootView = RetainedTaskDetails(block: restored, attachment: store.attachments(for: id).first!).environment(env)
     host.layoutSubtreeIfNeeded()
-    check(host.fittingSize.height > 30, "Redo's freshly resolved model renders in the inspector again")
+    check(host.fittingSize.height > 30, "Redo's freshly resolved model renders in the details again")
     check(MediaStore.shared.fileContents(filename: copiedFilename) == attachment.contentData, "Redo restores independent copied media")
     check(store.attachments(for: id).first?.filename == copiedFilename, "Redo restores the original copied attachment identity")
     check(BlockTree.descendants(of: id, in: store.blocks(inList: list.id)).count == 1, "Redo restores the nested procedure")
@@ -181,7 +181,7 @@ for paste in [false, true] {
     window.contentView = nil
 }
 
-// The inspector's title, note and a label made in its picker go through the
+// The details card's title, note and a label made in its picker go through the
 // workbench as editor edits: Undo puts back only what the edit changed, and a
 // label the edit made leaves with it and comes back, the same one, on Redo.
 do {
@@ -198,13 +198,13 @@ do {
     // A popover schedules it meanwhile.
     store.setDueDate(.now, for: task)
     undo.undo()
-    check(store.block(id: task.id)?.text == "Book flights", "Undoing an inspector title edit puts the title back")
-    check(store.block(id: task.id)?.dueDate != nil, "Undoing an inspector title edit leaves a date set since")
+    check(store.block(id: task.id)?.text == "Book flights", "Undoing a details title edit puts the title back")
+    check(store.block(id: task.id)?.dueDate != nil, "Undoing a details title edit leaves a date set since")
     edit("Edited note on “Book flights”") { store.setNote("Window seat", for: task) }
     store.setPriority(.high, for: task)
     undo.undo()
-    check(store.block(id: task.id)?.note == "", "Undoing an inspector note edit puts the note back")
-    check(store.block(id: task.id)?.priority == .high, "Undoing an inspector note edit leaves a priority set since")
+    check(store.block(id: task.id)?.note == "", "Undoing a details note edit puts the note back")
+    check(store.block(id: task.id)?.priority == .high, "Undoing a details note edit leaves a priority set since")
     edit("Added #travel · “Book flights”", labels: true) {
         if let label = store.findOrCreateLabel(named: "travel") { store.addLabel(label, to: task) }
     }
@@ -264,7 +264,7 @@ do {
     store.save()
 }
 
-// A file taken off a task in the inspector's Files is one Undo step: Undo
+// A file taken off a task in the details card's files is one Undo step: Undo
 // puts the file back, its bytes and its cached copy too, and Redo takes it
 // off again. Nothing goes for good in one click.
 do {
@@ -303,7 +303,7 @@ do {
     check(reported == 1 && (orphan.modelContext == nil || orphan.isDeleted), "A file on no live task goes without a step")
 }
 
-// Files attached in the inspector's Files are one Undo step too, as taking
+// Files attached in the details card are one Undo step too, as taking
 // one off is: Undo takes them off again, their cached copies with them, and
 // Redo puts them back, bytes and all, after the files already there.
 do {
@@ -489,4 +489,4 @@ do {
           || lightHex(NX.ground) == "#EEECE9" && lightHex(NX.textSecondary) == "#63656B"
           && lightHex(NX.textTertiary) == "#9A9CA2" && lightHex(NX.deadline) == "#C2362F", "The 2030 light tokens")
 }
-print("✅ \(checks) hidden inspector copy/Undo/Redo lifetime checks passed")
+print("✅ \(checks) hidden details copy/Undo/Redo lifetime checks passed")

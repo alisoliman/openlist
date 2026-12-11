@@ -282,7 +282,7 @@ extension Workbench {
     }
 
     /// Whether `task`'s date can be changed: an open task's. A done task has
-    /// no date to change, as the date panel and the inspector's Due say
+    /// no date to change, as the date panel and the schedule popover's Due say
     /// (`doneTaskSchedule`).
     static func isSchedulable(_ task: Block) -> Bool { task.isTask && !task.isCompleted }
 
@@ -484,9 +484,9 @@ extension Workbench {
         flash(\.freshChip, [id], for: 700)
     }
 
-    // MARK: Inspector text
+    // MARK: Details text
 
-    /// The inspector's title and note, written as the list document writes
+    /// The details card's title and note, written as the list document writes
     /// a line: one Undo step, logged with the design's name and no tray.
     /// `task` may be in Trash, where what was typed goes with it, no step.
     func setTitle(_ text: String, of task: Block) {
@@ -516,14 +516,7 @@ extension Workbench {
                                  didRegister: { self.logEdit(label, ids: [id]) }, change)
     }
 
-    /// The inspector's Duration, five minutes shorter or longer.
-    func setEstimate(_ id: UUID, delta: Int) {
-        guard let task = store.block(id: id) else { return }
-        let current = task.schedulingEstimateMinutes > 0 ? task.schedulingEstimateMinutes : defaultEstimate
-        store.setTaskEstimate(min(DurationText.maximumMinutes, max(5, current + delta)), for: task)
-    }
-
-    /// The inspector's Duration, as typed there.
+    /// The details' estimate, as picked or typed there.
     func setEstimate(_ id: UUID, minutes: Int) {
         guard let task = store.block(id: id), minutes > 0 else { return }
         store.setTaskEstimate(min(DurationText.maximumMinutes, minutes), for: task)
@@ -531,7 +524,7 @@ extension Workbench {
 
     // MARK: Files
 
-    /// Files kept with a task in the inspector's Files, a native extra, as
+    /// Files kept with a task in its details, as
     /// one change the tray can undo, as taking one off is: Undo takes them
     /// off again. Those that can't be read are named in one red card,
     /// however many, and only the files kept are counted; with none kept,
@@ -595,7 +588,7 @@ extension Workbench {
         }
     }
 
-    /// A file taken off its task in the inspector's Files, a native extra, as
+    /// A file taken off its task in its details, as
     /// one change the tray can undo, so nothing is lost there for good: Undo
     /// puts the file back, its bytes and all.
     func removeAttachment(_ attachment: Attachment) {
@@ -673,7 +666,7 @@ extension Workbench {
 
     /// Use as Template…'s copy of a task: its subtasks, notes and files, reset
     /// to start again, right after it, as one change the tray can undo. The
-    /// copy opens in the inspector, ready for a new date.
+    /// copy opens in its details, ready for a new date.
     func copyAsTemplate(_ id: UUID, keepingRecurrence: Bool) throws {
         document?.commitLine()
         guard let task = store.block(id: id), task.isTask, let listID = task.listID else { throw CopyError.unavailable }
@@ -759,7 +752,7 @@ extension Workbench {
         // A row still in its dwell goes to Trash instead of completing.
         cancelClosing(taskIDs, restoresWork: false)
         // The Undo the tray offers is on the stack from the start, as a step of
-        // its own after the line or inspector draft saved for it; the rows fly
+        // its own after the line or details draft saved for it; the rows fly
         // out before the Store writes the trash.
         separateUndoStep()
         beginTrash(taskIDs, label: "Moved \(describe(tasks)) to Trash")
@@ -1063,9 +1056,9 @@ extension Workbench {
     /// File ▸ New Task… and N: on Today the composer takes the keyboard;
     /// elsewhere capture opens.
     func newTask() {
-        if navigator.route == .today, !isTaskPageOpen, !captureOpen {
+        if navigator.route == .today, !captureOpen {
             composerFocusRequest += 1
-        } else if case .list = navigator.route, document != nil, !isTaskPageOpen, !captureOpen {
+        } else if case .list = navigator.route, document != nil, !captureOpen {
             // A list's composer line, at the end of its document.
             composerFocusRequest += 1
         } else {
@@ -1500,7 +1493,7 @@ extension Workbench {
         calendar.replan()
     }
 
-    /// The inspector's Defer work: the task's remaining work waits for `day`
+    /// The details' Defer Work: the task's remaining work waits for `day`
     /// and its slots come off the calendar, one step with the tray and Undo.
     /// Work on it, running or paused, stops and leaves the notch; Undo puts
     /// the slots and the task's day back, and the work, paused, to resume.

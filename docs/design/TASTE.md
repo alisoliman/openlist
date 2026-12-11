@@ -169,8 +169,8 @@ goes.
   each row's day, which says how late it is.
 - A Mac row shows at most three chips, when it's due (or was done), its
   list, priority and star first; the rest fold into one "+N" chip that
-  names them under the pointer and to VoiceOver. The inspector shows them
-  all.
+  names them under the pointer and to VoiceOver. The details card shows
+  them all.
 - Metadata is drawn one way on every page: filled chips, on Today, Tasks,
   a list and the triage card alike.
 - A due day and time are one chip, as the phone's: "Fri 25, 18:00", or the

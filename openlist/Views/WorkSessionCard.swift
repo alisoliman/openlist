@@ -28,7 +28,7 @@ struct WorkSessionCard: View {
                     .textCase(.uppercase)
                     .foregroundStyle(NX.textTertiary)
                 // A task on its own is a title, in the serif as the iPhone's
-                // Working sets it, and the inspector and triage card here.
+                // Working sets it, and the details and triage card here.
                 Text(task.displayTitle)
                     .font(style.serifTitles ? NX.serif(26) : .system(size: NXType.headline, weight: .semibold))
                     .padding(.vertical, style.serifTitles ? NX.serifLeading(26, lineHeight: 1.1) : 0)
@@ -94,7 +94,7 @@ struct WorkSessionCard: View {
                             caption("\(minutes(env.calendar.recordedMinutes(for: previous))) recorded in the last session")
                         }
                         if let plan {
-                            // The Calendar's 24-hour times, as the inspector's slot line, "Today 10:00–11:30".
+                            // The Calendar's 24-hour times, as the details' Show in Calendar, "Today 10:00–11:30".
                             detail("\(NXFormat.moment(plan.start, now: context.now))–\(NXFormat.clock(plan.end)) · \(Int(plan.durationMinutes)) min",
                                    icon: "calendar")
                         } else {

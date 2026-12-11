@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The AppEnvironment stand-in the editor, inspector-text and inspector-lifetime
+// The AppEnvironment stand-in the editor, task-text and task-details-lifetime
 // checks share, around the real label picker, attachment row, block text view
 // and outline editor. App navigation is isolated; this fixture does not assert
 // its interaction or keyboard behavior.

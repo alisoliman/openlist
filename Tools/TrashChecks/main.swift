@@ -53,7 +53,7 @@ if phase == "delete" {
     var closed = Set<UUID>()
     store.onEditorBlocksRemoved = { closed.formUnion($0) }
     try check(store.trashBlocks([root, child]), "Rich subtree can be retained")
-    try check(closed == Set(expected.blocks.map(\.id)), "Deletion closes every descendant inspector and command owner")
+    try check(closed == Set(expected.blocks.map(\.id)), "Deletion closes every descendant's details and command owner")
     try check(store.trashEntries().count == 1, "Selected descendants are owned by selected ancestor")
     let entry = try store.trashEntries()[0]
     try check(entry.blockCount == 4 && entry.subtaskCount == 1 && entry.nestedSummary == "with 1 subtask and 2 more items",
@@ -324,7 +324,7 @@ if phase == "delete" {
     var failedClosures = Set<UUID>()
     failing.onEditorBlocksRemoved = { failedClosures.formUnion($0) }
     try check(!failing.trashBlocks([task]), "Rejected save reports deletion failure")
-    try check(failedClosures.isEmpty, "Failed deletion leaves inspectors and command owner open")
+    try check(failedClosures.isEmpty, "Failed deletion leaves details and command owner open")
     try check(!task.isTrashed && store.block(id: task.id) != nil, "Failed deletion rolls back active state")
     try check(failing.trashError != nil, "Failed deletion has actionable error")
     try check(store.trashBlocks([task]), "Deletion remains retryable")

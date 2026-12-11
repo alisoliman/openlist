@@ -263,6 +263,8 @@ enum NXListRowMetrics {
     static let cardSide: CGFloat = 14
     static let cardBottom: CGFloat = 14
     static var line: CGFloat { NXEditor.lineHeight(for: .task) }
+    /// How far a row whose details are open is set in (MacTask's 28pt).
+    static let openInset: CGFloat = 28
     /// The open card's deadline chip, which the date panel hangs from.
     static func deadlineAnchor(_ id: UUID) -> String { "deadline:\(id)" }
 
@@ -307,7 +309,10 @@ struct NXListTaskRow<Title: View>: View {
         let line = NXListRowMetrics.line
         let height = role.isStep ? NXListRowMetrics.step : NXListRowMetrics.row
         let open = workbench.datePanel?.anchor == NXDatePanelAnchor.row(id)
-        let tools = (hovering || (focused && workbench.selection.isEmpty)) && !open && !editing && !role.inCard
+        // Its details are on show beside the page (MacTask): white, ringed
+        // in the ink and set in 28pt, keeping its day at the end.
+        let opened = env.navigator.openTaskID == id && !role.inCard && !editing
+        let tools = (hovering || (focused && workbench.selection.isEmpty && !opened)) && !open && !editing && !role.inCard
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: role.isStep ? 10 : 12) {
                 NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing, priority: .none,
@@ -327,18 +332,20 @@ struct NXListTaskRow<Title: View>: View {
         }
         .padding(.top, (height - line) / 2 + (role == .head(last: true) || role == .head(last: false) ? NXListRowMetrics.cardTop - 10 : 0))
         .padding(.bottom, (height - line) / 2 + (role.isLast ? NXListRowMetrics.cardBottom - (height - line) / 2 : 0))
-        .padding(.leading, 10 + CGFloat(depth) * 26 + NXListRowMetrics.shift(role))
+        .padding(.leading, 10 + CGFloat(depth) * 26 + NXListRowMetrics.shift(role) + (opened ? NXListRowMetrics.openInset : 0))
         .padding(.trailing, role.inCard ? NXListRowMetrics.cardSide : 6)
         .background {
             if !role.inCard {
                 let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
                 ZStack {
                     shape.fill(fresh ? NX.highlightFill : .clear).animation(NX.ease(700), value: fresh)
-                    shape.fill(selected ? NX.selectedFill : (hovering || focused || open) ? NX.hoverWell : .clear)
+                    shape.fill(selected ? NX.selectedFill : (hovering || focused || open) && !opened ? NX.hoverWell : .clear)
                         .animation(NXMotion.hover, value: hovering || focused)
+                    NXOpenRowBackground(radius: 11, shown: opened && !selected)
                 }
             }
         }
+        .animation(NXMotion.layout(style), value: opened)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: onClick)

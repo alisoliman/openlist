@@ -145,9 +145,9 @@ struct RecurrencePicker: View {
         .accessibilityValue(spoken)
     }
 
-    /// An inspector pill that says when it is the current choice.
+    /// A pill that says when it is the current choice.
     private func pill(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
-        NXInspectorPill(isOn: isOn, action: action) { Text(title) }
+        NXPickerPill(isOn: isOn, action: action) { Text(title) }
             .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
@@ -208,7 +208,7 @@ struct RecurrencePicker: View {
     private var weekdayPicker: some View {
         HStack(spacing: 4) {
             ForEach(NXHours.weekdays(env.settings.calendar), id: \.self) { day in
-                NXInspectorPill(isOn: weekdays.contains(day)) {
+                NXPickerPill(isOn: weekdays.contains(day)) {
                     if weekdays.contains(day) { weekdays.remove(day) } else { weekdays.insert(day) }
                     apply()
                 } label: {

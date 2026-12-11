@@ -376,7 +376,7 @@ check(NXFormat.dueChange(tomorrowEvening, includesTime: true, from: evening, old
 // days tell apart.
 let morning = Calendar.current.date(bySettingHour: 9, minute: 5, second: 0, of: NXFormat.day(offset: 2, now: setAt))!
 check(NXFormat.dueAndClock(morning, now: setAt) == "\(NXFormat.dueLabel(morning, now: setAt)) 09:05",
-      "A reminder reads as the inspector's pill, its day and a 24-hour time")
+      "A reminder reads as the details' reminder chip, its day and a 24-hour time")
 check(NXFormat.typedSchedule(morning, includesTime: true, repeat: "Every week", now: setAt)
       == "\(NXFormat.typedDay(morning, now: setAt)) · 09:05 · Every week"
       && NXFormat.typedDay(morning, now: setAt) == "\(NXFormat.dueLabel(morning, now: setAt)) · in 2 days",
@@ -459,7 +459,7 @@ check(ActivityEvent.recordedDetail(.completed, detail: "", change: completion, d
       == "Completed occurrence: \(NXFormat.dayLabel(noon(2025, 12, 20), now: midYear)). Next occurrence: \(NXFormat.dayLabel(noon(2027, 6, 30), now: midYear)).",
       "A completed occurrence and the next one name their year in another year")
 
-// Files attached in the inspector are named as the tray names them, counting
+// Files attached in a task's details are named as the tray names them, counting
 // only those kept, and those that can't be read in one notice.
 check(NXFormat.attached(["Lease.pdf"], to: "“Sign the lease”") == "Attached “Lease.pdf” to “Sign the lease”"
       && NXFormat.attached(["Lease.pdf", "Deposit.pdf"], to: "“Sign the lease”") == "Attached 2 files to “Sign the lease”",

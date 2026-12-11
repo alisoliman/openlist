@@ -44,7 +44,9 @@ struct NextCalendarScreen: View {
                     .padding(.bottom, 20 + NXShellMetrics.inset)
                 }
                 .modifier(NXPageEntrance())
-                if railShown {
+                // A task's details card takes the rail's side of the page
+                // while it’s open; the rail slides back as it closes.
+                if railShown, workbench.inspectedTaskID == nil {
                     NXCalendarRail(now: now)
                         .frame(width: NXCalendarRail.width)
                         .frame(maxHeight: .infinity)
@@ -52,7 +54,7 @@ struct NextCalendarScreen: View {
                         .padding(.vertical, NXShellMetrics.inset)
                         .padding(.leading, NXShellMetrics.gap)
                         .padding(.trailing, NXShellMetrics.inset)
-                        .transition(NXMotion.transition(.move(edge: .trailing).combined(with: .opacity), style))
+                        .transition(NXMotion.appearing(.move(edge: .trailing).combined(with: .opacity), style))
                 }
             }
         }
@@ -475,7 +477,7 @@ private struct NXDayColumn: View {
 
     /// The day's items, at their times, with what takes the first columns:
     /// the work going on or paused, then meetings, then tasks; the task with
-    /// the keyboard or open in the inspector is marked, to be brought into
+    /// the keyboard or open in its details is marked, to be brought into
     /// view if it's hidden.
     private func arrange() -> [CalendarFreeTime.DayItem] {
         let y = { (time: Date) in Double(top(time)) }

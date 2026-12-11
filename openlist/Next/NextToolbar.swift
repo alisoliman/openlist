@@ -26,7 +26,7 @@ struct NextToolbar: View {
         @Bindable var calendar = env.calendar
         // The sidebar is the way back, as the 2030 pages draw no Back; ⌘[
         // still goes back anywhere.
-        let drilled = workbench.isTaskPageOpen || env.navigator.route.isDrilledIn
+        let drilled = env.navigator.route.isDrilledIn
         // The page's large title says where you are; the crumb repeats it only
         // once it scrolls away, or to show the path to a page drilled into.
         let showsCrumb = !bare && (drilled || workbench.pageTitleScrolledAway)

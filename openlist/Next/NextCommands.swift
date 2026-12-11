@@ -44,8 +44,8 @@ extension AppEnvironment {
         return true
     }
 
-    /// Opens a task in the inspector. The task already on show keeps the focus
-    /// it has, so the Inbox triage keys still work once the inspector closes.
+    /// Opens a task's details. The task already on show keeps the focus
+    /// it has, so the Inbox triage keys still work once the card closes.
     private func inspectForCommand(_ id: UUID) {
         guard id != navigator.openTaskID else { return }
         workbench.inspect(id)
