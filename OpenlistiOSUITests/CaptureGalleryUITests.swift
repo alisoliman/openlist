@@ -586,6 +586,57 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app)
     }
 
+    /// The Share sheet's Add to Openlist over a page in Safari (`PhoneShare`):
+    /// `OPENLIST_SHARE_URL` names the page, a local one served for the
+    /// capture. Safari's own controls are found by their names; where one
+    /// isn't, its hierarchy is kept beside the shots.
+    func test54_share() {
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.launch()
+        safari.open(URL(string: runner["OPENLIST_SHARE_URL"] ?? "https://example.com")!)
+        Thread.sleep(forTimeInterval: 3)
+        func first(_ queries: [XCUIElement], _ what: String) -> XCUIElement? {
+            for _ in 0..<10 {
+                if let found = queries.first(where: { $0.exists && $0.isHittable }) { return found }
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            keepHierarchy(safari, as: "hierarchy-\(what)")
+            return nil
+        }
+        let named = { (label: String) in safari.descendants(matching: .any).matching(NSPredicate(format: "label == %@ OR identifier == %@", label, label)).firstMatch }
+        var share = first([safari.buttons["Share"], named("ShareButton")], "share")
+        if share == nil, let more = first([safari.buttons["More"], named("MoreButton"), safari.buttons["Page Menu"], named("Tab Bar Menu")], "more") {
+            more.tap()
+            share = first([safari.buttons["Share"], safari.cells["Share"], named("Share")], "share-in-menu")
+        }
+        guard let share else { return require(false, "Safari's Share") }
+        share.tap()
+        // At the largest sizes the row of apps scrolls to reach it.
+        _ = safari.cells.matching(identifier: "shareCell").firstMatch.waitForExistence(timeout: 5)
+        for _ in 0..<5 where !named("Openlist").isHittable {
+            let screen = safari.frame
+            guard let app = safari.cells.matching(identifier: "shareCell").allElementsBoundByIndex
+                .first(where: { !$0.frame.isEmpty && screen.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) })
+            else { break }
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -300, dy: 0)))
+        }
+        guard let openlist = first([safari.cells["Openlist"], safari.buttons["Openlist"], named("Openlist"),
+                                    safari.cells["Openlist Dev"], named("Openlist Dev")], "openlist") else {
+            return require(false, "Openlist in the share sheet")
+        }
+        openlist.tap()
+        let add = safari.descendants(matching: .any)["share.add"]
+        if !add.waitForExistence(timeout: 10) { keepHierarchy(safari, as: "hierarchy-card") }
+        snap(safari, settle: 1.5)
+    }
+
+    private func keepHierarchy(_ app: XCUIApplication, as name: String) {
+        guard let folder = runner["OPENLIST_CAPTURE_DIR"], !folder.isEmpty else { return }
+        try? app.debugDescription.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).txt"),
+                                        atomically: true, encoding: .utf8)
+    }
+
     // MARK: Helpers
 
     /// Swipes up past the end of any of the fixture's pages, at any text size.

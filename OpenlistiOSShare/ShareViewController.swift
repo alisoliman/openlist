@@ -210,7 +210,7 @@ struct ShareCaptureView: View {
             if let link = model.link {
                 HStack(spacing: 10) {
                     Image(systemName: "link")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.footnote.weight(.medium))
                         .foregroundStyle(OL.muted)
                     Text(Self.address(link))
                         .font(.footnote)
@@ -279,6 +279,8 @@ struct ShareCaptureView: View {
 private struct ShareChips: View {
     @Bindable var model: ShareModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The chips' 13 pt glyphs, growing with their words.
+    @ScaledMetric(relativeTo: .footnote) private var glyphSize: CGFloat = 13
 
     var body: some View {
         let list = model.list
@@ -304,7 +306,7 @@ private struct ShareChips: View {
                 if let list {
                     Circle()
                         .stroke(OLColorPair.color(list.accentHex), lineWidth: 1.6)
-                        .frame(width: 11, height: 11)
+                        .padding(1)
                 } else {
                     Image(systemName: "tray")
                 }
@@ -333,8 +335,8 @@ private struct ShareChips: View {
     private func chip(_ title: String, @ViewBuilder glyph: () -> some View) -> some View {
         HStack(spacing: 6) {
             glyph()
-                .font(.system(size: 12, weight: .medium))
-                .frame(width: 13, height: 13)
+                .font(.caption.weight(.medium))
+                .frame(width: glyphSize, height: glyphSize)
             Text(title)
                 .font(.footnote.weight(.medium))
                 .lineLimit(1)
