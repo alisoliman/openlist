@@ -108,6 +108,11 @@ final class AppSettings {
     var hasSeededSampleData: Bool {
         didSet { defaults.set(hasSeededSampleData, forKey: Key.seeded) }
     }
+    /// The iPhone's first launch (`PhoneWelcome`) has had its turn: shown
+    /// and started, or not needed by a library that already held something.
+    var hasWelcomed: Bool {
+        didSet { defaults.set(hasWelcomed, forKey: Key.welcomed) }
+    }
     var mcpEnabled: Bool {
         didSet { defaults.set(mcpEnabled, forKey: Key.mcpEnabled) }
     }
@@ -211,6 +216,7 @@ final class AppSettings {
         confirmsBeforeDeletingLists = true
         firstWeekday = defaults.integer(forKey: Key.firstWeekday)
         hasSeededSampleData = defaults.bool(forKey: Key.seeded)
+        hasWelcomed = defaults.bool(forKey: Key.welcomed)
         mcpEnabled = defaults.bool(forKey: Key.mcpEnabled)
         mcpAllowsWrites = defaults.bool(forKey: Key.mcpAllowsWrites)
         mcpPort = defaults.integer(forKey: Key.mcpPort)
@@ -274,6 +280,7 @@ final class AppSettings {
         static let confirmDelete = "settings.confirmDelete"
         static let firstWeekday = "settings.firstWeekday"
         static let seeded = "settings.hasSeededSampleData"
+        static let welcomed = "settings.hasWelcomed"
         static let mcpEnabled = "settings.mcpEnabled"
         static let mcpAllowsWrites = "settings.mcpAllowsWrites"
         static let mcpPort = "settings.mcpPort"

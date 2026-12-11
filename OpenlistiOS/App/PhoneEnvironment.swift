@@ -64,6 +64,8 @@ final class PhoneEnvironment {
     /// Whether the window has shown, its saved place put back: links wait
     /// for it, so one that launched the app lands on top of that place.
     private(set) var hasShownWindow = false
+    /// First launch (`PhoneWelcome`) is up, over Today.
+    private(set) var showsWelcome = false
     /// How many remote changes have been merged in, for diagnostics and tests.
     private(set) var remoteChangeCount = 0
     /// How many times the app has saved on its way to the background.
@@ -305,6 +307,7 @@ final class PhoneEnvironment {
         }
         store.refreshAllReminders()
         navigator.inboxListID = store.inboxList()?.id
+        welcomeIfNew()
         sync.checkAccount()
         if sync.state.isEnabled { platform.registerForRemoteNotifications() }
         // A pinned clock stops the calendar's own ticks, which read the system clock.
@@ -334,6 +337,32 @@ final class PhoneEnvironment {
         openLaunchRoute()
         #endif
         notify(.bootstrapped)
+    }
+
+    /// First launch (`PhoneWelcome`) once, on a library that's new on this
+    /// device: nothing in it but the Inbox. An iCloud import on its way
+    /// lands under it, so Start opens on what came. A library that already
+    /// holds something never needs it, then or later.
+    private func welcomeIfNew() {
+        guard !settings.hasWelcomed else { return }
+        if Self.isNewLibrary(store) {
+            showsWelcome = true
+        } else {
+            settings.hasWelcomed = true
+        }
+    }
+
+    /// Nothing in the library but the Inbox.
+    static func isNewLibrary(_ store: Store) -> Bool {
+        store.allLists(includeArchived: true, includeWaitingMeetings: true).allSatisfy(\.isSystemInbox)
+            && (try? store.context.fetchCount(FetchDescriptor<Block>())) == 0
+    }
+
+    /// Start: the welcome hands over to Today, for good.
+    func finishWelcome() {
+        settings.hasWelcomed = true
+        navigator.show(.today)
+        showsWelcome = false
     }
 
     /// The Mac's rule for sample data: only an isolated review session's
