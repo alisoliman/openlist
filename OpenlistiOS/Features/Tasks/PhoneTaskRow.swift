@@ -51,6 +51,7 @@ struct PhoneTaskRow: View {
     /// A page of the iPad's main column, which words a deadline as the Mac
     /// does (`Pad`'s "Due today").
     @Environment(\.olPadMetrics) private var isPadPage
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         let actions = env.actions
@@ -61,10 +62,18 @@ struct PhoneTaskRow: View {
             : Self.trailing(for: task, closing: closing, context: context, slot: slot, agendaDay: agendaDay, subtasks: subtasks,
                             showsDueToday: showsDueToday, showsStar: false, spellsDeadline: isPadPage,
                             now: env.now, calendar: env.settings.calendar)
+        // At the accessibility sizes, where nothing sits beside the title,
+        // Today's row says its list under it unless a time says enough
+        // (`PhoneLargeText`): "Travel", or "18:00".
+        let listLine = subtitle == nil && Self.saysList(context: context, trailing: trailing,
+                                                        large: dynamicTypeSize.isAccessibilitySize && !isPadPage)
+            ? library.list(task.listID)?.displayTitle : nil
         // The list's glyph beside its name, as the Mac's rows wear it; not
-        // beside Today's "Subtask of …", which names a task.
+        // beside Today's "Subtask of …", which names a task, nor its list
+        // under the title at the largest sizes, words alone as drawn.
         let list = subtitle == nil ? nil : library.list(task.listID)
         let source = context == .today && subtitle != list?.displayTitle ? nil : list
+        let subtitle = subtitle ?? listLine
         let state = Self.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar)
         let selection = env.selection
         let selecting = selection.isSelecting(in: selectionScope)
@@ -109,6 +118,15 @@ struct PhoneTaskRow: View {
             .padTaskRow(task)
             .phoneTaskSwipe(task)
             .phoneDropGap(task.id)
+    }
+
+    /// Whether Today's row, at the accessibility sizes, names its list under
+    /// its title: not when its value is a time, which places it as well.
+    static func saysList(context: PhoneRowContext, trailing: OLTrailing?, large: Bool) -> Bool {
+        guard context == .today, large else { return false }
+        guard let trailing else { return true }
+        let isTime = trailing.hasTime || (trailing.tone == .due && !trailing.isDue && trailing.text != nil)
+        return !isTime
     }
 
     /// The date at a row's end as a button that opens the date sheet, where
