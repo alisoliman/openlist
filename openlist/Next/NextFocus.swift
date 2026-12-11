@@ -213,7 +213,7 @@ extension Workbench {
     }
 
     /// Reads Focus's pomodoro from the work again, wherever the work changed:
-    /// Focus's own controls, the notch, the menu bar, the Mac sleeping or
+    /// Focus's own controls, the Work panel, the menu bar, the Mac sleeping or
     /// locking, another device. Work that's no longer Focus's task closes it.
     func syncFocusWithWork(now: Date = .now) {
         guard var current = focus else { return }

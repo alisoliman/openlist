@@ -277,7 +277,7 @@ struct NXFieldScroll: NSViewRepresentable {
 // makes of it are UI-free and shared with the phone (CaptureDraft.swift).
 
 
-/// The design's capture card, over the main window or in the Quick Add panel.
+/// The design's capture card, in the Quick Add panel.
 /// Its host handles Return, Tab and Escape; `add` is what Return and ⇧↩ do,
 /// offered to assistive technologies as the field's actions. With
 /// `dictate`, a mic at the field's end hands over to voice capture

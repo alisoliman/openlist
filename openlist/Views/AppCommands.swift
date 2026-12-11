@@ -39,19 +39,19 @@ struct AppCommands: Commands {
             // With the window closed, its toolbar shows the panel once it's up.
             Button("Show Work") { inMainWindow { env.calendar.showWork(); env.showsWorkPanelOnOpen = true } }
                 .disabled(waits)
-            // As Task ▸ Start Working, the palette's and the row menu's: the
-            // notch shows the work, and a failure the tray.
+            // As Task ▸ Start Focus, the palette's and the row menu's: Focus
+            // and the menu bar show the work, and a failure the tray.
             Button("Start Selected Task") { act { env.workbench.startWork($0[0]) } }
                 .disabled(workTask(single) == nil)
             Divider()
-            // As the notch's ✕ and ✓: the Stopped tray, or the dwell and the
+            // As the Work panel's ✕ and ✓: the Stopped tray, or the dwell and the
             // done tray with Undo, and the panel goes with them.
             Button("Stop Current Session") {
                 env.calendar.isWorkPanelPresented = false
                 env.workbench.stopWork()
             }
                 .disabled(waits || env.workbench.workTask == nil)
-            // As the notch's ⏸ and ▶: in place, a failure in the tray.
+            // As Focus's ⏸ and ▶: in place, a failure in the tray.
             Button(env.workbench.isWorkPaused ? "Resume Task" : "Pause Task") { env.workbench.toggleWorkPause() }
                 .disabled(waits || env.workbench.workTask == nil)
             Button("Complete Current Task") {

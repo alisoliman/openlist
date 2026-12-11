@@ -1153,7 +1153,7 @@ final class Workbench {
     /// strike and settle together once the dwell ends. The window's undo stack
     /// gets a single entry for all of it straight away. Undone during the dwell
     /// it cancels what's pending; undone later it restores what was written.
-    /// `resume` is paused work the completion took off the notch, which Undo
+    /// `resume` is paused work the completion set aside, which Undo
     /// offers again. `makeLabel` runs after rolling, with the repeats that
     /// rolled and the tasks that close, so a lone repeat can name its next
     /// date; those are the tasks the log records. `settleNow` writes every row
@@ -1216,7 +1216,7 @@ final class Workbench {
 
     /// Takes rows out of the dwell before they're written. A batch left with
     /// nothing pending or written leaves the log and the undo stack. Paused
-    /// work the completion took off the notch comes back unless `restoresWork`
+    /// work the completion set aside comes back unless `restoresWork`
     /// is false, as when the rows go to Trash instead.
     func cancelClosing(_ ids: [UUID], restoresWork: Bool = true) {
         for id in ids { closingTasks.removeValue(forKey: id)?.cancel() }
@@ -1691,7 +1691,7 @@ private final class CompletionBatch {
     /// Rows Undo cancelled before they were written; Redo writes them.
     var cancelled: [UUID] = []
     var settleTask: Task<Void, Never>?
-    /// Paused work the completion took off the notch; Undo offers it again.
+    /// Paused work the completion set aside; Undo offers it again.
     let resume: WorkTaskReference?
     /// When the completion happened, if not when it's written.
     let date: Date?

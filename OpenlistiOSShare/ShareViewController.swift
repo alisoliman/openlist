@@ -7,8 +7,8 @@ import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
 
-/// The Share sheet's Add to Openlist (`PhoneShare`): a card over the app it
-/// was opened from, which dims behind it. What was shared becomes the task,
+/// The Share sheet's Add to Openlist (`PhoneShare`): a card on the sheet iOS
+/// gives a share extension (PLAN.md item 57). What was shared becomes the task,
 /// a page as "Read: <its title>", to edit; its address shows under it and
 /// stays with the task as where it came from. The list and day chips change
 /// where it goes (Inbox and Someday until changed). Add leaves it for the
@@ -20,8 +20,8 @@ final class ShareViewController: UIViewController {
 
     override init(nibName: String?, bundle: Bundle?) {
         super.init(nibName: nibName, bundle: bundle)
-        // The card floats over the app that shared, as drawn, rather than
-        // filling a sheet of its own.
+        // Asked for as drawn, over the app that shared; iOS keeps a share
+        // extension on a sheet of its own all the same.
         modalPresentationStyle = .overFullScreen
     }
 
@@ -139,7 +139,7 @@ final class ShareModel {
 /// The card (`PhoneShare`): Openlist's glyph, "Add to Openlist" and ×; the
 /// task in 20 pt semibold to edit; the page's address in a well with the
 /// link glyph; the list and day chips; and the ink Add. It rises from the
-/// bottom over the dimmed app as it opens.
+/// bottom of the sheet as it opens.
 struct ShareCaptureView: View {
     @Bindable var model: ShareModel
     let cancel: () -> Void
@@ -150,7 +150,7 @@ struct ShareCaptureView: View {
 
     var body: some View {
         ZStack(alignment: .bottom) {
-            // The app behind, dimmed; a tap there puts the card away.
+            // The sheet behind the card, dimmed; a tap there puts the card away.
             OL.Tint.scrim.color
                 .ignoresSafeArea()
                 .opacity(shown ? 1 : 0)

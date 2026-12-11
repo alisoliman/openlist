@@ -857,7 +857,7 @@ struct NXNewTaskCard: View {
         draft.focusRequest += 1
     }
 
-    /// Repeat's choices, as the date sheet's.
+    /// Repeat's choices, as the date panel's.
     private static let repeats: [(title: String, rule: Recurrence)] = [
         ("Every day", .daily), ("Every weekday", .weekdaysOnly), ("Every week", .weekly), ("Every month", .monthly),
         ("Every year", .yearly),

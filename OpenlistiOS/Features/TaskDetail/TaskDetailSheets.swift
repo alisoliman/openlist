@@ -22,7 +22,7 @@ extension PhoneEnvironment {
 /// A task's saved history as a timeline, newest first: a node on a rule per
 /// change, its glyph saying what kind, the days set apart, and its creation
 /// at the end, so the page reads as the task's life rather than a log. As
-/// the Mac's inspector lists it, pushed from the task's page, with all
+/// the Mac's details card lists it, pushed from the task's page, with all
 /// activity a step on. On a wide page, its bar and column keep to a
 /// reading width, centred, so each change's time stays near its words.
 struct TaskHistoryScreen: View {

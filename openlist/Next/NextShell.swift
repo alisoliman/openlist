@@ -220,7 +220,7 @@ private struct NextMain: View {
             || { if case .list = route { true } else { false } }()
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                // Over Today it takes no room, and keeps only Show Sidebar and the work notch.
+                // Over Today it takes no room, and keeps only Show Sidebar.
                 NextToolbar(crumb: NXCrumb.text(for: env.navigator.route, library: library), bare: bare)
                     .frame(height: bare ? 0 : nil, alignment: .top)
                 ZStack {

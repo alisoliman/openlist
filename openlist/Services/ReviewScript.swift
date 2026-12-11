@@ -12,7 +12,8 @@
 //  before it), "move 640,300" and
 //  "click 640,300" (points from the window's top-left), "hold 640,300" (a
 //  click held a third of a second), "type <words>" (a key
-//  at a time, into the main window), "toggle <title>"
+//  at a time, into the main window), "hover <title>" (the pointer over the
+//  task's row), "toggle <title>"
 //  (the task's checkbox, as a click on it does), "open <title>" (its
 //  details card, as a double click opens it), "close" (the card closed, as
 //  Esc does), "detach <title>" (the task in a window of its own, as Open in
@@ -23,7 +24,11 @@
 //  session's temporary folder), "closewindow" (the task window picked, or
 //  the main window, closed), "quick <words>" (Quick capture's panel, the
 //  words typed into it), "voice stop|add|esc|undo|window", "voice hover
-//  <row>" and "voice drop <row>" (MacVoice's card), "new [<row title>|]<typed>"
+//  <row>" and "voice drop <row>" (MacVoice's card), "voice type" (Openlist
+//  can't hear you's Type instead), "offline on|off" (the Offline line coming
+//  and going), "pane <name>" (a Settings pane), "zoom <hour height>" (the
+//  Calendar's hours), "drop <title>|<weekday, 0 Monday>|<HH:mm>" (the task
+//  held over the Calendar there; "drop off" ends it), "new [<row title>|]<typed>"
 //  (the page's new-task row under that row, or at the top with no title,
 //  the words typed into it; "↵" or "⇧↵" at the end adds), "row <typed>"
 //  (more words typed into the open row, "↵" or "⇧↵" too), "paste

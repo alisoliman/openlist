@@ -2,8 +2,8 @@ import SwiftUI
 import SwiftData
 
 /// The Work panel's task: its timer while it runs, else when it is planned and
-/// how to start. Pause, Stop and Complete go through the workbench, as the
-/// notch's buttons do.
+/// how to start. Pause, Stop and Complete go through the workbench, as
+/// Focus's and the menu bar's buttons do.
 struct WorkSessionCard: View {
     let task: Block
     let chooseTask: () -> Void
@@ -180,14 +180,14 @@ struct WorkSessionCard: View {
 
     private func start() { env.calendar.requestWork(WorkTaskReference(task)) }
 
-    /// As the notch's ✕, running or paused: ends the work with its "Stopped"
+    /// Stop, running or paused: ends the work with its "Stopped"
     /// tray, and the panel goes with it.
     private func stop() {
         env.calendar.isWorkPanelPresented = false
         env.workbench.stopWork()
     }
 
-    /// As the notch's ✓ for the task it shows; any other task completes as its row would.
+    /// Complete: the work in hand finishes; any other task completes as its row would.
     private func complete() {
         env.calendar.isWorkPanelPresented = false
         if env.workbench.workTask?.id == task.id { env.workbench.finishWork() } else { env.workbench.complete([task.id]) }

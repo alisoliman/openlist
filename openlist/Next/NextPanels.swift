@@ -176,10 +176,8 @@ struct NXPanelRowStyle: ButtonStyle {
 
 // MARK: - Titles & fields
 
-/// A sheet's display title, set in Instrument Serif like the design's
-/// "Inbox triaged", or in bold when the settings turn serif titles off.
+/// A sheet's display title, in bold, like the design's "Inbox triaged".
 struct NXPanelTitle: View {
-    @Environment(\.nextStyle) private var style
     let text: String
 
     init(_ text: String) { self.text = text }

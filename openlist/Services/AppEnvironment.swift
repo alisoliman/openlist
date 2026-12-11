@@ -312,8 +312,14 @@ final class AppEnvironment {
     /// "voice[:fn|shortcut|window|review|added|denied|settings]" (MacVoice),
     /// "all-done[:last|hide-done|flagged]" (Today with its tasks done, or all
     /// but the last, or with Show Done Today off or only the flagged),
-    /// "empty-list[:<name>]" (a list just made, empty), or "conflict" (Today
-    /// offering MacStates' sync conflict).
+    /// "empty-list[:<name>]" (a list just made, empty), "conflict" (Today
+    /// offering MacStates' sync conflict), "focus:<title>[|<m:ss>]" (Focus on
+    /// the task), "menubar[:focus]" (the menu bar's panel open),
+    /// "calendar-free" (the Calendar with no work under way), "agent-review"
+    /// (an agent's changes on Today), "steps:<title>" and "new-list:<name>"
+    /// (suggested steps), or "meeting[:inbox]", "meeting-recording",
+    /// "meeting-summarising" and "meeting-denied" (a meeting's notes and the
+    /// recording indicator).
     private func openLaunchRoute(_ environment: [String: String] = ProcessInfo.processInfo.environment) {
         guard ReviewSession.identifier != nil, let value = environment["OpenlistOpenRoute"], !value.isEmpty else { return }
         let parts = value.split(separator: ":", maxSplits: 1).map(String.init)

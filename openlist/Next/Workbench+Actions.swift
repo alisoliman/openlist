@@ -121,7 +121,7 @@ extension Workbench {
         if let session = calendar.activeSession, candidates.contains(where: { $0.id == session.taskID }) {
             calendar.pause(reason: "Completed")
         }
-        // Finished work leaves the notch now, not once the dwell settles. The
+        // Finished work stops being the work in hand now, not once the dwell settles. The
         // batch keeps it, so Undo offers it again.
         let resume = calendar.resumableTask.flatMap { paused in
             candidates.contains { $0.id == paused.id } ? WorkTaskReference(paused) : nil
@@ -1088,7 +1088,7 @@ extension Workbench {
     }
 
     /// Tasks added together, by voice (`NXVoiceDraft`), Siri, or lines
-    /// pasted into a capture card: one Undo that takes them all back, one
+    /// pasted into the new-task row or Quick Add: one Undo that takes them all back, one
     /// line in Changes, the fresh rows and each list's pulse. The voice card
     /// and Quick Add say what they added, so their tray stays down.
     func didAddSpoken(_ blocks: [Block], opened: [UUID], showsTray: Bool = true, using manager: UndoManager? = nil) {
@@ -1343,7 +1343,7 @@ extension Workbench {
 
     /// The details' Defer Work: the task's remaining work waits for `day`
     /// and its slots come off the calendar, one step with the tray and Undo.
-    /// Work on it, running or paused, stops and leaves the notch; Undo puts
+    /// Work on it, running or paused, stops and is no longer in hand; Undo puts
     /// the slots and the task's day back, and the work, paused, to resume.
     func deferWork(_ id: UUID, to day: Date) {
         // After the list document's line being written, as its own step.
@@ -1360,7 +1360,7 @@ extension Workbench {
         registerUndo(label, undo: { workbench in
             workbench.setPlacements(of: id, occurrenceID: occurrenceID, to: previous)
             workbench.restore(fields, over: after)
-            // Offered again unless other work has taken the notch since.
+            // Offered again unless other work has been taken in hand since.
             if let resume { workbench.calendar.restoreResume(resume) }
             workbench.calendar.replan()
         }, redo: { workbench in
@@ -1422,7 +1422,7 @@ extension Workbench {
         calendar.notice = nil
     }
 
-    /// The task shown in the work notch: the running session, or paused work that
+    /// The work in hand, as Focus, the menu bar and Up next show it: the running session, or paused work that
     /// can still resume, whoever paused it — you, time away from the Mac, or
     /// Openlist quitting.
     var workTask: Block? {
@@ -1641,7 +1641,7 @@ extension Workbench {
                  icon: "calendar.badge.exclamationmark", tone: .red, destination: workTrayDestination)
     }
 
-    /// What running work ran into and when, as the notch chip and the tray
+    /// What running work ran into and when, as the tray
     /// name it: "Standup at 09:30".
     func conflictLabel(_ conflict: CalendarWorkConflict, inSentence: Bool = false) -> String {
         "\(conflictName(conflict, inSentence: inSentence)) at \(NXFormat.clock(conflict.start))"

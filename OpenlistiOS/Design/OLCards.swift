@@ -105,7 +105,7 @@ struct OLLoadingState: View {
 
 /// A screen with nothing to show (a task that's gone): a 56 pt disc with the
 /// screen's glyph, grey unless it means something (a list's colour, a done
-/// tick's green), a serif title, a line of text and an action. A
+/// tick's green), a title, a line of text and an action. A
 /// `checkmark` is the design's own tick, 24 pt at a 2.4 stroke.
 struct OLEmptyState: View {
     let symbol: String

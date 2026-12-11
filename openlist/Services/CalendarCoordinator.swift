@@ -438,8 +438,8 @@ final class CalendarCoordinator {
         tick(now: now, checkClockGap: false, materialChange: true)
     }
 
-    /// Defers the task, stopping its work if it runs, and takes that work off
-    /// the notch. Returns the work taken off, whose paused state is kept, so
+    /// Defers the task, stopping its work if it runs, and sets that work
+    /// aside. Returns the work set aside, whose paused state is kept, so
     /// `restoreResume` offers it again as it was.
     @discardableResult
     func deferTask(task: Block, to day: Date) -> WorkTaskReference? {
@@ -783,7 +783,7 @@ final class CalendarCoordinator {
     }
 
     /// Once Undo or Redo has moved the stopped work's slot: paused, its block
-    /// and the notch read extended, by the latest extension left in place,
+    /// reads extended, by the latest extension left in place,
     /// only while there is one, and with Undo no longer run into anything,
     /// as the design's snapshot has it; running again, it ends where its
     /// slot now ends.

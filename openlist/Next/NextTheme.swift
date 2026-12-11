@@ -179,10 +179,9 @@ enum NX {
 /// label is the same size on every screen, and hierarchy comes from the clear
 /// steps between them. Nothing that's read goes below `micro`.
 ///
-/// Two families stand apart: the list document's text, and the rows that line
-/// up with it, keep the editor's sizes (`NXEditor`), and serif titles keep
-/// `NX.serif`'s display sizes. Tools/TypeScaleChecks keeps literal sizes out
-/// of the views.
+/// One family stands apart: the list document's text, and the rows that line
+/// up with it, keep the editor's sizes (`NXEditor`). Tools/TypeScaleChecks
+/// keeps literal sizes out of the views.
 enum NXType {
     /// Badges, key caps, calendar times and tiny counters: the floor for any text.
     static let micro: CGFloat = 10
@@ -206,10 +205,9 @@ enum NXType {
     static let headline: CGFloat = 18
     /// A calendar day's number and other larger single words.
     static let title: CGFloat = 17
-    /// The sans panel titles, and the triage card's task with serif titles off.
+    /// The panel titles, and the triage card's task.
     static let largeTitle: CGFloat = 22
-    /// The sans screen title, where serif titles are off and the serif's 34
-    /// would be.
+    /// An empty screen's title.
     static let display: CGFloat = 28
     static let screenTitle: CGFloat = 48
     /// The 2030 page title, 700 with −0.025em.

@@ -175,7 +175,7 @@ enum NXFormat {
         return "\(who) could not be attached. \(first.error.localizedDescription)"
     }
 
-    /// Elapsed time as the notch and the Stopped tray show it: "07:42", and "1:05:12" past an hour.
+    /// Elapsed time as the Work panel and the Stopped tray show it: "07:42", and "1:05:12" past an hour.
     static func mmss(_ seconds: Double) -> String {
         let total = max(0, Int(seconds))
         let hours = total / 3600
@@ -424,7 +424,7 @@ struct CaptureParse {
         return min(raw.lowercased().contains("h") ? value * 60 : value, cap)
     }
 
-    /// What Return saves, which the capture card's chips preview. A task with
+    /// What Return saves. A task with
     /// no date of its own is due today when `dueToday`; `labels` join the ones
     /// the text names, as a label screen's own label does.
     func snapshot(dueToday: Bool = false, labels extra: [String] = []) -> CaptureSnapshot {
@@ -486,8 +486,8 @@ struct CaptureParse {
     }
 }
 
-/// One of the capture card's chips: what it says and what it stands for,
-/// which gives it its icon and tone.
+/// One of the voice card's chips for a task it heard: what it says and what
+/// it stands for, which gives it its icon and tone.
 struct CaptureChip: Equatable {
     enum Kind: Equatable { case day, time, repeatRule, label, priority(TaskPriority), estimate, list }
     let id: String

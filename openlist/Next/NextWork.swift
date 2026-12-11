@@ -15,9 +15,7 @@ import SwiftUI
 /// the work recorded down a rail and the day's planned slots beside it, as
 /// a wide iPad's Work grows its Worked today strip into the day's hours
 /// (`OLDayColumn`) and as Today sets its schedule beside its tasks. The
-/// toolbar's notch stands down while this page shows the same clock. The
-/// Work panel the notch opens shows the same task; this is its home in the
-/// sidebar.
+/// Work panel shows the same task; this is its home in the sidebar.
 struct NextWorkScreen: View {
     @Environment(AppEnvironment.self) private var env
     @State private var choosingTask = false

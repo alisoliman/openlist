@@ -300,7 +300,7 @@ workbench.shrinkFocus()
 let shrunkClock = workbench.focus?.pomodoro
 workbench.openFocus(on: offsite.id, now: minute(151))
 check(workbench.focus?.shrunk == false && workbench.focus?.pomodoro == shrunkClock, "Focus on the same task again comes back as it was")
-// A pause made elsewhere (the notch, the menu bar, the Mac sleeping) stops the clock, and work going on starts it.
+// A pause made elsewhere (the Work panel, the menu bar, the Mac sleeping) stops the clock, and work going on starts it.
 coordinator.pause(reason: "Mac slept", now: minute(152))
 workbench.syncFocusWithWork(now: minute(152))
 check(workbench.focus?.isRunning == false && focusShows(at: minute(152)) == "round 1 paused 23:00",
@@ -343,7 +343,7 @@ workbench.openFocus(on: essay.id)
 workbench.shrinkFocus()
 workbench.stopWork()
 workbench.checkFocus()
-check(workbench.focus == nil, "work stopped from the notch ends Focus, shrunk or not")
+check(workbench.focus == nil, "work stopped from the Work panel ends Focus, shrunk or not")
 let done = task("Already done")
 store.toggleCompletion(done)
 store.save()
