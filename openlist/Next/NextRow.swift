@@ -303,6 +303,9 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         .modifier(NXRowDrag(id: id, isEnabled: draggable))
         // D's date panel hangs from the row it was pressed on.
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
+        // VoiceOver says a row in the multi-selection is selected, as the grey well shows it.
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .id(id)
     }
 

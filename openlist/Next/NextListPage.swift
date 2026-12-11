@@ -318,6 +318,7 @@ struct NXListTaskRow<Title: View>: View {
         .onTapGesture(perform: onClick)
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
         .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     /// The card's note, in the strong secondary ink, under the title.
@@ -389,7 +390,8 @@ struct NXListTaskRow<Title: View>: View {
                         .contentTransition(.symbolEffect(.replace))
                         .symbolEffectsRemoved(!style.slides)
                 }
-                .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: task.isFlagged ? NX.deadline : NX.icon))
+                // The ink, not red: a deadline is the only red in a row.
+                .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: task.isFlagged ? NX.ink : NX.icon))
                 .help(task.isFlagged ? "Unflag  F" : "Flag  F")
                 .accessibilityLabel(task.isFlagged ? "Unflag" : "Flag")
                 Menu {
@@ -431,8 +433,9 @@ struct NXListTaskRow<Title: View>: View {
                     .contentTransition(NXMotion.number(style))
                     .animation(NXMotion.state(style), value: when.label(now: now))
             }
+            // In the secondary ink, as Today's: a deadline is the only red in a row.
             if task.isFlagged {
-                Image(systemName: "flag.fill").font(.system(size: NXGlyph.chip)).foregroundStyle(NX.deadline)
+                Image(systemName: "flag.fill").font(.system(size: NXGlyph.chip)).foregroundStyle(NX.textSecondary)
                     .accessibilityLabel("Flagged")
             }
         }

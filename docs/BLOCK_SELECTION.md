@@ -27,8 +27,10 @@ and an ink badge counting the rows; the rows keep their places. A list in the
 sidebar under it is outlined 1.5pt in the ink as the drop target, and dropping
 there moves the rows into it. Held over Calendar in the sidebar, the drag opens
 the Calendar, where a day (its head or its column) is outlined the same way and
-dropping plans the rows for that day, each timed one keeping its time. Both
-come with the tray's Undo. A row also drags onto a line of a list document, to
+dropping plans the rows for that day, each timed one keeping its time; a
+repeating task's occurrence moves there as any change of its date on the Mac
+does, without asking whether the repeat should follow. Both come with the
+tray's Undo. A row also drags onto a line of a list document, to
 move there.
 
 Apart from that row selection, a list document keeps a scoped selection of its

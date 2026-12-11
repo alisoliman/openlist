@@ -274,12 +274,15 @@ private struct NXInboxCapture: View {
         }
         .background {
             ZStack {
+                // Selected, it sits in the grey well, open or under the
+                // pointer too, as Today's and a list's rows do.
+                let raised = open && !selected
+                shape.fill(raised ? NX.rowRaised : hovering && exit == nil && !selected ? NX.hoverWell : .clear)
+                    .shadow(color: raised ? NX.edgeShadow : .clear, radius: 1, y: 1)
+                    .shadow(color: raised ? NX.cardShadow : .clear, radius: 15, y: 10)
+                    .animation(NXMotion.hover, value: hovering)
                 shape.fill(selected ? NX.selectedRow : .clear)
                     .animation(NXMotion.hover, value: selected)
-                shape.fill(open ? NX.rowRaised : hovering && exit == nil ? NX.hoverWell : .clear)
-                    .shadow(color: open ? NX.edgeShadow : .clear, radius: 1, y: 1)
-                    .shadow(color: open ? NX.cardShadow : .clear, radius: 15, y: 10)
-                    .animation(NXMotion.hover, value: hovering)
             }
         }
         .contentShape(shape)
@@ -297,7 +300,8 @@ private struct NXInboxCapture: View {
         .accessibilityLabel(task.displayTitle)
         .accessibilityValue([InboxCaptureText.sourceLine(for: task, now: now), label.map { "Suggested: \($0)" }]
             .compactMap { $0 }.joined(separator: ", "))
-        .accessibilityAddTraits(open ? .isSelected : [])
+        // Selected as the multi-selection has it, not as the open card.
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityAction(named: label.map { "File in \($0)" } ?? "File") {
             workbench.fileCaptureAsSuggested(id, library: library)
         }

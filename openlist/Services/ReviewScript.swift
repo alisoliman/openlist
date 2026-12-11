@@ -35,13 +35,15 @@
 //  or ⇧-click on that task's row), "lift <x>,<y>[|<list title>|day:<n>]"
 //  (the selected or focused rows lifted as a drag lifts them, held at that
 //  point over the list or the day n days from today; "lift off" lets go)
-//  "land" (dropped where they're held) and "bardate" (the select bar's
-//  Date, its panel rising from the bar).
+//  "land" (dropped where they're held), "bardate" (the select bar's
+//  Date, its panel rising from the bar) and "donefold" (Today's Done today
+//  fold opened or closed).
 //
 
 #if DEBUG
 import AppKit
 import SwiftData
+import SwiftUI
 
 @MainActor
 enum ReviewScript {
@@ -201,6 +203,9 @@ enum ReviewScript {
                     }
                 case "lift":
                     lift(argument, env: env)
+                case "donefold":
+                    // Today's Done today fold opened or closed, as its button does.
+                    withAnimation(NXMotion.state(env.workbench.style)) { env.workbench.todayShowsDone.toggle() }
                 case "bardate":
                     // The select bar's Date, as a click on it opens the panel
                     // (a locked screen's window takes no first click).

@@ -1288,8 +1288,10 @@ check(workbench.selection.isEmpty && workbench.tray?.undoable == true && workben
       "the bar leaves, and the toast says where, with Undo")
 workbench.undoLast()
 spin(0.05)
-check(lamp.dueDate == nil && tickets.dueDate == nil && oldMonitor.dueDate.map { calendar.isDateInToday($0) } == true,
-      "Undo takes the day back")
+check(lamp.dueDate == nil && tickets.dueDate == nil && oldMonitor.dueDate.map { calendar.isDateInToday($0) } == true
+      && oldMonitor.includesTime && calendar.component(.hour, from: oldMonitor.dueDate!) == 9
+      && calendar.component(.minute, from: oldMonitor.dueDate!) == 30,
+      "Undo takes the day back, the timed one to today at 09:30")
 check(NXDayTarget.isOpen(.now, calendar: calendar) && NXDayTarget.isOpen(dropDay, calendar: calendar)
       && !NXDayTarget.isOpen(calendar.date(byAdding: .day, value: -1, to: .now)!, calendar: calendar),
       "a day gone by takes no drop")

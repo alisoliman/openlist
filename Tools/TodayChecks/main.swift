@@ -134,7 +134,32 @@ check(today.doneToday.map(\.task.displayTitle) == ["Done in place", "Done elsewh
       && model(hidesDone: true).doneToday.count == today.progress.done
       && model(flaggedOnly: true).doneToday.count == today.progress.done,
       "All done's Done today holds everything done today, whatever Show Done Today or the flagged filter leave out")
-check(today.rowIDs == (today.lines + today.tonight).map(\.id), "j and k walk the run, then Tonight")
+check(today.runIDs == (today.lines + today.tonight).map(\.id), "the run, then Tonight")
+check(today.drawnIDs(foldOpen: false, allDone: false) == today.runIDs, "j and k walk the run, then Tonight")
+check(today.drawnIDs(foldOpen: true, allDone: false) == (today.lines + today.tonight + today.fold).map(\.id),
+      "and the Done today fold while it's open, so its rows can be selected, ranged over and acted on")
+check(today.drawnIDs(foldOpen: false, allDone: true).isEmpty
+      && today.drawnIDs(foldOpen: true, allDone: true) == today.doneToday.map(\.id),
+      "all done, only the fold's rows, once it's open")
+// Grouped by list, the rows are walked as they're drawn: under each list in
+// the sidebar's order, whatever order the run had them in.
+let errands = store.createList(title: "Errands", icon: "🧺", accent: .orange, in: store.defaultSection())
+let parcel = Block(kind: .task, text: "Pick up the parcel", listID: errands.id, sortIndex: 0)
+store.context.insert(parcel)
+store.setDueDate(day(0, from: now), includesTime: false, for: parcel)
+store.save()
+let twoLists = library()
+let errandsFirst = NXTodayModel.make(outline: twoLists.taskRowsInOutlineOrder(blocks: store.blocks(inList: errands.id))
+                                         + twoLists.taskRowsInOutlineOrder(blocks: store.blocks(inList: home.id)),
+                                     workbench: workbench, now: now, hidesDone: false, flaggedOnly: false)
+let grouped = errandsFirst.byList(twoLists)
+check(errandsFirst.lines.first?.id == parcel.id && grouped.map { $0.list?.id } == [home.id, errands.id],
+      "(the run has the Errands task first; grouped, Home comes first, as in the sidebar)")
+check(errandsFirst.drawnIDs(groups: grouped, foldOpen: false, allDone: false)
+      == (errandsFirst.lines.filter { $0.task.listID == home.id } + [errandsFirst.lines[0]] + errandsFirst.tonight).map(\.id),
+      "grouped by list, ⇧-click ranges over the rows as drawn: Home's, then Errands', then Tonight")
+store.context.delete(parcel)
+store.save()
 check(today.late == [late.id], "Task ▸ Move Late Tasks to Today moves the late ones")
 
 // MARK: - The flag
@@ -364,7 +389,7 @@ workbench.navigator.go(to: .today)
 workbench.routeDidChange()
 workbench.drawnLibrary = library()
 today = model()
-workbench.visibleIDs = today.rowIDs
+workbench.visibleIDs = today.runIDs
 let draft = workbench.newTaskDraft
 let friday = calendar.nextDate(after: day(0, from: now), matching: DateComponents(weekday: 6), matchingPolicy: .nextTime)!
 
@@ -402,7 +427,7 @@ draft.clear()
 
 // Under a focused row: its list, straight after it, for today.
 let rows = model()
-workbench.visibleIDs = rows.rowIDs
+workbench.visibleIDs = rows.runIDs
 let onToday = rows.lines.first { !$0.task.isCompleted && $0.task.listID == home.id && $0.depth == 0 }!.task
 workbench.focusID = onToday.id
 workbench.newTask()
@@ -446,7 +471,7 @@ check(workbench.newTaskPlace() == nil, "Lists has no row to open: ⌘N there ope
 workbench.navigator.go(to: .today)
 workbench.routeDidChange()
 workbench.drawnLibrary = library()
-workbench.visibleIDs = model().rowIDs
+workbench.visibleIDs = model().runIDs
 draft.clear()
 
 // Flag (!), Deadline, the day the panel picks, Repeat and the note.
@@ -548,7 +573,7 @@ draft.clear()
 
 // ↵ from a daytime row with "tonight": the next row is Tonight's.
 workbench.drawnLibrary = library()
-workbench.visibleIDs = model().rowIDs
+workbench.visibleIDs = model().runIDs
 workbench.focusID = onToday.id
 workbench.newTask()
 draft.captureText = "Read a chapter tonight"
@@ -699,7 +724,7 @@ workbench.closeNewTask()
 // a task for tonight, and not after a task that went off the page.
 workbench.closeNewTask()
 workbench.drawnLibrary = library()
-workbench.visibleIDs = model().rowIDs
+workbench.visibleIDs = model().runIDs
 workbench.focusID = onToday.id
 workbench.newTask()
 check(workbench.addNewTasks(pasted: "Buy oat milk\nRead the paper tonight"), "two lines, the second for tonight")

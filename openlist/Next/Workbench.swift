@@ -97,6 +97,8 @@ final class Workbench {
     var todayFlaggedOnly = false
     /// Today leaves out what's done today.
     var todayHidesDone = false
+    /// Today's Done today fold, opened: its rows are drawn and walked.
+    var todayShowsDone = false
     /// The new-task row open where you are (MacNewTask), and what it types
     /// into, kept between rows (`NextNewTask`).
     var newTaskRow: NXNewTaskRow?

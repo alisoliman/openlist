@@ -460,13 +460,15 @@ struct NXPageScroll<Content: View>: View {
     @State private var visibleNoteRevealID: UUID?
     @State private var scrolling = false
 
-    /// How far a page scrolls before its large title, 26pt down and 44pt
-    /// tall, has gone under the toolbar.
-    static var titleDepth: CGFloat { 64 }
+    /// How far the page scrolls before its large title has gone under the
+    /// toolbar: 64 for a title 26pt down and 44pt tall; Today's, lower,
+    /// gives its own.
+    let titleDepth: CGFloat
 
-    init(rowIDs: [UUID] = [], yields: Bool = false, @ViewBuilder content: () -> Content) {
+    init(rowIDs: [UUID] = [], yields: Bool = false, titleDepth: CGFloat = 64, @ViewBuilder content: () -> Content) {
         self.rowIDs = rowIDs
         self.yields = yields
+        self.titleDepth = titleDepth
         self.content = content()
     }
 
@@ -490,7 +492,7 @@ struct NXPageScroll<Content: View>: View {
             .scrollDisabled(yields && !scrolling)
             .onScrollPhaseChange { _, phase in scrolling = phase.isScrolling }
             // Past the page's header, its title moves up into the toolbar.
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > NXPageScroll.titleDepth } action: { _, away in
+            .onScrollGeometryChange(for: Bool.self) { [titleDepth] in $0.contentOffset.y + $0.contentInsets.top > titleDepth } action: { _, away in
                 if workbench.pageTitleScrolledAway != away { workbench.pageTitleScrolledAway = away }
             }
             .modifier(NXScrollRestoration(revealing: readyRevealID != nil))

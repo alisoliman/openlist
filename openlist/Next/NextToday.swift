@@ -49,7 +49,18 @@ struct NXTodayModel {
     /// Ids of late tasks still open, which Task ▸ Move Late Tasks to Today moves.
     var late: [UUID] = []
 
-    var rowIDs: [UUID] { (lines + tonight).map(\.id) }
+    /// The run and Tonight, which the rows move and fade by.
+    var runIDs: [UUID] { (lines + tonight).map(\.id) }
+
+    /// The rows in the order Today draws them, for J/K, ⌘A, ⇧-click and the
+    /// select bar: the run (under each list when it's given `groups`),
+    /// Tonight, then the Done today fold while it's open; with everything
+    /// done, only the fold.
+    func drawnIDs(groups: [NXTodayListGroup]? = nil, foldOpen: Bool, allDone: Bool) -> [UUID] {
+        if allDone { return foldOpen ? doneToday.map(\.id) : [] }
+        let run = groups?.flatMap(\.lines) ?? lines
+        return (run + tonight + (foldOpen ? fold : [])).map(\.id)
+    }
     /// Everything on the day done (PhoneAllDone): its rows fold away under
     /// All done.
     var isAllDone: Bool { progress.total > 0 && progress.done == progress.total }
@@ -186,8 +197,13 @@ struct NXTodayView: View {
         let trailing: CGFloat = showsSchedule ? 28 : NXShellMetrics.inset + 28
         return HStack(spacing: 0) {
             ZStack(alignment: .topTrailing) {
-                // All done, the rows are folded away and the keys leave them be.
-                NXPageScroll(rowIDs: model.isAllDone && workbench.shownNewTask == nil ? [] : model.rowIDs) {
+                // The rows as drawn: grouped under their lists, then Tonight,
+                // then the fold while it's open. All done, the rows are
+                // folded away and the keys leave them be until it opens.
+                let allDone = model.isAllDone && workbench.shownNewTask == nil
+                NXPageScroll(rowIDs: model.drawnIDs(groups: workbench.groupsTodayByList ? model.byList(library) : nil,
+                                                    foldOpen: workbench.todayShowsDone, allDone: allDone),
+                             titleDepth: NXTodayTitle.depth) {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                         // The + (⌘N) on the title's line at the right (MacNewTask).
@@ -220,7 +236,7 @@ struct NXTodayView: View {
                                 }
                                 .transition(.opacity)
                             }
-                            NXTodayRuns(model: model, now: now)
+                            NXTodayRuns(model: model, now: now, showsDone: Bindable(workbench).todayShowsDone)
                             if review != nil {
                                 NXAgentFootnote()
                                     .padding(.top, 28)
@@ -280,6 +296,9 @@ private struct NXTodayTitle: View {
     /// The header's top, 80pt down the window: MacTodayDark's and
     /// MacNewTask's 44pt over the page's 20 and the window's 16.
     static let top: CGFloat = NXShellMetrics.inset + 20 + 44
+    /// How far the page scrolls before the title has gone under the
+    /// toolbar: a page's 64, and the way further down it sits.
+    static let depth: CGFloat = 64 + top - NXShellMetrics.pageTop
     /// SwiftUI's line over the design's 42pt box: half the difference, which
     /// the page's top margin takes up.
     static let offset = (NXType.pageTitle * 1.05 - NX.lineHeight(NXType.pageTitle)) / 2
@@ -496,8 +515,8 @@ private struct NXTodayRuns: View {
     @Environment(\.nextStyle) private var style
     let model: NXTodayModel
     let now: Date
-    /// Done today folded under All done, opened.
-    @State private var showsDone = false
+    /// The Done today fold, opened, after Tonight or under All done.
+    @Binding var showsDone: Bool
 
     /// A row, or the new-task card among them.
     private enum Item: Identifiable {
@@ -593,7 +612,7 @@ private struct NXTodayRuns: View {
         }
         // Lists never jump: rows coming, going, re-dated, filtered or
         // grouped move and fade into place; the new-task row parts them.
-        .animation(NXMotion.state(style), value: model.rowIDs)
+        .animation(NXMotion.state(style), value: model.runIDs)
         .animation(NXMotion.state(style), value: model.fold.map(\.id))
         .animation(NXMotion.state(style), value: workbench.groupsTodayByList)
         .animation(NXMotion.state(style), value: card?.id)
@@ -860,6 +879,8 @@ struct NXTodayRow: View {
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
         .onChange(of: open) { _, isOpen in if !isOpen { hovering = false } }
         .accessibilityElement(children: .contain)
+        // VoiceOver says a row in the multi-selection is selected, as the grey well shows it.
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .id(id)
     }
 
@@ -893,7 +914,8 @@ struct NXTodayRow: View {
                             // With Reduce Motion the flag changes in place.
                             .symbolEffectsRemoved(!style.slides)
                     }
-                    .buttonStyle(NXIconButtonStyle(foreground: task.isFlagged ? NX.deadline : NX.icon))
+                    // The ink, not red: a deadline is the only red in a row.
+                    .buttonStyle(NXIconButtonStyle(foreground: task.isFlagged ? NX.ink : NX.icon))
                     .help(task.isFlagged ? "Unflag  F" : "Flag  F")
                     .accessibilityLabel(task.isFlagged ? "Unflag" : "Flag")
                     Menu {
@@ -924,7 +946,7 @@ struct NXTodayRow: View {
 
     /// What a row says at rest (MacTodayDark): a red deadline, "⚑ Today";
     /// the time, or a late or later day in the secondary ink (a when-date is
-    /// never red); else the list it's in; and the flag. With the tools up,
+    /// never red); else the list it's in; and the flag, in the secondary ink. With the tools up,
     /// their Flag button says it; the glyph steps aside.
     @ViewBuilder private func meta(tools: Bool) -> some View {
         let done = task.isCompleted
@@ -966,9 +988,11 @@ struct NXTodayRow: View {
                 .accessibilityLabel("In \(list.displayTitle)")
         }
         if !done, task.isFlagged, !tools {
+            // In the secondary ink: no artboard draws a flag without a
+            // deadline in a row, and a deadline is the only red in one.
             Image(systemName: "flag.fill")
                 .font(.system(size: NXGlyph.chip))
-                .foregroundStyle(NX.deadline)
+                .foregroundStyle(NX.textSecondary)
                 .padding(.trailing, 4)
                 .accessibilityLabel("Flagged")
         }
