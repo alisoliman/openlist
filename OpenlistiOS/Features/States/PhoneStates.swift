@@ -311,6 +311,7 @@ struct PhoneConflictSheet: View {
             _ = env.tray.show(both ? "Kept both" : "Kept the selected version", icon: "checkmark.circle", seconds: 4,
                           action: undo?.canUndo == true ? { undo?.undo() } : nil)
         }
+        env.navigator.conflict = nil
         dismiss()
     }
 }

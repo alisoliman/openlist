@@ -82,7 +82,7 @@ struct NXMicOffCard: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack(alignment: .top, spacing: 12) {
                     Image(systemName: "mic")
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.system(size: NXGlyph.bar, weight: .medium))
                         .foregroundStyle(NX.textSecondary)
                         .frame(width: 20, height: 20)
                         .accessibilityHidden(true)
