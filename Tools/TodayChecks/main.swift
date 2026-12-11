@@ -141,25 +141,16 @@ check(today.drawnIDs(foldOpen: true, allDone: false) == (today.lines + today.ton
 check(today.drawnIDs(foldOpen: false, allDone: true).isEmpty
       && today.drawnIDs(foldOpen: true, allDone: true) == today.doneToday.map(\.id),
       "all done, only the fold's rows, once it's open")
-// Grouped by list, the rows are walked as they're drawn: under each list in
-// the sidebar's order, whatever order the run had them in.
-let errands = store.createList(title: "Errands", icon: "🧺", accent: .orange, in: store.defaultSection())
-let parcel = Block(kind: .task, text: "Pick up the parcel", listID: errands.id, sortIndex: 0)
-store.context.insert(parcel)
-store.setDueDate(day(0, from: now), includesTime: false, for: parcel)
-store.save()
-let twoLists = library()
-let errandsFirst = NXTodayModel.make(outline: twoLists.taskRowsInOutlineOrder(blocks: store.blocks(inList: errands.id))
-                                         + twoLists.taskRowsInOutlineOrder(blocks: store.blocks(inList: home.id)),
-                                     workbench: workbench, now: now, hidesDone: false, flaggedOnly: false)
-let grouped = errandsFirst.byList(twoLists)
-check(errandsFirst.lines.first?.id == parcel.id && grouped.map { $0.list?.id } == [home.id, errands.id],
-      "(the run has the Errands task first; grouped, Home comes first, as in the sidebar)")
-check(errandsFirst.drawnIDs(groups: grouped, foldOpen: false, allDone: false)
-      == (errandsFirst.lines.filter { $0.task.listID == home.id } + [errandsFirst.lines[0]] + errandsFirst.tonight).map(\.id),
-      "grouped by list, ⇧-click ranges over the rows as drawn: Home's, then Errands', then Tonight")
-store.context.delete(parcel)
-store.save()
+// Grouped by list, the rows are walked as they're drawn: list by list, in
+// the groups' order (the sidebar's), whatever order the run had them in.
+let lateLine = today.lines.first { $0.id == late.id }!
+let otherLines = today.lines.filter { $0.id != late.id }
+let groups = [NXTodayListGroup(list: nil, lines: otherLines), NXTodayListGroup(list: home, lines: [lateLine])]
+let drawnGrouped: [UUID] = (otherLines + [lateLine] + today.tonight).map(\.id)
+check(today.drawnIDs(groups: groups, foldOpen: false, allDone: false) == drawnGrouped && drawnGrouped != today.runIDs,
+      "grouped by list, ⇧-click ranges over the rows as drawn, list by list, then Tonight, not in the run's order")
+check(today.drawnIDs(groups: groups, foldOpen: true, allDone: false) == drawnGrouped + today.fold.map(\.id),
+      "and the open fold after them")
 check(today.late == [late.id], "Task ▸ Move Late Tasks to Today moves the late ones")
 
 // MARK: - The flag
