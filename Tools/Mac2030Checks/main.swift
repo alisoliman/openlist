@@ -1366,6 +1366,10 @@ check(AppEnvironment.destination(of: TaskNotificationResponse(kind: .open, taskI
 // MARK: - The menu bar (MacMenuBar)
 
 check(NXMenuBarItem.timeLeft(artboardRound, at: .now) == "18:42", "during Focus the menu bar shows the time left: 18:42")
+let runningRound = Pomodoro.at(recorded: 31 * 60 + 18, running: true, breakSince: nil, now: .now)
+check(NXMenuBarItem.ticks(NXFocus(taskID: UUID(), pomodoro: runningRound), at: .now)
+      && !NXMenuBarItem.ticks(NXFocus(taskID: UUID(), pomodoro: artboardRound), at: .now) && !NXMenuBarItem.ticks(nil, at: .now),
+      "its clock ticks each second only while Focus runs, not while it's paused")
 func ringAlpha(_ image: NSImage, _ x: CGFloat, _ y: CGFloat) -> CGFloat {
     let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 60, pixelsHigh: 60, bitsPerSample: 8, samplesPerPixel: 4,
                                hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
@@ -1404,18 +1408,34 @@ if soon.includesTime {
 check(panel.rows.count == NXMenuBarPanel.rowLimit && panel.more > 0 && panel.rows.allSatisfy { !$0.isCompleted },
       "the panel lists Today's open rows up to its limit and counts the rest")
 check(panel.fraction >= 0 && panel.fraction < 1, "its ring is Today's progress")
+let timedRow = task("Pay the ryokan deposit")
+timedRow.dueDate = todayAt(18)
+timedRow.includesTime = true
+check(NXMenuBarPanel.openLabel(timedRow) == "Open Pay the ryokan deposit, 18:00" && NXMenuBarPanel.openLabel(soon).hasPrefix("Open Draft"),
+      "VoiceOver hears a row's time with its title")
 
 let menuBar = NXMenuBarItem.shared
 menuBar.install(env: paletteEnv, container: container)
 paletteEnv.settings.showsMenuBarExtra = true
 for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
 check(menuBar.isShown, "Show in menu bar puts the Today ring there")
+menuBar.openPanel()
+for _ in 0..<10 where !menuBar.isPanelOpen { spin(0.1) }
+check(menuBar.isPanelOpen && menuBar.hasPanelContent, "a click opens its panel")
+menuBar.reviewFocusField()
+menuBar.reviewEscape()
+spin(0.3)
+check(!menuBar.isPanelOpen, "Esc closes it while New task has the keyboard")
+menuBar.openPanel()
+for _ in 0..<10 where !menuBar.isPanelOpen { spin(0.1) }
 paletteEnv.settings.showsMenuBarExtra = false
 for _ in 0..<10 where menuBar.isShown { spin(0.1) }
 check(!menuBar.isShown, "and turning it off takes it away")
+check(!menuBar.hasPanelContent, "the open panel with it, its queries and clock let go")
 paletteEnv.workbench.focus = NXFocus(taskID: soon.id, pomodoro: artboardRound, shrunk: true)
 for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
 check(menuBar.isShown, "Focus shrunk to the menu bar keeps it there, setting off or not")
+check(!menuBar.isTicking, "paused, as Focus kept from the last launch is, it shows its time without ticking")
 paletteEnv.workbench.focus = nil
 // A loaded runner can take a moment to deliver the change.
 for _ in 0..<10 where menuBar.isShown { spin(0.1) }

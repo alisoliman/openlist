@@ -157,8 +157,10 @@ and `voice drop <row>` for the voice card, `pane <name>` for a Settings pane,
 <typed>` for more typed into it, `paste <line>/<line>` for lines pasted into
 it, `pastetext <line>/<line>` for lines pasted into the field being
 written as Edit ▸ Paste does, `newtask date|deadline|say` for the open
-row's date panel or its Say it instead, or `menubar open|close|add` and
-`menubar type <words>` for the menu bar's panel and its New task
+row's date panel or its Say it instead, or `menubar open|close|add|field|esc`,
+`menubar type <words>` and `menubar state <label>` for the menu bar's panel,
+its New task given the keyboard, typed into and added, Esc pressed in it, and
+whether it's open noted in `menubar-state.txt` in the app's temporary folder
 (`openlist/Services/ReviewScript.swift`). Status items' windows can't be
 captured, so `OpenlistReviewMenuBarFrames=1` has a review session write the
 menu bar item as drawn, each time it's drawn, into `menubar-item/` in the

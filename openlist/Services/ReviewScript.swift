@@ -31,8 +31,10 @@
 //  <line>/<line>" (lines pasted into the field being written, as Edit ▸
 //  Paste does, from a pasteboard of the script's own), "newtask
 //  date|deadline|say" (the open row's date panel, or its Say it instead)
-//  and "menubar open|close|add" or "menubar type <words>" (MacMenuBar's
-//  panel, its New task typed into and added).
+//  and "menubar open|close|add|field|esc", "menubar type <words>" and
+//  "menubar state <label>" (MacMenuBar's panel: its New task focused,
+//  typed into and added, Esc pressed in it, and whether it's open noted in
+//  menubar-state.txt in the temporary folder).
 //
 
 #if DEBUG
@@ -189,13 +191,18 @@ enum ReviewScript {
                     }
                 case "menubar":
                     // MacMenuBar's panel: "menubar open", "menubar close",
-                    // "menubar type <words>" into its New task, "menubar add".
+                    // "menubar field" (its New task takes the keyboard),
+                    // "menubar type <words>", "menubar add", "menubar esc",
+                    // "menubar state <label>".
                     let pieces = argument.split(separator: " ", maxSplits: 1).map(String.init)
                     switch pieces.first ?? "" {
                     case "open": NXMenuBarItem.shared.openPanel()
                     case "close": NXMenuBarItem.shared.closePanel()
                     case "type": await NXMenuBarItem.shared.reviewType(pieces.count > 1 ? pieces[1] : "")
                     case "add": NXMenuBarItem.shared.reviewAdd()
+                    case "field": NXMenuBarItem.shared.reviewFocusField()
+                    case "esc": NXMenuBarItem.shared.reviewEscape()
+                    case "state": NXMenuBarItem.shared.reviewNoteState(pieces.count > 1 ? pieces[1] : "")
                     default: break
                     }
                 case "toggle":

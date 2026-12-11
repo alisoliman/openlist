@@ -56,6 +56,8 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     var isShown: Bool { item != nil }
     /// Whether its panel is open.
     var isPanelOpen: Bool { panel?.isVisible == true && presentation.shown }
+    /// Whether the panel holds its content, and with it its queries and clock.
+    var hasPanelContent: Bool { panel?.contentView != nil }
 
     private func observe() {
         guard let env else { return }
@@ -88,13 +90,19 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             item.button?.setAccessibilityHelp("Shows Today")
             self.item = item
             refreshProgress(animated: false)
-            minuteTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            let minuteTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
                 Task { @MainActor in self?.refreshProgress(animated: true) }
             }
+            // The day's turn and others' saves can wait a few seconds.
+            minuteTimer.tolerance = 10
+            self.minuteTimer = minuteTimer
         }
         draw()
-        if focus != nil, ticker == nil {
-            ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+        // Each second only while Focus's clock runs: a pause, the one kept
+        // from the last launch included, shows its time still.
+        if Self.ticks(focus, at: .now) {
+            guard ticker == nil else { return }
+            let ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 Task { @MainActor in
                     guard let self, let workbench = self.env?.workbench else { return }
                     // Work stopped or done from elsewhere ends Focus here too.
@@ -102,11 +110,22 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
                     self.draw()
                 }
             }
-        } else if focus == nil {
+            ticker.tolerance = 0.1
+            self.ticker = ticker
+        } else {
             ticker?.invalidate()
             ticker = nil
         }
     }
+
+    /// Whether Focus's clock is counting down, a round or a break, at `now`.
+    static func ticks(_ focus: NXFocus?, at now: Date) -> Bool {
+        guard let clock = focus?.clock(at: now) else { return false }
+        return !clock.isPaused && !clock.isFinished(at: now)
+    }
+
+    /// Whether the item redraws each second.
+    var isTicking: Bool { ticker != nil }
 
     // MARK: The ring
 
@@ -265,7 +284,10 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
         closedAt = Date()
         guard animated, let env else {
             presentation.shown = false
-            return panel.orderOut(nil)
+            panel.orderOut(nil)
+            // Its queries and clock go with it.
+            panel.contentView = nil
+            return
         }
         withAnimation(NXMotion.panel(env.workbench.style)) { presentation.shown = false }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
@@ -289,6 +311,7 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
         panel.delegate = self
+        panel.onCancel = { [weak self] in self?.closePanel() }
         return panel
     }
 
@@ -322,6 +345,38 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     func reviewAdd() {
         guard let env else { return }
         draft?.add(to: env.workbench)
+    }
+
+    /// A review script's click into the panel's New task, which takes the keyboard.
+    func reviewFocusField() {
+        guard let panel, let content = panel.contentView, let field = Self.textField(in: content) else { return }
+        panel.makeFirstResponder(field)
+    }
+
+    private static func textField(in view: NSView) -> NSTextField? {
+        if let field = view as? NSTextField, field.isEditable { return field }
+        for subview in view.subviews { if let field = textField(in: subview) { return field } }
+        return nil
+    }
+
+    /// A review script's Esc, pressed in the panel as the keyboard would.
+    func reviewEscape() {
+        guard let panel, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                       timestamp: ProcessInfo.processInfo.systemUptime,
+                                                       windowNumber: panel.windowNumber, context: nil,
+                                                       characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}",
+                                                       isARepeat: false, keyCode: 53) else { return }
+        panel.sendEvent(event)
+    }
+
+    /// A review script's note of whether the panel is open and what has the
+    /// keyboard in it, added to `menubar-state.txt` in the temporary folder.
+    func reviewNoteState(_ label: String) {
+        let responder = panel?.firstResponder.map { String(describing: type(of: $0)) } ?? "none"
+        let line = "\(label): \(isPanelOpen ? "open" : "closed"), keyboard in \(responder)\n"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("menubar-state.txt")
+        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+        try? (old + line).write(to: url, atomically: true, encoding: .utf8)
     }
 
     /// Status items' windows can't be captured, so a review session with
@@ -403,8 +458,16 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
 /// A borderless panel that still takes the keyboard, for its New task
 /// field, without making Openlist the active app.
 final class NXMenuBarWindow: NSPanel {
+    /// Esc, wherever the keyboard is in it: the New task field passes it up
+    /// the responder chain to here.
+    var onCancel: () -> Void = {}
+
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    override func cancelOperation(_ sender: Any?) {
+        onCancel()
+    }
 }
 
 /// Whether the panel is in, and where it grows from: the item above it.
@@ -453,6 +516,13 @@ struct NXMenuBarPanel: View {
     static let rowLimit = 6
     /// The card's width, as drawn.
     static let width: CGFloat = 340
+
+    /// What VoiceOver says of a row's title: "Open Pay the deposit, 18:00",
+    /// with the time it shows.
+    static func openLabel(_ task: Block) -> String {
+        let time = task.includesTime ? task.dueDate.map { ", \(NXFormat.clock($0))" } ?? "" : ""
+        return "Open \(task.displayTitle)\(time)"
+    }
 
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -730,7 +800,7 @@ private struct NXMenuBarRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open \(task.displayTitle)")
+            .accessibilityLabel(NXMenuBarPanel.openLabel(task))
         }
         .padding(.horizontal, 8)
         .background {
