@@ -25,7 +25,13 @@ struct NXVoiceOverlay: View {
         // ↵ sends the rows off: the card collapses toward the toast below.
         let collapsing = added != nil
         VStack(spacing: 18) {
-            if showsCard || collapsing {
+            if draft.isOpen, draft.isMicrophoneOff {
+                // "Openlist can't hear you" in the card's place, no pill.
+                NXMicOffCard(typeInstead: draft.typeInstead, openSettings: draft.openMicrophoneSettings)
+                    .transition(NXMotion.transition(.asymmetric(
+                        insertion: .opacity.combined(with: .offset(y: 8)).combined(with: .scale(scale: 0.98, anchor: .bottom)),
+                        removal: .opacity.combined(with: .scale(scale: 0.98, anchor: .bottom))), style))
+            } else if showsCard || collapsing {
                 NXVoiceCard(draft: draft, rows: collapsing ? draft.sent : draft.rows)
                     .scaleEffect(collapsing && style.slides ? 0.4 : 1, anchor: .bottom)
                     .offset(y: collapsing && style.slides ? 40 : 0)
@@ -57,6 +63,7 @@ struct NXVoiceOverlay: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
         .padding(.bottom, Self.bottomInset)
         .animation(NXMotion.panel(style), value: showsCard)
+        .animation(NXMotion.panel(style), value: draft.isMicrophoneOff)
         .animation(NXMotion.panel(style), value: showsPill)
         .animation(NXMotion.panel(style), value: added)
         .animation(NXMotion.panel(style), value: collapsing)
@@ -381,7 +388,8 @@ private struct NXVoiceListRing: View {
     }
 }
 
-/// Why it couldn't listen, with the way to let it where there is one.
+/// Why it couldn't listen, or heard nothing. A microphone that's off is
+/// "Openlist can't hear you" (`NXMicOffCard`) instead.
 private struct NXVoiceFailure: View {
     let failure: VoiceCaptureFailure
 
@@ -391,13 +399,6 @@ private struct NXVoiceFailure: View {
                 .font(.system(size: NXType.body, weight: .medium))
             Text(failure.message)
                 .fixedSize(horizontal: false, vertical: true)
-            if failure == .microphoneDenied,
-               let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone") {
-                Button("Open Settings") { NSWorkspace.shared.open(settings) }
-                    .buttonStyle(NXPressable(.well(6)))
-                    .foregroundStyle(NX.ink)
-                    .fontWeight(.semibold)
-            }
         }
         .font(.system(size: NXType.subhead))
         .foregroundStyle(failure == .nothingHeard ? NX.textSecondary : NX.deadline)

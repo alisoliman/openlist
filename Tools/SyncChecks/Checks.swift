@@ -54,6 +54,7 @@ import SwiftData
             validateRemoteDrafts()
             validateConcurrentTreeChanges()
             validateState()
+            try await validateOfflineDebounce()
             try await validateDiagnosticCheckpoints(in: url.deletingLastPathComponent())
             try await validateRemoteNotification(store: store)
             store.save()
@@ -398,6 +399,57 @@ import SwiftData
         waiting.finish(.upload, id: UUID(), at: Date(timeIntervalSince1970: 7), error: "iCloud storage is full")
         waiting.finish(.upload, id: UUID(), at: Date(timeIntervalSince1970: 8), error: ICloudError.message(for: busy), isTransient: true)
         check(waiting.hasProblem && waiting.detail.contains("storage is full"), "A later attempt that failed only for now leaves a real failure reported")
+        check(ICloudError.isNetwork(unreachable) && ICloudError.isNetwork(offline) && !ICloudError.isNetwork(busy)
+              && !ICloudError.isNetwork(wrapped), "Only a missing network counts as offline, not a busy or full iCloud")
+        var away = ICloudSyncState()
+        away.account = .available
+        check(!away.isOffline, "With a network, sync isn't offline")
+        away.isNetworkReachable = false
+        check(away.isOffline && away.title == "Offline" && away.detail == ICloudSyncState.offlineLine && !away.hasProblem,
+              "With no network path, sync is Offline, said as the quiet line, not as a problem")
+        away.isNetworkReachable = true
+        away.finish(.upload, id: UUID(), at: Date(timeIntervalSince1970: 9), error: ICloudError.message(for: unreachable),
+                    isTransient: true, isNetwork: true)
+        check(away.isOffline && !away.hasProblem, "A transfer that failed for want of the network is offline, though the path is up")
+        away.finish(.download, id: UUID(), at: Date(timeIntervalSince1970: 10), error: nil)
+        check(!away.isOffline, "A transfer that goes through is back online")
+        away.isNetworkReachable = false
+        away.account = .signedOut
+        check(!away.isOffline && away.hasProblem, "Signed out is a problem of its own, not offline")
+        check(!ICloudSyncState(unavailableReason: "Local").isOffline, "A library that doesn't sync is never offline")
+        let cancelled = NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)
+        let badResponse = NSError(domain: NSURLErrorDomain, code: NSURLErrorBadServerResponse)
+        let lost = NSError(domain: NSURLErrorDomain, code: NSURLErrorNetworkConnectionLost)
+        check(!ICloudError.isNetwork(cancelled) && !ICloudError.isNetwork(badResponse) && ICloudError.isNetwork(lost),
+              "Only a lost or missing connection is offline, not a cancelled request or a bad response")
+        var back = ICloudSyncState()
+        back.account = .available
+        back.finish(.upload, id: UUID(), at: Date(timeIntervalSince1970: 11), error: ICloudError.message(for: unreachable),
+                    isTransient: true, isNetwork: true)
+        back.isNetworkReachable = false
+        back.networkRecovered()
+        check(back.isOffline, "Without a path, iCloud answering doesn't make it online")
+        back.isNetworkReachable = true
+        back.networkRecovered()
+        check(!back.isOffline, "With a path and iCloud answering, it's online before a transfer goes through")
+    }
+
+    /// Going offline shows after a moment, so a blip doesn't flash the line
+    /// or announce it; coming back is at once.
+    @MainActor static func validateOfflineDebounce() async throws {
+        let monitor = ICloudSyncMonitor(unavailableReason: nil, watchesNetwork: false)
+        monitor.offlineDelay = .milliseconds(300)
+        monitor.state.account = .available
+        monitor.state.isNetworkReachable = false
+        check(!monitor.isOffline, "Offline doesn't show the moment the path goes")
+        monitor.state.isNetworkReachable = true
+        try await Task.sleep(for: .milliseconds(500))
+        check(!monitor.isOffline, "A blip shorter than the delay never shows")
+        monitor.state.isNetworkReachable = false
+        try await Task.sleep(for: .milliseconds(500))
+        check(monitor.isOffline, "Offline for longer than the delay shows")
+        monitor.state.isNetworkReachable = true
+        check(!monitor.isOffline, "Back online goes at once")
     }
 
     @MainActor static func validateConcurrentTreeChanges() {

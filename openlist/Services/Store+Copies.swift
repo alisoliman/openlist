@@ -15,6 +15,8 @@ enum CopyError: LocalizedError {
 /// A failed save only rolls back the sibling context, never the live editor.
 final class StagedContentCopy {
     let writer: ModelContext
+    /// Stamps each task copied as changed on this device (`Store.stampEdit`).
+    var stampEdit: ((Block) -> Void)?
     private var filenames: [String] = []
     private var tasks: [Block] = []
     private var committed = false
@@ -111,6 +113,7 @@ final class StagedContentCopy {
                                               batchID: batch, copy: task.id == root ? copy : nil)
             writer.insert(event)
         }
+        for task in tasks { stampEdit?(task) }
         try writer.save()
         committed = true
     }
@@ -135,6 +138,7 @@ extension Store {
         let next = siblings.map(\.sortIndex).filter { $0 > source.sortIndex }.min()
         let index = try copyIndex(after: source.sortIndex, before: next)
         let staged = StagedContentCopy(container: context.container)
+        staged.stampEdit = stampEdit
         defer { staged.discard() }
         let ids = try staged.clone(originals, to: listID, store: self, mode: mode,
             rootID: source.id, parentID: source.parentID, rootIndex: index)
@@ -151,6 +155,7 @@ extension Store {
         let idMap = Dictionary(uniqueKeysWithValues: originals.map { ($0.id, UUID()) })
         let lists = allLists(includeArchived: true, includeWaitingMeetings: true)
         let staged = StagedContentCopy(container: context.container)
+        staged.stampEdit = stampEdit
         defer { staged.discard() }
         var copies: [TaskList] = []
         for original in originals {

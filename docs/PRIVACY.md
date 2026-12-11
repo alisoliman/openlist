@@ -49,6 +49,12 @@ Settings. You can continue entering and managing tasks without granting these
 permissions. iCloud access is controlled through your Apple Account settings;
 Openlist's Settings shows the current sync status.
 
+To tell two devices' changes apart, each task records which kind of device
+(Mac, iPhone or iPad) last changed its title, day or note, and when; this syncs
+with the task. When another device's change replaces one made here before it
+synced, the replaced version is kept in a file on this device only, never in
+iCloud, until you choose which to keep, or for three days.
+
 ## Retention and deletion
 
 Your library stays on your devices and, when syncing, in your private iCloud

@@ -37,6 +37,8 @@ final class PhoneEnvironment {
     let settings: AppSettings
     let taskSwipes: TaskSwipePreferences
     let sync: ICloudSyncMonitor
+    /// Edits another device's wrote over, and those not yet gone up to iCloud.
+    let syncConflicts: SyncConflictLog
     let calendar: CalendarCoordinator
     let navigator: PhoneNavigator
     let actions: PhoneActions
@@ -105,6 +107,20 @@ final class PhoneEnvironment {
         self.settings = settings
         taskSwipes = TaskSwipePreferences(defaults: calendarDefaults)
         self.sync = sync
+        // Kept on this device; the tests' environments keep theirs in memory.
+        let container = context.container
+        let conflicts = SyncConflictLog(isWatching: sync.state.isEnabled,
+                                        fileURL: platform.installsProcessHooks ? SyncConflictLog.defaultURL : nil,
+                                        store: SyncConflictLog.storeIdentity(of: container))
+        syncConflicts = conflicts
+        store.willCommit = { [weak conflicts] in conflicts?.willCommit($0) }
+        store.didCommit = { [weak conflicts] in conflicts?.didCommit($0) }
+        store.stampEdit = { [weak conflicts] in conflicts?.stamp($0) }
+        sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0, container: container) }
+        sync.onImported = { [weak conflicts] in
+            guard let conflicts, conflicts.isWatching else { return }
+            conflicts.readHistory(container)
+        }
         self.clock = clock
         self.libraryID = libraryID
         self.platform = platform
@@ -316,6 +332,7 @@ final class PhoneEnvironment {
             }
         }
         store.refreshAllReminders()
+        if syncConflicts.isWatching { syncConflicts.readHistory(store.context.container) }
         navigator.inboxListID = store.inboxList()?.id
         settleWelcome()
         watchFirstImportForWelcome()
@@ -449,6 +466,10 @@ final class PhoneEnvironment {
             let today = TodayTasks(tasks: store.tasksInOutlineOrder(), now: clock.now, calendar: settings.calendar)
             let open = today.main + today.tonight
             for task in name == "last" ? open.dropLast() : open[...] { store.complete(task, now: clock.now) }
+            navigator.show(.today)
+        case "conflict":
+            // "Changed on two devices", offered on Today (MacStates).
+            syncConflicts.addReviewConflict(store: store, now: clock.now, calendar: settings.calendar)
             navigator.show(.today)
         case "list":
             if let list = store.allLists(includeArchived: true, includeWaitingMeetings: true).first(where: { $0.displayTitle == name }) {

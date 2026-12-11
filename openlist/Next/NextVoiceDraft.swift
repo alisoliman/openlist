@@ -3,6 +3,7 @@
 //  openlist
 //
 
+import AppKit
 import Foundation
 import Observation
 
@@ -54,6 +55,17 @@ final class NXVoiceDraft {
         }
     }
 
+    /// Where Type instead goes when the microphone is off: the typed field
+    /// of where voice was started.
+    enum Typing: Equatable {
+        /// Quick capture, over any app: the global shortcut, fn, Siri, the
+        /// Say Tasks control, the menu bar and Quick capture's own mic.
+        case quickCapture
+        /// The window's new-task row where you are: ⌥⌘R, a mic in the window
+        /// and the row's Say it instead.
+        case window
+    }
+
     /// A task heard, as a row of the card.
     struct Row: Identifiable {
         let id: Int
@@ -82,6 +94,7 @@ final class NXVoiceDraft {
     private(set) var pending = ""
     private(set) var trigger = Trigger.click
     private(set) var destination = Destination()
+    private(set) var typing = Typing.quickCapture
     /// The card and pill are up.
     private(set) var isOpen = false
     /// What ↵ just added, which the toast shows with Undo.
@@ -116,6 +129,9 @@ final class NXVoiceDraft {
     @ObservationIgnored private var undoLabel: String?
     /// Told when listening ends, however it ends, so a held fn lets go.
     @ObservationIgnored var onListeningEnded: (() -> Void)?
+    /// Type instead: the card has gone; the voice panel opens the typed
+    /// field `typing` names, aimed where the voice would have filed.
+    @ObservationIgnored var onTypeInstead: ((Typing, Destination) -> Void)?
 
     init(store: Store, settings: AppSettings) {
         self.store = store
@@ -161,7 +177,8 @@ final class NXVoiceDraft {
     /// listening changes nothing. Over rows waiting for ↵, it listens for
     /// more, keeping them and where they go. Returns whether it started.
     @discardableResult
-    func start(_ trigger: Trigger, destination: Destination, source: VoiceListener.Source = .capture) -> Bool {
+    func start(_ trigger: Trigger, destination: Destination, typing: Typing = .quickCapture,
+               source: VoiceListener.Source = .capture) -> Bool {
         if isListening || isReading {
             if isListening, case .key = trigger, trigger == self.trigger { stop() }
             return false
@@ -173,6 +190,7 @@ final class NXVoiceDraft {
             rows = []
             kept = []
             self.destination = destination
+            self.typing = typing
             added = nil
             sent = []
         }
@@ -235,6 +253,24 @@ final class NXVoiceDraft {
         saveFailure = nil
         close()
         if wasListening { listeningEnded() }
+    }
+
+    /// The microphone is off for Openlist ("Openlist can't hear you"):
+    /// voice can't listen until Settings allows it.
+    var isMicrophoneOff: Bool { failure == .microphoneDenied && rows.isEmpty }
+
+    /// Type instead: the card goes, and the typed field of where voice was
+    /// started opens in its place, aimed at the same list and day.
+    func typeInstead() {
+        let typing = typing, destination = destination
+        discard()
+        onTypeInstead?(typing, destination)
+    }
+
+    /// Open Settings: Privacy & Security › Microphone, and the card goes.
+    func openMicrophoneSettings() {
+        if let url = NXMicOffCard.settingsURL { NSWorkspace.shared.open(url) }
+        discard()
     }
 
     /// The × on a row: leaves it out.

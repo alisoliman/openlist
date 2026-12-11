@@ -14,6 +14,11 @@ nonisolated struct ICloudSyncState {
 
     var unavailableReason: String?
     var account: Account = .checking
+    /// Whether this device has a network path (`NWPathMonitor`).
+    var isNetworkReachable = true
+    /// The last transfer to finish failed for want of the network, and none
+    /// has gone through since.
+    private(set) var networkFailing = false
     private(set) var activeOperations: [UUID: Operation] = [:]
     private(set) var failures: [Operation: String] = [:]
     private(set) var lastUpload: Date?
@@ -25,6 +30,21 @@ nonisolated struct ICloudSyncState {
     }
 
     var isEnabled: Bool { unavailableReason == nil }
+
+    /// What the quiet line under the list says while sync can't reach
+    /// iCloud (MacStates' Offline), on every device.
+    static let offlineLine = "Offline. Changes are saved here and sync when you’re back."
+
+    /// Sync is on but can't reach iCloud: no network, or transfers failing
+    /// for want of it. Not while signed out or restricted, which aren't
+    /// helped by coming back online.
+    var isOffline: Bool {
+        guard isEnabled else { return false }
+        switch account {
+        case .signedOut, .restricted: return false
+        default: return !isNetworkReachable || networkFailing
+        }
+    }
 
     // How the status names the device, the settings app and the system.
     #if os(iOS)
@@ -39,6 +59,7 @@ nonisolated struct ICloudSyncState {
 
     var title: String {
         guard isEnabled else { return "Local only" }
+        if isOffline { return "Offline" }
         switch account {
         case .checking: return "Checking iCloud"
         case .signedOut: return "Sign in to iCloud"
@@ -53,6 +74,7 @@ nonisolated struct ICloudSyncState {
 
     var detail: String {
         if let unavailableReason { return unavailableReason }
+        if isOffline { return Self.offlineLine }
         switch account {
         case .checking:
             return "Checking this \(Self.deviceName)'s Apple Account. Your changes are saved locally."
@@ -68,7 +90,7 @@ nonisolated struct ICloudSyncState {
             if let error = failures[.setup] ?? failures[.upload] ?? failures[.download] {
                 return "Local data is kept. iCloud will retry automatically. \(error)"
             }
-            return "Lists, tasks, notes, labels, images and attachments sync privately through your Apple Account. Offline edits are saved on this \(Self.deviceName) and transferred when iCloud is available."
+            return "Lists, tasks, notes, labels, images and attachments sync privately through your Apple Account."
         }
     }
 
@@ -98,9 +120,13 @@ nonisolated struct ICloudSyncState {
     /// A transfer ended. One that failed only for now, `isTransient` as
     /// offline or while iCloud is busy, CloudKit tries again by itself: it's
     /// neither a failure to report nor a transfer made.
-    mutating func finish(_ operation: Operation, id: UUID, at date: Date, error: String?, isTransient: Bool = false) {
+    /// `isNetwork` says a failure was for want of the network, which makes
+    /// sync offline until a transfer goes through.
+    mutating func finish(_ operation: Operation, id: UUID, at date: Date, error: String?, isTransient: Bool = false,
+                         isNetwork: Bool = false) {
         guard isEnabled, completedOperations.insert(id).inserted else { return }
         activeOperations.removeValue(forKey: id)
+        if error == nil { networkFailing = false } else if isNetwork { networkFailing = true }
         guard !isTransient else { return }
         failures[operation] = error
         guard error == nil else { return }
@@ -111,11 +137,20 @@ nonisolated struct ICloudSyncState {
         }
     }
 
+    /// The network is back and iCloud answered (the account check went
+    /// through): no longer offline, whether or not a transfer has gone
+    /// through yet.
+    mutating func networkRecovered() {
+        guard isNetworkReachable else { return }
+        networkFailing = false
+    }
+
     mutating func accountChanged() {
         account = .checking
         activeOperations = [:]
         completedOperations = []
         failures = [:]
+        networkFailing = false
         lastUpload = nil
         lastDownload = nil
     }

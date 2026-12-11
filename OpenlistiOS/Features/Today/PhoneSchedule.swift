@@ -33,21 +33,6 @@ enum PhoneSchedule {
                              })
     }
 
-    /// Whether the schedule can show meetings.
-    enum Connection: Equatable {
-        /// Calendars allowed, or a review session's fixture standing in for them.
-        case connected
-        /// None connected yet: Connect asks for access.
-        case notConnected
-        /// Connected once, with access since turned off in Settings.
-        case unavailable
-    }
-
-    static func connection(_ source: ExternalCalendarSource) -> Connection {
-        if source.isFixture || source.isAuthorized { return .connected }
-        return source.isConnected ? .unavailable : .notConnected
-    }
-
     /// Today's tasks with no time yet, as the Mac's Today counts them: late,
     /// due or planned for today, with no slot on the calendar today and no
     /// time of day, and not the work in hand or a tick still settling. Fit
@@ -55,21 +40,6 @@ enum PhoneSchedule {
     static func unplaced(_ scheduled: [Block], slotted: (UUID) -> Bool, workID: UUID?, closing: Set<UUID>) -> [Block] {
         scheduled.filter {
             !$0.isCompleted && !$0.includesTime && !slotted($0.id) && $0.id != workID && !closing.contains($0.id)
-        }
-    }
-
-    /// Connects this iPhone's calendars as Settings › Calendar access does:
-    /// asks for access, or, where it was turned down, opens Openlist's page in
-    /// Settings, where it can be allowed.
-    static func connect(_ env: PhoneEnvironment) {
-        let source = env.calendar.externalCalendars
-        Task {
-            await source.requestAccess()
-            if source.isAuthorized {
-                env.calendar.refreshCalendars(now: env.now)
-            } else if let url = URL(string: UIApplication.openSettingsURLString) {
-                await UIApplication.shared.open(url)
-            }
         }
     }
 

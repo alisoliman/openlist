@@ -15,6 +15,8 @@ struct TaskDetailScreen: View {
     var body: some View {
         if let task = env.store.block(id: taskID), task.isTask, task.trashID == nil {
             TaskDetailPage(task: task)
+                // Its sync conflict, waiting, is offered as it shows.
+                .olOffersSyncConflict(taskID: taskID)
         } else {
             OLScreen(identifier: PhoneRoute.taskDetail(taskID).screenIdentifier) {
                 OLTopBar { OLBackButton(env.backTitle(for: .taskDetail(taskID))) { env.navigator.pop() } }

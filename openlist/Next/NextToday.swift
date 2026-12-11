@@ -237,6 +237,7 @@ struct NXTodayView: View {
                             .transition(.opacity)
                         }
                         NXTodayRuns(model: model, now: now)
+                        NXOfflineLine()
                         if review != nil {
                             NXAgentFootnote()
                                 .padding(.top, 28)

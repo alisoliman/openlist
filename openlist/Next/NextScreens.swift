@@ -114,6 +114,7 @@ struct NextListScreen: View {
                         NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: list.id,
                                                                             now: context.now))
                     }
+                    NXOfflineLine()
                     ForEach(archivedChildren, id: \.id) { NXListArchivedFold(archived: $0) }
                     NXListChildCards(list: list)
                 }

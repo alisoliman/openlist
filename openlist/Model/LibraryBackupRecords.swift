@@ -165,6 +165,10 @@ nonisolated struct BackupBlock: Codable, Equatable, Sendable {
     var somedayChosen: Bool
     var eveningChosen: Bool
     var sourceData: Data?
+    /// Which device last changed the title, day or note, and when (sync
+    /// conflicts). Absent from older backups, which decode them as unknown.
+    var lastEditDevice: String?
+    var lastEditAt: Date?
     var recurrenceData: Data?
     var labelIDs: [UUID]
     var note: String
@@ -205,6 +209,8 @@ nonisolated struct BackupBlock: Codable, Equatable, Sendable {
         somedayChosen = value.somedayChosen
         eveningChosen = value.eveningChosen
         sourceData = value.sourceData
+        lastEditDevice = value.lastEditDevice
+        lastEditAt = value.lastEditAt
         recurrenceData = value.recurrenceData
         labelIDs = value.labelIDs
         note = value.note
@@ -247,6 +253,8 @@ nonisolated struct BackupBlock: Codable, Equatable, Sendable {
         value.somedayChosen = somedayChosen
         value.eveningChosen = eveningChosen
         value.sourceData = sourceData
+        value.lastEditDevice = lastEditDevice
+        value.lastEditAt = lastEditAt
         value.recurrenceData = recurrenceData
         value.labelIDs = labelIDs
         value.note = note
@@ -295,6 +303,8 @@ nonisolated extension BackupBlock {
         somedayChosen = try container.decodeIfPresent(Bool.self, forKey: .somedayChosen) ?? false
         eveningChosen = try container.decodeIfPresent(Bool.self, forKey: .eveningChosen) ?? false
         sourceData = try container.decodeIfPresent(Data.self, forKey: .sourceData)
+        lastEditDevice = try container.decodeIfPresent(String.self, forKey: .lastEditDevice)
+        lastEditAt = try container.decodeIfPresent(Date.self, forKey: .lastEditAt)
         recurrenceData = try container.decodeIfPresent(Data.self, forKey: .recurrenceData)
         labelIDs = try container.decode([UUID].self, forKey: .labelIDs)
         note = try container.decode(String.self, forKey: .note)
