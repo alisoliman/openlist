@@ -75,6 +75,7 @@ struct PhoneMicOffSheet: View {
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 12)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("states.micOff")
         }
     }
@@ -234,6 +235,7 @@ struct PhoneConflictSheet: View {
             .padding(.horizontal, 24)
             .padding(.bottom, 12)
             .animation(style.fading(OLStyle.snappy), value: selected)
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("states.conflict")
         }
         .sensoryFeedback(.selection, trigger: selected)
