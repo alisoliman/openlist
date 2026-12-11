@@ -124,6 +124,7 @@ struct ListPageScreen: View {
             if !items.isEmpty {
                 documentCard(document, items: items)
             }
+            PhoneOfflineLine()
             if !page.completed.isEmpty {
                 OLQuietFold("\(page.completed.count) done", identifier: "list.done",
                             isExpanded: Binding(get: { doneOpen }, set: { showsDone = $0 })) {

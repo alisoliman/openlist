@@ -175,7 +175,10 @@ struct SyncWords {
             detail = state.unavailableReason ?? "iCloud sync is off on this device."
             return
         }
-        if state.hasProblem {
+        if state.isOffline {
+            short = "Offline"
+            tint = nil
+        } else if state.hasProblem {
             short = "Needs attention"
             tint = OL.danger
         } else if !state.activeOperations.isEmpty {

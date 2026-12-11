@@ -221,6 +221,16 @@ private struct TodayPage: View {
                 TodaySkeleton { navigator.open(.capture(CaptureRequest(dueToday: true))) }
                     .padding(.top, 20)
             }
+            // Before the calendar is allowed, where its events would be
+            // (⋯'s Show events and Settings › Events on Today hide it too).
+            if showsEvents, !loading, env.calendar.externalCalendars.access != .allowed {
+                PhoneCalendarAllow()
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.vertical, 22)
+                    .background(OL.Tint.settingsCard.color, in: .rect(cornerRadius: 22, style: .continuous))
+                    .padding(.top, 14)
+                    .transition(.opacity)
+            }
             if !events.isEmpty {
                 TodayEvents(events: events, now: now, calendar: calendar)
                     .padding(.horizontal, OLMetrics.contentInset)
@@ -304,6 +314,7 @@ private struct TodayPage: View {
                 taskRows(run.tonight, slots: slots, day: day, lined: true, linesFirst: false)
                     .padding(.top, 2)
             }
+            PhoneOfflineLine()
             if completedCount > 0, !inPlace {
                 TodayCompletedSection(rows: rows.doneToday, additional: additional, day: day,
                                       isExpanded: $showsDone, subtitle: subtitle(for:visibleIDs:))
@@ -329,6 +340,8 @@ private struct TodayPage: View {
         // Rows ticked, moved or trashed while selected leave the selection.
         .onChange(of: (open + tonight).map(\.id)) { _, ids in env.selection.keep(Set(ids)) }
         .modifier(MorningWalk(queue: $walk, total: $walkTotal))
+        // A sync conflict waiting is offered as Today shows.
+        .olOffersSyncConflict()
         // The card drops in once Today is on show; leaving Today settles it
         // for the day.
         .task {

@@ -1,0 +1,382 @@
+//
+//  PhoneStates.swift
+//  OpenlistiOS
+//
+//  When things don't work (MacStates, in the Mac's words, as sheets or in
+//  place): the microphone off, the calendar not allowed yet, offline, and a
+//  sync conflict.
+//
+
+import AVFoundation
+import SwiftUI
+import UIKit
+
+// MARK: - Microphone off
+
+/// Whether Openlist may use the microphone, before Voice opens: turned
+/// down or restricted, it can't listen until Settings allows it. A review
+/// session's `OpenlistMicrophone=off` stands in for a microphone turned down.
+enum MicrophoneAccess {
+    static var isOff: Bool {
+        #if DEBUG
+        if ReviewSession.identifier != nil, ProcessInfo.processInfo.environment["OpenlistMicrophone"] == "off" { return true }
+        #endif
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .denied, .restricted: return true
+        default: return false
+        }
+    }
+
+    /// Openlist's page in Settings, where the microphone is allowed.
+    static func openSettings() {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
+        UIApplication.shared.open(url)
+    }
+}
+
+/// "Openlist can't hear you", as a sheet: Voice can't listen. Type instead
+/// goes to New task for the same place; Open Settings opens Openlist's page
+/// in Settings.
+struct PhoneMicOffSheet: View {
+    let typeInstead: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        OLFittedSheet {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 14) {
+                    Image(systemName: "mic")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(OL.muted)
+                        .frame(width: 44, height: 44)
+                        .background(OL.sunken, in: .circle)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(StateWords.micOffTitle)
+                            .font(.title3.weight(.bold))
+                            .tracking(-0.3)
+                            .foregroundStyle(OL.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                        Text(StateWords.micOffDetail(device: SyncConflictLog.currentDevice))
+                            .font(.subheadline)
+                            .foregroundStyle(OL.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.top, 30)
+                .accessibilityElement(children: .combine)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { buttons }
+                    VStack(spacing: 10) { buttons }
+                }
+                .padding(.top, 24)
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 12)
+            .accessibilityIdentifier("states.micOff")
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button(StateWords.typeInstead) {
+            typeInstead()
+            dismiss()
+        }
+        .buttonStyle(.olPill(.well, height: 50, block: true, font: .callout.weight(.semibold)))
+        .accessibilityIdentifier("states.micOff.type")
+        Button(StateWords.openSettings) {
+            MicrophoneAccess.openSettings()
+            dismiss()
+        }
+        .buttonStyle(.olPill(.ink, height: 50, block: true, font: .callout.weight(.semibold)))
+        .accessibilityIdentifier("states.micOff.settings")
+    }
+}
+
+// MARK: - Calendar not allowed yet
+
+/// The empty state where events would show before Openlist may read the
+/// calendar: four grey blocks, what it's for, and Allow calendar, which
+/// asks, then shows the calendar; turned down before, it opens Settings.
+struct PhoneCalendarAllow: View {
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olStyle) private var style
+    @State private var asking = false
+    @State private var shown = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 6) {
+                ForEach(Array(StateWords.calendarBlocks.enumerated()), id: \.offset) { index, block in
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(OLTint(light: 0x111214, block.opacity, dark: 0xFFFFFF, block.opacity + 0.01,
+                                     increased: block.opacity * 2, (block.opacity + 0.01) * 2).color)
+                        .frame(width: 44, height: block.height)
+                        .scaleEffect(y: shown || style.reduceMotion ? 1 : 0.6, anchor: .top)
+                        .opacity(shown ? 1 : 0)
+                        .animation(style.fading(OLStyle.snappy).delay(style.reduceMotion ? 0 : Double(index) * 0.05), value: shown)
+                }
+            }
+            .accessibilityHidden(true)
+            Text(StateWords.calendarTitle)
+                .font(.headline)
+                .foregroundStyle(OL.ink)
+                .multilineTextAlignment(.center)
+                .padding(.top, 18)
+                .accessibilityAddTraits(.isHeader)
+            Text(StateWords.calendarDetail)
+                .font(.subheadline)
+                .foregroundStyle(OL.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 4)
+            Button(asking ? "Asking…" : StateWords.allowCalendar, action: allow)
+                .buttonStyle(.olPill(.ink, height: 44, font: .subheadline.weight(.semibold)))
+                .disabled(asking)
+                .padding(.top, 16)
+                .accessibilityHint(env.calendar.externalCalendars.access == .denied
+                                   ? "Opens Openlist’s page in Settings" : "Lets Openlist read your calendars’ busy time")
+                .accessibilityIdentifier("states.allowCalendar")
+        }
+        .frame(maxWidth: 340)
+        .frame(maxWidth: .infinity)
+        .onAppear { shown = true }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("states.calendar")
+    }
+
+    private func allow() {
+        let external = env.calendar.externalCalendars
+        guard external.access != .denied else { return MicrophoneAccess.openSettings() }
+        asking = true
+        Task {
+            let allowed = await external.allow()
+            asking = false
+            if allowed {
+                env.haptics.play(.success)
+                withAnimation(style.fading(OLStyle.smooth)) { env.calendar.refreshCalendars(now: env.now) }
+            } else if external.access == .denied {
+                MicrophoneAccess.openSettings()
+            }
+        }
+    }
+}
+
+// MARK: - Offline
+
+/// The quiet line under the list while sync can't reach iCloud: a cloud
+/// and "Offline. Changes are saved here and sync when you're back."
+struct PhoneOfflineLine: View {
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olStyle) private var style
+
+    var body: some View {
+        let offline = env.sync.isOffline
+        VStack(alignment: .leading, spacing: 0) {
+            if offline {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "icloud")
+                        .font(.footnote.weight(.medium))
+                        .accessibilityHidden(true)
+                    Text(ICloudSyncState.offlineLine)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(OLFont.meta)
+                .foregroundStyle(OL.muted)
+                .padding(.horizontal, OLMetrics.contentInset)
+                .padding(.top, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 4)))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("states.offline")
+            }
+        }
+        .animation(style.fading(OLStyle.snappy), value: offline)
+        .onChange(of: offline) { _, offline in
+            AccessibilityNotification.Announcement(offline ? ICloudSyncState.offlineLine : "Back online").post()
+        }
+    }
+}
+
+// MARK: - Sync conflict
+
+/// "Changed on two devices", as a sheet: both versions, older first, each
+/// with its device and time, title and day, and a ring to pick it; Keep
+/// both and Keep selected. Swiped away, it's offered again next time.
+struct PhoneConflictSheet: View {
+    let conflict: SyncConflict
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olStyle) private var style
+    @Environment(\.dismiss) private var dismiss
+    @State private var selected: SyncConflict.Side?
+
+    var body: some View {
+        let now = env.now
+        let notesDiffer = conflict.local.note != conflict.remote.note
+        OLFittedSheet {
+            VStack(alignment: .leading, spacing: 0) {
+                OLSheetTitle(SyncConflictWords.title)
+                    .padding(.top, 30)
+                VStack(spacing: 10) {
+                    ForEach(conflict.sides, id: \.self) { side in
+                        version(side, now: now, showsNote: notesDiffer)
+                    }
+                }
+                .padding(.top, 16)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { buttons }
+                    VStack(spacing: 10) { buttons }
+                }
+                .padding(.top, 20)
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 12)
+            .animation(style.fading(OLStyle.snappy), value: selected)
+            .accessibilityIdentifier("states.conflict")
+        }
+        .sensoryFeedback(.selection, trigger: selected)
+    }
+
+    @ViewBuilder private var buttons: some View {
+        Button("Keep both") { settle(both: true) }
+            .buttonStyle(.olPill(.well, height: 50, block: true, font: .callout.weight(.semibold)))
+            .accessibilityHint("Keeps the selected version, and a copy of the task with the other")
+            .accessibilityIdentifier("states.conflict.both")
+        Button("Keep selected") { settle(both: false) }
+            .buttonStyle(.olPill(.ink, height: 50, block: true, font: .callout.weight(.semibold)))
+            .disabled(selected == nil)
+            .accessibilityHint(selected == nil ? "Pick a version first" : "")
+            .accessibilityIdentifier("states.conflict.keep")
+    }
+
+    private func version(_ side: SyncConflict.Side, now: Date, showsNote: Bool) -> some View {
+        let version = conflict.version(side)
+        let on = selected == side
+        let calendar = env.settings.calendar
+        let device = SyncConflictLog.currentDevice
+        return Button { selected = side } label: {
+            HStack(alignment: .top, spacing: 12) {
+                ZStack {
+                    Circle().strokeBorder(on ? OL.ink : OL.lineStrong, lineWidth: 1.5)
+                    Circle().fill(OL.ink).padding(5).scaleEffect(on ? 1 : 0.2).opacity(on ? 1 : 0)
+                }
+                .frame(width: 20, height: 20)
+                .padding(.top, 1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(SyncConflictWords.origin(conflict, side, thisDevice: device, calendar: calendar))
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(OL.muted)
+                        .monospacedDigit()
+                    Text(version.title)
+                        .font(.callout)
+                        .foregroundStyle(OL.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(SyncConflictWords.day(version, now: now, calendar: calendar))
+                        .font(.footnote)
+                        .foregroundStyle(OL.muted)
+                        .monospacedDigit()
+                    if showsNote {
+                        Text(version.note.isEmpty ? "No note" : version.note)
+                            .font(.footnote)
+                            .foregroundStyle(OL.muted)
+                            .lineLimit(3)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(14)
+            .background(OLTint(light: 0x111214, on ? 0.07 : 0.04, dark: 0xFFFFFF, on ? 0.1 : 0.06,
+                               increased: on ? 0.14 : 0.08, on ? 0.18 : 0.12).color,
+                        in: .rect(cornerRadius: 16, style: .continuous))
+            .contentShape(.rect(cornerRadius: 16, style: .continuous))
+        }
+        .buttonStyle(OLPressStyle())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(SyncConflictWords.spoken(conflict, side, thisDevice: device, now: now, calendar: calendar))
+        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("states.conflict.\(side.rawValue)")
+    }
+
+    /// With no version picked, Keep both keeps the task as it is and copies
+    /// the other version.
+    private func settle(both: Bool) {
+        guard let side = selected ?? (both ? .remote : nil) else { return }
+        let undo = env.actions.sceneUndoManager
+        if env.syncConflicts.settle(conflict.id, keeping: side, both: both, store: env.store, undoManager: undo) {
+            env.haptics.play(.success)
+            _ = env.tray.show(both ? "Kept both" : "Kept the selected version", icon: "checkmark.circle", seconds: 4,
+                          action: undo?.canUndo == true ? { undo?.undo() } : nil)
+        }
+        dismiss()
+    }
+}
+
+/// Offers a waiting sync conflict as Today shows, or its task's page: the
+/// root presents it (`PhoneNavigator.conflict`).
+struct OfferSyncConflict: ViewModifier {
+    @Environment(PhoneEnvironment.self) private var env
+    /// The task whose page this is; nil on Today, which offers any.
+    var taskID: UUID?
+
+    func body(content: Content) -> some View {
+        content.onAppear(perform: offer)
+    }
+
+    private func offer() {
+        let log = env.syncConflicts
+        guard env.navigator.conflict == nil, !log.conflicts.isEmpty else { return }
+        let conflict = taskID.flatMap { log.conflict(for: $0) }
+            ?? (taskID == nil ? log.conflicts.first { env.store.block(id: $0.taskID) != nil } : nil)
+        guard let conflict else { return }
+        // Once whatever is opening has settled.
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(450))
+            guard env.navigator.conflict == nil, env.navigator.sheet == nil, env.navigator.voice == nil else { return }
+            env.navigator.conflict = conflict.id
+        }
+    }
+}
+
+extension View {
+    /// Offers a waiting sync conflict as this page shows (`OfferSyncConflict`).
+    func olOffersSyncConflict(taskID: UUID? = nil) -> some View { modifier(OfferSyncConflict(taskID: taskID)) }
+}
+
+// MARK: - Presenting
+
+/// The root's sheets for these states: "Openlist can't hear you" in
+/// Voice's place, whose Type instead opens New task for the same place once
+/// it has gone, and a sync conflict offered.
+struct PhoneStatesPresenter: ViewModifier {
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.phoneLibrary) private var library
+    @Environment(\.olStyle) private var style
+    /// Type instead was chosen: New task opens once the sheet has gone.
+    @State private var types: CaptureRequest?
+
+    func body(content: Content) -> some View {
+        @Bindable var navigator = env.navigator
+        content
+            .sheet(item: $navigator.micOff, onDismiss: {
+                guard var typed = types else { return }
+                types = nil
+                typed.listens = false
+                navigator.open(.capture(typed))
+            }) { request in
+                PhoneMicOffSheet { types = request }
+                    .environment(env)
+                    .environment(\.olStyle, style)
+                    .environment(\.appClock, env.clock)
+            }
+            .sheet(item: Binding(get: { env.syncConflicts.conflict(id: navigator.conflict) },
+                                 set: { if $0 == nil { navigator.conflict = nil } })) { conflict in
+                PhoneConflictSheet(conflict: conflict)
+                    .environment(env)
+                    .environment(\.phoneLibrary, library)
+                    .environment(\.olStyle, style)
+                    .environment(\.appClock, env.clock)
+            }
+    }
+}

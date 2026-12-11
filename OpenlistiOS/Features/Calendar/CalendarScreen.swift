@@ -65,9 +65,18 @@ private struct CalendarDaysPage: View {
                 .padding(.top, 4)
                 .accessibilityHidden(true)
         } content: {
-            ForEach(shown) { day in
-                section(day, calendar: calendar)
-                    .padding(.top, 8)
+            // Until Openlist may read the calendar, the state that asks for
+            // it; allowed, the days.
+            if env.calendar.externalCalendars.access == .allowed {
+                ForEach(shown) { day in
+                    section(day, calendar: calendar)
+                        .padding(.top, 8)
+                }
+            } else {
+                PhoneCalendarAllow()
+                    .padding(.top, 72)
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .transition(.opacity)
             }
         }
         .environment(\.olRowDensity, .calendar)

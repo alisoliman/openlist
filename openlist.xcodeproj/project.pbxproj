@@ -212,6 +212,7 @@
 				Services/SpokenCapture.swift,
 				Services/SpokenCorrection.swift,
 				Services/SpotlightIndex.swift,
+				Services/StateWords.swift,
 				Services/StepSuggester.swift,
 				"Services/Store+Activity.swift",
 				"Services/Store+Blocks.swift",

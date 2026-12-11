@@ -141,6 +141,7 @@ struct InboxScreen: View {
                             .accessibilityIdentifier("inbox.snoozed")
                     }
                 }
+                PhoneOfflineLine()
                 // Notes captured into the Inbox, each a white card.
                 ForEach(notes) { note in
                     Text(note.text)

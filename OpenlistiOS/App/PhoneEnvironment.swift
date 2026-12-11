@@ -37,6 +37,8 @@ final class PhoneEnvironment {
     let settings: AppSettings
     let taskSwipes: TaskSwipePreferences
     let sync: ICloudSyncMonitor
+    /// Edits another device's wrote over, and those not yet gone up to iCloud.
+    let syncConflicts: SyncConflictLog
     let calendar: CalendarCoordinator
     let navigator: PhoneNavigator
     let actions: PhoneActions
@@ -103,6 +105,12 @@ final class PhoneEnvironment {
         self.settings = settings
         taskSwipes = TaskSwipePreferences(defaults: calendarDefaults)
         self.sync = sync
+        // Kept on this device; the tests' environments keep theirs in memory.
+        let conflicts = SyncConflictLog(isWatching: sync.state.isEnabled,
+                                        fileURL: platform.installsProcessHooks ? SyncConflictLog.defaultURL : nil)
+        syncConflicts = conflicts
+        store.willCommit = { [weak conflicts] in conflicts?.willCommit($0) }
+        sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0) }
         self.clock = clock
         self.libraryID = libraryID
         self.platform = platform
@@ -304,6 +312,7 @@ final class PhoneEnvironment {
             }
         }
         store.refreshAllReminders()
+        if syncConflicts.isWatching { syncConflicts.readHistory(store.context.container) }
         navigator.inboxListID = store.inboxList()?.id
         sync.checkAccount()
         if sync.state.isEnabled { platform.registerForRemoteNotifications() }
@@ -377,6 +386,10 @@ final class PhoneEnvironment {
         case "working": navigator.show(.working)
         case "capture": navigator.open(.capture(CaptureRequest()))
         case "voice": navigator.open(.capture(CaptureRequest(listens: true)))
+        case "conflict":
+            // "Changed on two devices", offered on Today (MacStates).
+            syncConflicts.addReviewConflict(store: store, now: clock.now, calendar: settings.calendar)
+            navigator.show(.today)
         case "list":
             if let list = store.allLists(includeArchived: true, includeWaitingMeetings: true).first(where: { $0.displayTitle == name }) {
                 navigator.show(list.isSystemInbox ? .inbox : .list(list.id))
@@ -403,6 +416,8 @@ final class PhoneEnvironment {
         guard hasBootstrapped else { return }
         remoteChangeCount += 1
         store.context.processPendingChanges()
+        // An import that wrote over an edit made here keeps it as a conflict.
+        if syncConflicts.isWatching { syncConflicts.readHistory(store.context.container) }
         // An account change can empty the local mirror; only bootstrap makes
         // an Inbox, and it's a no-op while one exists.
         if store.inboxList() == nil || store.defaultSection() == nil { store.bootstrap() }
