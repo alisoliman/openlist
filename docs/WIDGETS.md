@@ -155,7 +155,7 @@ app and the extension:
    its top-level blocks or its Sort change. The publisher skips unchanged
    snapshots and reloads only the widget kinds a change affects. It refreshes
    after saves, when the calendar's plan or work session changes
-   (`CalendarCoordinator.onWidgetStateChange`), and when the accent, serif titles,
+   (`CalendarCoordinator.onWidgetStateChange`), and when the accent,
    the first weekday or the calendars reload. Changes to the plan alone are
    throttled while the app is in the background, so a moving block doesn't spend
    WidgetKit's reload budget.
