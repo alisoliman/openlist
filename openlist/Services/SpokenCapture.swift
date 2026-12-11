@@ -554,7 +554,7 @@ extension Store {
     /// gets `undatedDay` (Today's capture makes one due today), and every
     /// task gets `labels` too (a label screen's own). A failure stops there,
     /// with the tasks before it saved and it and the rest returned unsaved.
-    func saveSpokenTasks(_ tasks: [SpokenTask], destinationID: UUID?, undatedDay: Date? = nil,
+    func saveSpokenTasks(_ tasks: [SpokenTask], destinationID: UUID?, undatedDay: Date? = nil, undatedEvening: Bool = false,
                          labels: [String] = [], calendar: Calendar = .current) -> SpokenSave {
         var result = SpokenSave()
         for (index, task) in tasks.enumerated() {
@@ -564,6 +564,7 @@ extension Store {
             if snapshot.date == nil, let undatedDay {
                 snapshot.date = calendar.startOfDay(for: undatedDay)
                 snapshot.includesTime = false
+                snapshot.isEvening = undatedEvening
             }
             for label in labels where !snapshot.labels.contains(label) { snapshot.labels.append(label) }
             let folded = (list(id: destination) ?? inboxList()).map { foldedSections(atEndOf: $0.id) } ?? []

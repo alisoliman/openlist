@@ -174,8 +174,17 @@ enum ReviewScript {
                     (targetWindow ?? window)?.performClose(nil)
                     targetTitle = nil
                 case "undo", "redo":
-                    let manager = (targetWindow ?? window)?.undoManager
-                    if parts[0] == "undo" { manager?.undo() } else { manager?.redo() }
+                    // As Edit ▸ Undo sends it: to what has the keys first (the
+                    // new-task title's own typing), else the window's.
+                    let target = targetWindow ?? window
+                    let action = Selector(("\(parts[0]):"))
+                    if let responder = target?.firstResponder, responder !== target,
+                       responder.responds(to: action) {
+                        _ = responder.tryToPerform(action, with: nil)
+                    } else {
+                        let manager = target?.undoManager
+                        if parts[0] == "undo" { manager?.undo() } else { manager?.redo() }
+                    }
                 case "toggle":
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(

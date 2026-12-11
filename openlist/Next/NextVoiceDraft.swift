@@ -43,6 +43,15 @@ final class NXVoiceDraft {
         var listID: UUID?
         var forToday = false
         var labelID: UUID?
+        /// The day a task said with none is planned for, over `forToday`'s
+        /// today, and whether it's that day's evening: the new-task row's.
+        var day: Date?
+        var isEvening = false
+
+        /// The day a task said with none gets, if any.
+        func undatedDay(now: Date = .now) -> Date? {
+            day ?? (forToday ? NXFormat.day(offset: 0, now: now) : nil)
+        }
     }
 
     /// A task heard, as a row of the card.
@@ -316,7 +325,8 @@ final class NXVoiceDraft {
         }
         let label = destination.labelID.flatMap { store.label(id: $0) }.map { [$0.name.lowercased()] } ?? []
         let result = store.saveSpokenTasks(tasks, destinationID: destination.listID ?? store.inboxList()?.id,
-                                           undatedDay: destination.forToday ? NXFormat.day(offset: 0) : nil, labels: label)
+                                           undatedDay: destination.undatedDay(), undatedEvening: destination.isEvening,
+                                           labels: label)
         let unsaved = Set(result.unsaved.map(\.id))
         sent = rows.filter { !unsaved.contains($0.task.id) }
         rows = rows.filter { unsaved.contains($0.task.id) }

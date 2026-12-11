@@ -39,17 +39,43 @@ final class NXNewTaskTitleEditor: NSTextView {
     /// What's typed in the title, undone in it.
     let typingUndo = UndoManager()
 
+    /// ⇧⌘Z may go forward in the app's Undo: it was the last ⌘Z here, and
+    /// nothing has been typed since. Redo goes last in, first out.
+    private var redoesShared = true
+
     override var undoManager: UndoManager? { typingUndo }
 
     /// The manager ⌘Z works on here: the title's typing while there is
-    /// some, then the window's, the app's one Undo.
+    /// some, then the window's, the app's one Undo; ⇧⌘Z the same, back.
     private func manager(redoing: Bool) -> UndoManager? {
-        (redoing ? typingUndo.canRedo : typingUndo.canUndo) ? typingUndo : window?.undoManager
+        if redoing { return typingUndo.canRedo ? typingUndo : redoesShared ? window?.undoManager : nil }
+        return typingUndo.canUndo ? typingUndo : window?.undoManager
     }
 
-    @objc func undo(_ sender: Any?) { manager(redoing: false)?.undo() }
+    @objc func undo(_ sender: Any?) {
+        guard let manager = manager(redoing: false) else { return }
+        if manager !== typingUndo {
+            // The typing is older than the step taken back here: its own
+            // Redo would otherwise come before that step's.
+            typingUndo.removeAllActions()
+            redoesShared = true
+        }
+        manager.undo()
+    }
 
     @objc func redo(_ sender: Any?) { manager(redoing: true)?.redo() }
+
+    /// What's typed is the newest step: no Redo of the app's from here.
+    override func didChangeText() {
+        super.didChangeText()
+        if !typingUndo.isUndoing, !typingUndo.isRedoing { redoesShared = false }
+    }
+
+    /// The title's own history, done with: its words changed from outside it.
+    func forgetTyping() {
+        typingUndo.removeAllActions()
+        redoesShared = true
+    }
 
     override func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
@@ -173,13 +199,11 @@ struct NXNewTaskTitleField: NSViewRepresentable {
             if let editor {
                 editor.string = text
                 editor.setSelectedRange(NSRange(location: (text as NSString).length, length: 0))
-                if let manager = editor.undoManager {
-                    manager.removeAllActions(withTarget: editor)
-                    if let storage = editor.textStorage { manager.removeAllActions(withTarget: storage) }
-                }
             } else {
                 field.stringValue = text
             }
+            // Focused or not: its history no longer matches its words.
+            field.editor.forgetTyping()
         }
         if context.coordinator.focusRequest != focusRequest {
             context.coordinator.focusRequest = focusRequest

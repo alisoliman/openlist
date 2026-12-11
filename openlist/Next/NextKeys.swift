@@ -419,6 +419,16 @@ final class NextKeyHandler {
         return true
     }
 
+    /// Whether VoiceOver and Full Keyboard Access's focus is on a control
+    /// Space presses: a button, checkbox, pop-up or menu button, radio
+    /// button or disclosure.
+    static func focusesControl() -> Bool {
+        guard let element = NSApp.accessibilityFocusedUIElement as? NSAccessibilityProtocol else { return false }
+        let pressed: Set<NSAccessibility.Role> = [.button, .checkBox, .popUpButton, .menuButton, .radioButton,
+                                                  .disclosureTriangle]
+        return pressed.contains(element.accessibilityRole() ?? .unknown)
+    }
+
     /// Lines pasted as one: each line's words, a space between.
     static func oneLine(_ text: String) -> String {
         text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
@@ -605,10 +615,13 @@ final class NextKeyHandler {
             workbench.document?.indent(workbench.targetIDs, outdent: shift)
             return true
         case Key.space:
+            // A control Full Keyboard Access has focused takes Space itself.
+            if NSApp.isFullKeyboardAccessEnabled, Self.focusesControl() { return false }
             // A new-task row where you are (MacNewTask): under the focused
-            // row, or at the top of the page. A page with no tasks to add
-            // among leaves Space to Full Keyboard Access's control, or nothing.
-            if !shift, workbench.newTaskPlace() != nil {
+            // row, or at the top of the page; never a second while one is
+            // open, whose buttons keep the keyboard. A page with no tasks to
+            // add among leaves Space to nothing.
+            if !shift, workbench.shownNewTask == nil, workbench.newTaskPlace() != nil {
                 workbench.newTask()
                 return true
             }

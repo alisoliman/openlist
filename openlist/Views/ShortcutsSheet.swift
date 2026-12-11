@@ -148,7 +148,7 @@ struct ShortcutsSheet: View {
         Group(title: "Task menu", shortcuts: [
             Shortcut(keys: "⌘D", action: "Mark as done, or reopen"),
             Shortcut(keys: "⌘↩", action: "Open details"),
-            Shortcut(keys: "⇧⌘↩", action: "Expand details to the whole window, or collapse them"),
+            Shortcut(keys: "⇧⌘↩", action: "Open the task in a window of its own"),
             Shortcut(keys: "⇧⌘T  ⇧⌘M", action: "Due today, tomorrow"),
             Shortcut(keys: "⇧⌘D", action: "Add due date"),
             Shortcut(keys: "⌥⇧⌘D", action: "Clear due date"),
