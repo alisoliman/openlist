@@ -19,8 +19,9 @@ enum NX {
     static let paper = ground
     /// A card on the ground, and a sheet's or popover's background.
     static let card = dynamic(light: 0xFFFFFF, dark: 0x0E0F12, increasedLight: 0xFFFFFF, increasedDark: 0x16171B)
-    /// The inset sidebar card, white at 55% over the ground's lights.
-    static let sidebar = dynamicAlpha(light: (0xFFFFFF, 0.55), dark: (0xFFFFFF, 0.06),
+    /// The inset sidebar card, white at 55% over the ground's lights; white at
+    /// 5% on dark's black (MacTodayDark).
+    static let sidebar = dynamicAlpha(light: (0xFFFFFF, 0.55), dark: (0xFFFFFF, 0.05),
                                       increasedLight: (0xFFFFFF, 0.8), increasedDark: (0xFFFFFF, 0.1))
     static let surface = dynamic(light: 0xFFFFFF, dark: 0x1A1B1F, increasedLight: 0xFFFFFF, increasedDark: 0x222328)
     /// Hairlines: the ink at 7%, as the rows' rules.
@@ -68,8 +69,8 @@ enum NX {
     static let textQuaternary = Color(nsColor: NXEditor.placeholderInk)
     /// Strong secondary words, #3A3C42.
     static let textStrong = dynamic(light: 0x3A3C42, dark: 0xD6D7DB, increasedLight: 0x1E1F23, increasedDark: 0xEDEEF1)
-    /// Icons in bars and on quiet buttons, #4A4C52.
-    static let icon = dynamic(light: 0x4A4C52, dark: 0xC4C6CC, increasedLight: 0x2A2C31, increasedDark: 0xE4E5E9)
+    /// Icons in bars and on quiet buttons, #4A4C52; #C9CBD1 in dark mode (MacTodayDark).
+    static let icon = dynamic(light: 0x4A4C52, dark: 0xC9CBD1, increasedLight: 0x2A2C31, increasedDark: 0xE4E5E9)
     static let openRing = dynamic(light: 0x9A9CA2, dark: 0x6B6E76, increasedLight: 0x5E6066, increasedDark: 0xA9ABB2)
     /// A day's busy dots in the date panel.
     static let busyDot = dynamic(light: 0xB4B6BB, dark: 0x55585F, increasedLight: 0x7D7F85, increasedDark: 0x8C8F96)

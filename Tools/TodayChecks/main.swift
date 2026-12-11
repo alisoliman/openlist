@@ -40,6 +40,8 @@ check(TaskWhen.evening(of: at(2026, 9, 23)).label(now: wednesday) == "Tonight", 
 check(TaskWhen.day(at(2026, 9, 25), hour: 15).label(now: wednesday) == "Fri 25 · 15:00", "and a day with its time")
 check(TaskDeadline.label(at(2026, 9, 23), now: wednesday) == "Due today" && TaskDeadline.label(at(2026, 9, 25), now: wednesday) == "Due Fri",
       "a deadline's words")
+check(NXTodayRow.deadlineDay("Due today") == "Today" && NXTodayRow.deadlineDay("Due Fri") == "Fri"
+      && NXTodayRow.deadlineDay("Due 14 Dec") == "14 Dec", "Today's rows name only the day beside the flag: ⚑ Today (MacTodayDark)")
 
 // MARK: - The app
 
@@ -119,13 +121,15 @@ func model(hidesDone: Bool = false, flaggedOnly: Bool = false) -> NXTodayModel {
                              workbench: workbench, now: now, hidesDone: hidesDone, flaggedOnly: flaggedOnly)
 }
 var today = model()
-check(today.lines.map(\.task.displayTitle) == ["Late", "Due today", "Planned", "Done in place", "Done elsewhere"],
-      "one run in the list's order, done ones struck through where they were, what was done elsewhere after")
+check(today.lines.map(\.task.displayTitle) == ["Late", "Due today", "Planned"],
+      "one run in the list's order, of what's still to do")
+check(today.fold.map(\.task.displayTitle) == ["Done in place", "Done elsewhere"],
+      "what's done today goes into the Done today fold at the end, in the lists' order (MacTodayDark)")
+check(model(hidesDone: true).fold.isEmpty, "View ▸ Show Done Today off leaves the fold out")
 check(today.tonight.map(\.task.displayTitle) == ["Tonight"], "Tonight is its own quiet section")
 check(!today.lines.contains { [flagged.id, later.id].contains($0.task.id) }, "a flag or a later day doesn't put a task on Today")
 check(today.progress == (2, 6), "Today's progress counts what's done of everything it holds")
 check(NXTodayProgress.of(library().tasks, workbench: workbench, now: now) == (2, 6), "the sidebar's ring counts the same")
-check(model(hidesDone: true).lines.allSatisfy { !$0.task.isCompleted }, "View ▸ Show Done Today off leaves them out")
 check(today.doneToday.map(\.task.displayTitle) == ["Done in place", "Done elsewhere"]
       && model(hidesDone: true).doneToday.count == today.progress.done
       && model(flaggedOnly: true).doneToday.count == today.progress.done,
