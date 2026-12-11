@@ -36,8 +36,9 @@
 //  (the selected or focused rows lifted as a drag lifts them, held at that
 //  point over the list or the day n days from today; "lift off" lets go)
 //  "land" (dropped where they're held), "bardate" (the select bar's
-//  Date, its panel rising from the bar) and "donefold" (Today's Done today
-//  fold opened or closed).
+//  Date, its panel rising from the bar), "donefold" (Today's Done today
+//  fold opened or closed) and "rows-state" (the rows the page publishes,
+//  the selection and the focus, written to the session's temporary folder).
 //
 
 #if DEBUG
@@ -177,6 +178,19 @@ enum ReviewScript {
                     let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("openlist-undo-state.txt")
                     let previous = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
                     try? (previous + lines.joined(separator: "\n") + "\n--\n").write(to: file, atomically: true, encoding: .utf8)
+                case "rows-state":
+                    // The rows the page publishes, the selection and the focus,
+                    // by title, into the session's temporary folder.
+                    let workbench = env.workbench
+                    let titles: @MainActor ([UUID]) -> String = { ids in
+                        ids.map { env.store.block(id: $0)?.displayTitle ?? "?" }.joined(separator: " | ")
+                    }
+                    let line = "route \(env.navigator.route)\nvisible \(titles(workbench.visibleIDs))\n"
+                        + "selected \(titles(workbench.selectedVisibleIDs)) (\(workbench.selection.count) in all)\n"
+                        + "focus \(titles(workbench.focusID.map { [$0] } ?? []))\n--\n"
+                    let file = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("openlist-rows-state.txt")
+                    let previous = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+                    try? (previous + line).write(to: file, atomically: true, encoding: .utf8)
                 case "closewindow":
                     // The task window picked, or with none the main window.
                     (targetWindow ?? window)?.performClose(nil)

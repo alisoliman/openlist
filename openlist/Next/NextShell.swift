@@ -384,6 +384,9 @@ private struct NextRoutedScreen: View {
                 }
             }
         }
+        // Each page knows the route it's for, and publishes its rows only
+        // while that's the route on show (`NXPageScroll`).
+        .environment(\.nxPageRoute, navigator.route)
         .id(navigator.route)
     }
 }
@@ -459,6 +462,14 @@ struct NXPageScroll<Content: View>: View {
     /// The reveal whose note card has laid out, so the page can scroll to it.
     @State private var visibleNoteRevealID: UUID?
     @State private var scrolling = false
+    /// The route the page was built for (`NextRoutedScreen`).
+    @Environment(\.nxPageRoute) private var pageRoute
+
+    /// Whether the page is still the one on show. A page on its way out,
+    /// whose rows change or which appears late as it goes, never publishes
+    /// them over the page that took its place: the Inbox's select bar would
+    /// count Today's rows.
+    private var isShown: Bool { pageRoute == nil || pageRoute == env.navigator.route }
 
     /// How far the page scrolls before its large title has gone under the
     /// toolbar: 64 for a title 26pt down and 44pt tall; Today's, lower,
@@ -507,6 +518,7 @@ struct NXPageScroll<Content: View>: View {
                 DispatchQueue.main.async { withAnimation(style.ease(180)) { proxy.scrollTo(NXNewTaskCard.scrollID) } }
             }
             .onChange(of: rowIDs) { old, ids in
+                guard isShown else { return }
                 workbench.visibleIDs = ids
                 // The focused row leaving, done once its dwell ends, moved to
                 // another list or folded away, hands the focus to the row
@@ -542,7 +554,7 @@ struct NXPageScroll<Content: View>: View {
                 proxy.scrollTo(ContentReveal.Anchor.blockNote(id), anchor: .center)
             }
         }
-        .onAppear { workbench.visibleIDs = rowIDs }
+        .onAppear { if isShown { workbench.visibleIDs = rowIDs } }
     }
 }
 
@@ -646,6 +658,8 @@ extension EnvironmentValues {
     /// still meanwhile: a scroll stays with the scroll view it started in,
     /// as it does elsewhere on the Mac.
     @Entry var nxPageScrolling = false
+    /// The route the routed screen was built for.
+    @Entry var nxPageRoute: AppRoute? = nil
 }
 
 /// Lays the page's padded column out at most `measure` wide, centred in the
