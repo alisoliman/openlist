@@ -9,6 +9,7 @@
 #   OPENLIST_IOS_UDID          existing simulator to test on (default: a throwaway one)
 #   OPENLIST_IOS_RUNTIME       simulator runtime id (default iOS 27.0; e.g. ...SimRuntime.iOS-27-2)
 #   OPENLIST_IOS_PART          test partition: 1/3, 2/3, 3/3 or ipad (default: all iPhone tests)
+#   OPENLIST_IOS_TEST          diagnostic run of one UI test, ClassName/testMethodName
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # The UI test classes of the first two parts, about a third of the suite's
@@ -22,6 +23,16 @@ PART4=(IPadShellUITests)
 # notifications, which skip themselves unless asked to capture; a skipped
 # test would fail the check below, so no part runs them.
 CAPTURE=(CaptureGalleryUITests MotionFramesUITests NotificationCaptureUITests)
+FOCUS=${OPENLIST_IOS_TEST:-}
+if [[ -n "$FOCUS" ]]; then
+    if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" != workflow_dispatch ]]; then
+        echo "Focused iOS tests are only available on a manual run" >&2
+        exit 1
+    fi
+    device_part=$(python3 Tools/ios-test-focus.py "$FOCUS")
+    if [[ "$device_part" == 4 ]]; then OPENLIST_IOS_PART=ipad; else OPENLIST_IOS_PART=1/3; fi
+    echo "Diagnostic run of $FOCUS only"
+fi
 SELECT=()
 BUNDLES="OpenlistiOSTests OpenlistiOSUITests"
 DEFAULT_DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
@@ -44,6 +55,10 @@ case "${OPENLIST_IOS_PART:-}" in
         DEFAULT_DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPad-Pro-11-inch-M5-12GB ;;
     *) echo "OPENLIST_IOS_PART must be 1/3, 2/3, 3/3 or ipad" >&2; exit 1 ;;
 esac
+if [[ -n "$FOCUS" ]]; then
+    BUNDLES=OpenlistiOSUITests
+    SELECT=("-only-testing:OpenlistiOSUITests/$FOCUS")
+fi
 RUNTIME=${OPENLIST_IOS_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-27-0}
 DEVICE_TYPE=${OPENLIST_IOS_DEVICE_TYPE:-$DEFAULT_DEVICE_TYPE}
 OUT=build/ios
@@ -63,6 +78,7 @@ else
 fi
 COMMON=(-project openlist.xcodeproj -scheme OpenlistiOS -configuration Debug
     -destination "id=$UDID" -derivedDataPath "$DERIVED"
+    -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates
     CODE_SIGNING_ALLOWED=NO ICLOUD_CONTAINER_ENVIRONMENT=)
 if [[ -n "${OPENLIST_SPM_DIR:-}" ]]; then COMMON+=(-clonedSourcePackagesDirPath "$OPENLIST_SPM_DIR"); fi
 SECONDS=0
@@ -78,7 +94,13 @@ if [[ -z "${OPENLIST_IOS_UDID:-}" ]]; then
 fi
 # From the build's .xctestrun, as the project would have xcodebuild resolve
 # its Swift packages again at every launch of the app.
-XCTESTRUN=$(ls -t "$DERIVED"/Build/Products/*.xctestrun | sed -n 1p)
+XCTESTRUN=
+for product in "$DERIVED"/Build/Products/*.xctestrun; do
+    if [[ -f "$product" && ( -z "$XCTESTRUN" || "$product" -nt "$XCTESTRUN" ) ]]; then
+        XCTESTRUN=$product
+    fi
+done
+[[ -n "$XCTESTRUN" ]] || { echo "No .xctestrun found in $DERIVED/Build/Products" >&2; exit 1; }
 # The scheme marks the UI tests serial; turning parallel testing off also
 # avoids cloning the simulator for the unit tests.
 # A test that fails is run once more, as a loaded runner can time out
@@ -100,7 +122,16 @@ run_tests() {
         -resultBundlePath "$OUT/$bundle.xcresult" test-without-building 2>&1 | tee -a "$OUT/test.log" \
         | { grep --line-buffered -E "^Test Case .*(passed|failed) \(|: error: -\[" || true; } \
         | sed -l -E "s/^Test Case '-\[[A-Za-z]+\.([A-Za-z]+) ([A-Za-z0-9_]+)\]' /\1.\2 /" \
-        || { tail -100 "$OUT/test.log"; return 1; }
+        || {
+            tail -100 "$OUT/test.log"
+            echo "Test run failed after $SECONDS seconds"
+            # Show selectors even when the tail contains only passing cases.
+            # On an infrastructure failure there may be no readable bundle.
+            if xcrun xcresulttool get test-results tests --path "$OUT/$bundle.xcresult" --compact > "$OUT/failure.json"; then
+                python3 Tools/ios-test-focus.py --failed "$OUT/failure.json"
+            fi
+            return 1
+        }
 }
 
 : > "$OUT/test.log"
@@ -113,10 +144,10 @@ case "${OPENLIST_IOS_PART:-}" in
         ;;
 esac
 run_tests Tests "${SELECT[@]}"
-echo "Ran the tests${OPENLIST_IOS_PART:+ of part $OPENLIST_IOS_PART} in $((SECONDS / 60)) min $((SECONDS % 60)) s"
+echo "Ran ${FOCUS:-the tests${OPENLIST_IOS_PART:+ of part $OPENLIST_IOS_PART}} in $((SECONDS / 60)) min $((SECONDS % 60)) s"
 xcrun xcresulttool get test-results tests --path "$OUT/Tests.xcresult" --compact > "$OUT/tests.json"
 APP="$DERIVED/Build/Products/Debug-iphonesimulator/OpenlistiOS.app"
-python3 - "$APP" "$OUT/tests.json" "$BUNDLES" "${OPENLIST_IOS_PART:-}" <<'PY'
+python3 - "$APP" "$OUT/tests.json" "$BUNDLES" "${OPENLIST_IOS_PART:-}" "$FOCUS" <<'PY'
 import json, plistlib, sys
 from pathlib import Path
 app, results = Path(sys.argv[1]), json.loads(Path(sys.argv[2]).read_text())
@@ -150,6 +181,9 @@ passed = 0
 retried = []
 for name in sys.argv[3].split():
     ran = cases(bundles[name]) if name in bundles else []
+    if sys.argv[5]:
+        require([case.get('nodeIdentifier', '').split('(')[0] for case in ran] == [sys.argv[5]],
+                f'expected only {sys.argv[5]} in the diagnostic result')
     require(ran and all(succeeded(case) for case in ran), f'{name} ran no tests or did not pass')
     passed += len(ran)
     retried += [case.get('nodeIdentifier') or case['name'] for case in ran if len(repetitions(case)) > 1]
