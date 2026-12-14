@@ -236,7 +236,10 @@ struct NextSidebar: View {
     /// colour, section by section. Sections after the first keep a quiet
     /// header of their own, which renames, folds and takes dropped lists.
     private var listsBlock: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        // Someday and Done are the Lists page's own, so Lists stays current on
+        // them, as Today does on Activity.
+        let listsCurrent = [AppRoute.lists, .someday, .done].contains(route)
+        return VStack(alignment: .leading, spacing: 1) {
             HStack {
                 // Opens the Lists page, where every list is, the unpinned too.
                 Button { workbench.go(.lists) } label: {
@@ -246,9 +249,9 @@ struct NextSidebar: View {
                 }
                 // The word goes to the ink under the pointer, and on the page.
                 .buttonStyle(NXHoverButtonStyle(hover: .clear, padding: EdgeInsets(),
-                                                foreground: route == .lists ? NX.ink : NX.textSecondary, hoverForeground: NX.ink))
+                                                foreground: listsCurrent ? NX.ink : NX.textSecondary, hoverForeground: NX.ink))
                 .help("Lists · \(AppRoute.lists.keysHelp)")
-                .accessibilityAddTraits(.isHeader)
+                .accessibilityAddTraits(listsCurrent ? [.isHeader, .isSelected] : .isHeader)
                 Spacer()
                 placeKey(.lists)
                 Button { workbench.createList() } label: {
