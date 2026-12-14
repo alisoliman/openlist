@@ -471,9 +471,11 @@ private struct NXTrashRow: View {
                                             padding: EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9),
                                             foreground: NX.textSecondary, hoverForeground: NX.ink))
             .accessibilityLabel("Put back \(title)")
+            // Put back always; the red only under the pointer or the keyboard,
+            // as Today's tools, so a page of rows isn't a column of red words.
             NXHoldButton(title: "Hold to erase", holdingTitle: "Keep holding…",
                          padding: EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9), radius: 7, rest: 0,
-                         confirmation: "Erase “\(title)”?") {
+                         confirmation: "Erase “\(title)”?", revealed: hovering) {
                 workbench.erase([entry.id])
             }
         }
@@ -549,8 +551,12 @@ struct NXHoldButton: View {
     /// pressing it, as `NXConfirmationSheet` takes them.
     var confirmsDestructively = true
     var returnConfirms = false
+    /// Drawn at rest; false shows it only under the row's pointer or with
+    /// the keyboard on it, though VoiceOver always reaches it.
+    var revealed = true
     let action: () -> Void
 
+    @FocusState private var focused: Bool
     @State private var holding = false
     @State private var hovering = false
     @State private var progress: CGFloat = 0
@@ -579,6 +585,8 @@ struct NXHoldButton: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .opacity(revealed || focused || holding || hovering ? 1 : 0)
+        .animation(NXMotion.hover, value: revealed || focused || holding || hovering)
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .contentShape(.focusEffect, RoundedRectangle(cornerRadius: radius, style: .continuous))
         .onGeometryChange(for: CGSize.self, of: \.size) { bounds = $0 }
@@ -601,6 +609,7 @@ struct NXHoldButton: View {
         }
         .onDisappear { cancel() }
         .focusable(interactions: .activate)
+        .focused($focused)
         .onKeyPress(keys: [.space, .return]) { _ in
             confirming = true
             return .handled

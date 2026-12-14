@@ -64,7 +64,7 @@ struct ReminderPicker: View {
                 NXCapsTitle(text: "Before it’s due")
                 if block.dueDate != nil {
                     NXFlow(spacing: 4) {
-                        offsetPill("At the due time", ReminderOffset())
+                        offsetPill("At the time", ReminderOffset())
                         offsetPill("10 minutes before", ReminderOffset(minutes: -10))
                         offsetPill("1 hour before", ReminderOffset(minutes: -60))
                         offsetPill("1 day before", ReminderOffset(days: -1))

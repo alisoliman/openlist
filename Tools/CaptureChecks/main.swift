@@ -348,10 +348,10 @@ check(NXFormat.dueAndClock(todayMorning, now: setAt) == "Today 09:05"
       "In a sentence only the relative days of a reminder go lower case")
 check(NXFormat.reminds(at: todayMorning, atDueTime: false, now: setAt) == "Reminds you today 09:05"
       && NXFormat.reminds(at: morning, atDueTime: true, now: setAt)
-          == "Reminds you at the due time, \(NXFormat.dueAndClock(morning, now: setAt))",
+          == "Reminds you at the time, \(NXFormat.dueAndClock(morning, now: setAt))",
       "The Reminder tab says when it reminds you, and that it's the due time for a timed task with no reminder of its own")
-check(NXFormat.atDueTime(morning, now: setAt) == "At the due time · \(NXFormat.dueAndClock(morning, now: setAt))"
-      && NXFormat.atDueTime(todayMorning, now: setAt) == "At the due time · Today 09:05",
+check(NXFormat.atDueTime(morning, now: setAt) == "At the time · \(NXFormat.dueAndClock(morning, now: setAt))"
+      && NXFormat.atDueTime(todayMorning, now: setAt) == "At the time · Today 09:05",
       "The Reminder tab's header names the due time a timed task with no reminder of its own reminds you at")
 check(NXFormat.dayLabel(morning, now: setAt) == NXFormat.dueLabel(morning, now: setAt)
       && NXFormat.dayLabel(NXFormat.day(offset: 1, now: setAt), now: setAt) == "Tomorrow",
