@@ -45,6 +45,9 @@ struct NextInboxScreen: View {
         let ids = captures.map(\.id)
         let staying = ids.filter { workbench.inboxLeaving[$0] == nil }
         let open = captures.first { $0.id == workbench.focusID && workbench.inboxLeaving[$0.id] == nil }
+        let selecting = NXSelectionBar.shows(workbench, navigator: env.navigator)
+        let legend = NXInboxLegend(suggested: open.flatMap { library.inboxSuggestion(for: $0) } != nil,
+                                   numbered: open.map { workbench.numberedDestinations(for: $0, library: library).count } ?? 0)
         let canFile = captures.contains { workbench.inboxLeaving[$0.id] == nil && library.inboxSuggestion(for: $0) != nil }
         // Meetings' notes waiting to be filed count, and keep "Everything's filed" away.
         let meetings = env.store.meetingsWaitingInInbox().count
@@ -69,9 +72,7 @@ struct NextInboxScreen: View {
                 // Meetings' notes waiting to be filed (MacMeeting).
                 NXMeetingInboxCards()
                 if let inbox = library.inbox { NXInboxNotes(inboxID: inbox.id) }
-                NXInboxLegend(suggested: workbench.selection.isEmpty && open.flatMap { library.inboxSuggestion(for: $0) } != nil,
-                              numbered: open.map { workbench.numberedDestinations(for: $0, library: library).count } ?? 0)
-                    .padding(.top, 28)
+                if !selecting { legend.padding(.top, 28) }
             }
             .nxPartsForNewTask(workbench, style: style)
             .frame(maxWidth: 1120, alignment: .topLeading)
@@ -79,8 +80,21 @@ struct NextInboxScreen: View {
             .padding(.top, Self.top + Self.titleOffset)
             .padding(.leading, NXShellMetrics.pageSide)
             .padding(.trailing, NXShellMetrics.inset + NXShellMetrics.pageSide)
-            .padding(.bottom, 120)
+            .padding(.bottom, selecting ? 16 : 120)
         }
+        // Keep both key lines above the selection bar, clear of the scrolling rows.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if selecting {
+                legend
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, NXShellMetrics.pageSide)
+                    .padding(.top, 12)
+                    .padding(.bottom, NXNewTaskHints.height + NXNewTaskHints.selectRise + 14)
+                    .background(NX.ground)
+                    .transition(.opacity)
+            }
+        }
+        .animation(NXMotion.state(style), value: selecting)
         .modifier(NXPageEntrance())
         .nxNewTaskHints(leading: NXShellMetrics.pageSide, trailing: NXShellMetrics.inset + NXShellMetrics.pageSide)
         // The first capture is open, as the page opens and as captures arrive
@@ -89,6 +103,11 @@ struct NextInboxScreen: View {
             // An Undo made elsewhere doesn't choose what's selected here.
             workbench.inboxReturning = []
             selectFirst(staying)
+        }
+        .onChange(of: workbench.selection) { _, selected in
+            if workbench.focusID.map(staying.contains) != true, let first = staying.first(where: selected.contains) {
+                workbench.focusID = first
+            }
         }
         .onChange(of: staying) { old, new in
             // A capture Undo brought back is selected again, as the
@@ -106,8 +125,8 @@ struct NextInboxScreen: View {
 
     private func selectFirst(_ ids: [UUID]) {
         let workbench = env.workbench
-        if workbench.focusID.map(ids.contains) != true, workbench.selection.isEmpty {
-            workbench.focusID = ids.first
+        if workbench.focusID.map(ids.contains) != true {
+            workbench.focusID = ids.first(where: workbench.selection.contains) ?? ids.first
         }
     }
 }
@@ -311,8 +330,10 @@ private struct NXInboxCapture: View {
         // Selected as the multi-selection has it, not as the open card.
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityActions {
-            if let label, workbench.selection.isEmpty {
-                Button("File in \(label)") { workbench.fileCaptureAsSuggested(id, library: library) }
+            if let label, workbench.selection.isEmpty || open {
+                Button(workbench.selection.isEmpty ? "File in \(label)" : "File selection as suggested") {
+                    workbench.fileAsSuggested(id, library: library)
+                }
             }
         }
         .accessibilityAction(named: "Snooze until tomorrow") { workbench.snoozeCapture(id, library: library) }
@@ -325,13 +346,15 @@ private struct NXInboxCapture: View {
         let id = task.id
         return HStack(alignment: .top, spacing: 8) {
             NXFlow(spacing: 8, alignment: .center) {
-                if let suggestion, let label, workbench.selection.isEmpty {
-                    Button { workbench.fileCapture(id, into: suggestion.listID, when: suggestion.when, library: library) } label: {
+                if let label {
+                    let title = workbench.selection.isEmpty ? label : "As suggested"
+                    let help = workbench.selection.isEmpty ? "File in \(label)" : "File selection as suggested"
+                    Button { workbench.fileAsSuggested(id, library: library) } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "sparkle").font(.system(size: NXGlyph.sparkle, weight: .semibold))
-                            Text(label).font(.system(size: NXType.subhead, weight: .semibold))
+                            Text(title).font(.system(size: NXType.subhead, weight: .semibold))
                                 .contentTransition(NXMotion.number(style))
-                                .animation(NXMotion.state(style), value: label)
+                                .animation(NXMotion.state(style), value: title)
                             NXCap("↵", onInk: true)
                         }
                         .foregroundStyle(NX.onPrimary)
@@ -343,8 +366,8 @@ private struct NXInboxCapture: View {
                         .contentShape(Capsule())
                     }
                     .buttonStyle(NXPressable(.lift))
-                    .help("File in \(label)  ↵")
-                    .accessibilityLabel("File in \(label)")
+                    .help("\(help)  ↵")
+                    .accessibilityLabel(help)
                 }
                 ForEach(Array(others.enumerated()), id: \.element.id) { index, list in
                     Button { workbench.fileNumberedCapture(index + 1, library: library) } label: {
@@ -488,7 +511,15 @@ private struct NXInboxLegend: View {
         .font(.system(size: NXType.callout))
         .foregroundStyle(NX.textSecondary)
         .fixedSize()
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken)
+    }
+
+    private var spoken: String {
+        var parts = ["Arrow keys move"]
+        if suggested { parts.append("Return files as suggested") }
+        if numbered > 0 { parts.append(numbered == 1 ? "1 files into a list" : "1 to \(numbered) file into a list") }
+        return (parts + ["D changes the date", "S snoozes"]).joined(separator: ", ")
     }
 
     private func item(_ caps: [String], _ words: String) -> some View {

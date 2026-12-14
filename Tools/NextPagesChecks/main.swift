@@ -63,18 +63,26 @@ func library() -> NextLibrary {
 }
 workbench.go(.inbox)
 
-// The focused card suggests Home. Its 1 files the selection into Work.
+// Even with no card focused, the first capture's suggestion has a digit.
 workbench.visibleIDs = [boiler.id, notary.id, gift.id]
-workbench.focusID = boiler.id
+workbench.focusID = nil
 workbench.selection = [boiler.id, gift.id]
-check(workbench.numberedDestinations(for: boiler, library: library()).map(\.id) == [work.id],
-      "the suggestion never takes a digit")
+check(workbench.numberedDestinations(for: boiler, library: library()).map(\.id) == [home.id, work.id],
+      "a selection numbers every destination including the suggestion")
 workbench.fileNumberedCapture(1, library: library())
 spin()
-check(boiler.listID == work.id && gift.listID == work.id && notary.listID == inbox.id,
+check(boiler.listID == home.id && gift.listID == home.id && notary.listID == inbox.id,
       "the card's number applies to every selected capture")
 undoManager.undo()
 check(boiler.listID == inbox.id && gift.listID == inbox.id, "one Undo returns the whole selection")
+workbench.selection = [boiler.id, notary.id]
+workbench.fileAsSuggested(boiler.id, library: library())
+spin(1)
+check(boiler.listID == home.id && notary.listID == work.id && notary.when.hasDay && gift.listID == inbox.id,
+      "Return files just the selected captures, each with its own suggestion")
+undoManager.undo()
+check(boiler.listID == inbox.id && notary.listID == inbox.id && !notary.when.hasDay,
+      "one Undo returns both captures and restores their dates")
 let onlyInbox = NextLibrary(lists: [inbox], sections: [], labels: [], tasks: [boiler])
 check(onlyInbox.inboxSuggestion(for: boiler) == nil && workbench.numberedDestinations(for: boiler, library: onlyInbox).isEmpty,
       "without destinations there is no suggestion or numbered action")
@@ -217,11 +225,25 @@ store.save()
 spin(1.5)
 check(boiler.listID == home.id && notary.listID == inbox.id && gift.listID == inbox.id && !workbench.isFilingAllCaptures,
       "File all files what it can and leaves the rest in the Inbox")
-check(workbench.tray?.text == "Filed 1 as suggested", "and counts only what it filed")
+check(workbench.tray?.text == "Filed 1, skipped 2", "and counts what it filed and what it skipped")
 undoManager.undo()
 check(boiler.listID == inbox.id, "Undo brings back the one it filed")
 work.isArchived = false
 store.save()
+
+// A second edit during the cascade must survive both filing and Undo.
+workbench.fileAllCapturesAsSuggested(library: library())
+_ = try store.moveSelection([notary.id], to: home.id)
+gift.isCompleted = true
+store.save()
+spin(1.5)
+check(boiler.listID == home.id && notary.listID == home.id && !notary.when.hasDay && gift.listID == inbox.id
+      && workbench.tray?.text == "Filed 1, skipped 2", "filing rechecks completed and independently moved captures")
+undoManager.undo()
+check(boiler.listID == inbox.id && notary.listID == home.id && gift.isCompleted && workbench.inboxReturning == [boiler.id],
+      "Undo returns only the successful root")
+gift.isCompleted = false
+_ = try store.moveSelection([notary.id], to: inbox.id)
 
 // Cancelled with the library, File all leaves everything where it was.
 workbench.fileAllCapturesAsSuggested(library: library())

@@ -450,7 +450,8 @@ final class NextKeyHandler {
         // changes its date, S snoozes it and ⌫ trashes it. Shift doesn't
         // stop them. The Inbox shown as its document has none.
         if navigator.route == .inbox, !navigator.documentOwnsEditorCommands,
-           workbench.selection.isEmpty || workbench.isFilingAllCaptures || Int(chars) != nil,
+           workbench.selection.isEmpty || workbench.isFilingAllCaptures || Int(chars) != nil
+               || (!shift && (key == Key.enter || key == Key.keypadEnter)),
            let handled = handleInboxKey(key: key, chars: chars, shift: shift) {
             return handled
         }
@@ -637,13 +638,13 @@ final class NextKeyHandler {
             announceFocus()
             return true
         case (Key.enter, _), (Key.keypadEnter, _):
-            guard let open else {
+            guard let open = open ?? captures.first(where: { workbench.selection.contains($0.id) }) else {
                 if let first = captures.first { workbench.focusID = first.id }
                 return true
             }
             guard library.inboxSuggestion(for: open) != nil else { return true }
             workbench.pressInboxKey("↵")
-            workbench.fileCaptureAsSuggested(open.id, library: library)
+            workbench.fileAsSuggested(open.id, library: library)
             return true
         case (_, "s"):
             guard let open else { return true }
