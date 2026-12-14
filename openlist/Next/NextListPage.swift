@@ -97,7 +97,7 @@ struct NXListPageControls: View {
         // With a task's details open beside the page, the column is too
         // narrow for all three: the title would wrap. Share and Copy Link
         // stay in the ⋯, so only it remains.
-        let roomy = env.navigator.openTaskID == nil
+        let roomy = !list.isSystemInbox && env.navigator.openTaskID == nil
         HStack(spacing: 2) {
             if roomy {
                 Button { NXListShare.share(list, store: env.store) } label: {
