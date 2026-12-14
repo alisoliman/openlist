@@ -105,10 +105,12 @@ struct NXCommandHold: NSViewRepresentable {
         }
 
         func install(_ view: NSView) {
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self, weak view] event in
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self, weak view] event in
                 MainActor.assumeIsolated {
                     guard let self, let window = view?.window else { return }
-                    if !event.modifierFlags.contains(.command) {
+                    // A key pressed with Command is a shortcut being used, not a
+                    // look at the hints: nothing shows until Command is pressed again.
+                    if event.type == .keyDown || !event.modifierFlags.contains(.command) {
                         self.hide()
                     } else if event.window === window || (event.window == nil && window.isKeyWindow),
                               self.pending == nil, !(window.firstResponder is NSText) {
