@@ -960,7 +960,7 @@ struct ScreenLogicTests {
         let task = try #require(touching["d"])
         #expect(meeting.height == 28 && meeting.count == 1 && task.count == 1)
         #expect(meeting.top + meeting.height <= task.top, "Both targets are clear at 16:45 and 17:00")
-        #expect(scale.clock(task.top) == 17 * 44)
+        #expect(scale.clock(task.top) == clock(at(17)))
         #expect(scale.clock(meeting.top + 14) == 16.875 * 44, "Drops follow the stretched grid")
         #expect(TimelinePlanning.start(atContentY: task.top + OLTimeline.inset, day: base, minutes: 15,
                                        now: TestClock.mockupNow, hourHeight: 44, calendar: TestClock.calendar,
