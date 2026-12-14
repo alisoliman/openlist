@@ -4,7 +4,7 @@
 //
 //  Today, as the 2030 artboards MacTodayDark and MacNewTask draw it: a 40pt
 //  title with the + (⌘N) at its right; then, 860pt at most, the day's
-//  meetings as lines with their calendar's bar; "3 in Inbox to file", a
+//  meetings as lines with their calendar's bar; "3 to file", a
 //  full-width row that opens the Inbox; Up next as a plain row with its ink
 //  ▶; the day's tasks as one run, each with its deadline, time or list; a
 //  quiet Tonight; the "Done today" fold the finished ones go into; and, at
@@ -272,7 +272,7 @@ struct NXTodayView: View {
                                 Group {
                                     if showsEvents { NXTodayEvents(schedule: schedule, now: now) }
                                     NXTodayInboxRow(count: library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count)
-                                    NXTodayUpNext(item: next, now: now)
+                                    NXTodayUpNext(item: next, now: now, isRow: next?.taskID == nil || model.next != nil)
                                 }
                                 .transition(.opacity)
                             }
@@ -390,7 +390,7 @@ private struct NXTodayEvents: View {
 
 // MARK: - To file
 
-/// "3 in Inbox to file" (MacTodayDark): a full-width row, 40 tall, with the
+/// "3 to file" (MacTodayDark): a full-width row, 40 tall, with the
 /// tray and a chevron, that opens the Inbox. Gone when there's nothing to file.
 private struct NXTodayInboxRow: View {
     @Environment(AppEnvironment.self) private var env
@@ -533,16 +533,23 @@ private struct NXTodayUpNext: View {
     @Environment(\.nextStyle) private var style
     let item: NXUpNext?
     let now: Date
+    /// False when Show Only Flagged leaves its task out: work under way keeps
+    /// its timer, but it's no row to select, open or drag; a task still to
+    /// come isn't shown.
+    var isRow = true
     @State private var hovering = false
 
     var body: some View {
-        if let item {
+        if let item, isRow || item.work != nil {
             let workbench = env.workbench
             let task = item.taskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask ? $0 : nil }
             let startable = task.flatMap { env.calendar.validWorkTask(WorkTaskReference($0)) } != nil
             let id = task?.id
-            let selected = id.map(workbench.selection.contains) ?? false
-            let focused = id != nil && (workbench.focusID == id || env.navigator.openTaskID == id)
+            // What selecting, opening and the row's menu act on: none for a
+            // timer whose task the filter leaves out.
+            let rowID = isRow ? id : nil
+            let selected = rowID.map(workbench.selection.contains) ?? false
+            let focused = rowID != nil && (workbench.focusID == rowID || env.navigator.openTaskID == rowID)
             let lifted = (hovering || focused) && !selected
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -600,10 +607,10 @@ private struct NXTodayUpNext: View {
             .padding(.top, 22 - 8)
             .onHover { hovering = $0 }
             .onTapGesture {
-                if let id { workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift) }
+                if let rowID { workbench.click(rowID, command: NXModifiers.command, shift: NXModifiers.shift) }
             }
-            .simultaneousGesture(TapGesture(count: 2).onEnded { if let id { workbench.inspect(id) } })
-            .modifier(NXUpNextRow(task: task, item: item, selected: selected, startable: startable, now: now))
+            .simultaneousGesture(TapGesture(count: 2).onEnded { if let rowID { workbench.inspect(rowID) } })
+            .modifier(NXUpNextRow(task: isRow ? task : nil, item: item, selected: selected, startable: startable, now: now))
         }
     }
     /// The 36pt ink ▶ (MacTodayDark's `#F4F4F6` in dark), or Pause while
@@ -640,7 +647,7 @@ private struct NXUpNextRow: ViewModifier {
             let id = task.id
             let deadline = task.deadline.map { TaskDeadline.label($0, now: now) }
             content
-                .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? Array(workbench.selection) : [id]) }
+                .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? workbench.selectedVisibleIDs : [id]) }
                 .modifier(NXRowDrag(id: id, isEnabled: true))
                 .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
                 .accessibilityElement(children: .ignore)
@@ -1051,7 +1058,7 @@ struct NXTodayRow: View {
         .onHover { hovering = $0 }
         .onTapGesture { workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift) }
         .simultaneousGesture(TapGesture(count: 2).onEnded { workbench.inspect(id) })
-        .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? Array(workbench.selection) : [id]) }
+        .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? workbench.selectedVisibleIDs : [id]) }
         .modifier(NXRowDrag(id: id, isEnabled: true))
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
         .onChange(of: open) { _, isOpen in if !isOpen { hovering = false } }
