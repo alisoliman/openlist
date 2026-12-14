@@ -96,8 +96,13 @@ extension Workbench {
     /// grows from where the click was.
     func openFocus(on id: UUID, now: Date = .now) {
         guard let task = store.block(id: id), task.isTask, !task.isCompleted, task.trashID == nil else { return }
-        // Already Focus's task: it comes back to the window as it is.
-        if focus?.taskID == id { return expandFocus() }
+        // Already Focus's task: it comes back to the window, its work going
+        // on again if it was paused (Play and Resume ask for both; Back to
+        // Focus shows only while the work runs).
+        if let current = focus, current.taskID == id {
+            if calendar.activeSession?.taskID != id, resumeFocusWork(current, now: now) { syncFocusWithWork(now: now) }
+            return expandFocus()
+        }
         if calendar.activeSession?.taskID != id {
             startWork(id)
             // Work that couldn't start says why in the window's notices, and

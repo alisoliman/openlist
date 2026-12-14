@@ -128,7 +128,11 @@ struct NXTodayModel {
         }
         return NXTodayModel(lines: run, tonight: lines(tonight), fold: lines(fold), doneToday: lines(done), progress: progress,
                             toPlan: toPlan(today, workbench: workbench, now: now), late: late(today, now: now),
-                            next: next.flatMap { workbench.store.block(id: $0)?.isTask == true ? $0 : nil })
+                            // Under Show Only Flagged, an unflagged Up next stays a
+                            // timer: J/K, ⌘A and the select bar don't take it.
+                            next: next.flatMap { id in
+                                workbench.store.block(id: id).flatMap { $0.isTask && (!flaggedOnly || $0.isFlagged) ? id : nil }
+                            })
     }
 
     /// Today's open tasks with no time, no block and no work under way,
@@ -599,7 +603,7 @@ private struct NXTodayUpNext: View {
                 if let id { workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift) }
             }
             .simultaneousGesture(TapGesture(count: 2).onEnded { if let id { workbench.inspect(id) } })
-            .modifier(NXUpNextRow(task: task, item: item, selected: selected, startable: startable))
+            .modifier(NXUpNextRow(task: task, item: item, selected: selected, startable: startable, now: now))
         }
     }
     /// The 36pt ink ▶ (MacTodayDark's `#F4F4F6` in dark), or Pause while
@@ -628,12 +632,13 @@ private struct NXUpNextRow: ViewModifier {
     let item: NXUpNext
     let selected: Bool
     let startable: Bool
+    let now: Date
 
     func body(content: Content) -> some View {
         if let task {
             let workbench = env.workbench
             let id = task.id
-            let deadline = task.deadline.map { TaskDeadline.label($0, now: .now) }
+            let deadline = task.deadline.map { TaskDeadline.label($0, now: now) }
             content
                 .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? Array(workbench.selection) : [id]) }
                 .modifier(NXRowDrag(id: id, isEnabled: true))
@@ -1133,25 +1138,28 @@ struct NXTodayRow: View {
         let list = done || env.workbench.groupsTodayByList ? nil
             : library.list(task.listID).flatMap { $0.isSystemInbox ? nil : $0 }
         if list != nil || words != nil {
+            let at = task.dueDate.flatMap { due in words.map { NXFormat.dayOffset(due, now: now) == 0 ? "At \($0)" : $0 } }
             HStack(spacing: 7) {
                 if let list {
                     Circle()
                         .fill(list.nxColor)
                         .frame(width: 6, height: 6)
-                        .accessibilityLabel("In \(list.displayTitle)")
                 }
-                if let due = task.dueDate, let words {
+                if let words {
                     Text(words)
                         .font(.system(size: NXType.body))
                         .foregroundStyle(NX.textSecondary)
                         .monospacedDigit()
                         .contentTransition(NXMotion.number(style))
                         .animation(NXMotion.state(style), value: words)
-                        .accessibilityLabel(NXFormat.dayOffset(due, now: now) == 0 ? "At \(words)" : words)
                 }
             }
             .padding(.trailing, 4)
             .help(list?.displayTitle ?? "")
+            // One stop for VoiceOver, the list the dot stands for named:
+            // "In Home, At 11:30".
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([list.map { "In \($0.displayTitle)" }, at].compactMap(\.self).joined(separator: ", "))
         }
         if !done, task.isFlagged, !tools {
             // In the secondary ink: no artboard draws a flag without a
