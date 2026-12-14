@@ -267,6 +267,32 @@ check(NXCommandPanel.highlighted(in: [trash], choice: nil) == nil
       && NXCommandPanel.highlighted(in: [.action(.done), trash], choice: trash.id) == trash
       && NXCommandPanel.highlighted(in: [.action(.done)], choice: trash.id) == nil,
       "a task action needs an explicit choice, which follows its row or disappears")
+// Scoped words constrain task hits, even if a literal hit says the same word.
+let flaggedTasks = (1...14).map { task("Item \($0)", in: $0 <= 7 ? home : work) }
+for block in flaggedTasks { block.isFlagged = true }
+let finished = task("Finished", in: work)
+finished.isCompleted = true
+let late = task("Late", in: home)
+late.deadline = Calendar.current.date(byAdding: .day, value: -1, to: .now)
+let searchLibrary = library()
+let flagged = NXTaskSearch("flagged", library: searchLibrary)
+let matches = flagged.hits([hit("Not flagged", "circle")], library: searchLibrary)
+let preview = NXCommandPanel.sections(hits: matches, query: "flagged", picksList: false, state: selected(0), lists: lists, currentListIDs: [])
+check(preview.first?.items.count == 7 && preview.first?.items.last == .showAll("flagged", flaggedTasks.count),
+      "the six-row preview counts every matching task once, past the old twelve-hit limit")
+let groups = flagged.groups(tasks: searchLibrary.tasks, library: searchLibrary, now: .now)
+check(groups.count == 2 && Set(groups.flatMap(\.rows).map(\.id)) == Set(flaggedTasks.map(\.id)),
+      "Show all contains every matching task by list")
+let doneHits = NXTaskSearch("done", library: searchLibrary).hits((1...6).map { hit("Done \($0)", "circle") }, library: searchLibrary)
+check(doneHits.map(\.id) == [.block(finished.id)], "six literal open hits cannot displace the one done task")
+check(NXTaskSearch("overdue", library: searchLibrary).hits([hit("Overdue", "checkmark.circle")], library: searchLibrary)
+        .map(\.id) == [.block(late.id)], "an earlier deadline without a plan is overdue, a completed literal match isn't")
+let route = AppRoute.query("flagged home: call")
+navigator.go(to: route)
+check(Navigator(defaults: defaults).launchRoute == route, "a query restores with its punctuation")
+navigator.goBack()
+check(navigator.route == .inbox, "Back from all matches returns to the previous page")
+
 let moving = NXCommandPanel.sections(hits: [hit("Move the sofa", "circle")], query: "move", picksList: false, state: selected(1),
                                      lists: lists, currentListIDs: [])
 check(moving.last?.items == [.action(.moveToList), .action(.trash), .action(.changeDate), .action(.planToday)],

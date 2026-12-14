@@ -269,6 +269,7 @@ enum NXCrumb {
         case .lists: "Lists"
         case .someday: "Someday"
         case .done: "Done"
+        case let .query(text): NXTaskSearch(text, library: library).title
         case .activity: "Activity"
         case .trash: "Trash"
         case .settings: "Settings"
@@ -333,6 +334,7 @@ private struct NextRoutedScreen: View {
             case .lists: NextListsGallery()
             case .someday: NextResultsScreen(kind: .someday)
             case .done: NextResultsScreen(kind: .done)
+            case let .query(text): NextResultsScreen(kind: .query(text))
             case .trash: NextTrashScreen()
             case .settings: NextSettingsScreen()
             case let .list(id):

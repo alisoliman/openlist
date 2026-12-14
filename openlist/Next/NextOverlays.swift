@@ -795,9 +795,6 @@ struct NXTokenRenderer: TextRenderer {
 /// The app's search (tasks, notes, headings, list titles and summaries,
 /// archived lists, diacritic-insensitive) in the Next overlay.
 enum NXSearch {
-    /// Results listed at once, as the design's; typing more narrows them.
-    static let shownLimit = 12
-
     @MainActor
     static func options(_ workbench: Workbench) -> SearchOptions {
         var options = SearchOptions()
@@ -812,7 +809,7 @@ enum NXSearch {
     @MainActor
     static func hits(_ session: SearchSession, workbench: Workbench) -> [SearchHit] {
         guard !options(workbench).needle.isEmpty else { return [] }
-        return Array(session.hits.prefix(shownLimit))
+        return session.hits
     }
 
     /// Whether the results for the query typed now are still to come; the

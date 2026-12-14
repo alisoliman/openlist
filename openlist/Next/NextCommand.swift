@@ -18,6 +18,7 @@ import SwiftUI
 /// One row of the panel.
 enum NXCommandItem: Identifiable, Equatable {
     case task(SearchHit)
+    case showAll(String, Int)
     case note(SearchHit)
     case list(SearchHit)
     case action(NXCommandAction)
@@ -44,6 +45,7 @@ enum NXCommandItem: Identifiable, Equatable {
     var id: String {
         switch self {
         case let .task(hit), let .note(hit), let .list(hit): "hit:\(hit.id)"
+        case let .showAll(query, _): "all:\(query)"
         case let .action(action): "action:\(action.rawValue)"
         case let .moveTo(id, _): "move:\(id)"
         case let .fileMeeting(id, _): "file:\(id?.uuidString ?? "list")"
@@ -379,7 +381,7 @@ enum NXPlaces {
         case .settings: "Settings"
         case .someday: "Someday"
         case .done: "Done"
-        case .list, .label: ""
+        case .list, .label, .query: ""
         }
     }
 
@@ -396,6 +398,7 @@ enum NXPlaces {
         case .done: "checkmark"
         case .list: "square.2.layers.3d"
         case .label: "tag"
+        case .query: "magnifyingglass"
         }
     }
 
@@ -409,6 +412,65 @@ struct NXCommandSection: Identifiable {
     let title: String
     let items: [NXCommandItem]
     var id: String { title }
+}
+
+/// The palette and its full page share the same task scope. A list name
+/// alone can also be a literal match. A date, flag, label or status is a filter.
+struct NXTaskSearch {
+    let text: String
+    let query: TaskQuery
+    let filter: TaskQuery.Filter
+    let title: String
+
+    init(_ text: String, library: NextLibrary) {
+        self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        query = TaskQuery(lists: library.lists, labels: library.labels, readsStatus: true)
+        let parsed = query.parse(self.text)
+        filter = parsed.filter
+        let words = parsed.segments.compactMap { segment -> String? in
+            if let id = segment.listID { return library.list(id)?.displayTitle }
+            if let id = segment.labelID, let label = library.label(id) { return "#\(label.name)" }
+            return segment.text.allSatisfy(\.isWhitespace) ? nil : segment.text
+        }
+        let name = words.joined(separator: filter.lists.isEmpty ? " " : " · ")
+        title = name.prefix(1).uppercased() + name.dropFirst()
+    }
+
+    var allowsLiteral: Bool {
+        filter.due.isEmpty && filter.flags.isEmpty && filter.labels.isEmpty && filter.status.isEmpty
+    }
+
+    func scoped(_ tasks: [Block], now: Date) -> [Block] {
+        guard !allowsLiteral || !filter.lists.isEmpty else { return [] }
+        // Find includes completed tasks with "done". Here it asks for only those tasks.
+        let pool = filter.status.isEmpty ? tasks : tasks.filter(\.isCompleted)
+        return query.apply(text, to: pool, now: now)
+    }
+
+    func hits(_ literal: [SearchHit], library: NextLibrary) -> [SearchHit] {
+        guard !text.isEmpty else { return [] }
+        let kept = allowsLiteral ? literal : literal.filter { $0.symbol != "circle" && $0.symbol != "checkmark.circle" }
+        return kept + scoped(library.tasks, now: .now).map { task in
+            SearchHit(id: .block(task.id), title: task.displayTitle, context: library.list(task.listID)?.displayTitle ?? "", snippet: "",
+                      symbol: task.isCompleted ? "checkmark.circle" : "circle", field: .text,
+                      dueDate: task.dueDate, deadline: task.deadline)
+        }
+    }
+
+    func groups(tasks: [Block], library: NextLibrary, now: Date) -> [NXGroup] {
+        let ids = Set(scoped(tasks, now: now).map(\.id))
+        let lists = library.lists + (allowsLiteral ? library.archived : [])
+        let pool = tasks + (allowsLiteral ? library.archived.flatMap { library.tasks(in: $0.id) } : [])
+        let rows = pool.filter { task in
+            ids.contains(task.id) || (allowsLiteral && (SearchProjection.matches(task.text, text) || SearchProjection.matches(task.note, text)))
+        }
+        let byList = Dictionary(grouping: rows, by: \.listID)
+        let groups = lists.compactMap { list -> NXGroup? in
+            guard let matches = byList[list.id] else { return nil }
+            return NXGroup(id: "query-\(list.id)", title: list.displayTitle, glyph: list, rows: matches)
+        }
+        return groups.isEmpty ? [NXGroup(id: "query", rows: [], showHead: false, emptyText: "No matching tasks.")] : groups
+    }
 }
 
 @MainActor
@@ -427,24 +489,12 @@ enum NXCommandPanel {
             filing = library.lists.filter { !$0.isSystemInbox && $0.id != id && !$0.waitsInInbox }.map { ($0.id, $0.displayTitle) }
         }
         let labels = library.labels.map { (route: AppRoute.label($0.id), title: "#\($0.name)") }
-        return sections(hits: wordHits(env: env, library: library) + NXSearch.hits(overlays.search, workbench: workbench),
+        let search = NXTaskSearch(workbench.searchQuery, library: library)
+        let hits = search.hits(NXSearch.hits(overlays.search, workbench: workbench), library: library)
+        return sections(hits: hits,
                         query: workbench.searchQuery, picksList: workbench.commandPicksList, state: state,
                         lists: library.lists.map { ($0.id, $0.displayTitle) }, currentListIDs: Set(selected.compactMap(\.listID)),
                         labels: labels, meetingFiling: filing, asks: AskOpenlist.isAvailable())
-    }
-
-    /// Tasks the query's words find, the Tasks page's language (`TaskQuery`):
-    /// "today", "overdue", "flagged", "someday", "done", a list's word or a
-    /// #label, with any other words in the title. Only when a word of the
-    /// language is typed, in the lists' order; else nothing, and search alone answers.
-    static func wordHits(env: AppEnvironment, library: NextLibrary) -> [SearchHit] {
-        let query = TaskQuery(lists: library.lists, labels: library.labels, readsStatus: true)
-        let typed = env.workbench.searchQuery
-        guard query.parse(typed).segments.contains(where: { $0.kind != nil }) else { return [] }
-        return query.apply(typed, to: library.tasks, isPlanned: env.workbench.isPlanned).prefix(NXSearch.shownLimit).map { task in
-            SearchHit(id: .block(task.id), title: task.displayTitle, context: library.list(task.listID)?.displayTitle ?? "", snippet: "",
-                      symbol: task.isCompleted ? "checkmark.circle" : "circle", field: .text)
-        }
     }
 
     /// The sections for `hits` found for `query`, with `state`'s tasks
@@ -470,7 +520,11 @@ enum NXCommandPanel {
         let tasks = unique.filter { $0.symbol == "circle" } + unique.filter { $0.symbol == "checkmark.circle" }
         let listHits = unique.filter { $0.symbol == "square.2.layers.3d" }
         let notes = unique.filter { !["circle", "checkmark.circle", "square.2.layers.3d"].contains($0.symbol) }
-        if !tasks.isEmpty { sections.append(NXCommandSection(title: "Tasks", items: tasks.prefix(6).map { .task($0) })) }
+        if !tasks.isEmpty {
+            var rows = tasks.prefix(6).map(NXCommandItem.task)
+            if tasks.count > rows.count { rows.append(.showAll(needle, tasks.count)) }
+            sections.append(NXCommandSection(title: "Tasks", items: rows))
+        }
         if !notes.isEmpty { sections.append(NXCommandSection(title: "Notes", items: notes.prefix(4).map { .note($0) })) }
         if !listHits.isEmpty { sections.append(NXCommandSection(title: "Lists", items: listHits.prefix(3).map { .list($0) })) }
         // File Meeting, for the meeting on show that waits in the Inbox: all
@@ -579,6 +633,10 @@ enum NXCommandPanel {
             env.navigator.isSearchOpen = false
             guard case let .list(id) = env.navigator.route, let meeting = env.store.list(id: id) else { return }
             workbench.fileMeeting(meeting, under: parentID.flatMap { env.store.list(id: $0) })
+        case let .showAll(text, _):
+            overlays.willNavigate()
+            env.navigator.isSearchOpen = false
+            workbench.go(.query(text))
         case let .go(route, _):
             overlays.willNavigate()
             env.navigator.isSearchOpen = false
@@ -625,6 +683,7 @@ enum NXCommandPanel {
     static func spoken(_ item: NXCommandItem, state: NXCommandState = NXCommandState()) -> String {
         switch item {
         case let .task(hit), let .note(hit), let .list(hit): NXSearchRow.spoken(hit)
+        case let .showAll(_, count): "Show all \(count) tasks"
         case let .action(action): action.key.isEmpty ? action.title(state) : "\(action.title(state)), \(action.key)"
         case let .moveTo(_, title): "Move to \(title)"
         case let .fileMeeting(id, title): id == nil ? title : "File in \(title)"
@@ -953,6 +1012,8 @@ private struct NXCommandRow: View {
             } else {
                 Circle().strokeBorder(NX.openRing, lineWidth: 1.5)
             }
+        case .showAll:
+            Image(systemName: "magnifyingglass").font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         case .note:
             Image(systemName: "doc.text").font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         case let .list(hit):
@@ -978,6 +1039,7 @@ private struct NXCommandRow: View {
     private var title: Text {
         switch item {
         case let .task(hit), let .note(hit), let .list(hit): Text(Self.bolded(hit.title, needle: needle))
+        case let .showAll(_, count): Text("Show all \(count)")
         case let .action(action): Text(Self.bolded(action.title(state), needle: needle))
         case let .go(_, name): Text(Self.bolded(name, needle: needle))
         case let .moveTo(_, name): Text(Self.bolded(name, needle: env.workbench.searchQuery))
