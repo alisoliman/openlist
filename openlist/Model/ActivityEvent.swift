@@ -99,7 +99,7 @@ enum ActivityKind: String, Codable, CaseIterable, Sendable {
         case .moved: "Moved"
         case .deleted: "Deleted"
         case .labeled: "Labelled"
-        case .starred: "Starred"
+        case .starred: "Flagged"
         case .listCreated: "Created list"
         case .listDeleted: "Deleted list"
         case .noteAdded: "Added a note to"

@@ -968,7 +968,7 @@ private struct NXChangesSection: View {
         case .moved: "folder"
         case .deleted, .listDeleted: "trash"
         case .labeled: "tag"
-        case .starred: "star"
+        case .starred: "flag.fill"
         case .noteAdded, .renamed: "pencil"
         case .restored: "arrow.up.bin"
         }
@@ -984,7 +984,6 @@ private struct NXChangesSection: View {
         switch kind {
         case .completed: .green
         case .deleted, .listDeleted: .red
-        case .starred: .amber
         case .reopened, .completionUndone, .renamed, .noteAdded: .neutral
         default: .accent
         }
