@@ -29,7 +29,7 @@ struct ShortcutsSheet: View {
     /// document's line keys (OutlineEditor), and the menus.
     private var groups: [Group] { [
         Group(title: "Everywhere", shortcuts: [
-            Shortcut(keys: "⌘N  N", action: "New task: a row where you are, or Quick Capture where there's none"),
+            Shortcut(keys: "⌘N  N", action: "New task: a row where you are, or Quick capture where there's none"),
             Shortcut(keys: "⌘K  /  ⌘F", action: "Search, run a command or go somewhere, or ask Openlist"),
             Shortcut(keys: "↑ ↓  ↩", action: "In ⌘K, choose a row and run it"),
             Shortcut(keys: "G then " + AppRoute.goKeys.map { $0.key.uppercased() }.joined(separator: " "),
@@ -99,9 +99,9 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "Task menu", action: "Fit Today into Calendar, move late tasks to today, deadline, Focus"),
             Shortcut(keys: "List menu", action: "Share, sort, completed tasks, icon & colour, description, cover"),
         ]),
-        // Quick Capture's card and the window's voice capture read the same words
+        // Quick capture's card and the window's voice capture read the same words
         // as the new task row.
-        Group(title: "Quick Capture and voice", shortcuts: [
+        Group(title: "Quick capture and voice", shortcuts: [
             Shortcut(keys: "↩", action: "Add"),
             Shortcut(keys: "⇧↩", action: "Add, and open the task"),
             Shortcut(keys: "⇥ ⇧⇥", action: "Change destination"),
@@ -109,10 +109,11 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "⌥↩", action: "Write a note, and back to the title"),
             Shortcut(keys: "⌘V", action: "Paste lines as a task each"),
             Shortcut(keys: "⇧⌘V", action: "Paste lines as one"),
-            Shortcut(keys: "⌥", action: "In Quick Capture, attach the browser's page, or take it off"),
+            Shortcut(keys: "⌥", action: "In Quick capture, attach the browser's page, or take it off"),
             Shortcut(keys: "⌘Z", action: "Undo what was just added"),
             Shortcut(keys: "Esc", action: "Close capture; the draft waits for the next"),
-            Shortcut(keys: "⌃Space", action: "Quick Capture from anywhere"),
+            Shortcut(keys: "⌃Space", action: QuickCaptureHotKey.capturesFromAnyApp(env.settings)
+                     ? "Quick capture from anywhere" : "Quick capture from anywhere (off in Settings)"),
             Shortcut(keys: "⌥⌘R", action: "Say tasks, or stop listening"),
             Shortcut(keys: env.settings.voiceCaptureShortcut.display,
                      action: "Say tasks from anywhere (opt-in in Settings)"),

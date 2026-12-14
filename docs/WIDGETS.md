@@ -15,7 +15,7 @@ ones, so a Summary left on a desktop reads as unavailable until it's removed.
 |---|---|---|---|---|
 | Today | `OpenlistToday` | S · M · L | S · M · L · circular | The day's ring, "Next · 14:00" and the next thing; M adds the day's open tasks, L is Today with Tonight and done today |
 | Up next | `OpenlistUpNext` | S · M | S · M · rectangular · inline | The ring and Next with ▶ (Start, then Pause or Resume), beside the day's open tasks |
-| Quick add | `OpenlistQuickAdd` | S · M | S · M | A + well (New task) and an ink mic (New task listening); M adds "3 to file" and the newest captures |
+| Quick capture | `OpenlistQuickAdd` | S · M | S · M | A + well (New task) and an ink mic (New task listening); M adds "3 to file" and the newest captures |
 | Activity | `OpenlistActivity` | S · M | S · M | The last 30 days (M: 70) in the ink's five strengths, and the streak |
 | List | `OpenlistLists` | S · M · L | S · M · L | A chosen list's ring and name over its tasks (configurable, optionally with done ones) |
 | Agenda | `OpenlistAgenda` | L · XL | L | Today's meetings (in their calendar's colour) and planned tasks with the now line, and "No time yet"; XL is the week |
