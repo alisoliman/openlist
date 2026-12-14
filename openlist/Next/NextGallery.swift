@@ -293,8 +293,9 @@ struct NextResultsScreen: View {
         return NXPageScroll(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
+                // How many, once there are any; the empty page says why it's empty.
                 NXBarePageHeader(title: kind == .someday ? "Someday" : "Done",
-                                 subtitle: kind == .someday ? "\(count) \(count == 1 ? "task" : "tasks")" : "\(count) done")
+                                 subtitle: count == 0 ? nil : kind == .someday ? "\(count) \(count == 1 ? "task" : "tasks")" : "\(count) done")
                 NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: now))
                     .padding(.top, 18)
             }
