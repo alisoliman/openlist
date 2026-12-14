@@ -177,17 +177,19 @@ enum NXCommandAction: String, CaseIterable {
         }
     }
 
-    /// The key that does it on the page, as ⌘K shows it, or the menu's.
-    var key: String {
+    /// The key that does it on the page, as ⌘K shows it, or the menu's: E
+    /// only completes, so Reopen names ⌘D; on the Inbox Return files, so
+    /// Open Details names ⌘↩.
+    func key(_ state: NXCommandState) -> String {
         switch self {
-        case .done: "E"
+        case .done: state.reopens ? menuShortcut?.display ?? "" : "E"
         case .flag: "F"
         case .today: "T"
         case .tomorrow: "M"
         case .changeDate: "D"
         case .planToday: "P"
         case .moveToList: "L"
-        case .openDetails: "↩"
+        case .openDetails: state.onInbox ? menuShortcut?.display ?? "" : "↩"
         case .openInWindow: "⇧⌘↩"
         case .trash: "⌫"
         case .snooze: "S"
@@ -594,7 +596,7 @@ enum NXCommandPanel {
     static func spoken(_ item: NXCommandItem, state: NXCommandState = NXCommandState()) -> String {
         switch item {
         case let .task(hit), let .note(hit), let .list(hit): NXSearchRow.spoken(hit)
-        case let .action(action): action.key.isEmpty ? action.title(state) : "\(action.title(state)), \(action.key)"
+        case let .action(action): action.key(state).isEmpty ? action.title(state) : "\(action.title(state)), \(action.key(state))"
         case let .moveTo(_, title): "Move to \(title)"
         case let .fileMeeting(id, title): id == nil ? title : "File in \(title)"
         case let .go(route, title): NXPlaces.key(route).isEmpty ? "Go to \(title)" : "Go to \(title), \(NXPlaces.key(route))"
@@ -886,7 +888,7 @@ private struct NXCommandRow: View {
     /// The key it runs on: a task action's, a place's, a command's.
     private var key: String? {
         switch item {
-        case let .action(action): action.key
+        case let .action(action): action.key(state)
         case let .go(route, _): NXPlaces.key(route)
         case let .command(command): command.key
         default: nil

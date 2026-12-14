@@ -312,8 +312,15 @@ check(NXCommandPanel.spoken(.command(.groupTodayByList), state: ticked) == "Grou
       "VoiceOver hears a toggle's state and a place's key")
 check(NXCommandAction.changeDate.menuTitle(NXCommandState()) == "Change Date…" && NXCommandAction.changeDate.title() == "Change date…"
       && NXCommandAction.today.menuTitle(NXCommandState()) == "Today" && NXCommandAction.deadline.title() == "Deadline…"
-      && NXCommandAction.today.menuShortcut?.display == "⇧⌘T" && NXCommandAction.clearDate.key == "⌥⇧⌘D",
+      && NXCommandAction.today.menuShortcut?.display == "⇧⌘T" && NXCommandAction.clearDate.key(NXCommandState()) == "⌥⇧⌘D",
       "the menu bar and ⌘K say the same words, Title Case and sentence case, with the same keys: \"Due\" is a deadline's")
+var doneTargets = NXCommandState()
+doneTargets.reopens = true
+var onInbox = NXCommandState()
+onInbox.onInbox = true
+check(NXCommandAction.done.key(NXCommandState()) == "E" && NXCommandAction.done.key(doneTargets) == "⌘D"
+      && NXCommandAction.openDetails.key(NXCommandState()) == "↩" && NXCommandAction.openDetails.key(onInbox) == "⌘↩",
+      "⌘K names only keys that do it there: Reopen isn't E, and the Inbox's Return files")
 
 // MARK: - Ask Openlist, in ⌘K (in place of the composer)
 

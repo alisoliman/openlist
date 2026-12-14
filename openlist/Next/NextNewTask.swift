@@ -923,6 +923,7 @@ private struct NXNewTaskChip: View {
         .padding(.horizontal, 10)
         .frame(height: 28)
         .background(deadline ? NX.deadlineWash : open ? NX.ink : NX.well, in: Capsule())
+        .nxDeadlineOpen(deadline && open)
         .contentShape(Capsule())
         .fixedSize()
     }
@@ -998,6 +999,11 @@ struct NXNewTaskHints: View {
     static let selectRise: CGFloat = 84
     static let selectHint = "⌘-click or ⇧-click to select. Drop on a list to move, on a Calendar day to plan."
 
+    /// The reminders the line still gives.
+    private var actions: [NXKeyHints.Action] {
+        env.workbench.hints.pageActions(capturesAnywhere: QuickCaptureHotKey.capturesFromAnyApp(env.settings))
+    }
+
     var body: some View {
         let selecting = NXSelectionBar.shows(env.workbench, navigator: env.navigator)
         ZStack(alignment: .bottomLeading) {
@@ -1008,7 +1014,7 @@ struct NXNewTaskHints: View {
                 line(1)
             }
             .opacity(selecting ? 0 : 1)
-            .accessibilityHidden(selecting || !env.workbench.hints.showsPage)
+            .accessibilityHidden(selecting || actions.isEmpty)
             Text(Self.selectHint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -1026,7 +1032,7 @@ struct NXNewTaskHints: View {
     }
 
     private func line(_ parts: Int) -> some View {
-        let actions = env.workbench.hints.pageActions
+        let actions = actions
         return HStack(spacing: 22) {
             ForEach(actions.prefix(parts), id: \.self) { action in
                 switch action {
@@ -1111,6 +1117,7 @@ private struct NXNewTaskHintsFade: View {
     var body: some View {
         // Over the select bar too, while the select hint is risen above it.
         let selecting = NXSelectionBar.shows(env.workbench, navigator: env.navigator)
+        let showsPage = env.workbench.hints.showsPage(capturesAnywhere: QuickCaptureHotKey.capturesFromAnyApp(env.settings))
         LinearGradient(stops: [.init(color: NX.ground.opacity(0), location: 0),
                                .init(color: NX.ground, location: 0.45)],
                        startPoint: .top, endPoint: .bottom)
@@ -1118,8 +1125,8 @@ private struct NXNewTaskHintsFade: View {
             .scaleEffect(y: selecting ? 1 : (NXNewTaskHints.height + 44) / (NXNewTaskHints.height + 44 + NXNewTaskHints.selectRise),
                          anchor: .bottom)
             .animation(NXMotion.state(style), value: selecting)
-            .opacity(selecting || env.workbench.hints.showsPage ? 1 : 0)
-            .animation(NXMotion.hover, value: env.workbench.hints.showsPage)
+            .opacity(selecting || showsPage ? 1 : 0)
+            .animation(NXMotion.hover, value: showsPage)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

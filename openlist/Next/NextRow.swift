@@ -185,9 +185,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             }
             // E only completes, as in the design; Task ▸ Reopen takes one back.
             .help(task.isCompleted || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
-            .overlay(alignment: .leading) {
-                if (hovering || focused) && !editing && !task.isCompleted { NXToolKey("E").offset(x: -23) }
-            }
+            .nxToolKey("E", shown: (hovering || focused) && !editing && !task.isCompleted, x: 6)
             .frame(width: 26, alignment: .leading)
             // Centres the 16pt circle on the title's 20pt first line, as the design's 2px does.
             .padding(.top, 2)
@@ -255,9 +253,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             // Out of sight at rest, it's no Tab stop either: Return and ⌘↩ do what it does.
             .focusable(false)
             .accessibilityLabel("Open details")
-            .overlay(alignment: .trailing) {
-                if (hovering || focused || openHovering) && !editing { NXToolKey("↩").offset(x: 22) }
-            }
+            .nxToolKey("↩", shown: (hovering || focused || openHovering) && !editing)
             .padding(.top, style.rowVerticalPadding + 1)
             .offset(x: 21 + 4)
         }
@@ -769,6 +765,7 @@ struct NXRowDeadline: View {
                     .padding(.horizontal, pill ? 10 : 0)
                     .frame(height: pill ? 28 : 20)
                     .background(pill || open ? NX.deadlineWash : .clear, in: Capsule())
+                    .nxDeadlineOpen(open)
                     .contentShape(Rectangle())
             }
             .fixedSize()
@@ -776,6 +773,19 @@ struct NXRowDeadline: View {
             .help("Change the deadline")
             .accessibilityHint("Changes the deadline")
             .modifier(NXDatePanelAnchorReport(anchor: anchor))
+        }
+    }
+}
+
+extension View {
+    /// An open deadline chip, the one the date panel hangs from, is ringed
+    /// in the deadline's red, 1 pt, over its wash, as an open chip is in ink.
+    func nxDeadlineOpen(_ open: Bool) -> some View {
+        overlay {
+            Capsule().strokeBorder(NX.deadline, lineWidth: 1)
+                .opacity(open ? 1 : 0)
+                .animation(NXMotion.hover, value: open)
+                .allowsHitTesting(false)
         }
     }
 }
