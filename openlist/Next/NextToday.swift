@@ -1120,31 +1120,38 @@ struct NXTodayRow: View {
         return when.label(now: now)
     }
 
-    /// The flag steps aside while the tools show their Flag button.
+    /// The flag steps aside while the tools show their Flag button. The
+    /// column says one kind of thing, when (owner, 2026-12-14): in the run's
+    /// own order a row's list is a dot in its colour before it, named by the
+    /// tooltip and VoiceOver; grouped by list, the heading names it.
     @ViewBuilder private func meta(tools: Bool) -> some View {
         let done = task.isCompleted
         let words = done ? nil : task.dueDate.flatMap { due in
             // Today's time alone; a late or later day as its chip says it.
             NXFormat.dayOffset(due, now: now) == 0 ? (task.includesTime ? NXFormat.clock(due) : nil) : task.when.label(now: now)
         }
-        if let due = task.dueDate, let words {
-            Text(words)
-                .font(.system(size: NXType.body))
-                .foregroundStyle(NX.textSecondary)
-                .monospacedDigit()
-                .contentTransition(NXMotion.number(style))
-                .animation(NXMotion.state(style), value: words)
-                .padding(.trailing, 4)
-                .accessibilityLabel(NXFormat.dayOffset(due, now: now) == 0 ? "At \(words)" : words)
-        } else if !done, task.deadline == nil, depth == 0, !env.workbench.groupsTodayByList,
-                  let list = library.list(task.listID) {
-            // With nothing else to say, the list it's in.
-            Text(list.displayTitle)
-                .font(.system(size: NXType.body))
-                .foregroundStyle(NX.textSecondary)
-                .lineLimit(1)
-                .padding(.trailing, 4)
-                .accessibilityLabel("In \(list.displayTitle)")
+        let list = done || env.workbench.groupsTodayByList ? nil
+            : library.list(task.listID).flatMap { $0.isSystemInbox ? nil : $0 }
+        if list != nil || words != nil {
+            HStack(spacing: 7) {
+                if let list {
+                    Circle()
+                        .fill(list.nxColor)
+                        .frame(width: 6, height: 6)
+                        .accessibilityLabel("In \(list.displayTitle)")
+                }
+                if let due = task.dueDate, let words {
+                    Text(words)
+                        .font(.system(size: NXType.body))
+                        .foregroundStyle(NX.textSecondary)
+                        .monospacedDigit()
+                        .contentTransition(NXMotion.number(style))
+                        .animation(NXMotion.state(style), value: words)
+                        .accessibilityLabel(NXFormat.dayOffset(due, now: now) == 0 ? "At \(words)" : words)
+                }
+            }
+            .padding(.trailing, 4)
+            .help(list?.displayTitle ?? "")
         }
         if !done, task.isFlagged, !tools {
             // In the secondary ink: no artboard draws a flag without a
