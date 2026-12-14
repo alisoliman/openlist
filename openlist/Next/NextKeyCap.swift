@@ -110,11 +110,12 @@ struct NXCommandHold: NSViewRepresentable {
                     guard let self, let window = view?.window else { return }
                     if !event.modifierFlags.contains(.command) {
                         self.hide()
-                    } else if window.isKeyWindow, self.pending == nil, !(window.firstResponder is NSText) {
+                    } else if event.window === window || (event.window == nil && window.isKeyWindow),
+                              self.pending == nil, !(window.firstResponder is NSText) {
                         self.pending = Task { @MainActor [weak self, weak window] in
                             try? await Task.sleep(for: .milliseconds(400))
-                            guard !Task.isCancelled, let self, let window, window.isKeyWindow, NSApp.isActive,
-                                  !(window.firstResponder is NSText) else { return }
+                            // Losing key or resigning active cancels the hold.
+                            guard !Task.isCancelled, let self, let window, !(window.firstResponder is NSText) else { return }
                             self.hints.revealed = self.scope
                         }
                     }
