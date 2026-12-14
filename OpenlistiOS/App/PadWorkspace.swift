@@ -69,7 +69,7 @@ struct PadWorkspace: View {
         // One ground under the sidebar and the pages: theirs draw its lights
         // where the window's are, so the two read as one surface.
         .environment(\.olGroundWindow, window == .zero ? nil : window)
-        // The arrow keys, Space, Return and ⌘⌫ on the page's rows.
+        // Space for New task and the page's row keys.
         .modifier(PadKeysHost(keys: keys))
         // The detail's width decides whether a task's page fits in a
         // column beside the page it came from, and how wide.

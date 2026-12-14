@@ -10,7 +10,7 @@ import SwiftUI
 /// lists them. New Task and Find in File and Edit, as the Mac has them; the
 /// four destinations in View, ⌘1–⌘4, as on the Mac; the Task menu for
 /// the row the arrow keys are on (`PadTaskKeys`);
-/// and the app's own settings as In-App Settings…, beneath the system's
+/// and the app's own settings as In-app settings…, beneath the system's
 /// Openlist Settings…, which keeps ⌘, and opens the app's page in iPadOS
 /// Settings ("Reserve the YourAppName > Settings menu item for opening your
 /// app's page in iPadOS Settings"). Each runs what the scene's shell does
@@ -21,7 +21,7 @@ struct PhoneCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Task…") { shortcuts?.newTask() }
+            Button("New task…") { shortcuts?.newTask() }
                 .keyboardShortcut("n")
                 .disabled(shortcuts?.isAvailable != true)
         }
@@ -39,19 +39,21 @@ struct PhoneCommands: Commands {
             Divider()
         }
         // The rows' actions, to choose from the menu bar. Their keys (the
-        // arrows, Space, Return, ⌘⌫) are the page's own (`PadKeyCatcher`),
+        // arrows, Space, E, F, Return, ⌫) are the page's own (`PadKeyCatcher`),
         // listed in the ⌘ overlay from there: here they'd take the key from
         // a sheet, popover or alert over the page as well.
         CommandMenu("Task") {
             let keys = taskKeys
             let available = keys?.isAvailable == true
             let onRow = available && keys?.hasRow == true
-            Button("Next Task") { keys?.move(1) }
+            Button("Next task") { keys?.move(1) }
                 .disabled(!available)
-            Button("Previous Task") { keys?.move(-1) }
+            Button("Previous task") { keys?.move(-1) }
                 .disabled(!available)
             Divider()
             Button("Complete") { keys?.complete() }
+                .disabled(!onRow)
+            Button(keys?.flagTitle ?? "Flag") { keys?.flag() }
                 .disabled(!onRow)
             Button("Open") { keys?.open() }
                 .disabled(!onRow)
@@ -60,7 +62,7 @@ struct PhoneCommands: Commands {
                 .disabled(!onRow)
         }
         CommandGroup(after: .appSettings) {
-            Button("In-App Settings…") { shortcuts?.settings() }
+            Button("In-app settings…") { shortcuts?.settings() }
                 .disabled(shortcuts?.isAvailable != true)
         }
     }
