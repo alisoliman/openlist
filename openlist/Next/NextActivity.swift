@@ -391,7 +391,7 @@ private struct NXHeatCell: View {
                         .fixedSize()
                         .padding(.vertical, 5)
                         .padding(.horizontal, 9)
-                        .background(NX.inverse, in: Capsule())
+                        .background(NX.ink, in: Capsule())
                         .offset(y: -30)
                         .allowsHitTesting(false)
                         .transition(NXMotion.transition(.opacity.combined(with: .offset(y: 4)), style))
