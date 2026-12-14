@@ -492,7 +492,7 @@ final class NextKeyHandler {
         // changes its date, S snoozes it and ⌫ trashes it. Shift doesn't
         // stop them. The Inbox shown as its document has none.
         if navigator.route == .inbox, !navigator.documentOwnsEditorCommands,
-           workbench.selection.isEmpty || workbench.isFilingAllCaptures,
+           workbench.selection.isEmpty || workbench.isFilingAllCaptures || Int(chars) != nil,
            let handled = handleInboxKey(key: key, chars: chars, shift: shift) {
             return handled
         }
@@ -600,14 +600,6 @@ final class NextKeyHandler {
         // how to focus one.
         let ids = workbench.targetIDs
         let isTrash = key == Key.delete || key == Key.forwardDelete
-        // On the Inbox, 1–9 file the focused or selected rows into the lists
-        // the triage card numbers, as they file the card.
-        if navigator.route == .inbox, let digit = Int(chars), (1...9).contains(digit) {
-            let destinations = library.destinations
-            if ids.isEmpty { hintFocus() }
-            else if digit <= destinations.count { workbench.move(ids, to: destinations[digit - 1].id) }
-            return true
-        }
         if ids.isEmpty, isTrash || Self.rowActions.contains(chars) {
             hintFocus()
             return true
@@ -691,6 +683,7 @@ final class NextKeyHandler {
                 if let first = captures.first { workbench.focusID = first.id }
                 return true
             }
+            guard library.inboxSuggestion(for: open) != nil else { return true }
             workbench.pressInboxKey("↵")
             workbench.fileCaptureAsSuggested(open.id, library: library)
             return true
@@ -712,13 +705,7 @@ final class NextKeyHandler {
             break
         }
         if let digit = Int(chars), (1...9).contains(digit) {
-            guard let open else { return true }
-            let suggested = library.inboxSuggestion(for: open)?.listID
-            let others = library.destinations.filter { $0.id != suggested }
-            workbench.pressInboxKey(chars)
-            if others.indices.contains(digit - 1) {
-                workbench.fileCapture(open.id, into: others[digit - 1].id, when: nil, library: library)
-            }
+            workbench.fileNumberedCapture(digit, library: library)
             return true
         }
         return nil

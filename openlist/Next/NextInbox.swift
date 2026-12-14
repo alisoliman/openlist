@@ -44,12 +44,14 @@ struct NextInboxScreen: View {
         let captures = workbench.inboxCaptures(library)
         let ids = captures.map(\.id)
         let staying = ids.filter { workbench.inboxLeaving[$0] == nil }
+        let open = captures.first { $0.id == workbench.focusID && workbench.inboxLeaving[$0.id] == nil }
+        let canFile = captures.contains { workbench.inboxLeaving[$0.id] == nil && library.inboxSuggestion(for: $0) != nil }
         // Meetings' notes waiting to be filed count, and keep "Everything's filed" away.
         let meetings = env.store.meetingsWaitingInInbox().count
         return NXPageScroll(rowIDs: staying) {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
-                NXInboxHeader(count: staying.count, meetings: meetings)
+                NXInboxHeader(count: staying.count, canFile: canFile, meetings: meetings)
                 ZStack(alignment: .topLeading) {
                     if captures.isEmpty && meetings == 0 {
                         NXInboxEmpty()
@@ -67,7 +69,8 @@ struct NextInboxScreen: View {
                 // Meetings' notes waiting to be filed (MacMeeting).
                 NXMeetingInboxCards()
                 if let inbox = library.inbox { NXInboxNotes(inboxID: inbox.id) }
-                NXInboxLegend()
+                NXInboxLegend(suggested: workbench.selection.isEmpty && open.flatMap { library.inboxSuggestion(for: $0) } != nil,
+                              numbered: open.map { workbench.numberedDestinations(for: $0, library: library).count } ?? 0)
                     .padding(.top, 28)
             }
             .nxPartsForNewTask(workbench, style: style)
@@ -116,6 +119,7 @@ private struct NXInboxHeader: View {
     @Environment(\.nextLibrary) private var library
     @Environment(\.nextStyle) private var style
     let count: Int
+    let canFile: Bool
     /// Meetings' notes waiting to be filed, which the count names too.
     var meetings = 0
 
@@ -135,7 +139,7 @@ private struct NXInboxHeader: View {
                     .foregroundStyle(NX.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 12)
-                if count > 0 {
+                if canFile {
                     Button { workbench.fileAllCapturesAsSuggested(library: library) } label: {
                         HStack(spacing: 6) {
                             Image(systemName: "sparkle").font(.system(size: NXGlyph.chip, weight: .semibold))
@@ -148,13 +152,13 @@ private struct NXInboxHeader: View {
                         .contentShape(Capsule())
                     }
                     .buttonStyle(NXPressable(.dim))
-                    .disabled(workbench.isFilingAllCaptures)
+                    .disabled(workbench.isFilingAllCaptures || !workbench.inboxLeaving.isEmpty)
                     .help("File every capture where it’s suggested")
                     .transition(.opacity)
                 }
                 NXNewTaskButton()
             }
-            .animation(NXMotion.state(style), value: count > 0)
+            .animation(NXMotion.state(style), value: canFile)
             Text(NextInboxScreen.countText(count, meetings: meetings))
                 .font(.system(size: NXType.row))
                 .foregroundStyle(NX.textSecondary)
@@ -189,7 +193,7 @@ private struct NXInboxCaptures: View {
             ForEach(captures, id: \.id) { task in
                 let suggestion = library.inboxSuggestion(for: task, now: now)
                 NXInboxCapture(task: task, suggestion: suggestion,
-                               others: Array(library.destinations.filter { $0.id != suggestion?.listID }.prefix(9)),
+                               others: workbench.focusID == task.id ? workbench.numberedDestinations(for: task, library: library) : [],
                                open: workbench.focusID == task.id && workbench.inboxLeaving[task.id] == nil,
                                exit: workbench.inboxLeaving[task.id] ?? (queued.contains(task.id) ? nil : exits[task.id] ?? .gone),
                                now: now)
@@ -303,8 +307,10 @@ private struct NXInboxCapture: View {
             .compactMap { $0 }.joined(separator: ", "))
         // Selected as the multi-selection has it, not as the open card.
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityAction(named: label.map { "File in \($0)" } ?? "File") {
-            workbench.fileCaptureAsSuggested(id, library: library)
+        .accessibilityActions {
+            if let label, workbench.selection.isEmpty {
+                Button("File in \(label)") { workbench.fileCaptureAsSuggested(id, library: library) }
+            }
         }
         .accessibilityAction(named: "Snooze until tomorrow") { workbench.snoozeCapture(id, library: library) }
         .accessibilityAction(named: "Move to Trash") { workbench.trashCapture(id, library: library) }
@@ -316,7 +322,7 @@ private struct NXInboxCapture: View {
         let id = task.id
         return HStack(alignment: .top, spacing: 8) {
             NXFlow(spacing: 8, alignment: .center) {
-                if let suggestion, let label {
+                if let suggestion, let label, workbench.selection.isEmpty {
                     Button { workbench.fileCapture(id, into: suggestion.listID, when: suggestion.when, library: library) } label: {
                         HStack(spacing: 8) {
                             Image(systemName: "sparkle").font(.system(size: NXGlyph.sparkle, weight: .semibold))
@@ -338,7 +344,7 @@ private struct NXInboxCapture: View {
                     .accessibilityLabel("File in \(label)")
                 }
                 ForEach(Array(others.enumerated()), id: \.element.id) { index, list in
-                    Button { workbench.fileCapture(id, into: list.id, when: nil, library: library) } label: {
+                    Button { workbench.fileNumberedCapture(index + 1, library: library) } label: {
                         HStack(spacing: 8) {
                             NXCap("\(index + 1)")
                             Circle().fill(list.nxColor).frame(width: 9, height: 9)
@@ -456,15 +462,22 @@ private struct NXInboxNotes: View {
 /// ↑ ↓ move, ↵ file as suggested, 1–9 file into, D date, S snooze: each
 /// cap presses as its key is used.
 private struct NXInboxLegend: View {
+    let suggested: Bool
+    let numbered: Int
+
     var body: some View {
         HStack(spacing: 18) {
             item(["↑", "↓"], "move")
-            item(["↵"], "file as suggested")
-            HStack(spacing: 2) {
-                NXInboxLegendCap(cap: "1", group: "digit")
-                Text("–")
-                NXInboxLegendCap(cap: "9", group: "digit")
-                Text("file into").padding(.leading, 4)
+            if suggested { item(["↵"], "file as suggested") }
+            if numbered > 0 {
+                HStack(spacing: 2) {
+                    NXInboxLegendCap(cap: "1", group: "digit")
+                    if numbered > 1 {
+                        Text("–")
+                        NXInboxLegendCap(cap: String(numbered), group: "digit")
+                    }
+                    Text("file into").padding(.leading, 4)
+                }
             }
             item(["D"], "date")
             item(["S"], "snooze")
@@ -472,8 +485,7 @@ private struct NXInboxLegend: View {
         .font(.system(size: NXType.callout))
         .foregroundStyle(NX.textSecondary)
         .fixedSize()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Keys: arrows move, Return files as suggested, 1 to 9 file into a list, D changes the date, S snoozes")
+        .accessibilityElement(children: .combine)
     }
 
     private func item(_ caps: [String], _ words: String) -> some View {
