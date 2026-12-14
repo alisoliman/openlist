@@ -377,8 +377,7 @@ struct AppCommands: Commands {
     /// `RootView.handleGlobalCommand` does; a list document on its own, the
     /// line being written first.
     private var taskTargetIDs: [UUID] {
-        guard env.isMainWindowKey, !env.navigator.isCommandPaletteOpen,
-              !env.navigator.isSearchOpen, !env.mainWindowHasSheet else { return [] }
+        guard env.isMainWindowKey, !env.navigator.isSearchOpen, !env.mainWindowHasSheet else { return [] }
         guard let active = env.activeDocument else { return env.workbench.targetIDs }
         // Only the document that claimed them runs the commands.
         guard let document = env.workbench.document, document.document == active else { return [] }
@@ -432,7 +431,7 @@ struct AppCommands: Commands {
     }
 
     private var hasBlockSelection: Bool {
-        guard !env.navigator.isCommandPaletteOpen else { return false }
+        guard !env.navigator.isSearchOpen else { return false }
         if env.navigator.selection.count == 1, env.navigator.selection.contains(where: { env.store.block(id: $0) != nil }) {
             return true
         }

@@ -91,9 +91,6 @@ extension AppRoute {
     /// The route's G chord's letter, or nil.
     var goKey: Character? { Self.goKeys.first { $0.route == self }?.key }
 
-    /// "G T", or "".
-    var goChord: String { goKey.map { "G \($0.uppercased())" } ?? "" }
-
     /// "⌘1 or G then T", as a place's help names its keys.
     var keysHelp: String {
         [commandKey, goKey.map { "G then \($0.uppercased())" } ?? ""].filter { !$0.isEmpty }.joined(separator: " or ")
@@ -270,7 +267,6 @@ final class Navigator {
     }
 
     // Overlays.
-    var isCommandPaletteOpen = false
     var isSearchOpen = false
 
     /// Reusable exact-content navigation, retained only while viewing its page.

@@ -71,8 +71,7 @@ final class CalendarCoordinator {
     }
     private(set) var resumeTaskID: UUID?
     private(set) var resumeOccurrenceID: UUID?
-    private(set) var workSelection: WorkTaskReference?
-    private(set) var workCompletion: WorkCompletionSummary?
+    private(set) var completedWorkTitle: String?
     private(set) var quietUntil: [String: Double] = [:]
     var workNotificationsEnabled: Bool {
         didSet {
@@ -186,7 +185,7 @@ final class CalendarCoordinator {
             persistResume()
         }
         if let adopted { adopt(adopted.session, task: adopted.task, now: now) }
-        validateWorkReferences()
+        validateResume()
         if recoveryFailed { notice = store.persistenceError ?? "Previous work could not be recovered. Try again after saving is available." }
         else if resumeTaskID != nil { notice = "Previous work was paused at its last recorded time. Resume when ready." }
         refreshCalendars(now: now)
@@ -226,7 +225,6 @@ final class CalendarCoordinator {
         resumeOccurrenceID = nil
         pausedWork = nil
         persistResume()
-        workSelection = WorkTaskReference(task)
     }
 
     func estimatedMinutes(for task: Block) -> Double {
@@ -373,8 +371,7 @@ final class CalendarCoordinator {
         resumeOccurrenceID = nil
         pausedWork = nil
         persistResume()
-        workCompletion = nil
-        workSelection = WorkTaskReference(task)
+        completedWorkTitle = nil
         notice = nil
         replan(now: now)
         return true
@@ -398,7 +395,6 @@ final class CalendarCoordinator {
         if let task = store.block(id: session.taskID), task.occurrenceID == session.occurrenceID, !task.isCompleted {
             resumeTaskID = task.id
             resumeOccurrenceID = task.occurrenceID
-            workSelection = WorkTaskReference(task)
             pausedWork = drawn.map { block in
                 PausedWork(occurrenceID: block.occurrenceID, start: block.start, end: block.end,
                            grant: workExtension?.occurrenceID == block.occurrenceID ? workExtension : nil,
@@ -420,16 +416,12 @@ final class CalendarCoordinator {
 
     func complete(task: Block, now: Date = .now) {
         guard validWorkTask(WorkTaskReference(task)) != nil else { return }
-        let reference = WorkTaskReference(task)
         let title = task.displayTitle
-        let minutes = trackedMinutes(for: task, now: now)
         store.toggleCompletion(task, now: now)
         guard store.persistenceError == nil else { notice = store.persistenceError; return }
-        workCompletion = WorkCompletionSummary(task: reference, title: title, recordedMinutes: minutes,
-            nextDate: task.occurrenceID != reference.occurrenceID ? task.dueDate : nil, undoID: store.completionUndo?.id)
+        completedWorkTitle = title
         // Saving can synchronously replan and invalidate the old occurrence.
         // This intentional completion has its own confirmation, not a stale-target warning.
-        workSelection = nil
         notice = nil
         resumeTaskID = nil
         resumeOccurrenceID = nil
@@ -459,7 +451,6 @@ final class CalendarCoordinator {
         resumeOccurrenceID = nil
         pausedWork = nil
         persistResume()
-        workSelection = nil
         notice = nil
         refreshVisibleBlocks(now: .now)
     }
@@ -471,7 +462,6 @@ final class CalendarCoordinator {
         resumeTaskID = reference.taskID
         resumeOccurrenceID = reference.occurrenceID
         persistResume()
-        workSelection = reference
         refreshVisibleBlocks(now: .now)
     }
 
@@ -503,7 +493,7 @@ final class CalendarCoordinator {
         guard hasStarted, !isUpdating else { return }
         isUpdating = true
         defer { isUpdating = false }
-        validateWorkReferences()
+        validateResume()
         if now.timeIntervalSince(lastCalendarRefresh) >= 300 { refreshCalendars(now: now) }
         let materialChange = materialChange || pendingCalendarChange
         pendingCalendarChange = false
@@ -1149,7 +1139,7 @@ final class CalendarCoordinator {
         return true
     }
 
-    // MARK: - Work companion
+    // MARK: - Recording and resuming
 
     func validWorkTask(_ reference: WorkTaskReference) -> Block? {
         guard let task = store.block(id: reference.taskID), task.isTask, task.trashID == nil,
@@ -1161,26 +1151,6 @@ final class CalendarCoordinator {
     var resumableTask: Block? {
         guard let id = resumeTaskID, let task = store.block(id: id), task.occurrenceID == resumeOccurrenceID else { return nil }
         return validWorkTask(WorkTaskReference(task))
-    }
-
-
-    func selectWork(_ reference: WorkTaskReference) {
-        guard validWorkTask(reference) != nil else { return }
-        workSelection = reference
-        workCompletion = nil
-        notice = nil
-    }
-
-    /// Starts `reference`, a task's occurrence. Like Start working
-    /// anywhere, it replaces other running work straight away.
-    @discardableResult
-    func requestWork(_ reference: WorkTaskReference, now: Date = .now) -> Bool {
-        guard let task = validWorkTask(reference) else {
-            notice = "This task occurrence is no longer available. Choose another task."
-            return false
-        }
-        selectWork(reference)
-        return start(task: task, now: now)
     }
 
     func stopWorking(now: Date = .now) {
@@ -1196,45 +1166,12 @@ final class CalendarCoordinator {
         onNudgesChanged?()
     }
 
-    func undoQuietWork(_ reference: WorkTaskReference, now: Date = .now) {
-        quietUntil.removeValue(forKey: reference.occurrenceID.uuidString)
-        defaults.set(quietUntil, forKey: "work.quietUntil")
-        updateStartNudge(now: now)
-        onNudgesChanged?()
-    }
-
-    /// Whether `now` falls in the list's hours and clear of fixed busy time.
-    /// Work starts either way; outside them it only has no block to grow.
-    func isWithinAvailability(_ reference: WorkTaskReference, now: Date = .now) -> Bool {
-        guard let task = validWorkTask(reference), let end = nextBoundary(for: task, at: now) else { return false }
-        return end > now
-    }
-
     /// The occurrence's next slot as the calendar draws it. Flexible work isn't
     /// planned until it's placed, so it has none.
     func plannedWork(_ reference: WorkTaskReference, now: Date = .now) -> PlannedBlock? {
         visibleBlocks.first {
             $0.occurrenceID == reference.occurrenceID && $0.placementID != nil && !$0.isActive && !$0.isCompleted && $0.end > now
         }
-    }
-
-    func dismissWorkCompletion() { workCompletion = nil; workSelection = nil }
-
-    func undoWorkCompletion(now: Date = .now) {
-        guard let summary = workCompletion, let id = summary.undoID else { return }
-        guard store.undoCompletion(id) else {
-            notice = store.persistenceError ?? "This completion changed elsewhere and can no longer be undone here."
-            return
-        }
-        workCompletion = nil
-        notice = nil
-        workSelection = summary.task
-        if validWorkTask(summary.task) != nil {
-            resumeTaskID = summary.task.taskID
-            resumeOccurrenceID = summary.task.occurrenceID
-            persistResume()
-        }
-        tick(now: now, checkClockGap: false, materialChange: true)
     }
 
     /// What `block` moved to `start` would overlap on the calendar: meetings
@@ -1251,11 +1188,8 @@ final class CalendarCoordinator {
         return (meetings + blocks).sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
     }
 
-    private func validateWorkReferences() {
+    private func validateResume() {
         if resumeTaskID != nil && resumableTask == nil { resumeTaskID = nil; resumeOccurrenceID = nil; persistResume() }
-        if let reference = workSelection, validWorkTask(reference) == nil {
-            workSelection = nil
-        }
     }
 
     private func persistResume() {

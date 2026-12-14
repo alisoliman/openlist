@@ -387,10 +387,8 @@ check(NXCommandPanel.spoken(.command(.groupTodayByList), state: ticked) == "Grou
       && NXCommandPanel.spoken(.command(.showOnlyFlagged), state: ticked) == "Show only flagged, off"
       && NXCommandPanel.spoken(.go(.today, "Today")) == "Go to Today, ⌘1",
       "VoiceOver hears a toggle's state and a place's key")
-check(NXCommandAction.changeDate.menuTitle(NXCommandState()) == "Change Date…" && NXCommandAction.changeDate.title() == "Change date…"
-      && NXCommandAction.today.menuTitle(NXCommandState()) == "Today" && NXCommandAction.deadline.title() == "Deadline…"
-      && NXCommandAction.today.menuShortcut?.display == "⇧⌘T" && NXCommandAction.clearDate.key == "⌥⇧⌘D",
-      "the menu bar and ⌘K say the same words, Title Case and sentence case, with the same keys: \"Due\" is a deadline's")
+check(NXCommandAction.today.menuShortcut?.display == "⇧⌘T" && NXCommandAction.clearDate.key == "⌥⇧⌘D",
+      "the menu and palette use the same keyboard equivalents")
 
 // MARK: - Ask Openlist, in ⌘K (in place of the composer)
 

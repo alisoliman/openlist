@@ -23,7 +23,6 @@ struct NXChipModel: Identifiable {
     var label: String
     var icon: String?
     var tone: NXTone = .neutral
-    var fill = false
     /// A list chip's list, whose glyph leads the label.
     var glyph: TaskList?
     /// When it plays chipIn on a task row, as the design's `fresh` key. On
@@ -113,7 +112,7 @@ struct NXChip: View {
                 Circle().fill(color).frame(width: 6, height: 6).accessibilityHidden(true)
             }
             if let icon = chip.icon {
-                Image(systemName: icon).font(.system(size: NXType.micro, weight: chip.fill ? .bold : .semibold))
+                Image(systemName: icon).font(.system(size: NXType.micro, weight: .semibold))
             }
             if !chip.label.isEmpty {
                 let size = NXType.caption

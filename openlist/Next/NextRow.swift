@@ -714,8 +714,8 @@ struct NXScheduleChip: View {
         }
         .buttonStyle(NXPressStyle())
         .onHover { hovering = $0 }
-        .help(chip.help.map { "\($0). Change the date (D)" } ?? "Change the date (D)")
-        .accessibilityLabel(chip.spoken ?? "Date: \(chip.label)")
+        .help("Change the date (D)")
+        .accessibilityLabel("Date: \(chip.label)")
         .accessibilityHint("Changes the date")
         .modifier(NXDatePanelAnchorReport(anchor: anchor))
     }

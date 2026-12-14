@@ -126,8 +126,8 @@ are shown rather than represented as a successfully connected calendar.
 ## Work must be explicitly started
 
 A calendar block is a plan, not a running timer. Click **▶ Focus** in the
-task's details card or Today's **Up next**, choose **Task → Start Focus** or
-**Work → Start Selected Task**, or use **Start** on the Calendar's **Free until**
+task's details card or Today's **Up next**, choose **Task → Start Focus**,
+or use **Start** on the Calendar's **Free until**
 card. Starting always records, even outside the list’s
 available hours or during a meeting: hours and busy time shape the plan and its
 warnings, not whether work may start. Starting another task switches straight away, and the
