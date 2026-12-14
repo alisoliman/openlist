@@ -795,8 +795,8 @@ private struct NXCalendarBlock: View {
                                                          padding: height < 28 ? 3 : overlaps ? 5 : 6, line: NXCal.titleLine) : 1)
             // The time where the block has room for it under the title.
             if height >= 52, !short {
-                // A narrow day keeps the span; the dark block already says it's under way.
-                Text(time + (width < 120 ? "" : working ? (paused ? " · paused" : " · working") : missed ? " · missed" : ""))
+                // A narrow day drops only "working": the dark block says it.
+                Text(time + (working ? (paused ? " · paused" : width < 120 ? "" : " · working") : missed ? " · missed" : ""))
                     .font(.system(size: NXType.caption).monospacedDigit())
                     .foregroundStyle(working ? NX.onPrimary.opacity(0.75) : NX.textSecondary)
                     .lineLimit(1)
@@ -1081,7 +1081,8 @@ private struct NXFreeTimeCard: View {
             // While there's work under way, the card is that work.
             let paused = workbench.isWorkPaused
             card(eyebrow: paused ? "Paused" : "Working now", title: task.displayTitle, id: task.id) {
-                Button { workbench.openFocus(on: task.id) } label: {
+                // Focus as it is: Resume beside it sets paused work going.
+                Button { workbench.openFocus(on: task.id, resumes: false) } label: {
                     primaryLabel(symbol: "scope", text: "Focus")
                 }
                 .buttonStyle(NXPressable(.lift))
