@@ -89,12 +89,12 @@ struct NXDetailsChips: View {
         }
     }
 
-    /// A reminder's words: its own day and time, or "At due time" for a
-    /// timed task that reminds you then.
+    /// A reminder's words: its own day and time, or "At the time" (the
+    /// iPhone's) for a timed task that reminds you when it's planned.
     @MainActor
     static func reminderText(for task: Block) -> String? {
         if let at = task.reminderAt { return NXFormat.dueAndClock(at) }
-        return ReminderPicker.dueTimeReminder(of: task) != nil ? "At due time" : nil
+        return ReminderPicker.dueTimeReminder(of: task) != nil ? "At the time" : nil
     }
 
     /// The date chip's words, as the rows' date chips say them.
@@ -351,6 +351,7 @@ struct NXPropertyChip: View {
             .padding(.horizontal, 12)
             .frame(height: 32)
             .background(tone == .deadline ? NX.deadlineWash : open ? NX.ink : NX.well, in: Capsule())
+            .nxDeadlineOpen(tone == .deadline && open)
             .contentShape(Capsule())
         }
     }
@@ -617,7 +618,10 @@ private struct NXDetailsStepRow: View {
             }
             .buttonStyle(NXPressStyle())
             .help("Open its details")
-            NXRowDeadline(task: task, now: .now, detailsAnchor: NXDatePanelAnchor.details(parentID, "step-\(task.id)", in: place))
+            // Its own minute clock, as the card has no page clock to pass down.
+            TimelineView(.everyMinute) { context in
+                NXRowDeadline(task: task, now: context.date, detailsAnchor: deadlineAnchor)
+            }
         }
         .padding(.leading, CGFloat(row.depth) * 26)
         .frame(minHeight: 38)
@@ -630,13 +634,27 @@ private struct NXDetailsStepRow: View {
         .onHover { hovering = $0 }
         // From a task's own window, what opens in the main window brings it forward.
         .contextMenu { NXTaskMenu(ids: [task.id], showMain: { [place, env] in NXDetailsPlace.showMain(from: place, env: env) }) }
-        .accessibilityElement(children: .contain)
+        // One element, its title once: the ring, the words and the deadline
+        // are its actions, the deadline in its value.
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(task.displayTitle)
-        .accessibilityValue(closing != nil ? "Completing" : done ? "Completed" : "Open")
+        .accessibilityValue(([closing != nil ? "Completing" : done ? "Completed" : "Open"]
+                             + (task.deadline.flatMap { done ? nil : TaskDeadline.label($0, now: .now) }.map { [$0] } ?? []))
+            .joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Opens its details")
         .accessibilityAction { open(task.id) }
         .accessibilityAction(named: done ? "Reopen" : "Complete") { workbench.toggle(task.id) }
+        .accessibilityActions {
+            if task.deadline != nil, !done {
+                Button("Change deadline") {
+                    workbench.openDatePanel([task.id], anchor: deadlineAnchor, hangsFromRow: false, deadline: true)
+                }
+            }
+        }
     }
+
+    private var deadlineAnchor: String { NXDatePanelAnchor.details(parentID, "step-\(row.block.id)", in: place) }
 }
 
 /// "Add a step": the + and the words in the tertiary ink, which open a line
