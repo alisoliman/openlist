@@ -279,23 +279,27 @@ extension View {
 /// A binary setting as the system's switch, its track in the ink when on
 /// (the Openlist 2030 canvas draws standard switches; PLAN.md, "Toggles").
 /// `title` is its accessibility label; the row beside it shows the words.
-/// A switch that must read as a warning (the task's Flagged) passes `tint`.
 struct OLSwitch: View {
     let title: String
     @Binding var isOn: Bool
-    var tint: Color = OL.controlTint
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
 
-    init(_ title: String, isOn: Binding<Bool>, tint: Color = OL.controlTint) {
+    init(_ title: String, isOn: Binding<Bool>) {
         self.title = title
         _isOn = isOn
-        self.tint = tint
     }
 
     var body: some View {
         Toggle(title, isOn: $isOn)
             .toggleStyle(.switch)
             .labelsHidden()
-            .tint(tint)
+            .olToggle()
+            .overlay {
+                if isOn && scheme == .dark && contrast == .increased {
+                    Capsule().strokeBorder(OL.muted, lineWidth: 1).allowsHitTesting(false)
+                }
+            }
             .olFeedback(.selection, trigger: isOn)
     }
 }

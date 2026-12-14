@@ -241,6 +241,8 @@ struct OLTrailingView: View {
     /// On an iPad's page, 14 pt, as `Pad` sets a row's time and deadline.
     @Environment(\.olPadMetrics) private var pad
 
+    @Environment(\.olRowSelected) private var selected
+
     init(_ trailing: OLTrailing) { self.trailing = trailing }
 
     var body: some View {
@@ -270,7 +272,7 @@ struct OLTrailingView: View {
     private var color: Color {
         switch trailing.tone {
         case .muted, .due, .late, .done: OL.muted
-        case .deadline: OL.danger
+        case .deadline: selected ? OL.selectedDeadline : OL.danger
         case .star: OL.star
         }
     }

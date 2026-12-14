@@ -108,6 +108,7 @@ struct PhoneTaskRow: View {
                       isOpen: isOpen,
                       dwell: closing ? actions.dwells[task.id] : nil,
                       selectionMark: selectable ? picked : nil)
+            .environment(\.olRowSelected, picked || isOpen)
             .background(isOpen ? OL.selectionWash : .clear)
             .phoneRowSelection(task.id, picked: picked)
             .phoneTaskLift(task)
@@ -253,7 +254,7 @@ private struct PhoneRowSelection: ViewModifier {
             .background {
                 if picked {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(OL.line)
+                        .fill(OL.selectionWash)
                         .padding(.horizontal, -10)
                         .transition(.opacity)
                 }

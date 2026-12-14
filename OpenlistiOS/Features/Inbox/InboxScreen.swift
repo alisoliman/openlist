@@ -219,6 +219,7 @@ private struct InboxRow: View {
                                                                             closing: closing, style: .chip),
                       dwell: closing ? env.actions.dwells[task.id] : nil,
                       selectionMark: selectable ? picked : nil)
+            .environment(\.olRowSelected, picked)
             .phoneRowSelection(task.id, picked: picked)
             .phoneTaskLift(task)
             // The iPad's drag and menu inside the swipe, so a held row lifts
