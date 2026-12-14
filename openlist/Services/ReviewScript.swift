@@ -9,8 +9,9 @@
 //
 //  Steps, separated by ";": "wait 1.5", "key d" (a character, or esc,
 //  return, delete, space, up, down, left, right, with cmd+, opt+, shift+ or ctrl+
-//  before it), "command down" or "command up", "move 640,300" and
-//  "click 640,300" (points from the window's top-left), "hold 640,300" (a
+//  before it), "command down" or "command up", "move 640,300",
+//  "click 640,300" and "cmdclick 640,300" (points from the window's
+//  top-left; the last with Command held, as a ⌘-click), "hold 640,300" (a
 //  click held a third of a second), "type <words>" (a key
 //  at a time, into the main window), "hover <title>" (the pointer over the
 //  task's row), "toggle <title>"
@@ -76,10 +77,14 @@ enum ReviewScript {
                         key(String(character))
                         try? await Task.sleep(for: .milliseconds(70))
                     }
-                case "move", "click":
+                case "move", "click", "cmdclick":
                     let xy = argument.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
                     guard xy.count == 2 else { continue }
-                    pointer(CGPoint(x: xy[0], y: xy[1]), click: parts[0] == "click")
+                    if parts[0] == "cmdclick" {
+                        pointer(CGPoint(x: xy[0], y: xy[1]), types: [.mouseMoved, .leftMouseDown, .leftMouseUp], flags: .command)
+                    } else {
+                        pointer(CGPoint(x: xy[0], y: xy[1]), click: parts[0] == "click")
+                    }
                 case "hold":
                     // A click held a third of a second, so its press shows.
                     let xy = argument.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
@@ -391,7 +396,7 @@ enum ReviewScript {
         pointer(point, types: click ? [.mouseMoved, .leftMouseDown, .leftMouseUp] : [.mouseMoved])
     }
 
-    private static func pointer(_ point: CGPoint, types: [NSEvent.EventType]) {
+    private static func pointer(_ point: CGPoint, types: [NSEvent.EventType], flags: NSEvent.ModifierFlags = []) {
         guard let window = targetWindow ?? NSApp.windows.first(where: \.isKeyWindow) ?? window,
               let content = window.contentView else { return }
         let location = NSPoint(x: point.x, y: content.frame.height - point.y)
@@ -400,7 +405,7 @@ enum ReviewScript {
             CGWarpMouseCursorPosition(CGPoint(x: screen.x, y: main.frame.height - screen.y))
         }
         for type in types {
-            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: flags,
                                                  timestamp: ProcessInfo.processInfo.systemUptime,
                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                                                  clickCount: type == .mouseMoved ? 0 : 1, pressure: type == .leftMouseDown ? 1 : 0)
