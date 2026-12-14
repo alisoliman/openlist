@@ -148,6 +148,12 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(list.isSelected)
         XCTAssertTrue(app.buttons["pad.capture"].isHittable)
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Renew passports")
+        app.typeKey("1", modifierFlags: .command)
+        app.waitForScreen("screen.today")
+        app.typeKey("4", modifierFlags: .command)
+        app.waitForScreen("screen.list")
+        app.waitForScreen("screen.taskDetail")
+        expectTitle("Renew passports", in: app)
         // Another row picked in the list takes the column's place.
         app.buttons["Book the ryokan"].tap()
         expectTitle("Book the ryokan", in: app)
