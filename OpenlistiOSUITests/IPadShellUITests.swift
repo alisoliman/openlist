@@ -133,7 +133,7 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.today", timeout: 20)
 
         let list = listShortcut("Weekend in Kyoto", in: app)
-        XCTAssertTrue(list.isHittable)
+        XCTAssertTrue(list.wait(for: \.isHittable, toEqual: true, timeout: 10))
         list.tap()
         app.waitForScreen("screen.list")
         XCTAssertTrue(list.isSelected)
