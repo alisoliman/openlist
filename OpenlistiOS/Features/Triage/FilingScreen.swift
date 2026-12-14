@@ -277,8 +277,7 @@ struct FilingScreen: View {
         filingAllTask?.cancel()
         filingAllTask = Task { @MainActor in
             let changes = PhoneActions.partsUndoManager()
-            let result = await Self.file(plans, env: env, changes: changes) { part in
-                withAnimation(style.fading(OLStyle.smooth), part)
+            let result = await Self.file(plans, env: env, changes: changes, animation: style.fading(OLStyle.smooth)) {
                 env.haptics.play(.selection)
                 try? await Task.sleep(for: .milliseconds(style.reduceMotion ? 120 : 380))
             }
@@ -298,43 +297,38 @@ struct FilingScreen: View {
         var skipped = 0
 
         var message: String {
-            skipped == 0 ? "Filed \(filed.count) as suggested" : "Filed \(filed.count), skipped \(skipped)"
+            if skipped == 0 { return "Filed \(filed.count) as suggested" }
+            if filed.isEmpty { return skipped == 1 ? "Couldn’t file 1 task" : "Couldn’t file \(skipped) tasks" }
+            return "Filed \(filed.count), skipped \(skipped)"
         }
     }
 
-    /// Files each of `plans` into its suggested list, and on its suggested
-    /// day once it has moved, each a part of one step on `changes`, `pace`
-    /// running each part and waiting before the next; stops when cancelled.
-    /// A cancelled pass leaves unattempted cards out of both counts.
+    /// One undo step for the batch. Only a card that moved gets a beat
+    /// before the next one. Cancellation leaves unattempted cards out.
     static func file(_ plans: [(id: UUID, suggestion: InboxSuggestion)], env: PhoneEnvironment, changes: UndoManager,
-                     pace: (_ part: () -> Void) async -> Void) async -> BatchResult {
+                     animation: Animation? = nil, didFile: () async -> Void = {}) async -> BatchResult {
         let store = env.store
         var result = BatchResult()
         for (id, suggestion) in plans {
             if Task.isCancelled { break }
-            await pace {
+            let filed = withAnimation(animation) {
                 guard let task = store.block(id: id), task.trashID == nil, !task.isCompleted,
-                      store.list(id: task.listID)?.isSystemInbox == true else {
-                    result.skipped += 1
-                    return
-                }
+                      store.list(id: task.listID)?.isSystemInbox == true else { return false }
                 changes.beginUndoGrouping()
                 defer { changes.endUndoGrouping() }
-                do {
-                    let moved = try store.moveSelection([id], to: suggestion.listID, undoManager: changes)
-                    guard moved.contains(id) else {
-                        result.skipped += 1
-                        return
-                    }
-                } catch {
-                    result.skipped += 1
-                    return
-                }
+                guard let moved = try? store.moveSelection([id], to: suggestion.listID, undoManager: changes),
+                      moved.contains(id) else { return false }
                 if let when = suggestion.when, when.hasDay, let task = store.block(id: id) {
                     store.setWhen(when, for: [task], now: env.now, calendar: env.settings.calendar, undoManager: changes)
                 }
-                result.filed.append(id)
                 env.triage.finish(id)
+                return true
+            }
+            if filed {
+                result.filed.append(id)
+                await didFile()
+            } else {
+                result.skipped += 1
             }
         }
         return result
@@ -467,8 +461,10 @@ private struct FilingCard: View {
                         .font(.system(size: 11, weight: .bold))
                         .transition(.opacity)
                 }
-                Text(changed ? "Changed" : mode == .inbox && list != nil ? "Suggested" : "Its day")
-                    .contentTransition(.opacity)
+                if changed || (mode == .inbox && list != nil) || FilingScreen.dates(when) {
+                    Text(changed ? "Changed" : mode == .inbox && list != nil ? "Suggested" : "Its day")
+                        .contentTransition(.opacity)
+                }
             }
             .font(.caption.weight(.semibold))
             .foregroundStyle(OL.ink)

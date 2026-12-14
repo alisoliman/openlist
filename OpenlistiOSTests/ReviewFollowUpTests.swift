@@ -207,7 +207,7 @@ struct ReviewFollowUpTests {
         _ = try phone.store.moveSelection([first.id], to: first.suggestion.listID)
         session.finish(first.id)
         let changes = PhoneActions.partsUndoManager()
-        let filed = await FilingScreen.file(plans, env: phone.env, changes: changes) { part in part() }.filed
+        let filed = await FilingScreen.file(plans, env: phone.env, changes: changes).filed
         #expect(filed.count == plans.count)
         phone.env.actions.reportParts("Filed \(filed.count) as suggested", changes: changes) { session.undeal(filed) }
         #expect(session.reviewed(queue: inboxQueue(phone)) == filed.count + 1)
@@ -224,8 +224,7 @@ struct ReviewFollowUpTests {
         #expect(plans.count >= 2)
         let changes = PhoneActions.partsUndoManager()
         let filing = Task {
-            await FilingScreen.file(plans, env: phone.env, changes: changes) { part in
-                part()
+            await FilingScreen.file(plans, env: phone.env, changes: changes) {
                 withUnsafeCurrentTask { $0?.cancel() }
             }
         }
@@ -241,7 +240,12 @@ struct ReviewFollowUpTests {
         let gone = InboxSuggestion(listID: UUID(), listTitle: "Gone", when: .day(day(3, phone)))
         let next = try #require(plans(phone).dropFirst().first)
         let changes = PhoneActions.partsUndoManager()
-        let result = await FilingScreen.file([(first.id, gone), next], env: phone.env, changes: changes) { $0() }
+        var beats = 0
+        let skipped = await FilingScreen.file([(first.id, gone), (next.id, gone)], env: phone.env, changes: changes) { beats += 1 }
+        #expect(skipped.message == "Couldn’t file 2 tasks")
+        #expect(beats == 0 && !changes.canUndo)
+        let result = await FilingScreen.file([(first.id, gone), next], env: phone.env, changes: changes) { beats += 1 }
+        #expect(beats == 1)
         #expect(result.filed == [next.id])
         #expect(result.message == "Filed 1, skipped 1")
         #expect(task.dueDate == due)
