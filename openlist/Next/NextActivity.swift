@@ -480,6 +480,7 @@ private struct NXActivityDayPanel: View {
                 }
             }
             .padding(.top, 14)
+            if !searching { NXWorkedDay(day: selected, calendar: calendar) }
         }
         .animation(NXMotion.state(style), value: items.map(\.id))
         .padding(20)
@@ -523,6 +524,86 @@ private struct NXActivityDayPanel: View {
         .accessibilityLabel(title)
         .accessibilityValue([listName, "completed at \(NXFormat.clock(item.date))"].filter { !$0.isEmpty }.joined(separator: ", "))
         .modifier(NXDayRowOpen(open: open))
+    }
+}
+
+/// What was worked on that day, as the Work page said it: "Worked 1 h 10
+/// min · 3 sessions", then each recorded session, its task, its span and
+/// its length, the earliest first. Nothing when nothing was recorded.
+private struct NXWorkedDay: View {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
+    let day: Date
+    let calendar: Calendar
+
+    var body: some View {
+        // A 30s clock, so a session still recording grows.
+        TimelineView(.periodic(from: .now, by: 30)) { context in
+            let now = context.date
+            let sessions = NXWorked.sessions(env.store.workSessions(), on: day, calendar: calendar)
+            let lengths = sessions.map { Int(env.calendar.recordedMinutes(for: $0, now: now).rounded()) }
+            if !sessions.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(NXWorked.summary(minutes: lengths.reduce(0, +), sessions: sessions.count))
+                        .font(.system(size: NXType.body))
+                        .foregroundStyle(NX.textSecondary)
+                        .monospacedDigit()
+                        .contentTransition(NXMotion.number(style))
+                        .padding(.bottom, 6)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(Array(zip(sessions, lengths)), id: \.0.id) { session, minutes in
+                        row(session, minutes: minutes)
+                    }
+                }
+                .padding(.top, 22)
+                .transition(.opacity)
+            }
+        }
+    }
+
+    private func row(_ session: WorkSession, minutes: Int) -> some View {
+        let title = session.title.isEmpty ? "Task" : session.title
+        let span = "\(NXFormat.clock(session.startedAt))–\(session.endedAt.map(NXFormat.clock) ?? "now")"
+        return HStack(spacing: 12) {
+            Image(systemName: "timer")
+                .font(.system(size: NXGlyph.chip, weight: .medium))
+                .foregroundStyle(NX.textSecondary)
+                .frame(width: 18)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: NXType.subhead)).foregroundStyle(NX.ink).lineLimit(1)
+                Text(span).font(.system(size: NXType.callout)).foregroundStyle(NX.textSecondary).monospacedDigit()
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(NXWorked.length(minutes))
+                .font(.system(size: NXType.callout).monospacedDigit())
+                .foregroundStyle(NX.textSecondary)
+        }
+        .padding(.vertical, 6)
+        .frame(minHeight: 46)
+        .overlay(alignment: .top) { NXHairline(NX.ink(0.06)) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title)
+        .accessibilityValue("worked \(NXWorked.length(minutes)), \(NXFormat.clock(session.startedAt)) to \(session.endedAt.map(NXFormat.clock) ?? "now")")
+    }
+}
+
+/// The words for a day's recorded work.
+enum NXWorked {
+    /// The sessions started on `day`, the earliest first.
+    static func sessions(_ all: [WorkSession], on day: Date, calendar: Calendar) -> [WorkSession] {
+        all.filter { calendar.isDate($0.startedAt, inSameDayAs: day) }.sorted { $0.startedAt < $1.startedAt }
+    }
+
+    /// "40 min", "1 h", "1 h 10 min".
+    static func length(_ minutes: Int) -> String {
+        guard minutes >= 60 else { return "\(minutes) min" }
+        let hours = minutes / 60, rest = minutes % 60
+        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
+    }
+
+    /// "Worked 1 h 10 min · 3 sessions".
+    static func summary(minutes: Int, sessions: Int) -> String {
+        "Worked \(length(minutes)) · \(sessions == 1 ? "1 session" : "\(sessions) sessions")"
     }
 }
 
