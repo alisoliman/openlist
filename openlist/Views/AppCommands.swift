@@ -41,8 +41,7 @@ struct AppCommands: Commands {
         }
         // File ▸ replaces the template "New Window" with task and list creation.
         CommandGroup(replacing: .newItem) {
-            Button("New Task…") { inMainWindow { env.presentTaskCapture() } }
-                .keyboardShortcut("n", modifiers: .command)
+            command(.newTask, state, inWindow: true)
                 .disabled(env.mainWindowHasSheet)
 
             // Open capture takes ⌥⌘R itself, to stop listening. Not ⌥⌘V, the

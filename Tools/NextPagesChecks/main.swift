@@ -321,7 +321,18 @@ check(empty[1].items.map(\.id) == ["go:today", "go:calendar", "go:inbox", "go:li
       && [AppRoute.today, .calendar, .inbox, .lists].map(NXPlaces.key) == ["⌘1", "⌘2", "⌘3", "⌘4"]
       && NXPlaces.key(.activity).isEmpty && NXPlaces.key(.trash).isEmpty && NXPlaces.key(.settings) == "⌘,",
       "the places in the sidebar's order, with the keys that follow it")
-check(empty[2].items == NXAppCommand.allCases.map { .command($0) }, "and every command")
+var canUndo = selected(0)
+canUndo.canUndo = true
+func commands(_ text: String, _ state: NXCommandState) -> [NXCommandItem] {
+    NXCommandPanel.sections(hits: [], query: text, picksList: false, state: state, lists: lists, currentListIDs: [],
+                            sidebarSections: store.allSections()).flatMap(\.items)
+}
+check(commands("undo", canUndo) == [.command(.undo)] && commands("undo", selected(0)).isEmpty
+      && !NXCommandItem.command(.undo).allowsDefault, "only an available Undo is offered, and requires a choice")
+check(commands("new task", canUndo).first == .command(.newTask) && !empty[2].items.contains(.command(.newTask)),
+      "New task is found by typing")
+check(!commands("rename section", canUndo).isEmpty && commands("delete section", canUndo).isEmpty,
+      "the default section can be renamed but never deleted")
 let unselected = NXCommandPanel.sections(hits: [], query: "", picksList: false, state: selected(0), lists: lists, currentListIDs: [])
 check(unselected.map(\.title) == ["Go to", "Commands"], "with nothing selected there's nothing to do with it")
 let named = NXCommandPanel.sections(hits: [], query: "date", picksList: false, state: selected(2), lists: lists, currentListIDs: [])
