@@ -306,9 +306,7 @@ final class IPadShellUITests: XCTestCase {
     }
 
     /// The hardware keyboard: the Mac's place keys and Find alias.
-    /// The arrows pick a row, E ticks it and Space starts a new task.
-    /// (Return, D and ⌘⌫ can't be typed here: the simulator hands them to
-    /// text input only.)
+    /// The arrows pick a row, F flags it, E ticks it and Space starts a new task.
     func testHardwareKeysMoveAndComplete() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -332,6 +330,10 @@ final class IPadShellUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["Complete Close out Q2 retro actions"].waitForExistence(timeout: 5))
         app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey("f", modifierFlags: [])
+        XCTAssertTrue(app.screen("tray").staticTexts["Flagged “Close out Q2 retro actions”"].waitForExistence(timeout: 5))
+        app.typeKey("f", modifierFlags: [])
+        XCTAssertTrue(app.screen("tray").staticTexts["Unflagged “Close out Q2 retro actions”"].waitForExistence(timeout: 5))
         app.typeKey("e", modifierFlags: [])
         XCTAssertTrue(app.buttons["row.undo"].waitForExistence(timeout: 5), "E completes the row the keys are on")
         // Up goes back to it, and E takes the tick back while it dwells.
