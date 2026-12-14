@@ -122,7 +122,7 @@ func model(hidesDone: Bool = false, flaggedOnly: Bool = false) -> NXTodayModel {
 }
 var today = model()
 check(today.lines.map(\.task.displayTitle) == ["Late", "Due today", "Planned"],
-      "one run in the list's order, of what's still to do")
+      "late, due, then planned")
 check(today.fold.map(\.task.displayTitle) == ["Done in place", "Done elsewhere"],
       "what's done today goes into the Done today fold at the end, in the lists' order (MacTodayDark)")
 check(model(hidesDone: true).fold.isEmpty, "View ▸ Show Done Today off leaves the fold out")
@@ -169,6 +169,14 @@ check(model(flaggedOnly: true).lines.map(\.task.displayTitle) == ["Planned"], "F
 // MARK: - A move and its Undo
 
 let timed = task("Timed", due: calendar.date(bySettingHour: 11, minute: 30, second: 0, of: now)!, timed: true)
+check(model().runIDs == [late.id, timed.id, dueToday.id, planned.id, evening.id], "a time precedes untimed tasks")
+workbench.groupsTodayByList = true
+check(model().runIDs == [late.id, dueToday.id, planned.id, timed.id, evening.id], "grouping restores outline order")
+workbench.groupsTodayByList = false
+let withoutNext = NXTodayModel.make(outline: library().taskRowsInOutlineOrder(blocks: store.blocks(inList: home.id)),
+                                    workbench: workbench, now: now, hidesDone: false, flaggedOnly: false, excluding: timed.id)
+check(withoutNext.drawnIDs(foldOpen: false, allDone: false) == today.runIDs && withoutNext.progress == model().progress,
+      "Up next leaves the keyboard run but still counts")
 let tomorrow = day(1, from: now)
 // Each a step of its own, as each event is in the app.
 workbench.separateUndoStep()

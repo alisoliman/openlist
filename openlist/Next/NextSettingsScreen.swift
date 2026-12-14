@@ -3,7 +3,7 @@
 //  openlist
 //
 //  Settings (MacSettings): its own window, a sidebar of panes beside the
-//  pane's title and rows. General has the design's six rows; the other
+//  pane's title and rows. General has the everyday switches; the other
 //  panes keep everything else this Mac keeps, in the same language.
 //
 
@@ -207,15 +207,12 @@ private struct NXSettingsGroups: View {
     let tabs: [NXSettingsTab]
     /// The row whose details are open beneath it.
     @State private var expanded: NXSettingsDetail?
+    @AppStorage(NXTodayView.showsEventsKey, store: ReviewSession.defaults) private var showsTodayEvents = true
 
     var body: some View {
         @Bindable var settings = env.settings
         VStack(alignment: .leading, spacing: 0) {
             if tabs.contains(.general) {
-                // The design's General, as MacSettings draws it, and nothing
-                // more: the Dock badge is in Notifications, Show Completed
-                // Tasks in the View menu and Read Dates as You Type in Edit;
-                // the rest keep their defaults.
                 NXSettingsGroup(title: tabs.count > 1 ? "General" : "") {
                     NXSettingRow(label: "Appearance", hint: "") {
                         NXAppearanceSegments(selection: $settings.appearance)
@@ -227,6 +224,7 @@ private struct NXSettingsGroups: View {
                                     isOn: Binding(get: { settings.afterVoiceCapture == .saveAutomatically },
                                                   set: { settings.afterVoiceCapture = $0 ? .saveAutomatically : .reviewBeforeSaving }))
                         .accessibilityIdentifier("settings.afterVoiceCapture")
+                    NXSettingToggle(label: "Events on Today", hint: "", isOn: $showsTodayEvents)
                     NXSettingToggle(label: "Show in menu bar", hint: "", isOn: $settings.showsMenuBarExtra)
                     NXSettingToggle(label: "Show tasks in Spotlight and Siri",
                                     hint: "Indexed on this Mac only. Turn off to keep tasks out of system search",
