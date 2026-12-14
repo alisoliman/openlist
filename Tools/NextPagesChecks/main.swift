@@ -387,8 +387,15 @@ check(NXCommandPanel.spoken(.command(.groupTodayByList), state: ticked) == "Grou
       && NXCommandPanel.spoken(.command(.showOnlyFlagged), state: ticked) == "Show only flagged, off"
       && NXCommandPanel.spoken(.go(.today, "Today")) == "Go to Today, ⌘1",
       "VoiceOver hears a toggle's state and a place's key")
-check(NXCommandAction.today.menuShortcut?.display == "⇧⌘T" && NXCommandAction.clearDate.key == "⌥⇧⌘D",
+check(NXCommandAction.today.menuShortcut?.display == "⇧⌘T" && NXCommandAction.clearDate.key(NXCommandState()) == "⌥⇧⌘D",
       "the menu and palette use the same keyboard equivalents")
+var doneTargets = NXCommandState()
+doneTargets.reopens = true
+var onInbox = NXCommandState()
+onInbox.onInbox = true
+check(NXCommandAction.done.key(NXCommandState()) == "E" && NXCommandAction.done.key(doneTargets) == "⌘D"
+      && NXCommandAction.openDetails.key(NXCommandState()) == "↩" && NXCommandAction.openDetails.key(onInbox) == "⌘↩",
+      "⌘K names only keys that do it there: Reopen isn't E, and the Inbox's Return files")
 
 // MARK: - Ask Openlist, in ⌘K (in place of the composer)
 

@@ -63,16 +63,16 @@ enum NXFormat {
 
     /// A reminder macOS holds, as the Reminder tab says it: "Reminds you today
     /// 09:00", or for a timed task with no reminder of its own, "Reminds you
-    /// at the due time, Fri 25 18:00".
+    /// at the time, Fri 25 18:00": the time it's planned for, not a deadline.
     static func reminds(at date: Date, atDueTime: Bool, now: Date = .now) -> String {
         let when = dueAndClock(date, inSentence: true, now: now)
-        return atDueTime ? "Reminds you at the due time, \(when)" : "Reminds you \(when)"
+        return atDueTime ? "Reminds you at the time, \(when)" : "Reminds you \(when)"
     }
 
     /// The Reminder tab's header for a timed task with no reminder of its
-    /// own, which reminds you at its due time: "At the due time · Fri 25 18:00".
+    /// own, which reminds you at its time: "At the time · Fri 25 18:00".
     static func atDueTime(_ due: Date, now: Date = .now) -> String {
-        "At the due time · \(dueAndClock(due, now: now))"
+        "At the time · \(dueAndClock(due, now: now))"
     }
 
     /// A new due date as the tray and Changes name it: its day, and its time

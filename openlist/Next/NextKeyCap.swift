@@ -68,8 +68,12 @@ final class NXKeyHints {
         revealed == window || !used.contains(action.rawValue)
     }
 
-    var pageActions: [Action] { [.row, .capture, .paste].filter { shows($0) } }
-    var showsPage: Bool { !pageActions.isEmpty }
+    /// The page line's reminders; ⌃Space only while it captures from any app.
+    func pageActions(capturesAnywhere: Bool) -> [Action] {
+        [.row, .capture, .paste].filter { shows($0) && ($0 != .capture || capturesAnywhere) }
+    }
+
+    func showsPage(capturesAnywhere: Bool) -> Bool { !pageActions(capturesAnywhere: capturesAnywhere).isEmpty }
 }
 
 /// Each window listens for a deliberate Command hold. A shortcut released
@@ -98,6 +102,8 @@ struct NXCommandHold: NSViewRepresentable {
         private var monitor: Any?
         private var observers: [NSObjectProtocol] = []
         private var pending: Task<Void, Never>?
+        /// Command has been used for something since it went down.
+        private var spent = false
 
         init(hints: NXKeyHints, scope: NXKeyHints.Window) {
             self.hints = hints
@@ -105,14 +111,21 @@ struct NXCommandHold: NSViewRepresentable {
         }
 
         func install(_ view: NSView) {
-            monitor = NSEvent.addLocalMonitorForEvents(matching: [.flagsChanged, .keyDown]) { [weak self, weak view] event in
+            let mask: NSEvent.EventTypeMask = [.flagsChanged, .keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+                                               .leftMouseDragged, .scrollWheel]
+            monitor = NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self, weak view] event in
                 MainActor.assumeIsolated {
                     guard let self, let window = view?.window else { return }
-                    // A key pressed with Command is a shortcut being used, not a
-                    // look at the hints: nothing shows until Command is pressed again.
-                    if event.type == .keyDown || !event.modifierFlags.contains(.command) {
+                    if !event.modifierFlags.contains(.command) {
+                        self.spent = false
                         self.hide()
-                    } else if event.window === window || (event.window == nil && window.isKeyWindow),
+                    } else if event.type != .flagsChanged {
+                        // A key, a click, a drag or a scroll with Command held is a
+                        // shortcut or a ⌘-click being used, not a look at the hints:
+                        // nothing shows until Command is pressed again.
+                        self.spent = true
+                        self.hide()
+                    } else if !self.spent, event.window === window || (event.window == nil && window.isKeyWindow),
                               self.pending == nil, !(window.firstResponder is NSText) {
                         self.pending = Task { @MainActor [weak self, weak window] in
                             try? await Task.sleep(for: .milliseconds(400))
@@ -146,19 +159,42 @@ struct NXCommandHold: NSViewRepresentable {
     }
 }
 
-/// A row tool's key, shown only while Command is held.
+/// A key shown only while Command is held: a place's ⌘-number in the
+/// sidebar, or a row tool's badge (`nxToolKey`).
 struct NXToolKey: View {
     @Environment(AppEnvironment.self) private var env
     let key: String
+    var height: CGFloat = 18
+    /// What the cap sits on, when it covers something.
+    var ground: Color = .clear
 
-    init(_ key: String) { self.key = key }
+    init(_ key: String, height: CGFloat = 18, ground: Color = .clear) {
+        self.key = key
+        self.height = height
+        self.ground = ground
+    }
 
     var body: some View {
         let show = env.workbench.hints.revealed == .main
         Group {
-            if show { NXCap(key).transition(.opacity) }
+            if show {
+                NXCap(key, height: height)
+                    .background(ground, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .transition(.opacity)
+            }
         }
         .animation(NXMotion.hover, value: show)
         .allowsHitTesting(false)
+    }
+}
+
+extension View {
+    /// The tool's key as a badge on its corner while Command is held. It
+    /// takes no room, so nothing moves under the pointer as it comes and goes,
+    /// and sits on the row's own ground so the tool under it doesn't show through.
+    func nxToolKey(_ key: String, shown: Bool = true, x: CGFloat = 4, y: CGFloat = 4) -> some View {
+        overlay(alignment: .bottomTrailing) {
+            if shown { NXToolKey(key, height: 15, ground: NX.rowRaised).offset(x: x, y: y) }
+        }
     }
 }

@@ -477,9 +477,11 @@ private struct NXTrashRow: View {
                                             padding: EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9),
                                             foreground: NX.textSecondary, hoverForeground: NX.ink))
             .accessibilityLabel("Put back \(title)")
+            // Put back always; the red only under the pointer or the keyboard,
+            // as Today's tools, so a page of rows isn't a column of red words.
             NXHoldButton(title: "Hold to erase", holdingTitle: "Keep holding…",
                          padding: EdgeInsets(top: 6, leading: 9, bottom: 6, trailing: 9), radius: 7, rest: 0,
-                         confirmation: "Erase “\(title)”?") {
+                         confirmation: "Erase “\(title)”?", revealed: hovering) {
                 workbench.erase([entry.id])
             }
         }
@@ -555,8 +557,12 @@ struct NXHoldButton: View {
     /// pressing it, as `NXConfirmationSheet` takes them.
     var confirmsDestructively = true
     var returnConfirms = false
+    /// Drawn at rest; false shows it only under the row's pointer or with
+    /// the keyboard on it, though VoiceOver always reaches it.
+    var revealed = true
     let action: () -> Void
 
+    @FocusState private var focused: Bool
     @State private var holding = false
     @State private var hovering = false
     @State private var progress: CGFloat = 0
@@ -565,6 +571,9 @@ struct NXHoldButton: View {
     @State private var confirming = false
 
     var body: some View {
+        // Out of sight, its colours go clear rather than the button: VoiceOver
+        // and the keyboard still reach it.
+        let shown = revealed || focused || holding || hovering
         // A line-height 1 label and the design's 14pt icon box, whatever the
         // symbol's own height: Hold to Erase is 24pt, Hold to Empty Trash 28.
         HStack(spacing: 5) {
@@ -574,17 +583,18 @@ struct NXHoldButton: View {
         }
         .font(.system(size: size, weight: .semibold))
         // Red, as it destroys: the deadline's red, the only one (PLAN.md, Tokens).
-        .foregroundStyle(NX.deadline)
+        .foregroundStyle(shown ? NX.deadline : .clear)
         .padding(padding)
         .background {
             ZStack(alignment: .leading) {
-                NX.deadline.opacity(hovering ? max(rest, 0.08) : rest)
+                NX.deadline.opacity(hovering ? max(rest, 0.08) : shown ? rest : 0)
                 GeometryReader { proxy in
                     NX.deadline.opacity(0.28).frame(width: proxy.size.width * progress)
                 }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .animation(NXMotion.hover, value: shown)
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .contentShape(.focusEffect, RoundedRectangle(cornerRadius: radius, style: .continuous))
         .onGeometryChange(for: CGSize.self, of: \.size) { bounds = $0 }
@@ -607,6 +617,7 @@ struct NXHoldButton: View {
         }
         .onDisappear { cancel() }
         .focusable(interactions: .activate)
+        .focused($focused)
         .onKeyPress(keys: [.space, .return]) { _ in
             confirming = true
             return .handled

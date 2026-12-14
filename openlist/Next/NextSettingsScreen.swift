@@ -728,13 +728,52 @@ struct NXSettingToggle: View {
         // The system's switch, in the ink (PLAN.md: Toggles).
         NXSettingRow(label: label, hint: hint, hintColor: isError ? NX.redText : NX.textSecondary) {
             Toggle(label, isOn: $isOn)
-                .toggleStyle(.switch)
-                .tint(NX.ink)
+                .toggleStyle(NXSwitchStyle())
                 .labelsHidden()
         }
         .opacity(isEnabled ? 1 : 0.45)
         .accessibilityElement(children: .ignore)
         .accessibilityRepresentation { Toggle(label, isOn: $isOn).accessibilityHint(hint) }
+    }
+}
+
+/// The switch, in the ink (PLAN.md: Toggles), drawn so on and off differ
+/// in every appearance and window state: on, an ink track with a knob in the
+/// ink's opposite; off, a faint track with a white knob. The system's switch
+/// greys its on track in an inactive window, where the two read alike, and
+/// in dark mode its white knob vanishes on an ink track. The knob slides on
+/// the state curve; with Reduce Motion the switch only cross-fades.
+struct NXSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        SwitchBody(configuration: configuration)
+    }
+
+    private struct SwitchBody: View {
+        @Environment(\.nextStyle) private var style
+        @Environment(\.isEnabled) private var isEnabled
+        let configuration: Configuration
+        static let size = CGSize(width: 40, height: 24)
+
+        var body: some View {
+            let on = configuration.isOn
+            Button { configuration.isOn.toggle() } label: {
+                ZStack(alignment: on ? .trailing : .leading) {
+                    Capsule().fill(on ? NX.ink : NX.ink(0.14))
+                    Capsule()
+                        .fill(on ? NX.onPrimary : Color.white)
+                        .shadow(color: .black.opacity(on ? 0 : 0.18), radius: 1, y: 0.5)
+                        .frame(width: 22, height: 20)
+                        .padding(2)
+                }
+                .frame(width: Self.size.width, height: Self.size.height)
+                .animation(style.slides ? NXMotion.state(style) : NXMotion.fade, value: on)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityRepresentation {
+                Toggle(isOn: configuration.$isOn) { configuration.label }
+            }
+        }
     }
 }
 

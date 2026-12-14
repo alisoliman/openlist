@@ -132,28 +132,29 @@ struct NXFnHoldSetting: View {
                 settings.voiceHoldsFn = on
                 monitor.refresh(enabled: on, asks: on)
             }))
-            .toggleStyle(.switch)
-            .tint(NX.ink)
+            .toggleStyle(NXSwitchStyle())
             .labelsHidden()
             .accessibilityIdentifier("settings.voiceHoldsFn")
         }
-        .nxHelp(monitor.allowsRegistration ? nil : "The fn key isn’t watched in review sessions")
+        .nxHelp(monitor.allowsRegistration ? Self.finePrint : "The fn key isn’t watched in review sessions")
         .accessibilityElement(children: .contain)
     }
 
     private var hint: String {
-        let conflict = "If Keyboard settings’ “Press 🌐 key to” does something, a hold may do it too: set it to Do Nothing."
         switch env.settings.voiceHoldsFn ? monitor.status : .off {
         case .denied:
             return "Input Monitoring is off for Openlist, so it can’t tell when fn is held. Allow it in Privacy & Security, then come back."
         case .failed:
             return "Openlist couldn’t watch the fn key. Turn this off and on to try again."
-        case .on, .reviewSession:
-            return "Hold fn (🌐) in any app to say tasks; let go to stop. Openlist only watches for fn. \(conflict)"
-        case .off:
-            return "Hold fn (🌐) in any app to say tasks; let go to stop. To see fn held in other apps, macOS asks you to allow Input Monitoring when this is turned on. \(conflict)"
+        case .on, .reviewSession, .off:
+            return "Hold fn in any app to say tasks, and let go to stop."
         }
     }
+
+    /// The finer print, under the pointer: what macOS asks, and the globe
+    /// key setting that can fight a hold.
+    static let finePrint = "macOS asks to allow Input Monitoring when this is turned on, and Openlist only watches for fn. "
+        + "If Keyboard settings’ “Press 🌐 key to” does something, set it to Do Nothing."
 }
 
 struct NXShortcutRecorder: NSViewRepresentable {

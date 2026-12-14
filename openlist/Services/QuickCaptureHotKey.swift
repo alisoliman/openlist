@@ -19,6 +19,16 @@ final class QuickCaptureHotKey {
     typealias Validation = (CaptureShortcut) -> CaptureShortcut.ValidationFailure?
 
     static let shared = QuickCaptureHotKey(route: .typed)
+
+    /// Whether ⌃Space opens Quick capture from any app now, as the menu bar
+    /// and the page's hints offer it. A review session never takes the real
+    /// shortcut, so there the setting stands for it.
+    static func capturesFromAnyApp(_ settings: AppSettings) -> Bool {
+        #if DEBUG
+        if ReviewSession.identifier != nil { return settings.quickCaptureHotKeyEnabled }
+        #endif
+        return shared.isRegistered
+    }
     static let voice = QuickCaptureHotKey(route: .voice)
     nonisolated static let signature: UInt32 = 0x4F4C_5354
     private static var eventHandler: EventHandlerRef?

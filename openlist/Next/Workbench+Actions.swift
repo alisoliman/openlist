@@ -118,6 +118,8 @@ extension Workbench {
         document?.commitLine()
         let candidates = tasks(withSubtasksOf: ids, openOnly: true).filter { !$0.isCompleted && closing[$0.id] == nil }
         guard !candidates.isEmpty else { return }
+        // Your own completion retires "⌘↵ complete"; an agent's, through the store, doesn't.
+        hints.record(.complete)
         if let session = calendar.activeSession, candidates.contains(where: { $0.id == session.taskID }) {
             calendar.pause(reason: "Completed")
         }
@@ -169,7 +171,6 @@ extension Workbench {
     /// action, or onto the batch a completion is writing.
     func installCompletionUndo() {
         store.onCompletionUndoAvailable = { [weak self] action in
-            if !action.isReopening { self?.hints.record(.complete) }
             guard let self, let manager = self.completionUndoTarget ?? self.undoManager else { return }
             // Neither a batch writing nor a reopen naming it: the tick came from
             // outside Next's rows.
