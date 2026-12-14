@@ -239,6 +239,13 @@ final class NextKeyHandler {
 
         if flags == .command {
             switch chars {
+            // The View menu may still have the history from before ⌘K opened a page.
+            case "[":
+                navigator.goBack()
+                return true
+            case "]":
+                navigator.goForward()
+                return true
             case "z":
                 workbench.undoLast()
                 return true
