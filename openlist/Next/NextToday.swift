@@ -229,6 +229,10 @@ struct NXTodayView: View {
         let review = env.mcp.agentChanges.review
         let reviewed = Set(review?.changes.map(\.taskID) ?? [])
         var model = all
+        // Up next is a row unless Show Only Flagged leaves its task out; then
+        // only work under way stays, as a timer.
+        let nextIsRow = next?.taskID == nil || all.next != nil
+        let showsNext = next.map { _ in nextIsRow || next?.work != nil } ?? false
         model.lines = all.lines.filter { !reviewed.contains($0.id) }
         model.tonight = all.tonight.filter { !reviewed.contains($0.id) }
         let showsSchedule = workbench.showsTodaySchedule
@@ -272,11 +276,11 @@ struct NXTodayView: View {
                                 Group {
                                     if showsEvents { NXTodayEvents(schedule: schedule, now: now) }
                                     NXTodayInboxRow(count: library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count)
-                                    NXTodayUpNext(item: next, now: now, isRow: next?.taskID == nil || model.next != nil)
+                                    NXTodayUpNext(item: next, now: now, isRow: nextIsRow)
                                 }
                                 .transition(.opacity)
                             }
-                            NXTodayRuns(model: model, now: now, hasNext: next != nil, showsDone: Bindable(workbench).todayShowsDone)
+                            NXTodayRuns(model: model, now: now, hasNext: showsNext, showsDone: Bindable(workbench).todayShowsDone)
                             NXOfflineLine()
                             if review != nil {
                                 NXAgentFootnote()
@@ -550,7 +554,7 @@ private struct NXTodayUpNext: View {
             let rowID = isRow ? id : nil
             let selected = rowID.map(workbench.selection.contains) ?? false
             let focused = rowID != nil && (workbench.focusID == rowID || env.navigator.openTaskID == rowID)
-            let lifted = (hovering || focused) && !selected
+            let lifted = (hovering || focused) && !selected && rowID != nil
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.eyebrow)
@@ -567,7 +571,7 @@ private struct NXTodayUpNext: View {
                         .truncationMode(.tail)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if let task { NXRowDeadline(task: task, now: now) }
+                if isRow, let task { NXRowDeadline(task: task, now: now) }
                 if let id, item.work == .recording {
                     Button { workbench.openFocus(on: id) } label: {
                         Text("Focus")
@@ -1107,7 +1111,7 @@ struct NXTodayRow: View {
                     .accessibilityLabel(task.isFlagged ? "Unflag" : "Flag")
                     .nxToolKey("F")
                     Menu {
-                        NXTaskMenu(ids: workbench.selection.contains(task.id) ? Array(workbench.selection) : [task.id])
+                        NXTaskMenu(ids: workbench.selection.contains(task.id) ? workbench.selectedVisibleIDs : [task.id])
                     } label: {
                         Image(systemName: "ellipsis").font(.system(size: NXGlyph.row))
                     }
