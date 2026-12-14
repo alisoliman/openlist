@@ -388,7 +388,12 @@ final class CaptureGalleryUITests: XCTestCase {
         let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
         app.buttons["detail.when"].tap()
         expect(app.screen("dateSheet"), "The date sheet")
-        revealDeadline(in: app)
+        // Keep the start of the grid in view when the days wrap.
+        let first = app.buttons["dateSheet.day.0"]
+        let sheet = app.screen("dateSheet")
+        if first.frame.maxY > app.windows.firstMatch.frame.maxY - 40 {
+            sheet.swipeUp(velocity: .slow)
+        }
         snap(app, settle: 1)
     }
 
