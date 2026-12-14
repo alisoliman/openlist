@@ -34,13 +34,14 @@ nonisolated enum WidgetFormat {
         }
     }
 
-    /// The same words as TaskDeadline in the app.
-    static func deadlineText(_ deadline: Date, now: Date, calendar: Calendar = .current) -> String {
+    /// The medium column uses weekdays for today and tomorrow, and a
+    /// date for yesterday so it can't be mistaken for next week.
+    static func deadlineText(_ deadline: Date, now: Date, calendar: Calendar = .current, compact: Bool = false) -> String {
         switch dayOffset(from: now, to: deadline, calendar: calendar) {
-        case 0: return "Due today"
-        case 1: return "Due tomorrow"
-        case -1: return "Due yesterday"
-        case 2...6: return "Due " + calendar.shortWeekdaySymbols[calendar.component(.weekday, from: deadline) - 1]
+        case 0 where !compact: return "Due today"
+        case 1 where !compact: return "Due tomorrow"
+        case -1 where !compact: return "Due yesterday"
+        case 0...6: return "Due " + calendar.shortWeekdaySymbols[calendar.component(.weekday, from: deadline) - 1]
         default: return "Due " + dayAndMonth(deadline, now: now, calendar: calendar)
         }
     }

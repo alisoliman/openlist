@@ -91,7 +91,7 @@ private struct TodayMedium: View {
             .frame(width: 120, alignment: .leading)
             .frame(maxHeight: .infinity, alignment: .topLeading)
             // Larger text takes a row's room (132 points high on a Mac).
-            DayRows(state: state, excluding: next.taskID, limit: typeSize > .large ? 3 : 4)
+            DayRows(state: state, excluding: next.taskID, limit: typeSize > .large ? 3 : 4, compactTrailing: true)
         }
     }
 }

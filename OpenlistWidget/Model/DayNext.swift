@@ -160,9 +160,9 @@ nonisolated extension WidgetState {
     /// however far off ("Due today", "Due Mon", "Due 15 Mar"), else "18:00" for a time
     /// today, or the day a late task was planned for ("Yesterday", "Thu 3"),
     /// in secondary ink: a past when-date is not red (PLAN.md, Model).
-    func rowTrailing(for item: WidgetSnapshot.Item) -> (text: String, isDeadline: Bool)? {
+    func rowTrailing(for item: WidgetSnapshot.Item, compact: Bool = false) -> (text: String, isDeadline: Bool)? {
         if let deadline = item.openDeadline {
-            return (WidgetFormat.deadlineText(deadline, now: now, calendar: calendar), true)
+            return (WidgetFormat.deadlineText(deadline, now: now, calendar: calendar, compact: compact), true)
         }
         guard let due = item.dueDate else { return nil }
         if item.isOverdue(at: now, calendar: calendar) {
