@@ -250,13 +250,13 @@ struct ScreenLogicTests {
         #expect(drawn["Draft Q3 OKRs"]?.kind == .working)
         #expect(drawn["Draft Q3 OKRs"]?.detail == "Now · 50 min left")
         #expect(drawn["Draft Q3 OKRs"]?.emphasis == .now)
-        // What comes next is a step heavier; the rest are plain cards in their lists' colours.
+        // What comes next is a step heavier; the rest are plain cards.
         #expect(drawn["Write interview feedback for Priya"]?.kind == .planned)
         #expect(drawn["Write interview feedback for Priya"]?.emphasis == .next)
-        #expect(drawn["Write interview feedback for Priya"]?.listColor == ListAccent.pink.color)
         #expect(drawn["Update the design role scorecard"]?.emphasis == OLTimelineItem.Emphasis.none)
         #expect(drawn["Order new water filters"]?.movable == true)
         #expect(drawn["Design sync"]?.kind == .event)
+        #expect(drawn["Design sync"]?.calendarColor == OLColorPair.color(0xF07A3A))
         #expect(drawn["Design sync"]?.location == "Studio, 3rd floor" && drawn["Design sync"]?.isPast == false)
         #expect(drawn["Team standup"]?.kind == .event && drawn["Team standup"]?.isPast == true)
         #expect(drawn["Pay the ryokan deposit"]?.kind == .due)
