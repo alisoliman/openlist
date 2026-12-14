@@ -54,7 +54,7 @@ private struct PhoneShell: View {
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 })
         .environment(\.olActionDockHeight, screenBars.report)
         .overlay(alignment: .top) { PhoneNoticeBanner() }
-        .background { KeyboardShortcuts(usesSidebar: usesSidebar) }
+        .background { KeyboardShortcuts() }
         // The app icon's badge, and Spotlight's results opening their task.
         .background { PhoneBadgeKeeper() }
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
@@ -559,15 +559,14 @@ final class OLScreenBars {
     }
 }
 
-/// A hardware keyboard's way round: ⌘1–⌘3 for the tabs, ⌘N for a new task,
-/// ⌘F for Find and ⌘, for Settings, as the dock and Lists offer them. They
+/// A hardware keyboard's way round: ⌘1–⌘4 as on the Mac, ⌘N for a new task,
+/// ⌘F or ⌘K for Find and ⌘, for Settings, as the dock and Lists offer them. They
 /// stand down while a sheet or cover is up, whose own keys (Esc, ⌘↩) work,
 /// and while a mode such as Select has the dock's place. On iPad the menu
 /// bar lists them and answers their keys (`PhoneCommands`), but for ⌘,,
 /// which the system's own Settings item keeps; the iPhone, which shows no
 /// menu bar, answers them all with the hidden buttons here, as it did.
 private struct KeyboardShortcuts: View {
-    let usesSidebar: Bool
     @Environment(PhoneEnvironment.self) private var env
 
     /// The iPad's menu bar has the keys; buttons here too would claim each
@@ -576,7 +575,6 @@ private struct KeyboardShortcuts: View {
 
     var body: some View {
         let navigator = env.navigator
-        let usesSidebar = usesSidebar
         // As chosen, not only as last drawn: a page's own sheet, an alert or
         // a menu over the window keeps them from acting under it.
         let free = { !PadWindowState.isCovered(PadWindowState.keyWindow) }
@@ -586,14 +584,16 @@ private struct KeyboardShortcuts: View {
             newTask: { if free() { navigator.open(.capture(navigator.captureRequest)) } },
             // Search, or beside the sidebar its Find page (`openSearch`).
             find: { if free() { navigator.openSearch() } },
-            select: { if free() { navigator.select($0) } },
-            settings: { if free() { navigator.open(.settings) } },
-            places: usesSidebar ? [.today, .calendar, .lists] : PhoneTab.allCases)
+            select: { if free() { navigator.show($0) } },
+            settings: { if free() { navigator.open(.settings) } })
         ZStack {
+            // An alias without a second Find item in the iPad menu.
+            Button("Find", action: shortcuts.find)
+                .keyboardShortcut("k")
             if !Self.menuBarHasThem {
-                ForEach(Array(shortcuts.places.enumerated()), id: \.element) { index, tab in
-                    Button(tab.title) { shortcuts.select(tab) }
-                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+                ForEach(PhoneShortcuts.places, id: \.key) { place in
+                    Button(place.title) { shortcuts.select(place.route) }
+                        .keyboardShortcut(KeyEquivalent(place.key))
                 }
                 Button("New task", action: shortcuts.newTask)
                     .keyboardShortcut("n")
