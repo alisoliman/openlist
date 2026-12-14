@@ -261,7 +261,7 @@ struct OLDayTimeline: View {
 // MARK: - Day block
 
 /// A block on the day's timeline. A meeting is fixed time from a calendar: a
-/// teal-tinted block with a solid bar down its leading edge, no checkbox, its
+/// neutral block with a solid bar down its leading edge, no checkbox, its
 /// title heavier while it's on and quieter once it's over. A task's block is
 /// `OLTimelineBlock`'s card with its round checkbox. Bar against checkbox
 /// tells them apart without colour.
@@ -307,7 +307,7 @@ struct OLDayBlock: View {
         // Solid, so the grid's lines and the now-line pass under it.
         .background(OL.surface, in: shape)
         .overlay(alignment: .leading) {
-            Rectangle().fill(OL.info.opacity(over ? 0.45 : 1)).frame(width: 3)
+            Rectangle().fill(item.calendarColor.opacity(over ? 0.45 : 1)).frame(width: 3)
         }
         .clipShape(shape)
     }
@@ -327,7 +327,7 @@ struct OLDayBlock: View {
 /// hour grid's blocks can't hold their words: a row for each block in the
 /// day's order, its time over its title and both wrapping, and the now-line
 /// between what's over and what's on. A task's row keeps the grid's
-/// checkbox in its list's colour, a meeting's the bar down its edge, so the
+/// neutral checkbox, a meeting's the bar down its edge, so the
 /// two still read apart by shape. A row opens what the block would, and
 /// carries the same menu and VoiceOver actions; the card around it is the
 /// caller's.
@@ -441,17 +441,17 @@ struct OLDayAgenda: View {
         }
     }
 
-    /// A task's checkbox in its list's colour, ticked green once done, its
+    /// A task's neutral checkbox, filled once done, its
     /// 44 pt target the row's leading edge; a meeting's bar.
     @ViewBuilder private func marker(_ item: OLTimelineItem, tick: (() -> Void)?) -> some View {
         if item.kind == .event {
             Capsule(style: .continuous)
-                .fill(OL.info.opacity(item.isPast && item.emphasis != .now ? 0.45 : 1))
+                .fill(item.calendarColor.opacity(item.isPast && item.emphasis != .now ? 0.45 : 1))
                 .frame(width: 4)
                 .frame(maxHeight: .infinity)
                 .frame(width: 22)
         } else {
-            let look = OLSessionLook(kind: item.kind == .working ? .planned : item.kind, listColor: item.listColor)
+            let look = OLSessionLook(kind: item.kind == .working ? .planned : item.kind)
             let circle = ZStack {
                 if item.kind == .done {
                     Circle().fill(OL.success)

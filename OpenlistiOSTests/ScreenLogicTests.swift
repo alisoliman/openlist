@@ -944,6 +944,11 @@ struct ScreenLogicTests {
         #expect(frames["c"]?.index == 0 && frames["c"]?.count == 2, "C takes A's column once A has ended")
         #expect(frames["d"]?.index == 0 && frames["d"]?.count == 1)
         #expect(frames["b"]?.height == 66)
+
+        let short = OLTimelineItem(id: "short", kind: .event, title: "Standup", start: at(16.75), end: at(17))
+        let touching = OLTimeline.frames([short, items[3]], top: { CGFloat($0.timeIntervalSince(base) / 3600) * 44 }, minimum: 28)
+        #expect(touching["short"]?.height == 28)
+        #expect(touching["d"]?.count == 1, "The meeting ends as D starts, even though its drawing is taller")
     }
 
     /// Dropping a planned task moves its slot there, pinned, for its
