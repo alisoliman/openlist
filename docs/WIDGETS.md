@@ -47,7 +47,7 @@ Control Center, the menu bar, the Lock Screen and the Action button.
   repeat. In medium and large widgets, tapping a row's title opens the task.
 - **Work.** Start, Pause, Resume and Done drive the same session as Today's Up
   next, Focus and the menu bar, through the same actions as their buttons. The clock ticks by itself
-  through the system's live stopwatch text. Start never opens the Work panel, and
+  through the system's live stopwatch text. Start opens nothing in the app, and
   records whatever the plan says, as Start in the app does; one that fails to save
   says so in the app's tray. A widget never switches what you are recording: a
   Start while other work runs is ignored. Every work button names the session it
