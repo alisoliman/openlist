@@ -482,6 +482,11 @@ struct InteractionLogicTests {
                                                               PhoneRoute.inbox.screenIdentifier]))
         let task = try #require(SearchResults(blocks: blocks, query: "piranesi", filter: .open, library: library).items.first)
         #expect(SearchResults.route(for: task, inboxListID: inbox.id) == .taskDetail(task.block.id))
+        let ryokan = SearchResults(blocks: blocks, query: "Book the ryokan", filter: .open, library: library,
+                                   now: phone.env.now, calendar: TestClock.calendar)
+        let match = try #require(ryokan.items.first)
+        #expect(match.spokenMetadata == "Due Mon · Weekend in Kyoto · Tomorrow")
+        #expect(match.metadata.map { String($0.characters) } == match.spokenMetadata)
     }
 
     /// Ticking a result says so in the tray, with Undo: no row countdown there.

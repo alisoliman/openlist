@@ -177,11 +177,11 @@ struct PhoneTaskRow: View {
         let repeats = task.recurrence.map(RecurrenceWording.summary)
         if context == .today, !calendar.isDate(day, inSameDayAs: now) {
             if let due = task.dueDate, calendar.isDate(due, inSameDayAs: day) {
-                let text = task.includesTime ? "Due at \(CompactText.clock(due, calendar: calendar))"
-                    : "Due \(CompactText.day(due, now: now, calendar: calendar))"
-                let deadline = CompactText.Due(text: text, tone: .upcoming,
+                let text = task.includesTime ? CompactText.clock(due, calendar: calendar)
+                    : CompactText.day(due, now: now, calendar: calendar)
+                let plan = CompactText.Due(text: text, tone: .upcoming,
                                                dayOffset: CompactText.dayOffset(from: now, to: due, calendar: calendar))
-                return .due(deadline, repeats: repeats, hasTime: task.includesTime)
+                return .due(plan, repeats: repeats, hasTime: task.includesTime)
             }
             if let slot, calendar.isDate(slot, inSameDayAs: day) {
                 return .text("Scheduled at \(CompactText.clock(slot, calendar: calendar))")

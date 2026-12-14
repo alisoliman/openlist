@@ -395,7 +395,7 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(passports.waitForExistence(timeout: 5))
         passports.press(forDuration: 1.2, thenDragTo: sidebar("today", in: app))
         let today = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "“Renew passports” due today")).firstMatch
+            .matching(NSPredicate(format: "label CONTAINS %@", "“Renew passports” planned for today")).firstMatch
         XCTAssertTrue(today.waitForExistence(timeout: 8), "Dropped on Today, it's planned for today")
 
         sidebar("calendar", in: app).tap()
@@ -409,7 +409,7 @@ final class IPadShellUITests: XCTestCase {
         let day = app.descendants(matching: .any).matching(identifier: "calendar.day.0").firstMatch
         ryokan.press(forDuration: 1.2, thenDragTo: day)
         let dated = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "“Book the ryokan” due today")).firstMatch
+            .matching(NSPredicate(format: "label CONTAINS %@", "“Book the ryokan” planned for today")).firstMatch
         XCTAssertTrue(dated.waitForExistence(timeout: 8), "Dropped on a day, it's dated that day")
     }
 

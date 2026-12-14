@@ -344,7 +344,7 @@ struct DateSheetPathsTests {
         #expect(second.isEvening && second.includesTime && second.dueDate == eight, "Tonight at 20:00 keeps its 20:00")
         #expect(phone.env.tray.message?.text == "“Finish The Overstory” for tonight, 20:00")
         #expect(PhoneActions.filedWords(.tonight(now: now, calendar: calendar), now: now, calendar: calendar) == "for tonight")
-        #expect(PhoneActions.filedWords(.day(tomorrow, calendar: calendar), now: now, calendar: calendar) == "due tomorrow")
+        #expect(PhoneActions.filedWords(.day(tomorrow, calendar: calendar), now: now, calendar: calendar) == "for tomorrow")
         #expect(PhoneActions.filedWords(.someday, now: now, calendar: calendar) == "for someday")
     }
 

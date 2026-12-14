@@ -351,7 +351,7 @@ struct ComponentGallery: View {
                       emphasis: .next),
                 .init(id: "d", kind: .event, title: "Design sync", start: at(14), end: at(15), location: "Studio, 3rd floor",
                       calendarTitle: "Work"),
-                .init(id: "e", kind: .due, title: "Pay the ryokan deposit", start: at(18), end: at(18)),
+                .init(id: "e", kind: .timed, title: "Pay the ryokan deposit", start: at(18), end: at(18)),
             ], hours: 8...19, now: at(10, 40), calendar: calendar)
             .olCard()
         }

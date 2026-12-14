@@ -499,7 +499,7 @@ struct OLDayAgenda: View {
     private func when(_ item: OLTimelineItem) -> String {
         let range = OLFormat.range(item.start, item.end, calendar: calendar)
         switch item.kind {
-        case .due: return "Due \(CompactText.clock(item.start, calendar: calendar))"
+        case .timed: return CompactText.clock(item.start, calendar: calendar)
         case .working: return [range, item.detail].compactMap(\.self).joined(separator: " · ")
         case .missed: return "\(range) · carried forward"
         case .planned: return [range, item.detail].compactMap(\.self).joined(separator: " · ")

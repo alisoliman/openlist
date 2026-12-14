@@ -259,7 +259,9 @@ struct ScreenLogicTests {
         #expect(drawn["Design sync"]?.calendarColor == OLColorPair.color(0xF07A3A))
         #expect(drawn["Design sync"]?.location == "Studio, 3rd floor" && drawn["Design sync"]?.isPast == false)
         #expect(drawn["Team standup"]?.kind == .event && drawn["Team standup"]?.isPast == true)
-        #expect(drawn["Pay the ryokan deposit"]?.kind == .due)
+        let timed = try #require(drawn["Pay the ryokan deposit"])
+        #expect(timed.kind == .timed)
+        #expect(OLTimeline.spoken(timed, calendar: TestClock.calendar) == "Pay the ryokan deposit, 18:00")
         #expect(OLTimeline.spoken(try #require(drawn["Write interview feedback for Priya"]), calendar: TestClock.calendar)
                 == "Write interview feedback for Priya, 11:30 to 11:50, next")
         #expect(OLTimeline.spoken(try #require(drawn["Design sync"]), calendar: TestClock.calendar)
@@ -329,7 +331,7 @@ struct ScreenLogicTests {
         session.schedule(books.id, due: try #require(books.dueDate))
         #expect(books.listID == phone.store.inboxList()?.id)
         #expect(CompactText.dayOffset(from: phone.env.now, to: try #require(books.dueDate)) == 1)
-        #expect(phone.env.tray.message?.text == "“Return the library books” due tomorrow")
+        #expect(phone.env.tray.message?.text == "“Return the library books” planned for tomorrow")
         queue = try library(phone).inboxQueue(triage: session, closing: [], now: phone.env.now)
         #expect(session.reviewed(queue: queue) == 2)
         // Its Undo puts the card back on the queue, and out of the count.
@@ -379,7 +381,7 @@ struct ScreenLogicTests {
         let filed = try #require(phone.task("Look into a standing desk for the study"))
         #expect(filed.listID == home.id)
         #expect(filed.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow) } == true)
-        #expect(phone.env.tray.message?.text == "Moved “Look into a standing desk for the study” to Home, due tomorrow")
+        #expect(phone.env.tray.message?.text == "Moved “Look into a standing desk for the study” to Home, for tomorrow")
         phone.env.tray.performAction()
         let back = try #require(phone.task("Look into a standing desk for the study"))
         #expect(back.listID == inbox && back.dueDate == due)
@@ -393,7 +395,7 @@ struct ScreenLogicTests {
         let friday = TestClock.mockupNow.addingTimeInterval(2 * 86_400)
         #expect(phone.env.actions.file(task, to: nil, when: .day(friday, calendar: TestClock.calendar)))
         #expect(task.listID == inbox && task.dueDate != nil)
-        #expect(phone.env.tray.message?.text == "“Return the library books” due Fri")
+        #expect(phone.env.tray.message?.text == "“Return the library books” for Fri")
         #expect(!phone.env.actions.file(task, to: nil, when: nil), "Nothing picked, nothing filed")
     }
 
@@ -427,7 +429,7 @@ struct ScreenLogicTests {
         let tomorrow = TaskWhen.tomorrow(now: phone.env.now, calendar: phone.env.settings.calendar).date!
         #expect(phone.env.actions.file(overstory, to: nil, when: .day(tomorrow, calendar: phone.env.settings.calendar)))
         session.finish(overstory.id)
-        #expect(phone.env.tray.message?.text == "“Finish The Overstory” due tomorrow")
+        #expect(phone.env.tray.message?.text == "“Finish The Overstory” for tomorrow")
         #expect(overstory.listID == reading && overstory.dueDate.map { CompactText.dayOffset(from: phone.env.now, to: $0) } == 1)
         #expect(try queue().first?.displayTitle == "Start Piranesi")
         #expect(session.reviewed(queue: try queue()) == 1)

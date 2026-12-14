@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 /// day's load in dots, and the picked day's schedule on the whole day's hour
 /// grid, as the calendar draws it: done blocks, the work on now, planned
 /// slots as long as they run, meetings (a bar down their edge, no checkbox),
-/// and tasks due at a time with no slot. The grid scrolls in its card, from
+/// and tasks planned for a time with no slot. The grid scrolls in its card, from
 /// an hour before now. "N to plan" fits the day's tasks that have no place on
 /// it into free time; each of them is also a chip with a grip above the
 /// card, to hold and drop at a time of its own, and a planned block drops at
@@ -166,7 +166,7 @@ private struct TimelinePage: View {
     }
 
     /// What's on each of `days`: its meetings, its planned slots, and the
-    /// open tasks due that day with no slot on it, so one task counts once.
+    /// open tasks planned that day with no slot on it, so one task counts once.
     private func load(of days: [Date], calendar: Calendar) -> [Date: Int] {
         guard let first = days.first, let last = days.last,
               let end = calendar.date(byAdding: .day, value: 1, to: last) else { return [:] }
@@ -679,7 +679,7 @@ private struct TimelineCard: View {
         planning.scroll(toHour: schedule.scrollHour, hourHeight: hourHeight)
     }
 
-    /// A block lifts as its slot, keeping its length; a due time as the
+    /// A block lifts as its slot, keeping its length; a timed plan as the
     /// task, for its estimate.
     private func lift(_ item: OLTimelineItem) -> NSItemProvider {
         guard let id = item.taskID, let task = env.store.block(id: id) else { return NSItemProvider() }
@@ -799,7 +799,7 @@ private struct TimelineDrop: DropDelegate {
 /// The picked day as the timeline draws it, from the Mac's model of the
 /// day (`TodaySchedule`, through `PhoneSchedule`): its meetings and its
 /// task sessions, today's under way and next a step heavier, and the tasks
-/// due at a time with no slot.
+/// planned for a time with no slot.
 @MainActor
 struct TimelineSchedule {
     var items: [OLTimelineItem] = []
@@ -809,7 +809,7 @@ struct TimelineSchedule {
     /// draws (an hour before now, or the start of what's under way); else
     /// one before the day's first block, else 08:00.
     var scrollHour = 8
-    /// The day's tasks with no place on it: no slot and no time to be due at.
+    /// The day's tasks with no place on it: no slot or planned time.
     var toPlan: [Block] = []
     var title = "Schedule"
 
@@ -860,10 +860,10 @@ struct TimelineSchedule {
                                         detail: detail, taskID: block.taskID, placementID: block.placementID,
                                         movable: movable, emphasis: emphasis))
         }
-        // Due at a time that day, with no slot of its own.
+        // Planned for a time that day, with no slot of its own.
         for task in library.open where task.includesTime && !slotted.contains(task.id) {
             guard let due = task.dueDate, span.contains(due), !env.actions.isClosing(task.id) else { continue }
-            items.append(OLTimelineItem(id: "due-\(task.id)", kind: .due, title: task.displayTitle, start: due, end: due,
+            items.append(OLTimelineItem(id: "timed-\(task.id)", kind: .timed, title: task.displayTitle, start: due, end: due,
                                         taskID: task.id, movable: task.id != work.task?.id))
             slotted.insert(task.id)
         }
@@ -877,7 +877,7 @@ struct TimelineSchedule {
                                             closing: env.actions.closing)
             scrollHour = schedule.hours(showsEarlier: false).lowerBound
         } else {
-            // A later day's: what falls due that day, with no slot yet.
+            // A later day's: what’s planned that day, with no slot yet.
             if day > now {
                 toPlan = library.open.filter { task in
                     guard let due = task.dueDate, span.contains(due) else { return false }

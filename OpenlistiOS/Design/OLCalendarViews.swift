@@ -135,8 +135,8 @@ struct OLTimelineItem: Identifiable, Equatable {
         case missed
         /// A meeting: a quiet grey block, as tall as it runs.
         case event
-        /// Due at a time with no slot: a card at that time, "Due" in red.
-        case due
+        /// A timed plan with no calendar slot.
+        case timed
     }
 
     /// What's under way now and what comes next today, a step heavier.
@@ -317,7 +317,7 @@ struct OLTimelineBlock: View {
                                  isDark: colorScheme == .dark)
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         let missed = item.kind == .missed
-        let twoLines = height >= Self.twoLines && item.kind != .due
+        let twoLines = height >= Self.twoLines && item.kind != .timed
         return VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 checkbox(look)
@@ -327,7 +327,7 @@ struct OLTimelineBlock: View {
                     .foregroundStyle(look.foreground)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if !twoLines, let trailing, width >= Self.trailingRoom || item.kind == .due {
+                if !twoLines, let trailing, width >= Self.trailingRoom || item.kind == .timed {
                     time(trailing, color: look.detail, fixed: true)
                 }
             }
@@ -373,11 +373,9 @@ struct OLTimelineBlock: View {
         }
     }
 
-    /// What follows the title on one line: its start, the working block's
-    /// note, or "Due".
+    /// The start time, or the working block's note.
     private var trailing: String? {
         switch item.kind {
-        case .due: "Due"
         case .working: item.detail
         default: clock(item.start)
         }
@@ -387,7 +385,7 @@ struct OLTimelineBlock: View {
     private var note: String? {
         switch item.kind {
         case .missed: "carried forward"
-        case .done, .due, .event: nil
+        case .done, .timed, .event: nil
         case .working, .planned: item.detail
         }
     }
@@ -564,11 +562,11 @@ struct OLNowLine: View {
 
 /// The timeline card's canvas: the grid for `hours`, blocks where their times
 /// fall and as tall as they run (at least 28 pt, the smallest a target should
-/// be; a due time is a 28 pt card), side by side where they overlap, in the
+/// be; a timed plan is a 28 pt card), side by side where they overlap, in the
 /// lanes the Mac's calendar lays out (`CalendarOverlapLayout`), and the
 /// now-line. `hourHeight` an hour, blocks from 6 pt past the hours' gutter to
 /// 10 pt short of the edge, 10 pt inside the card top and bottom. With
-/// `drag`, a planned or due block lifts to be dropped at another time;
+/// `drag`, a slot or timed plan lifts to be dropped at another time;
 /// `ghost` draws where a drop would land. A planned block's long-press menu
 /// moves it a quarter hour or takes it off the calendar; a meeting's shows
 /// its details.
@@ -734,7 +732,7 @@ struct OLTimeline: View {
 
     /// What VoiceOver reads for a block: "Write interview feedback for Priya,
     /// 11:30 to 11:50, next", "Design sync, meeting, 14:00 to 15:00, Studio,
-    /// Work calendar", "Pay the ryokan deposit, Due, 18:00".
+    /// Work calendar", "Pay the ryokan deposit, 18:00".
     static func spoken(_ item: OLTimelineItem, calendar: Calendar = .current) -> String {
         let start = CompactText.clock(item.start, calendar: calendar)
         let range = "\(start) to \(CompactText.clock(item.end, calendar: calendar))"
@@ -744,7 +742,7 @@ struct OLTimeline: View {
         case .none: nil
         }
         let parts: [String?] = switch item.kind {
-        case .due: [item.title, "Due", start]
+        case .timed: [item.title, start]
         case .done: [item.title, "Done", range]
         case .working: [item.title, item.detail, range]
         case .missed: [item.title, "missed, carried forward", range]

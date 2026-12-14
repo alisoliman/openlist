@@ -186,7 +186,7 @@ struct SearchScreen: View {
                         .font(.callout)
                         .foregroundStyle(OL.ink)
                         .lineLimit(2)
-                    if let meta = item.meta {
+                    if let meta = item.metadata {
                         Text(meta)
                             .font(.footnote.monospacedDigit())
                             .foregroundStyle(OL.muted)
@@ -198,7 +198,7 @@ struct SearchScreen: View {
             }
             .buttonStyle(OLRowPressStyle())
             .accessibilityLabel(item.title)
-            .accessibilityValue(item.meta ?? "")
+            .accessibilityValue(item.spokenMetadata)
             .accessibilityHint(item.kind == .note ? "Opens its list" : "Opens the task")
         }
         .overlay(alignment: .bottom) { Rectangle().fill(OL.line).frame(height: 1) }
@@ -236,7 +236,18 @@ struct SearchResults {
         let kind: Kind
         let title: String
         let meta: String?
+        var deadline: String?
         var id: UUID { block.id }
+
+        var spokenMetadata: String { [deadline, meta].compactMap { $0 }.joined(separator: " · ") }
+
+        var metadata: AttributedString? {
+            guard let deadline else { return meta.map { AttributedString($0) } }
+            var value = AttributedString(deadline)
+            value.foregroundColor = OL.danger
+            if let meta, !meta.isEmpty { value += AttributedString(" · \(meta)") }
+            return value
+        }
     }
 
     let items: [Item]
@@ -283,9 +294,10 @@ struct SearchResults {
                     let when = block.when
                     let day = when.hasDay || when.isSomeday
                         ? when.label(now: now, calendar: calendar).replacingOccurrences(of: " · ", with: " ") : nil
+                    let deadline = block.deadline.map { TaskDeadline.label($0, now: now, calendar: calendar) }
                     open.append(Item(block: block, kind: .open, title: block.displayTitle,
                                      meta: [listName(block), day, label.map { "#\($0.name)" }].compactMap(\.self)
-                                        .joined(separator: " · ")))
+                                        .joined(separator: " · "), deadline: deadline))
                 }
             } else if showsNotes, block.kind != .divider, block.kind != .image, !words.isEmpty, matches(block.text) {
                 let text = block.text.trimmingCharacters(in: .whitespacesAndNewlines)

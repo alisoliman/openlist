@@ -530,7 +530,7 @@ final class ScreensUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [tomorrow], timeout: 5), .completed)
         XCTAssertEqual(title.label, "Finish The Overstory", "Changing the day doesn't file it")
         app.buttons["triage.next"].tap()
-        XCTAssertTrue(app.screen("tray").staticTexts["“Finish The Overstory” due tomorrow"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.screen("tray").staticTexts["“Finish The Overstory” for tomorrow"].waitForExistence(timeout: 5))
         expect(title, label: "Start Piranesi")
         XCTAssertEqual(position.label, "2 of 3")
         // The shell's tray is behind the cover too: Undo on the cover's.
