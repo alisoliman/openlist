@@ -632,8 +632,17 @@ private struct NXDetailsStepRow: View {
                 .animation(NXMotion.hover, value: hovering)
         }
         .onHover { hovering = $0 }
-        // From a task's own window, what opens in the main window brings it forward.
-        .contextMenu { NXTaskMenu(ids: [task.id], showMain: { [place, env] in NXDetailsPlace.showMain(from: place, env: env) }) }
+        // With no deadline chip to hang from, the date panel hangs from the
+        // step itself, in the window it's in.
+        .background {
+            if task.deadline == nil || done { Color.clear.modifier(NXDatePanelAnchorReport(anchor: deadlineAnchor)) }
+        }
+        // From a task's own window, what opens in the main window brings it
+        // forward; its dates open by the step, where it is.
+        .contextMenu {
+            NXTaskMenu(ids: [task.id], showMain: { [place, env] in NXDetailsPlace.showMain(from: place, env: env) },
+                       dateAnchor: deadlineAnchor)
+        }
         // One element, its title once: the ring, the words and the deadline
         // are its actions, the deadline in its value.
         .accessibilityElement(children: .ignore)

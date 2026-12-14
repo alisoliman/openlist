@@ -1079,6 +1079,9 @@ struct NXTaskMenu: View {
     /// copy, Use as Template…): from a task's own window, the main window
     /// comes forward, opened again if it was closed.
     var showMain: (() -> Void)?
+    /// Where Change Date… and Deadline… hang the date panel when it isn't
+    /// the row's place in the main window: a step in its task's details.
+    var dateAnchor: String?
 
     var body: some View {
         let workbench = env.workbench
@@ -1101,7 +1104,9 @@ struct NXTaskMenu: View {
         let state = NXCommandState(env: env, targets: tasks)
         ForEach(NXCommandAction.dates, id: \.self) { action in
             Button(action.menuTitle(state), systemImage: action.symbol) {
-                if let details, let task = tasks.first, action == .changeDate || action == .deadline {
+                if let dateAnchor, action == .changeDate || action == .deadline {
+                    workbench.openDatePanel(ids, anchor: dateAnchor, hangsFromRow: false, deadline: action == .deadline)
+                } else if let details, let task = tasks.first, action == .changeDate || action == .deadline {
                     let part = action == .changeDate ? "date" : task.deadline == nil ? "add" : "deadline"
                     let anchor = NXDatePanelAnchor.details(task.id, part, in: details.place)
                     workbench.openDatePanel(ids, anchor: anchor, hangsFromRow: false, deadline: action == .deadline)
