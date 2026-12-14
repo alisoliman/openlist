@@ -122,6 +122,9 @@ enum NXCal {
     nonisolated static let minColumn: CGFloat = 72
     /// A day gone by in the week of today: narrow, so the days to come read.
     nonisolated static let pastColumn: CGFloat = 44
+    /// Today, in a week with narrowed past days, takes at least this much of
+    /// what they gave up, so its blocks read at a laptop's width.
+    nonisolated static let todayColumn: CGFloat = 150
     /// Shorter than this, a block is one 11/600 title line and no time.
     static let shortMinutes: Double = 45
     /// The blocks' 12/1.25 titles over SwiftUI's line.
@@ -241,14 +244,18 @@ private struct NXCalendarWeek: View {
         let anchors = Set(blocks.filter { !pilled.contains($0.id) }
             .sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
             .filter { seen.insert($0.taskID).inserted }.map(\.id))
+        // A "+N" goes under its day's number, in a row every head keeps while
+        // any day has one, so it never covers a narrow past day's number.
+        let reservesMore = dates.contains { !(hidden.more[calendar.startOfDay(for: $0)] ?? []).isEmpty }
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 Color.clear.frame(width: NXCal.gutter, height: 1)
                 ForEach(dates, id: \.self) { date in
                     let day = calendar.startOfDay(for: date)
                     NXDayHead(date: date, now: now, calendar: calendar)
-                        .modifier(NXDayWidth(narrow: narrows(date, calendar: calendar)))
-                        .overlay(alignment: .bottomTrailing) {
+                        .padding(.bottom, reservesMore ? 22 : 0)
+                        .modifier(NXDayWidth(narrow: narrows(date, calendar: calendar), widens: widens(date, calendar: calendar)))
+                        .overlay(alignment: .bottom) {
                             // What the day's columns had no room for, at its top.
                             if let more = hidden.more[day], !more.isEmpty {
                                 NXCalendarMore(overflow: CalendarFreeTime.DayOverflow(hidden: more, x: 0, width: 0, top: 0, height: 0),
@@ -257,7 +264,6 @@ private struct NXCalendarWeek: View {
                                                blocks: Dictionary((blocksByDay[day] ?? []).map { ($0.id, $0) },
                                                                   uniquingKeysWith: { first, _ in first }))
                                     .frame(width: 28, height: 18)
-                                    .padding(.trailing, 3)
                                     .padding(.bottom, 6)
                                     .transition(.opacity)
                             }
@@ -282,7 +288,7 @@ private struct NXCalendarWeek: View {
                             let day = calendar.startOfDay(for: date)
                             NXDayColumn(date: date, now: now, range: range, hourHeight: hourHeight,
                                         blocks: blocksByDay[day] ?? [], events: eventsByDay[day] ?? [], anchors: anchors)
-                                .modifier(NXDayWidth(narrow: narrows(date, calendar: calendar)))
+                                .modifier(NXDayWidth(narrow: narrows(date, calendar: calendar), widens: widens(date, calendar: calendar)))
                                 .frame(height: height)
                                 .overlay { NXDayTargetRing(shown: isDayTarget(date, calendar: calendar), fills: true) }
                         }
@@ -332,6 +338,11 @@ private struct NXCalendarWeek: View {
         date < calendar.startOfDay(for: now) && dates.contains { calendar.isDate($0, inSameDayAs: now) }
     }
 
+    /// Today, when days before it in the week are narrowed.
+    private func widens(_ date: Date, calendar: Calendar) -> Bool {
+        calendar.isDate(date, inSameDayAs: now) && dates.contains { narrows($0, calendar: calendar) }
+    }
+
     /// Rows dragged in from elsewhere are over this day.
     private func isDayTarget(_ date: Date, calendar: Calendar) -> Bool {
         drag.dayTarget.map { calendar.isDate($0, inSameDayAs: date) } ?? false
@@ -357,10 +368,13 @@ private struct NXCalendarWeek: View {
 /// A day's width in the week: narrow once gone by, or a share of the rest.
 private struct NXDayWidth: ViewModifier {
     let narrow: Bool
+    var widens = false
 
     func body(content: Content) -> some View {
         if narrow {
             content.frame(width: NXCal.pastColumn)
+        } else if widens {
+            content.frame(minWidth: NXCal.todayColumn, maxWidth: .infinity)
         } else {
             content.frame(minWidth: NXCal.minColumn, maxWidth: .infinity)
         }
@@ -495,11 +509,19 @@ private struct NXDayColumn: View {
                     .zIndex(Double(stops + 2))
                 if isToday, now >= calendar.date(bySettingHour: range.lowerBound, minute: 0, second: 0, of: date) ?? now,
                    CalendarOverlapLayout.hours(now, on: date, calendar: calendar) <= Double(range.upperBound) {
-                    // The now line, across today over what's planned, so it
-                    // reads through a block, moving on with the clock.
+                    // The now line runs under what's planned, so it never
+                    // crosses a block's words; its dot at the day's edge stays
+                    // over them, so the time still shows through a block.
                     Rectangle().fill(NXCal.nowLine)
                         .frame(height: 2)
                         .offset(y: top(now) - 1)
+                        .animation(style.slides ? .linear(duration: 0.6) : nil, value: top(now))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .zIndex(0.5)
+                    Circle().fill(NXCal.nowLine)
+                        .frame(width: 8, height: 8)
+                        .offset(x: -4, y: top(now) - 4)
                         .animation(style.slides ? .linear(duration: 0.6) : nil, value: top(now))
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -773,7 +795,8 @@ private struct NXCalendarBlock: View {
                                                          padding: height < 28 ? 3 : overlaps ? 5 : 6, line: NXCal.titleLine) : 1)
             // The time where the block has room for it under the title.
             if height >= 52, !short {
-                Text(time + (working ? (paused ? " · paused" : " · working") : missed ? " · missed" : ""))
+                // A narrow day keeps the span; the dark block already says it's under way.
+                Text(time + (width < 120 ? "" : working ? (paused ? " · paused" : " · working") : missed ? " · missed" : ""))
                     .font(.system(size: NXType.caption).monospacedDigit())
                     .foregroundStyle(working ? NX.onPrimary.opacity(0.75) : NX.textSecondary)
                     .lineLimit(1)
