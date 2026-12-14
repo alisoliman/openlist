@@ -14,7 +14,8 @@ struct TaskSwipeSettingsSection: View {
                     }
                 }
                 .olCard()
-                Text("Swipe right on a task to change its date. Swipe left to select it, then tap others or drag down the right edge.")
+                Text(env.taskSwipes.instructions)
+                    .contentTransition(.opacity)
                     .font(OLFont.meta)
                     .foregroundStyle(OL.muted)
                     .padding(.horizontal, 4)

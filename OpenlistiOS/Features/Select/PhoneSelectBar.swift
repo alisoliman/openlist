@@ -137,7 +137,7 @@ struct OLSelectionHeader: View {
 /// The selection's hint under a page's rows.
 struct OLSelectionHint: View {
     var body: some View {
-        Text("Swipe left on a task to select it, then tap others. Drag down the right edge to select many.")
+        Text("Tap other tasks, or drag down the right edge.")
             .font(.footnote)
             .foregroundStyle(OL.muted)
             .padding(.horizontal, OLMetrics.contentInset)
