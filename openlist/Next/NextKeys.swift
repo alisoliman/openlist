@@ -649,7 +649,9 @@ final class NextKeyHandler {
                 if let first = captures.first { workbench.focusID = first.id }
                 return true
             }
-            guard library.inboxSuggestion(for: open) != nil else { return true }
+            // With a selection, each selected capture goes where it's
+            // suggested, whatever the open card suggests.
+            guard workbench.canFileAsSuggested(open.id, library: library) else { return true }
             workbench.pressInboxKey("↵")
             workbench.fileAsSuggested(open.id, library: library)
             return true

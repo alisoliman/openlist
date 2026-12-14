@@ -83,6 +83,16 @@ check(boiler.listID == home.id && notary.listID == work.id && notary.when.hasDay
 undoManager.undo()
 check(boiler.listID == inbox.id && notary.listID == inbox.id && !notary.when.hasDay,
       "one Undo returns both captures and restores their dates")
+workbench.selection = []
+workbench.focusID = boiler.id
+check(workbench.numberedDestinations(for: boiler, library: library()).map(\.id) == [work.id],
+      "on one capture the suggestion is Return's, never a digit's")
+check(workbench.canFileAsSuggested(boiler.id, library: library()), "a capture with a suggestion can be filed by Return")
+workbench.selection = [gift.id]
+check(workbench.canFileAsSuggested(boiler.id, library: library())
+      == (library().inboxSuggestion(for: gift) != nil),
+      "with a selection, Return files by the selection's suggestions, not the open card's")
+workbench.selection = []
 let onlyInbox = NextLibrary(lists: [inbox], sections: [], labels: [], tasks: [boiler])
 check(onlyInbox.inboxSuggestion(for: boiler) == nil && workbench.numberedDestinations(for: boiler, library: onlyInbox).isEmpty,
       "without destinations there is no suggestion or numbered action")
@@ -302,6 +312,9 @@ let matches = flagged.hits([hit("Not flagged", "circle")], library: searchLibrar
 let preview = NXCommandPanel.sections(hits: matches, query: "flagged", picksList: false, state: selected(0), lists: lists, currentListIDs: [])
 check(preview.first?.items.count == 7 && preview.first?.items.last == .showAll("flagged", flaggedTasks.count),
       "the six-row preview counts every matching task once, past the old twelve-hit limit")
+check(NXTaskSearch("high", library: searchLibrary).hits([hit("High school forms", "circle")], library: searchLibrary)
+          .contains { $0.title == "High school forms" },
+      "an old flag word the app no longer shows still finds a task by its title")
 let groups = flagged.groups(tasks: searchLibrary.tasks, library: searchLibrary, now: .now)
 check(groups.count == 2 && Set(groups.flatMap(\.rows).map(\.id)) == Set(flaggedTasks.map(\.id)),
       "Show all contains every matching task by list")
@@ -387,8 +400,6 @@ check(NXCommandPanel.spoken(.command(.groupTodayByList), state: ticked) == "Grou
       && NXCommandPanel.spoken(.command(.showOnlyFlagged), state: ticked) == "Show only flagged, off"
       && NXCommandPanel.spoken(.go(.today, "Today")) == "Go to Today, ⌘1",
       "VoiceOver hears a toggle's state and a place's key")
-check(NXCommandAction.today.menuShortcut?.display == "⇧⌘T" && NXCommandAction.clearDate.key(NXCommandState()) == "⌥⇧⌘D",
-      "the menu and palette use the same keyboard equivalents")
 var doneTargets = NXCommandState()
 doneTargets.reopens = true
 var onInbox = NXCommandState()

@@ -87,6 +87,26 @@ extension Workbench {
         }
     }
 
+    /// Whether Return and the ink button have something to file: the open
+    /// capture's suggestion, or with a selection any selected capture's.
+    func canFileAsSuggested(_ id: UUID?, library: NextLibrary) -> Bool {
+        if selection.isEmpty {
+            return id.flatMap { store.block(id: $0) }.flatMap { library.inboxSuggestion(for: $0) } != nil
+        }
+        return inboxCaptures(library).contains { selection.contains($0.id) && library.inboxSuggestion(for: $0) != nil }
+    }
+
+    /// The moon and S: tomorrow for the capture, or for the selection, as
+    /// the key does with one.
+    func snoozeCaptures(_ id: UUID, library: NextLibrary) {
+        if selection.isEmpty { snoozeCapture(id, library: library) } else { snooze(targetIDs, until: Self.snoozeDays()[0].day) }
+    }
+
+    /// The bin and ⌫: the capture, or the selection, as the key does.
+    func trashCaptures(_ id: UUID, library: NextLibrary) {
+        if selection.isEmpty { trashCapture(id, library: library) } else { trash(targetIDs) }
+    }
+
     /// Return and the card's ink button act on the same captures.
     func fileAsSuggested(_ id: UUID, library: NextLibrary) {
         if selection.isEmpty {

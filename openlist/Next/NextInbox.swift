@@ -39,7 +39,7 @@ struct NextInboxScreen: View {
         let staying = ids.filter { workbench.inboxLeaving[$0] == nil }
         let open = captures.first { $0.id == workbench.focusID && workbench.inboxLeaving[$0.id] == nil }
         let selecting = NXSelectionBar.shows(workbench, navigator: env.navigator)
-        let legend = NXInboxLegend(suggested: open.flatMap { library.inboxSuggestion(for: $0) } != nil,
+        let legend = NXInboxLegend(suggested: workbench.canFileAsSuggested(open?.id, library: library),
                                    numbered: open.map { workbench.numberedDestinations(for: $0, library: library).count } ?? 0)
         let canFile = captures.contains { workbench.inboxLeaving[$0.id] == nil && library.inboxSuggestion(for: $0) != nil }
         // Meetings' notes waiting to be filed count, and keep "Everything's filed" away.
@@ -323,14 +323,18 @@ private struct NXInboxCapture: View {
         // Selected as the multi-selection has it, not as the open card.
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityActions {
-            if let label, workbench.selection.isEmpty || open {
-                Button(workbench.selection.isEmpty ? "File in \(label)" : "File selection as suggested") {
-                    workbench.fileAsSuggested(id, library: library)
-                }
+            if workbench.selection.isEmpty, let label {
+                Button("File in \(label)") { workbench.fileAsSuggested(id, library: library) }
+            } else if open, workbench.canFileAsSuggested(id, library: library) {
+                Button("File selection as suggested") { workbench.fileAsSuggested(id, library: library) }
             }
         }
-        .accessibilityAction(named: "Snooze until tomorrow") { workbench.snoozeCapture(id, library: library) }
-        .accessibilityAction(named: "Move to Trash") { workbench.trashCapture(id, library: library) }
+        .accessibilityAction(named: workbench.selection.isEmpty ? "Snooze until tomorrow" : "Snooze selection until tomorrow") {
+            workbench.snoozeCaptures(id, library: library)
+        }
+        .accessibilityAction(named: workbench.selection.isEmpty ? "Move to Trash" : "Move selection to Trash") {
+            workbench.trashCaptures(id, library: library)
+        }
         .id(id)
     }
 
@@ -339,8 +343,9 @@ private struct NXInboxCapture: View {
         let id = task.id
         return HStack(alignment: .top, spacing: 8) {
             NXFlow(spacing: 8, alignment: .center) {
-                if let label {
-                    let title = workbench.selection.isEmpty ? label : "As suggested"
+                if let label = workbench.selection.isEmpty ? label
+                    : (workbench.canFileAsSuggested(id, library: library) ? "As suggested" : nil) {
+                    let title = label
                     let help = workbench.selection.isEmpty ? "File in \(label)" : "File selection as suggested"
                     Button { workbench.fileAsSuggested(id, library: library) } label: {
                         HStack(spacing: 8) {
@@ -383,13 +388,13 @@ private struct NXInboxCapture: View {
             }
             Spacer(minLength: 8)
             HStack(spacing: 0) {
-                Button { workbench.snoozeCapture(id, library: library) } label: {
+                Button { workbench.snoozeCaptures(id, library: library) } label: {
                     Image(systemName: "moon").font(.system(size: NXGlyph.bar))
                 }
                 .buttonStyle(NXIconButtonStyle(size: 38, radius: 19))
                 .help("Snooze until tomorrow  S")
                 .accessibilityLabel("Snooze until tomorrow")
-                Button { workbench.trashCapture(id, library: library) } label: {
+                Button { workbench.trashCaptures(id, library: library) } label: {
                     Image(systemName: "trash").font(.system(size: NXGlyph.bar))
                 }
                 .buttonStyle(NXIconButtonStyle(size: 38, radius: 19))

@@ -72,6 +72,9 @@ struct NXCommandState {
     /// The one target can start work, so Focus.
     var canFocus = false
     var onInbox = false
+    /// The one target's details are already open: Return and ⌘↩ do the
+    /// card's other things, so Open Details names no key.
+    var inspectsTarget = false
     var groupsTodayByList = false
     var todayFlaggedOnly = false
     var showsDoneToday = true
@@ -92,6 +95,7 @@ struct NXCommandState {
         unflags = !targets.isEmpty && targets.allSatisfy(\.isFlagged)
         canFocus = targets.count == 1 && env.calendar.validWorkTask(WorkTaskReference(targets[0])) != nil
         onInbox = env.navigator.route == .inbox
+        inspectsTarget = targets.count == 1 && workbench.inspectedTaskID == targets[0].id
         groupsTodayByList = workbench.groupsTodayByList
         todayFlaggedOnly = workbench.todayFlaggedOnly
         showsDoneToday = !workbench.todayHidesDone
@@ -195,7 +199,7 @@ enum NXCommandAction: String, CaseIterable {
 
     /// The key that does it on the page, as ⌘K shows it, or the menu's: E
     /// only completes, so Reopen names ⌘D; on the Inbox Return files, so
-    /// Open Details names ⌘↩.
+    /// Open Details names ⌘↩, and none once the details are open.
     func key(_ state: NXCommandState) -> String {
         switch self {
         case .done: state.reopens ? menuShortcut?.display ?? "" : "E"
@@ -205,7 +209,7 @@ enum NXCommandAction: String, CaseIterable {
         case .changeDate: "D"
         case .planToday: "P"
         case .moveToList: "L"
-        case .openDetails: state.onInbox ? menuShortcut?.display ?? "" : "↩"
+        case .openDetails: state.inspectsTarget ? "" : state.onInbox ? menuShortcut?.display ?? "" : "↩"
         case .openInWindow: "⇧⌘↩"
         case .trash: "⌫"
         case .snooze: "S"
@@ -458,6 +462,14 @@ struct NXTaskSearch {
         filter.due.isEmpty && filter.flags.isEmpty && filter.labels.isEmpty && filter.status.isEmpty
     }
 
+    /// The flag words kept only for old queries; "flagged" is the app's.
+    static let oldFlagWords: Set<String> = ["high", "starred"]
+
+    private var saysOnlyOldFlagWords: Bool {
+        filter.due.isEmpty && filter.labels.isEmpty && filter.status.isEmpty && !filter.flags.isEmpty
+            && filter.flags.allSatisfy { Self.oldFlagWords.contains($0.lowercased()) }
+    }
+
     func scoped(_ tasks: [Block], now: Date) -> [Block] {
         guard !allowsLiteral || !filter.lists.isEmpty else { return [] }
         // Find includes completed tasks with "done". Here it asks for only those tasks.
@@ -467,7 +479,11 @@ struct NXTaskSearch {
 
     func hits(_ literal: [SearchHit], library: NextLibrary) -> [SearchHit] {
         guard !text.isEmpty else { return [] }
-        let kept = allowsLiteral ? literal : literal.filter { $0.symbol != "circle" && $0.symbol != "checkmark.circle" }
+        // A filter word drops literal task matches, except the old flag words
+        // the app no longer shows ("high", "starred"): typed now, they're more
+        // likely words of a title, so "high" still finds "High school forms".
+        let kept = allowsLiteral || saysOnlyOldFlagWords ? literal
+            : literal.filter { $0.symbol != "circle" && $0.symbol != "checkmark.circle" }
         return kept + scoped(library.tasks, now: .now).map { task in
             SearchHit(id: .block(task.id), title: task.displayTitle, context: library.list(task.listID)?.displayTitle ?? "", snippet: "",
                       symbol: task.isCompleted ? "checkmark.circle" : "circle", field: .text,
@@ -609,6 +625,8 @@ enum NXCommandPanel {
             func exact(_ item: NXCommandItem) -> Bool {
                 switch item {
                 case let .go(_, title), let .section(_, title, _): matches(title)
+                // A list typed by its whole name is where Return goes, before its tasks.
+                case let .list(hit): matches(hit.title)
                 case let .command(command): matches(command.title(state)) || matches(command.menuTitle(state))
                 default: false
                 }
@@ -624,7 +642,9 @@ enum NXCommandPanel {
 
     static func highlighted(in items: [NXCommandItem], choice: String?) -> NXCommandItem? {
         if let choice { return items.first { $0.id == choice } }
-        guard let first = items.first, first.allowsDefault else { return nil }
+        // In Move to list… the lists are what was asked for: the first is it.
+        let picksList = items.allSatisfy { if case .moveTo = $0 { true } else { false } }
+        guard let first = items.first, first.allowsDefault || picksList else { return nil }
         return first
     }
 
@@ -641,6 +661,9 @@ enum NXCommandPanel {
 
     static func run(_ item: NXCommandItem, env: AppEnvironment, library: NextLibrary, overlays: NXOverlayState) {
         let workbench = env.workbench
+        // A Return pressed while results were coming is answered by this
+        // choice: it mustn't run the first row as well when they arrive.
+        overlays.pendingSearchOpen = nil
         switch item {
         case let .task(hit), let .note(hit), let .list(hit):
             NXSearch.open(hit, env: env, library: library, overlays: overlays)
@@ -685,7 +708,9 @@ enum NXCommandPanel {
             }
         case let .command(command):
             env.navigator.isSearchOpen = false
-            if command == .newTask {
+            // Undo waits for the field to stop editing, so it takes back the
+            // last change to the library, not the words typed into ⌘K.
+            if command == .newTask || command == .undo {
                 overlays.willNavigate()
                 DispatchQueue.main.async { command.run(env: env) }
             } else {
