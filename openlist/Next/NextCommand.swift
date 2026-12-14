@@ -33,6 +33,14 @@ enum NXCommandItem: Identifiable, Equatable {
     /// What's typed, asked of Openlist on this Mac (`NXAsk`).
     case ask(String)
 
+    /// Only a deliberate choice can change a task or file a meeting.
+    var allowsDefault: Bool {
+        switch self {
+        case .action, .moveTo, .fileMeeting: false
+        default: true
+        }
+    }
+
     var id: String {
         switch self {
         case let .task(hit), let .note(hit), let .list(hit): "hit:\(hit.id)"
@@ -507,7 +515,30 @@ enum NXCommandPanel {
             let ask = NXCommandSection(title: "Openlist", items: [.ask(needle)])
             if offer == .first { sections.insert(ask, at: 0) } else { sections.append(ask) }
         }
+        // Lift the whole section, keeping its heading and a single copy of each row.
+        if !needle.isEmpty {
+            func exact(_ item: NXCommandItem) -> Bool {
+                let name: String
+                switch item {
+                case let .go(_, title): name = title
+                case let .command(command): name = command.title(state)
+                default: return false
+                }
+                return name.localizedCaseInsensitiveCompare(needle) == .orderedSame
+            }
+            if let index = sections.firstIndex(where: { $0.items.contains(where: exact) }) {
+                let section = sections.remove(at: index)
+                let ordered = section.items.filter(exact) + section.items.filter { !exact($0) }
+                sections.insert(NXCommandSection(title: section.title, items: ordered), at: 0)
+            }
+        }
         return sections
+    }
+
+    static func highlighted(in items: [NXCommandItem], choice: String?) -> NXCommandItem? {
+        if let choice { return items.first { $0.id == choice } }
+        guard let first = items.first, first.allowsDefault else { return nil }
+        return first
     }
 
     static func items(env: AppEnvironment, library: NextLibrary, overlays: NXOverlayState) -> [NXCommandItem] {
@@ -532,7 +563,7 @@ enum NXCommandPanel {
             if action == .moveToList {
                 workbench.commandPicksList = true
                 workbench.searchQuery = ""
-                workbench.searchIndex = 0
+                workbench.searchChoice = nil
                 return
             }
             if [.openDetails, .openInWindow, .trash].contains(action) { overlays.willNavigate() }
@@ -653,7 +684,7 @@ private struct NXCommandCard: View {
     @Environment(\.nextLibrary) private var library
     let overlays: NXOverlayState
     @Namespace private var well
-    @State private var pointedID: String?
+    @State private var hoveredID: String?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -663,8 +694,7 @@ private struct NXCommandCard: View {
         let sections = NXCommandPanel.sections(env: env, library: library, overlays: overlays)
         let state = NXCommandState(env: env, targets: NXCommandPanel.selectedTasks(env))
         let items = sections.flatMap(\.items)
-        let index = min(workbench.searchIndex, max(0, items.count - 1))
-        let highlighted = items.indices.contains(index) ? items[index].id : nil
+        let highlighted = NXCommandPanel.highlighted(in: items, choice: workbench.searchChoice)?.id
         let needle = session.hitsOptions.needle
         VStack(spacing: 0) {
             HStack(spacing: 12) {
@@ -679,7 +709,6 @@ private struct NXCommandCard: View {
                     .foregroundStyle(NX.ink)
                     .focused($focused)
                     .onChange(of: workbench.searchQuery) { _, typed in
-                        workbench.searchIndex = 0
                         // Typing on moves on from the question: its answer, or the wait, goes.
                         if let asked = workbench.ask.asked, typed.trimmingCharacters(in: .whitespacesAndNewlines) != asked.question {
                             workbench.ask.dismiss()
@@ -713,7 +742,6 @@ private struct NXCommandCard: View {
                                 .padding(.bottom, 6)
                                 .accessibilityAddTraits(.isHeader)
                             ForEach(section.items) { item in
-                                let position = items.firstIndex(of: item) ?? 0
                                 NXCommandRow(item: item, needle: needle, on: item.id == highlighted, state: state)
                                     .background {
                                         if item.id == highlighted {
@@ -728,13 +756,15 @@ private struct NXCommandCard: View {
                                                     .fill(NX.ink(0.1))
                                                     .transition(.opacity)
                                             }
+                                        } else if item.id == hoveredID {
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(NX.ink(0.05))
                                         }
                                     }
                                     .id(item.id)
                                     .onHover { inside in
-                                        guard inside, position != index else { return }
-                                        pointedID = item.id
-                                        workbench.searchIndex = position
+                                        // Results can move under a stationary pointer while typing.
+                                        if inside { hoveredID = item.id }
+                                        else if hoveredID == item.id { hoveredID = nil }
                                     }
                                     .onTapGesture { NXCommandPanel.run(item, env: env, library: library, overlays: overlays) }
                                     .accessibilityAction { NXCommandPanel.run(item, env: env, library: library, overlays: overlays) }
@@ -752,7 +782,7 @@ private struct NXCommandCard: View {
                     .padding(.top, 8)
                     .padding(.bottom, 4)
                     // The highlight slides between rows; results come and go without jumping.
-                    .animation(NXMotion.state(style), value: index)
+                    .animation(NXMotion.state(style), value: highlighted)
                     .animation(NXMotion.state(style), value: items.map(\.id))
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -781,9 +811,7 @@ private struct NXCommandCard: View {
             session.update(options: updated)
         }
         .onChange(of: highlighted) { _, id in
-            let byPointer = id != nil && id == pointedID
-            pointedID = nil
-            guard !byPointer, let id, let item = items.first(where: { $0.id == id }) else { return }
+            guard let id, let item = items.first(where: { $0.id == id }) else { return }
             AccessibilityNotification.Announcement(NXCommandPanel.spoken(item, state: state)).post()
         }
         // Return pressed before the answer opens its first result once it
@@ -791,9 +819,11 @@ private struct NXCommandCard: View {
         .onChange(of: NXSearch.isAnswering(session, workbench: workbench)) { _, answering in
             guard !answering, let pending = overlays.pendingSearchOpen else { return }
             overlays.pendingSearchOpen = nil
-            guard pending == NXSearch.options(workbench),
-                  let first = NXCommandPanel.items(env: env, library: library, overlays: overlays).first else { return }
-            NXCommandPanel.run(first, env: env, library: library, overlays: overlays)
+            guard pending == NXSearch.options(workbench), workbench.searchChoice == nil, env.navigator.isSearchOpen else { return }
+            let items = NXCommandPanel.items(env: env, library: library, overlays: overlays)
+            if let item = NXCommandPanel.highlighted(in: items, choice: nil) {
+                NXCommandPanel.run(item, env: env, library: library, overlays: overlays)
+            }
         }
         .animation(NXMotion.state(style), value: workbench.ask.asked)
         .onDisappear {

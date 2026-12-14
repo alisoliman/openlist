@@ -251,6 +251,22 @@ check(found.map(\.title) == ["Tasks", "Notes", "With the selected task"]
       "results come as Tasks then Notes, then what can be done with the selected task, as MacCommand's")
 check(found.first?.items.first.map { if case let .task(hit) = $0 { hit.title == "Look into Zigbee" } else { false } } == true,
       "open tasks come before done ones")
+for count in [1, 3] {
+    for route in [AppRoute.trash, .today, .someday] {
+        let name = NXPlaces.title(route)
+        for hits in [[], [hit(name, "circle")]] {
+            let items = NXCommandPanel.sections(hits: hits, query: name.lowercased(), picksList: false, state: selected(count),
+                                                lists: lists, currentListIDs: []).flatMap(\.items)
+            check(NXCommandPanel.highlighted(in: items, choice: nil) == .go(route, name),
+                  "an exact place wins even with a task action and a result")
+        }
+    }
+}
+let trash = NXCommandItem.action(.trash)
+check(NXCommandPanel.highlighted(in: [trash], choice: nil) == nil
+      && NXCommandPanel.highlighted(in: [.action(.done), trash], choice: trash.id) == trash
+      && NXCommandPanel.highlighted(in: [.action(.done)], choice: trash.id) == nil,
+      "a task action needs an explicit choice, which follows its row or disappears")
 let moving = NXCommandPanel.sections(hits: [hit("Move the sofa", "circle")], query: "move", picksList: false, state: selected(1),
                                      lists: lists, currentListIDs: [])
 check(moving.last?.items == [.action(.moveToList), .action(.trash), .action(.changeDate), .action(.planToday)],

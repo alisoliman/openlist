@@ -97,7 +97,7 @@ struct NextOverlays: View {
                 overlays.rememberFocus()
                 if workbench.gPressedAt != nil { workbench.endGoChord() }
                 workbench.searchQuery = ""
-                workbench.searchIndex = 0
+                workbench.searchChoice = nil
                 // ⌘K finds done tasks too, after the open ones.
                 workbench.searchIncludesCompleted = true
                 workbench.commandPicksList = workbench.commandOpensMove
@@ -821,14 +821,6 @@ enum NXSearch {
     static func isAnswering(_ session: SearchSession, workbench: Workbench) -> Bool {
         let options = options(workbench)
         return !options.needle.isEmpty && (session.isSearching || session.hitsOptions != options)
-    }
-
-    /// Whether Return waits for the answer to open its first result. Typing
-    /// puts the choice back on the first row, so a choice further down was
-    /// made among the listed rows, and it opens as they are.
-    @MainActor
-    static func waitsForAnswer(_ session: SearchSession, workbench: Workbench) -> Bool {
-        workbench.searchIndex == 0 && isAnswering(session, workbench: workbench)
     }
 
     /// Tasks open in their details on their Next screen and lists on theirs.
