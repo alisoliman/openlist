@@ -999,7 +999,7 @@ final class PhoneActions {
             return false
         }
         let text = day.map { TaskDeadline.label($0, now: clock.now, calendar: settings.calendar) } ?? "Deadline cleared"
-        tray.show(text, icon: "flag", tone: .accent, seconds: Self.dateToastSeconds) { [weak self] in
+        tray.show(text, tone: .accent, seconds: Self.dateToastSeconds) { [weak self] in
             self?.undo(changes)
         }
         offerToScene(text) { [weak self] in self?.undo(changes) }

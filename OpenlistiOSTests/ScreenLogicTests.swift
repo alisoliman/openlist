@@ -211,7 +211,7 @@ struct ScreenLogicTests {
         #expect(try trailing("Ask Mika to water the planters", .today)?.text == nil)
         #expect(try trailing("Ask Mika to water the planters", .list)?.text == "Today")
         // A deadline is the value, ahead of the flag, which the row marks itself.
-        #expect(try trailing("Book the ryokan", .list)?.symbol == "flag")
+        #expect(try trailing("Book the ryokan", .list)?.symbol == nil)
         // Red whatever its day: every deadline is (MacList's "Due Mon").
         #expect(try trailing("Book the ryokan", .list)?.tone == .deadline)
         #expect(try trailing("Renew passports", .list)?.text == "Sat")
@@ -655,13 +655,12 @@ struct ScreenLogicTests {
         let now = phone.env.now, calendar = phone.env.settings.calendar
         let tour = try #require(phone.task("Reserve the Nishiki market tour"))
         let due = try #require(PhoneTaskRow.trailing(for: tour, context: .today, now: now, calendar: calendar))
-        #expect(due.symbol == "flag" && due.tone == .deadline && due.text == "Today")
-        #expect(due.accessibilityLabel == "Deadline Today")
+        #expect(due.symbol == nil && due.tone == .deadline && due.text == "Due today")
         tour.deadline = calendar.date(byAdding: .day, value: 3, to: calendar.startOfDay(for: now))
         let ahead = try #require(PhoneTaskRow.trailing(for: tour, context: .list, now: now, calendar: calendar))
-        #expect(ahead.symbol == "flag" && ahead.tone == .deadline, "Red before its day too")
+        #expect(ahead.symbol == nil && ahead.tone == .deadline && ahead.text == "Due Sat", "Red before its day too")
         // Ticked, it's no longer a deadline to meet.
-        #expect(PhoneTaskRow.trailing(for: tour, closing: true, context: .list, now: now, calendar: calendar)?.symbol != "flag")
+        #expect(PhoneTaskRow.trailing(for: tour, closing: true, context: .list, now: now, calendar: calendar)?.tone != .deadline)
 
         let task = try #require(phone.task("Start Piranesi"))
         phone.env.actions.setFlagged(true, for: [task])

@@ -138,9 +138,6 @@ struct TaskLine: View {
     var showsTrailing = true
     /// Small widgets open only their own URL; there the title isn't a link.
     var linksTitle = true
-    /// A narrow column's row: a red deadline is its flag alone, so the
-    /// title keeps the room.
-    var compactTrailing = false
     @Environment(\.widgetStyle) private var style
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -180,19 +177,12 @@ struct TaskLine: View {
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if showsTrailing, check == .open, let trailing = state.rowTrailing(for: item) {
-                HStack(spacing: 4) {
-                    if trailing.isDeadline {
-                        Image(systemName: "flag")
-                            .widgetFont(10, .medium)
-                    }
-                    if !(compactTrailing && trailing.isDeadline) {
-                        Text(trailing.text)
-                    }
-                }
-                .widgetFont(12, .regular, digits: true)
-                .foregroundStyle(trailing.isDeadline ? style.deadline : style.sub)
-                .lineLimit(1)
-                .fixedSize()
+                Text(trailing.text)
+                    .widgetFont(12, .regular, digits: true)
+                    .foregroundStyle(trailing.isDeadline ? style.deadline : style.sub)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .layoutPriority(1)
             }
         }
         .contentShape(Rectangle())
@@ -201,7 +191,7 @@ struct TaskLine: View {
     private var spoken: String {
         var parts = [item.title]
         if let trailing = state.rowTrailing(for: item) {
-            parts.append(trailing.isDeadline ? "due \(trailing.text)" : trailing.text)
+            parts.append(trailing.text)
         }
         if item.isFlagged { parts.append("flagged") }
         if item.isEvening { parts.append("tonight") }
@@ -337,8 +327,6 @@ struct DayRows: View {
     let limit: Int
     var showsTonight = false
     var linksTitles = true
-    /// Narrow rows: a deadline is its flag alone.
-    var compactTrailing = false
     @Environment(\.widgetStyle) private var style
 
     var body: some View {
@@ -355,7 +343,7 @@ struct DayRows: View {
                     .frame(height: 30)
             }
             ForEach(dayShown, id: \.occurrenceID) { item in
-                TaskLine(item: item, state: state, linksTitle: linksTitles, compactTrailing: compactTrailing)
+                TaskLine(item: item, state: state, linksTitle: linksTitles)
                     .transition(.widgetRow(reduceMotion: reduceMotion))
             }
             if !tonightShown.isEmpty {
@@ -370,7 +358,7 @@ struct DayRows: View {
                 .padding(.bottom, 2)
                 .accessibilityAddTraits(.isHeader)
                 ForEach(tonightShown, id: \.occurrenceID) { item in
-                    TaskLine(item: item, state: state, linksTitle: linksTitles, compactTrailing: compactTrailing)
+                    TaskLine(item: item, state: state, linksTitle: linksTitles)
                         .transition(.widgetRow(reduceMotion: reduceMotion))
                 }
             }

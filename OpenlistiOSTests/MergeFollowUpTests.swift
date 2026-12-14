@@ -275,19 +275,6 @@ struct MergeFollowUpTests {
         #expect(piranesi.trashID != nil)
     }
 
-    /// Beside the iPad's sidebar a deadline reads as the Mac's does, "Due
-    /// today"; the phone's row says "Today" by its flag.
-    @Test func theIPadSpellsADeadline() throws {
-        let phone = try TestPhone(seeded: true)
-        let now = phone.env.now, calendar = phone.env.settings.calendar
-        let tour = try #require(phone.task("Reserve the Nishiki market tour"))
-        let pad = try #require(PhoneTaskRow.trailing(for: tour, context: .today, spellsDeadline: true, now: now, calendar: calendar))
-        #expect(pad.symbol == "flag" && pad.tone == .deadline && pad.text == "Due today")
-        #expect(pad.accessibilityLabel == "Due today")
-        let phoneRow = try #require(PhoneTaskRow.trailing(for: tour, context: .today, now: now, calendar: calendar))
-        #expect(phoneRow.text == "Today" && phoneRow.accessibilityLabel == "Deadline Today")
-    }
-
     /// The + says only what it does: the iPad's listens but doesn't drag.
     @Test func thePlusHintSaysWhatItDoes() {
         #expect(!OLCaptureButton.hint(says: true, drags: false).contains("drag"))

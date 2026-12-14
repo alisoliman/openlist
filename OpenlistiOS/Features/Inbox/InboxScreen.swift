@@ -235,10 +235,12 @@ private struct InboxRow: View {
             let completion = PhoneTaskRow.trailing(for: task, closing: closing, context: .list, now: now, calendar: calendar)
             return (nil, completion ?? .text("Done", tone: .done))
         }
+        let deadline = closing ? nil : task.deadline.map { OLTrailing.deadline(TaskDeadline.label($0, now: now, calendar: calendar)) }
         if let until = task.deferredUntil, InboxPolicy.isSnoozed(task, now: now, calendar: calendar) {
             let day = CompactText.day(until, now: now, calendar: calendar)
-            return ("Snoozed until \(day)", nil)
+            return ("Snoozed until \(day)", deadline)
         }
+        if let deadline { return (nil, deadline) }
         if let due = CompactText.due(task.dueDate, includesTime: task.includesTime, now: now, calendar: calendar) {
             return (nil, .due(PhoneTaskRow.withTime(due, of: task, now: now, calendar: calendar),
                               hasTime: task.includesTime && due.tone != .late))

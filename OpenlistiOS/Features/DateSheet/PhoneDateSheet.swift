@@ -515,10 +515,6 @@ struct DatePanel: View {
                 showsDeadline = !picking
             } label: {
                 HStack(alignment: large ? .firstTextBaseline : .center, spacing: 12) {
-                    Image(systemName: deadline == nil ? "flag" : "flag.fill")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(OL.danger)
-                        .frame(width: 20)
                     if large {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Deadline").foregroundStyle(OL.ink)

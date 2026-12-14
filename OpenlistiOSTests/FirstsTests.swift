@@ -106,7 +106,7 @@ struct FirstsTests {
         let slot = OLTrailing.text("14:00", tone: .due)
         #expect(PhoneTaskRow.saysList(context: .today, trailing: nil, large: true))
         #expect(PhoneTaskRow.saysList(context: .today, trailing: late, large: true))
-        #expect(PhoneTaskRow.saysList(context: .today, trailing: .deadline("Today"), large: true))
+        #expect(PhoneTaskRow.saysList(context: .today, trailing: .deadline("Due today"), large: true))
         #expect(!PhoneTaskRow.saysList(context: .today, trailing: timed, large: true))
         #expect(!PhoneTaskRow.saysList(context: .today, trailing: slot, large: true))
         #expect(!PhoneTaskRow.saysList(context: .today, trailing: nil, large: false), "Only at the largest sizes")

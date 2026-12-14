@@ -91,7 +91,7 @@ enum OLTaskRowMetrics {
 /// A task on the page, as the 2030 canvas draws it: the open ring (24 pt on
 /// Today, 22 in a list), the title in 16 pt, under it where it came from or
 /// a matched note, and at the row's end one quiet value: a time or a day in
-/// the secondary grey, or a deadline in red after its flag. A flagged
+/// the secondary grey, or a deadline in red. A flagged
 /// task's flag ends the title. At the accessibility text sizes the value
 /// goes under the title, which keeps the row's width.
 ///

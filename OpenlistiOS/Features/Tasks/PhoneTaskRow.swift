@@ -8,7 +8,7 @@ import SwiftUI
 /// Where a task's row is drawn, which decides the one value at its end: Today
 /// leaves out what Today already says. Select draws a list's own.
 enum PhoneRowContext: Equatable {
-    /// Today: "3d late", "11:30", a repeat's glyph, a starred task's "1 of 3".
+    /// Today: "3d late", "11:30", a repeat's glyph, a flagged task's "1 of 3".
     case today
     /// A list's page, its Select and Find: dates with a repeat's glyph.
     case list
@@ -35,7 +35,7 @@ struct PhoneTaskRow: View {
     var agendaDay: Date?
     /// The parent may place a due-today subtask outside its original Today group.
     var showsDueToday = false
-    /// A starred task's subtasks, done and all, for Today's "1 of 3".
+    /// A flagged task's subtasks, done and all, for Today's "1 of 3".
     var subtasks: (done: Int, total: Int)?
     var emphasizesTitle = false
     /// Whether a done task says when it was done: in a fold, not where it
@@ -48,8 +48,6 @@ struct PhoneTaskRow: View {
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olOpenTaskID) private var openTaskID
     @Environment(\.olSelectionScope) private var selectionScope
-    /// A page of the iPad's main column, which words a deadline as the Mac
-    /// does (`Pad`'s "Due today").
     @Environment(\.olPadMetrics) private var isPadPage
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -60,7 +58,7 @@ struct PhoneTaskRow: View {
         let isOpen = openTaskID == task.id
         let trailing = task.isCompleted && !closing && !showsCompletion ? nil
             : Self.trailing(for: task, closing: closing, context: context, slot: slot, agendaDay: agendaDay, subtasks: subtasks,
-                            showsDueToday: showsDueToday, showsStar: false, spellsDeadline: isPadPage,
+                            showsDueToday: showsDueToday, showsStar: false,
                             now: env.now, calendar: env.settings.calendar)
         // At the accessibility sizes, where nothing sits beside the title,
         // Today's row says its list under it unless a time says enough
@@ -159,20 +157,13 @@ struct PhoneTaskRow: View {
     /// The one value at a row's end. `showsStar`: an undated starred task
     /// on a list's page gives its star here, for a row that doesn't mark it
     /// itself (`OLTaskChipRow`'s `starred:`), which then shows it as a mark.
-    /// `spellsDeadline`: a deadline in the Mac's words, "⚑ Due today", as the
-    /// iPad's main column draws it (`Pad`), not the phone's "⚑ Today".
     static func trailing(for task: Block, closing: Bool = false, context: PhoneRowContext, slot: Date? = nil,
                          agendaDay: Date? = nil, subtasks: (done: Int, total: Int)? = nil, showsDueToday: Bool = false,
-                         showsStar: Bool = true, spellsDeadline: Bool = false, now: Date,
+                         showsStar: Bool = true, now: Date,
                          calendar: Calendar) -> OLTrailing? {
         let day = agendaDay ?? now
-        // A deadline is the row's one red, however far off, and wins its
-        // value: "⚑ Today", "⚑ Mon" (PLAN.md, "Deadline").
         if let deadline = task.deadline, !task.isCompleted, !closing {
-            let label = TaskDeadline.label(deadline, now: now, calendar: calendar)
-            if spellsDeadline { return .deadline(label, accessibilityLabel: label) }
-            let text = label.hasPrefix("Due ") ? String(label.dropFirst(4)).capitalizedFirst : label
-            return .deadline(text)
+            return .deadline(TaskDeadline.label(deadline, now: now, calendar: calendar))
         }
         if context == .calendar {
             guard !task.isCompleted || closing else { return nil }
@@ -323,9 +314,4 @@ struct PhoneTaskMenu: View {
             if actions.trash() { haptics.play(.warning) }
         }
     }
-}
-
-private extension String {
-    /// "today" as "Today".
-    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
