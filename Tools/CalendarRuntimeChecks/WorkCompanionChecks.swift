@@ -42,6 +42,17 @@ func checkWorkCompanion() throws {
     check(fixture.workSessions(taskID: first.id).first?.durationMinutes() == 2, "switch saves the prior segment at the click time")
     planner.complete(task: second, now: date(14, 9, 14))
     check(second.isCompleted && planner.activeSession == nil && planner.completedWorkTitle == second.displayTitle, "completion reports the task that stopped recording")
+    // Saving the completion can replan at once, invalidating the occurrence
+    // it finished: that's the completion's own news, not a stale warning.
+    let third = Block(kind: .task, text: "Send the notes", listID: first.listID)
+    third.selectedForDay = date(); third.schedulingEstimateMinutes = 30
+    fixture.context.insert(third); fixture.save()
+    check(planner.start(task: third, now: date(14, 9, 15)), "a third task starts recording")
+    fixture.onDidSave = { planner.tick(now: date(14, 9, 20), checkClockGap: false, materialChange: true) }
+    planner.complete(task: third, now: date(14, 9, 20))
+    fixture.onDidSave = nil
+    check(planner.notice == nil && planner.completedWorkTitle == third.displayTitle,
+          "synchronous completion replan does not publish a stale occurrence warning")
 
     // Start is never refused: outside the list's hours work records with no block to grow.
     first.schedulingEstimateMinutes = 30; first.selectedForDay = date(); first.isFlagged = true
