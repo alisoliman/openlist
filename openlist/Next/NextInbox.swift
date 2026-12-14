@@ -168,9 +168,9 @@ private struct NXInboxHeader: View {
                     .help("File every capture where it’s suggested")
                     .transition(.opacity)
                 }
-                NXNewTaskButton()
-                // A list's controls; its ⋯ has what the Inbox can do (`NXListMenu`).
-                if let inbox = library.inbox { NXListPageControls(list: inbox) }
+                // New task and the ⋯ with what the Inbox can do (`NXListMenu`),
+                // in one capsule as a list's page has them.
+                if let inbox = library.inbox { NXListPageControls(list: inbox, addsTasks: true) } else { NXNewTaskButton() }
             }
             .animation(NXMotion.state(style), value: canFile)
             Text(NextInboxScreen.countText(count, meetings: meetings))

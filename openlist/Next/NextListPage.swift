@@ -70,10 +70,8 @@ struct NXListPageHeader: View {
                     .accessibilityAction(named: "Rename") { if !list.isSystemInbox { renaming = true } }
             }
             Spacer(minLength: 12)
-            // New task (⌘N), on the title's line at the right (MacNewTask),
-            // then MacList's share, link and ⋯.
-            if !list.isEffectivelyArchived { NXNewTaskButton() }
-            NXListPageControls(list: list)
+            // New task (⌘N), then MacList's share, link and ⋯, in one capsule.
+            NXListPageControls(list: list, addsTasks: !list.isEffectivelyArchived)
         }
         .padding(.bottom, NextInboxScreen.titleOffset)
     }
@@ -86,12 +84,15 @@ struct NXListPageHeader: View {
     }
 }
 
-/// MacList's controls after the +: Share, Copy Link and the list's ⋯, its
-/// own menu (`NXListMenu`), which leaves out what a list like the Inbox
-/// can't do. Glass, as the artboard floats them.
+/// A list page's controls in one glass capsule, as MacList floats them: New
+/// task (⌘N) first, then Share, Copy Link and the list's ⋯, its own menu
+/// (`NXListMenu`), which leaves out what a list like the Inbox can't do. The
+/// + joined the capsule rather than sit beside it as a second style (owner,
+/// 2026-12-14).
 struct NXListPageControls: View {
     @Environment(AppEnvironment.self) private var env
     let list: TaskList
+    var addsTasks = false
 
     var body: some View {
         // With a task's details open beside the page, the column is too
@@ -99,6 +100,15 @@ struct NXListPageControls: View {
         // stay in the ⋯, so only it remains.
         let roomy = !list.isSystemInbox && env.navigator.openTaskID == nil
         HStack(spacing: 2) {
+            if addsTasks {
+                Button { env.workbench.newTask() } label: {
+                    Image(systemName: "plus").font(.system(size: NXGlyph.row, weight: .medium))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
+                .help("New task  ⌘N")
+                .accessibilityLabel("New task")
+                .accessibilityHint("Opens a new task row where you are. Command-N, or Space.")
+            }
             if roomy {
                 Button { NXListShare.share(list, store: env.store) } label: {
                     Image(systemName: "square.and.arrow.up").font(.system(size: NXGlyph.row, weight: .medium))
