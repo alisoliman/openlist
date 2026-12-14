@@ -130,7 +130,11 @@ struct NavigationTests {
         navigator.selectPlace(.today)
         navigator.selectPlace(.inbox)
         #expect(navigator.visibleRoute == .inbox)
-        #expect(navigator.listsPath == [.list(Self.id), .taskDetail(Self.id), .inbox])
+        // The task open on the list's page closes under the Inbox.
+        #expect(navigator.listsPath == [.list(Self.id), .inbox])
+        navigator.open(.taskDetail(Self.id))
+        navigator.selectPlace(.inbox)
+        #expect(navigator.listsPath == [.list(Self.id), .inbox, .taskDetail(Self.id)])
     }
 
     @Test func pushesGoOnTheStackInFront() {

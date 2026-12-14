@@ -262,10 +262,23 @@ final class PhoneNavigator {
 
     /// The numbered keys select tabs as the dock does. Inbox is a page
     /// inside Lists, so opening it keeps a way back to the previous page.
+    /// The Inbox already on show, a task's details beside it or not, is
+    /// only come back to; a task open on another page closes as the Inbox
+    /// goes over that page, rather than become a page of its own under it.
     func selectPlace(_ route: PhoneRoute) {
         guard route == .inbox else { return select(route.home) }
         tab = .lists
-        if listsPath.last != .inbox { listsPath = Self.pushing(.inbox, onto: listsPath) }
+        var page = listsPath
+        while let last = page.last, Self.isTaskColumn(last) { page.removeLast() }
+        if page.last == .inbox { return }
+        listsPath = Self.pushing(.inbox, onto: page)
+    }
+
+    private static func isTaskColumn(_ route: PhoneRoute) -> Bool {
+        switch route {
+        case .taskDetail, .taskHistory: true
+        default: false
+        }
     }
 
     /// How many times `tab`'s root page has been asked to scroll to its top.
