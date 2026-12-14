@@ -15,6 +15,7 @@ struct NextActivityScreen: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @State private var heatmap: ActivityHeatmap?
+    @State private var availableWidth: CGFloat = 0
     @State private var heatmapCache = ActivityHeatmapCache()
     @State private var loadError: String?
     /// The read a save asked for, held a moment so a run of saves reads once.
@@ -43,16 +44,16 @@ struct NextActivityScreen: View {
                     .padding(.top, 8)
                 Group {
                     if let heatmap {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .top, spacing: 28) {
-                                NXHeatmapGrid(heatmap: heatmap).frame(minWidth: 420)
-                                NXActivityDayPanel(heatmap: heatmap).frame(width: NXActivityDayPanel.width)
-                            }
-                            VStack(alignment: .leading, spacing: 28) {
-                                NXHeatmapGrid(heatmap: heatmap)
-                                NXActivityDayPanel(heatmap: heatmap).frame(maxWidth: NXActivityDayPanel.width)
-                            }
+                        let sideBySide = availableWidth >= 420 + 28 + NXActivityDayPanel.width
+                        let layout = sideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: 28))
+                            : AnyLayout(VStackLayout(alignment: .leading, spacing: 28))
+                        layout {
+                            NXHeatmapGrid(heatmap: heatmap)
+                            NXActivityDayPanel(heatmap: heatmap)
+                                .frame(width: sideBySide ? NXActivityDayPanel.width : nil)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self, of: \.size.width) { availableWidth = $0 }
                     } else if let loadError {
                         NXDashedEmpty(text: loadError)
                     } else {
@@ -197,7 +198,7 @@ enum NXHeat {
     static let labels: CGFloat = 40
     static let labelGap: CGFloat = 10
     /// A day's cell at its largest, on a wide window.
-    static let largest: CGFloat = 56
+    static let largest: CGFloat = 40
 
     /// The design's ink steps (MacActivity): a well for none, then the ink
     /// at 18%, 38%, 60% and in full, for 1, 2–3, 4–6 and 7 or more.
@@ -243,7 +244,7 @@ private struct NXHeatmapGrid: View {
         let calendar = heatmap.calendar
         let weeks = Int((Double(heatmap.days.count) / 7).rounded(.up))
         let cell = width > 0 ? min(NXHeat.largest, max(20, (width - NXHeat.labels - NXHeat.labelGap - CGFloat(weeks - 1) * NXHeat.gap)
-            / CGFloat(weeks))) : 44
+            / CGFloat(weeks))) : 20
         let today = calendar.startOfDay(for: .now)
         let selected = env.workbench.activityDay.map { calendar.startOfDay(for: $0) } ?? today
         VStack(alignment: .leading, spacing: 0) {
