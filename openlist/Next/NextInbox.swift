@@ -6,7 +6,7 @@
 import SwiftData
 import SwiftUI
 
-/// The Inbox as the 2030 page (MacInbox): its tray, "3 captures to file"
+/// The Inbox as the 2030 page (MacInbox): its tray, "3 to file"
 /// and "✦ File all as suggested"; the captures, the selected one opened
 /// into a white card with where it's suggested and the other lists keyed
 /// 1–9, snooze and trash; the Inbox's notes as text; and the key legend.
@@ -15,16 +15,9 @@ struct NextInboxScreen: View {
     @Environment(\.nextLibrary) private var library
     @Environment(\.nextStyle) private var style
 
-    /// "3 captures to file", "1 capture to file", "Nothing to file".
     static func countText(_ count: Int, meetings: Int = 0) -> String {
-        let captures = "\(count) \(count == 1 ? "capture" : "captures")"
-        let notes = "\(meetings) \(meetings == 1 ? "meeting" : "meetings")"
-        switch (count, meetings) {
-        case (0, 0): return "Nothing to file"
-        case (_, 0): return captures + " to file"
-        case (0, _): return notes + " to file"
-        default: return captures + " and " + notes + " to file"
-        }
+        let total = count + meetings
+        return total == 0 ? "Nothing to file" : "\(total) to file"
     }
 
     /// The title's 40/1.05 box over SwiftUI's line, as Today's.

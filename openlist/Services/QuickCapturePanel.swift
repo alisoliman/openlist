@@ -7,14 +7,14 @@ import AppKit
 import SwiftData
 import SwiftUI
 
-/// Quick Add: the design's capture card floating over whatever app is in
-/// front, from ⌃Space, a widget or File ▸ Quick Add.
+/// Quick Capture: the design's capture card floating over whatever app is in
+/// front, from ⌃Space, a widget or File ▸ Quick Capture.
 ///
 /// A non-activating panel takes typing without making Openlist the active
 /// app, so the main window stays where it is and focus goes back to the app
 /// you were in once the panel closes. Return closes it, done with the draft.
 /// Escape, ⌘W and clicking or switching away close it too, but keep what was
-/// typed for the next Quick Add for a few minutes, as Spotlight keeps its
+/// typed for the next Quick Capture for a few minutes, as Spotlight keeps its
 /// query, all selected, so typing over it starts afresh.
 @MainActor
 final class QuickCapturePanel: NSObject, NSWindowDelegate {
@@ -33,7 +33,7 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         case resigned
     }
 
-    /// How long a draft put aside by a click away waits for the next Quick Add,
+    /// How long a draft put aside by a click away waits for the next Quick Capture,
     /// and for the next capture in the main window.
     static let keptDraftLifetime: TimeInterval = 5 * 60
 
@@ -90,9 +90,9 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
     }
 
     /// Opens the card, resuming a draft put aside by a click away. A widget's
-    /// request re-aims the card, an open one included, so the Quick Add
+    /// request re-aims the card, an open one included, so the Quick Capture
     /// widget's always starts on Inbox with no date; without one, from the hot
-    /// key or File ▸ Quick Add, the card stays as it was.
+    /// key or File ▸ Quick Capture, the card stays as it was.
     func show(_ request: QuickCaptureRequest? = nil) {
         guard let env, let container else { return }
         env.workbench.hints.record(.capture)
@@ -165,7 +165,7 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         if let panel, panel.isVisible { panel.makeKeyAndOrderFront(nil) }
     }
 
-    /// From a widget's Quick Add. Opening the widget's link can make Openlist
+    /// From a widget's Quick Capture. Opening the widget's link can make Openlist
     /// the active app, and show it if it was hidden, before or after the card
     /// opens. The card then gives focus back to the app you were in when it
     /// closes, and hides Openlist again, as if Openlist had stayed where it was.
@@ -259,7 +259,7 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
     private func makePanel() -> CapturePanel {
         let panel = CapturePanel(contentRect: NSRect(x: 0, y: 0, width: 712, height: 240),
                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.title = "Quick Add"
+        panel.title = "Quick Capture"
         panel.isFloatingPanel = true
         panel.level = .floating
         panel.hidesOnDeactivate = false

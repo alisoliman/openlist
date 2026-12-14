@@ -163,14 +163,14 @@ struct NextListScreen: View {
         let done = BlockTree.completedFold(of: tasks, drawn: inDocument, closing: Set(workbench.closing.keys),
                                            tasksOnly: tasksOnly) { byID[$0] ?? workbench.store.block(id: $0) }
         guard !done.isEmpty else { return [] }
-        return [NXGroup(id: "ldone", title: "Completed", icon: "checkmark.circle.fill", color: NX.green, rows: done,
+        return [NXGroup(id: "ldone", title: "\(done.count) done", icon: "checkmark.circle.fill", color: NX.green, rows: done,
                         collapsible: true, defaultOpen: showsCompleted, completed: true, listID: listID)]
     }
 
     static func groups(open: [Block], done: [Block], showsCompleted: Bool) -> [NXGroup] {
         var groups = [NXGroup(id: "open", rows: open, showHead: false, emptyText: "No open tasks. Press N to capture one.")]
         if !done.isEmpty {
-            groups.append(NXGroup(id: "ldone", title: "Completed", icon: "checkmark.circle.fill", color: NX.green,
+            groups.append(NXGroup(id: "ldone", title: "\(done.count) done", icon: "checkmark.circle.fill", color: NX.green,
                                   rows: done, collapsible: true, defaultOpen: showsCompleted, completed: true))
         }
         return groups

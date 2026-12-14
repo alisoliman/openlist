@@ -997,7 +997,7 @@ struct NXGroupView: View {
                     .foregroundStyle(NX.ink)
                     .lineLimit(1)
                     .fixedSize()
-                if !group.rows.isEmpty {
+                if !group.completed, !group.rows.isEmpty {
                     Text("\(group.taskCount ?? group.rows.count)")
                         .font(.system(size: NXType.caption, weight: .medium))
                         .foregroundStyle(NX.textTertiary)

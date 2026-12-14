@@ -478,7 +478,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                 }
                 HStack(spacing: 6) {
                     NXCap("⇧↵", height: 20)
-                    Text("add and open")
+                    Text("add, open")
                 }
             }
         }
