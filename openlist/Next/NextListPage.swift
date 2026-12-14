@@ -229,9 +229,6 @@ enum NXListRowMetrics {
     static var line: CGFloat { NXEditor.lineHeight(for: .task) }
     /// How far a row whose details are open is set in (MacTask's 28pt).
     static let openInset: CGFloat = 28
-    /// The open card's deadline chip, which the date panel hangs from.
-    static func deadlineAnchor(_ id: UUID) -> String { "deadline:\(id)" }
-
     /// How far right of a plain row of the same depth a card row starts.
     static func shift(_ role: NXListRowRole) -> CGFloat {
         switch role {
@@ -349,33 +346,9 @@ struct NXListTaskRow<Title: View>: View {
             if case .head = role {
                 // A done task's date stays as it was done, as its deadline does.
                 if !task.isCompleted { NXListDateChip(task: task, now: now) }
-                if let deadline = task.deadline, !task.isCompleted {
-                    let anchor = NXListRowMetrics.deadlineAnchor(task.id)
-                    let open = workbench.datePanel?.anchor == anchor
-                    // The date panel, its Deadline row on, from the chip.
-                    Button {
-                        workbench.openDatePanel([task.id], anchor: anchor)
-                        workbench.datePanel?.picksDeadline = true
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
-                            Text(TaskDeadline.label(deadline, now: now))
-                        }
-                        .font(.system(size: NXType.body))
-                        .foregroundStyle(open ? NX.onPrimary : NX.deadline)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(open ? NX.ink : NX.deadlineWash, in: Capsule())
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(NXPressable(open ? .lift : .dim))
-                    .fixedSize()
-                    .modifier(NXDatePanelAnchorReport(anchor: anchor))
-                    .help("Change the deadline")
-                    .accessibilityLabel(TaskDeadline.label(deadline, now: now))
-                    .accessibilityHint("Changes the deadline")
-                }
+                NXRowDeadline(task: task, now: now, pill: true)
             } else if tools {
+                NXRowDeadline(task: task, now: now)
                 // As Today's: a done task's date stays as it was done.
                 if !task.isCompleted {
                     Button { workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id)) } label: {
@@ -416,14 +389,7 @@ struct NXListTaskRow<Title: View>: View {
     /// At rest: a red deadline, the day in the secondary ink, the flag.
     @ViewBuilder private var meta: some View {
         if !task.isCompleted {
-            if let deadline = task.deadline {
-                HStack(spacing: 4) {
-                    Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
-                    Text(TaskDeadline.label(deadline, now: now))
-                }
-                .font(.system(size: NXType.body))
-                .foregroundStyle(NX.deadline)
-            }
+            NXRowDeadline(task: task, now: now)
             let when = task.when
             if when.hasDay || when.isSomeday {
                 Text(when.label(now: now))

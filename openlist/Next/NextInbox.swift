@@ -250,6 +250,7 @@ private struct NXInboxCapture: View {
                         .monospacedDigit()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
+                NXRowDeadline(task: task, now: now)
                 if !open, let label {
                     HStack(spacing: 6) {
                         Image(systemName: "sparkle").font(.system(size: NXGlyph.sparkle, weight: .semibold))

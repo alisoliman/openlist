@@ -505,6 +505,7 @@ private struct NXTodayUpNext: View {
                 .onTapGesture {
                     if let id = item.taskID { workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift) }
                 }
+                if let task { NXRowDeadline(task: task, now: .now) }
                 if item.working {
                     playButton(env.calendar.activeSession == nil ? "play.fill" : "pause.fill") { workbench.toggleWorkPause() }
                         .help(env.calendar.activeSession == nil ? "Resume" : "Pause")
@@ -927,6 +928,7 @@ struct NXTodayRow: View {
     private func trailing(open: Bool, tools: Bool, selected: Bool) -> some View {
         let workbench = env.workbench
         HStack(spacing: 4) {
+            NXRowDeadline(task: task, now: now)
             if open {
                 // The open row's date in an ink chip (Main); under the
                 // pointer the row keeps its words and shows Change date,
@@ -983,26 +985,9 @@ struct NXTodayRow: View {
         return when.label(now: now)
     }
 
-    /// What a row says at rest (MacTodayDark): a red deadline, "⚑ Today";
-    /// the time, or a late or later day in the secondary ink (a when-date is
-    /// never red); else the list it's in; and the flag, in the secondary ink. With the tools up,
-    /// their Flag button says it; the glyph steps aside.
+    /// The flag steps aside while the tools show their Flag button.
     @ViewBuilder private func meta(tools: Bool) -> some View {
         let done = task.isCompleted
-        if !done, let deadline = task.deadline {
-            // The deadline: red, however far off, the only red in a row. The
-            // flag says it's due, so the words name only the day.
-            let label = TaskDeadline.label(deadline, now: now)
-            HStack(spacing: 4) {
-                Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
-                Text(Self.deadlineDay(label)).contentTransition(NXMotion.number(style))
-            }
-            .font(.system(size: NXType.body))
-            .foregroundStyle(NX.deadline)
-            .padding(.trailing, 4)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label)
-        }
         let words = done ? nil : task.dueDate.flatMap { due in
             // Today's time alone; a late or later day as its chip says it.
             NXFormat.dayOffset(due, now: now) == 0 ? (task.includesTime ? NXFormat.clock(due) : nil) : task.when.label(now: now)
@@ -1035,13 +1020,6 @@ struct NXTodayRow: View {
                 .padding(.trailing, 4)
                 .accessibilityLabel("Flagged")
         }
-    }
-
-    /// "Due today" as the row says it beside its flag: "Today".
-    static func deadlineDay(_ label: String) -> String {
-        guard label.hasPrefix("Due ") else { return label }
-        let day = label.dropFirst(4)
-        return day.prefix(1).uppercased() + day.dropFirst()
     }
 
     private func openDatePanel() {

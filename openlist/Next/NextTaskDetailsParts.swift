@@ -126,7 +126,7 @@ struct NXDetailsChips: View {
             if let deadline = task.deadline {
                 let text = NXTaskHistory.deadlineChip(deadline, now: now)
                 let anchor = NXDatePanelAnchor.details(task.id, "deadline", in: place)
-                NXPropertyChip(icon: "flag", text: text, tone: .deadline, open: workbench.datePanel?.anchor == anchor,
+                NXPropertyChip(icon: nil, text: text, tone: .deadline, open: workbench.datePanel?.anchor == anchor,
                                help: "Change the deadline", label: text) {
                     openDeadline(anchor)
                 }
@@ -152,7 +152,7 @@ struct NXDetailsChips: View {
                 .disabled(url == nil)
             }
         case .flag:
-            NXPropertyChip(icon: "flag.fill", iconTone: NX.deadline, text: "Flagged", help: "Unflag  F", label: "Flagged") {
+            NXPropertyChip(icon: "flag.fill", text: "Flagged", help: "Unflag  F", label: "Flagged") {
                 workbench.star([task.id])
             }
         case .repeatRule:
@@ -255,8 +255,7 @@ struct NXDetailsChips: View {
     /// The date panel with its Deadline row on, from `anchor`.
     private func openDeadline(_ anchor: String) {
         let workbench = env.workbench
-        workbench.openDatePanel([task.id], anchor: anchor, hangsFromRow: false)
-        workbench.datePanel?.picksDeadline = true
+        workbench.openDatePanel([task.id], anchor: anchor, hangsFromRow: false, deadline: true)
     }
 
     /// The popover for `section` on show, from the chip it belongs to.
@@ -288,8 +287,7 @@ struct NXDetailsChips: View {
 /// hover dims it and a press scales it, as the design's chips do.
 struct NXPropertyChip: View {
     enum Tone { case plain, deadline }
-    let icon: String
-    var iconTone: Color?
+    let icon: String?
     let text: String
     var tone: Tone = .plain
     var open = false
@@ -297,10 +295,9 @@ struct NXPropertyChip: View {
     let label: String
     let action: (() -> Void)?
 
-    init(icon: String, iconTone: Color? = nil, text: String, tone: Tone = .plain, open: Bool = false, help: String,
+    init(icon: String?, text: String, tone: Tone = .plain, open: Bool = false, help: String,
          label: String, action: (() -> Void)?) {
         self.icon = icon
-        self.iconTone = iconTone
         self.text = text
         self.tone = tone
         self.open = open
@@ -312,7 +309,7 @@ struct NXPropertyChip: View {
     var body: some View {
         if let action {
             Button(action: action) {
-                Label(icon: icon, iconTone: open ? nil : iconTone, text: text, tone: tone, open: open)
+                Label(icon: icon, text: text, tone: tone, open: open)
             }
             .buttonStyle(NXPressable(open ? .lift : .dim))
             .fixedSize()
@@ -330,8 +327,7 @@ struct NXPropertyChip: View {
     /// The chip's face, which a menu's label uses too.
     struct Label: View {
         @Environment(\.nextStyle) private var style
-        let icon: String
-        var iconTone: Color?
+        let icon: String?
         let text: String
         var tone: Tone = .plain
         var open = false
@@ -341,9 +337,9 @@ struct NXPropertyChip: View {
         var body: some View {
             let ink: Color = open ? NX.onPrimary : tone == .deadline ? NX.deadline : quiet ? NX.textSecondary : NX.ink
             HStack(spacing: 7) {
-                Image(systemName: icon)
-                    .font(.system(size: NXGlyph.chip, weight: .medium))
-                    .foregroundStyle(iconTone ?? ink)
+                if let icon {
+                    Image(systemName: icon).font(.system(size: NXGlyph.chip, weight: .medium))
+                }
                 Text(text)
                     .font(.system(size: NXType.body, weight: .medium))
                     .monospacedDigit()

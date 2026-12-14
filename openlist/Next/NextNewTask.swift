@@ -791,16 +791,19 @@ struct NXNewTaskCard: View {
             .accessibilityLabel(flagged ? "Unflag" : "Flag")
             .accessibilityHint("Or type an exclamation mark in the title.")
 
-            let deadlineOpen = workbench.datePanel?.anchor == Self.deadlineAnchor
-            Button { workbench.openNewTaskDatePanel(deadline: true) } label: {
-                Image(systemName: "bell").font(.system(size: NXGlyph.row))
+            if draft.deadline == nil {
+                Button { workbench.openNewTaskDatePanel(deadline: true) } label: {
+                    Text("Deadline")
+                        .font(.system(size: NXType.body, weight: .medium))
+                        .foregroundStyle(NX.textSecondary)
+                        .padding(.horizontal, 6)
+                        .frame(height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(NXPressable(.well(9)))
+                .modifier(NXDatePanelAnchorReport(anchor: Self.deadlineAnchor))
+                .accessibilityHint("Opens the date panel to pick the day it's due by.")
             }
-            .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: draft.deadline != nil ? NX.deadline : NX.textTertiary,
-                                           on: deadlineOpen))
-            .modifier(NXDatePanelAnchorReport(anchor: Self.deadlineAnchor))
-            .help("Deadline")
-            .accessibilityLabel("Deadline")
-            .accessibilityHint("Opens the date panel to pick the day it's due by.")
 
             Menu {
                 Button("Never") { draft.setRepeat(nil) }.disabled(repeats == nil)
@@ -889,14 +892,16 @@ private struct NXNewTaskChip: View {
     let chip: NXNewTaskDraft.Chip
 
     var body: some View {
-        if chip.kind == .day {
-            let open = env.workbench.datePanel?.anchor == NXNewTaskCard.dayAnchor
-            Button { env.workbench.openNewTaskDatePanel(deadline: false) } label: { pill(open: open) }
+        if chip.kind == .day || chip.kind == .deadline {
+            let deadline = chip.kind == .deadline
+            let anchor = deadline ? NXNewTaskCard.deadlineAnchor : NXNewTaskCard.dayAnchor
+            let open = env.workbench.datePanel?.anchor == anchor
+            Button { env.workbench.openNewTaskDatePanel(deadline: deadline) } label: { pill(open: open) }
                 .buttonStyle(NXPressable(open ? .lift : .dim))
                 .fixedSize()
-                .modifier(NXDatePanelAnchorReport(anchor: NXNewTaskCard.dayAnchor))
-                .help("Change date")
-                .accessibilityLabel("Date: \(chip.label)")
+                .modifier(NXDatePanelAnchorReport(anchor: anchor))
+                .help(deadline ? "Change the deadline" : "Change date")
+                .accessibilityLabel(spoken)
         } else {
             pill(open: false)
                 .accessibilityElement(children: .ignore)
@@ -930,7 +935,7 @@ private struct NXNewTaskChip: View {
             if let list = library.list(id) { NXListIcon(list: list, size: 13) }
         case .label: Image(systemName: "number").font(.system(size: NXGlyph.chip, weight: .medium))
         case .repeatRule: Image(systemName: "repeat").font(.system(size: NXGlyph.chip, weight: .medium))
-        case .deadline: Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
+        case .deadline: EmptyView()
         case .estimate: Image(systemName: "hourglass").font(.system(size: NXGlyph.chip, weight: .medium))
         }
     }

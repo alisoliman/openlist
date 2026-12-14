@@ -501,7 +501,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             }
             .accessibilityElement(children: .combine)
             if snapshot.isFlagged || snapshot.priority != .none {
-                Image(systemName: "flag.fill").font(.system(size: NXType.callout)).foregroundStyle(NX.deadline)
+                Image(systemName: "flag.fill").font(.system(size: NXType.callout)).foregroundStyle(NX.ink)
                     .accessibilityLabel("Flagged")
             }
             ForEach(snapshot.labels, id: \.self) { Text("#\($0)") }

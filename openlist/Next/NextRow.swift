@@ -204,7 +204,9 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
                     // A change pops every chip but the subtask count and done time; a new
                     // row pops all but those and its list and star.
                     let pops = chip.pops.plays(fresh: fresh, changed: freshChip)
-                    if chip.schedules {
+                    if chip.id == "deadline" {
+                        NXRowDeadline(task: task, now: options.now ?? .now, pill: true)
+                    } else if chip.schedules {
                         NXScheduleChip(task: task, chip: chip, fresh: pops)
                     } else {
                         NXChip(chip: chip, fresh: pops)
@@ -675,7 +677,7 @@ struct NXScheduleChip: View {
         .buttonStyle(NXPressStyle())
         .onHover { hovering = $0 }
         .help(chip.help.map { "\($0). Change the date (D)" } ?? "Change the date (D)")
-        .accessibilityLabel(chip.spoken ?? "Due \(chip.label)")
+        .accessibilityLabel(chip.spoken ?? "Date: \(chip.label)")
         .accessibilityHint("Changes the date")
         .modifier(NXDatePanelAnchorReport(anchor: anchor))
     }
@@ -695,6 +697,45 @@ struct NXDatePanelAnchorReport: ViewModifier {
                     if workbench.datePanelAnchor != frame { workbench.datePanelAnchor = frame }
                 }
             }
+        }
+    }
+}
+
+/// A deadline stays visible beside the tools, with its own date-panel anchor.
+struct NXRowDeadline: View {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
+    let task: Block
+    let now: Date
+    var pill = false
+
+    var body: some View {
+        if let day = task.deadline, !task.isCompleted {
+            let anchor = NXDatePanelAnchor.deadline(task.id)
+            let workbench = env.workbench
+            let open = workbench.datePanel?.anchor == anchor
+            let words = TaskDeadline.label(day, now: now)
+            Button {
+                if open { workbench.closeDatePanel(); return }
+                let ids = workbench.selection.contains(task.id) ? workbench.selectedVisibleIDs : [task.id]
+                workbench.openDatePanel(ids, anchor: anchor, hangsFromRow: false, deadline: true)
+            } label: {
+                Text(words)
+                    .font(.system(size: NXType.body))
+                    .monospacedDigit()
+                    .foregroundStyle(NX.deadline)
+                    .contentTransition(NXMotion.number(style))
+                    .animation(NXMotion.state(style), value: words)
+                    .padding(.horizontal, pill ? 10 : 0)
+                    .frame(height: pill ? 28 : 20)
+                    .background(pill || open ? NX.deadlineWash : .clear, in: Capsule())
+                    .contentShape(Rectangle())
+            }
+            .fixedSize()
+            .buttonStyle(NXPressable(.dim))
+            .help("Change the deadline")
+            .accessibilityHint("Changes the deadline")
+            .modifier(NXDatePanelAnchorReport(anchor: anchor))
         }
     }
 }
@@ -725,12 +766,15 @@ enum NXRowChips {
             chips.append(NXChipModel(id: "planned", label: minutes > 0 ? "\(minutes)m" : "Planned",
                                      icon: "calendar.badge.clock"))
         }
+        if !done, let deadline = task.deadline {
+            chips.append(NXChipModel(id: "deadline", label: TaskDeadline.label(deadline, now: now)))
+        }
         if !done, let due = due(task, now: now, dayInHeading: options.dayInHeading) {
             chips.append(due)
         }
         // The one flag, which an older library's priority reads as.
         if task.isFlagged, !options.starInHeading {
-            chips.append(NXChipModel(id: "star", label: "", icon: "flag.fill", tone: .amber, fill: true, pops: .onChange))
+            chips.append(NXChipModel(id: "star", label: "", icon: "flag.fill", tone: .accent, pops: .onChange))
         }
         // Snoozed, or deferred, to a day still ahead: when it's back.
         if !done, let until = task.deferredUntil, InboxPolicy.isSnoozed(task, now: now) {
@@ -742,47 +786,21 @@ enum NXRowChips {
         return chips
     }
 
-    /// A task's due chip, one for its day and time together, as the
-    /// phone's: "Fri 25", "Fri 25, 18:00", "Today", or a time today alone
-    /// ("Today, 18:00" where `namesToday`, as the triage card has no rows
-    /// around it). A time wears the clock and a day the calendar (the bell
-    /// is a reminder's); an earlier day is late, "3d late" in red as the
-    /// phone says it, and a time today never is. With `dayInHeading` the day is the group's heading's: only
-    /// a time shows, or no chip.
-    static func due(_ task: Block, now: Date, dayInHeading: Bool = false, namesToday: Bool = false) -> NXChipModel? {
+    /// A plan in secondary ink, even on an earlier day. Today or a day
+    /// already named by the heading needs only the time.
+    static func due(_ task: Block, now: Date, dayInHeading: Bool = false) -> NXChipModel? {
         guard let due = task.dueDate else { return nil }
         let offset = NXFormat.dayOffset(due, now: now)
-        let timed = task.includesTime
-        let label: String
-        if dayInHeading {
-            guard timed else { return nil }
-            label = NXFormat.clock(due)
-        } else if let late = NXFormat.late(due, now: now) {
-            label = late
-        } else if offset == 0, timed, !namesToday {
-            label = NXFormat.clock(due)
-        } else {
-            label = NXFormat.dueLabel(due, now: now) + (timed ? ", \(NXFormat.clock(due))" : "")
-        }
-        var chip = NXChipModel(id: "due", label: label,
-                               icon: offset < 0 ? "exclamationmark.circle.fill" : timed ? "clock" : "calendar",
-                               tone: offset < 0 ? .over : offset == 0 ? .accent : .neutral, fill: offset < 0,
-                               schedules: true)
-        // A late chip says how late, as the phone's; the day it was due is
-        // under the pointer and in what VoiceOver reads.
-        if offset < 0, !dayInHeading, let spoken = NXFormat.spokenLate(due, now: now) {
-            let day = NXFormat.dueLabel(due, now: now) + (timed ? ", \(NXFormat.clock(due))" : "")
-            chip.help = "Due \(day)"
-            chip.spoken = "Due \(day), \(spoken)"
-        }
-        return chip
+        if dayInHeading, offset >= 0, !task.includesTime { return nil }
+        let timeOnly = task.includesTime && (offset == 0 || (dayInHeading && offset > 0))
+        return NXChipModel(id: "due", label: timeOnly ? NXFormat.clock(due) : task.when.label(now: now),
+                           icon: task.includesTime ? "clock" : "calendar", tone: .accent, schedules: true)
     }
 
-    /// The order a row keeps its chips in when it can't show them all:
-    /// when it's due or was done, its list and flag, then the rest as they
-    /// come.
+    /// Keep a deadline before any other chip.
     private static func rank(_ chip: NXChipModel) -> Int {
         switch chip.id {
+        case "deadline": -1
         case "due", "done", "snoozed": 0
         case "list": 1
         case "star": 3

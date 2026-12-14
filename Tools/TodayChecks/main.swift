@@ -40,8 +40,6 @@ check(TaskWhen.evening(of: at(2026, 9, 23)).label(now: wednesday) == "Tonight", 
 check(TaskWhen.day(at(2026, 9, 25), hour: 15).label(now: wednesday) == "Fri 25 · 15:00", "and a day with its time")
 check(TaskDeadline.label(at(2026, 9, 23), now: wednesday) == "Due today" && TaskDeadline.label(at(2026, 9, 25), now: wednesday) == "Due Fri",
       "a deadline's words")
-check(NXTodayRow.deadlineDay("Due today") == "Today" && NXTodayRow.deadlineDay("Due Fri") == "Fri"
-      && NXTodayRow.deadlineDay("Due 14 Dec") == "14 Dec", "Today's rows name only the day beside the flag: ⚑ Today (MacTodayDark)")
 
 // MARK: - The app
 
@@ -152,6 +150,15 @@ check(today.drawnIDs(groups: groups, foldOpen: false, allDone: false) == drawnGr
 check(today.drawnIDs(groups: groups, foldOpen: true, allDone: false) == drawnGrouped + today.fold.map(\.id),
       "and the open fold after them")
 check(today.late == [late.id], "Task ▸ Move Late Tasks to Today moves the late ones")
+
+check(NXRowChips.due(late, now: now)?.label == late.when.label(now: now), "a past plan names its day")
+late.deadline = now
+let chips = NXRowChips.chips(for: late, options: NXRowOptions(), library: library(), workbench: workbench)
+check(NXRowChips.capped(chips, to: 1).first?.id == "deadline", "a deadline survives a narrow row")
+workbench.openDatePanel([late.id], anchor: NXDatePanelAnchor.deadline(late.id), hangsFromRow: false, deadline: true)
+check(workbench.datePanel?.picksDeadline == true, "the deadline chip edits Deadline")
+workbench.closeDatePanel()
+late.deadline = nil
 
 // MARK: - The flag
 

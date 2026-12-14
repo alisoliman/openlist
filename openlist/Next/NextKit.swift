@@ -7,13 +7,9 @@ import SwiftUI
 
 // MARK: - Chips
 
-/// The tint families a chip can use. Chips at rest are the ink's warm
-/// grey: `accent` is the stronger grey of a chip that matters now, like a
-/// date due today, and a label wears its colour only as a dot. A list's chip
-/// wears its list's colour, as the phone's do. Red, green and amber keep
-/// their hues, as they mean overdue, done and priority.
+/// The ink's greys and list colours used by row chips.
 enum NXTone: Equatable {
-    case neutral, accent, over, green, amber
+    case neutral, accent, green
     case label(Color)
     /// A place's colour, its words on its wash, as the phone's capture sheet
     /// colours what it read: a date in Today's gold, an estimate in Work's.
@@ -47,11 +43,11 @@ struct NXChipModel: Identifiable {
     var spoken: String?
 
     /// The chip in words, for a "+N" chip that folds it: "Flagged",
-    /// "Due Fri 25", a list's or label's name.
+    /// "Date: Fri 25", a list's or label's name.
     var spokenName: String {
         switch id {
         case "star": "Flagged"
-        case "due": spoken ?? "Due \(label)"
+        case "due": spoken ?? "Date: \(label)"
         case "planned": "Planned \(label)"
         default: spoken ?? label
         }
@@ -168,11 +164,7 @@ struct NXChip: View {
         return switch chip.tone {
         case .neutral, .label: (NX.textTertiary, NX.ink(0.05))
         case .accent: (NX.textSecondary, NX.ink(0.05))
-        // Late: red words and symbol on the chips' neutral fill, as the
-        // phone's late chip, never a red slab.
-        case .over: (NX.redText, NX.ink(0.05))
         case .green: (NX.greenText, NX.green.opacity(0.14))
-        case .amber: (NX.amberText, NX.amber.opacity(0.18))
         case let .place(text, wash): (text, wash)
         }
     }
