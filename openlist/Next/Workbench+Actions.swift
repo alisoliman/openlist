@@ -896,7 +896,7 @@ extension Workbench {
     func deleteLabel(_ label: TaskLabel) {
         document?.commitLine()
         let text = "Deleted #\(label.name)"
-        if navigator.route == .label(label.id) { navigator.replace(with: .tasks) }
+        if navigator.route == .label(label.id) { navigator.replace(with: .today) }
         guard let deleted = store.deleteLabel(label) else { return }
         let taken = LabelDeletion(deleted)
         snap(text, icon: "tag.slash", tone: .red, ids: Array(deleted.positions.keys), undo: { workbench in
@@ -906,7 +906,7 @@ extension Workbench {
         }, redo: { workbench in
             // Deleted again meanwhile, it's gone already.
             guard let label = workbench.store.label(id: taken.labelID) else { return true }
-            if workbench.navigator.route == .label(label.id) { workbench.navigator.replace(with: .tasks) }
+            if workbench.navigator.route == .label(label.id) { workbench.navigator.replace(with: .today) }
             guard let deleted = workbench.store.deleteLabel(label) else { return false }
             taken.deleted = deleted
             return true
@@ -953,7 +953,7 @@ extension Workbench {
         snap("Created #\(label.name)", icon: "tag", tone: .accent, ids: [label.id], undo: { workbench in
             // Deleted meanwhile, it's gone already.
             guard let label = workbench.store.label(id: created.labelID) else { return true }
-            if workbench.navigator.route == .label(label.id) { workbench.navigator.replace(with: .tasks) }
+            if workbench.navigator.route == .label(label.id) { workbench.navigator.replace(with: .today) }
             guard let deleted = workbench.store.deleteLabel(label) else { return false }
             created.deleted = deleted
             return true
@@ -1510,14 +1510,14 @@ extension Workbench {
         // when Openlist quit comes back paused.
         if awaitsLaunchNotice, let notice {
             awaitsLaunchNotice = false
-            if last.taskID == nil, !calendar.isWorkPanelPresented, calendar.resumableTask != nil {
+            if last.taskID == nil, calendar.resumableTask != nil {
                 showPauseTray(notice)
                 return
             }
         }
-        // The Work panel shows its own notice. The calendar's notice stays set:
-        // the panel and the toolbar's VoiceOver announcement read it too.
-        guard let running = last.taskID, !calendar.isWorkPanelPresented,
+        // The calendar's notice stays set: the window's VoiceOver
+        // announcement reads it too.
+        guard let running = last.taskID,
               let task = calendar.resumableTask, task.id == running, let notice else { return }
         // Told again when you come back to the Mac: a lock or sleep pauses work
         // just as you leave, while the tray is still up.
@@ -1540,7 +1540,6 @@ extension Workbench {
             away.returnedAt = now
             awayPause = away
         }
-        guard !calendar.isWorkPanelPresented else { return }
         showPauseTray(away.text)
     }
 

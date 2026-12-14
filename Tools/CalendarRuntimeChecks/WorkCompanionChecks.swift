@@ -17,9 +17,6 @@ func checkWorkCompanion() throws {
     planner.bootstrap(now: date(), monitorsEnabled: false)
     let reference = WorkTaskReference(first)
     check(!planner.workNotificationsEnabled, "background suggestions require opt-in")
-    check(!planner.isWorkPanelPresented, "a ready suggestion never opens a popover automatically")
-    planner.showWork(now: date())
-    check(planner.workSelection == reference, "opening Work selects the currently planned occurrence")
     let anchors = planner.plan.blocks.map(\.start)
     let secondSlot = planner.plan.blocks.first { $0.taskID == second.id }!
     check(planner.moveOverlaps(secondSlot, to: date()).isEmpty && planner.plan.blocks.map(\.start) == anchors && fixture.placements().isEmpty,
@@ -27,7 +24,6 @@ func checkWorkCompanion() throws {
     planner.quietWork(reference, now: date())
     check(planner.startNudge == nil && planner.plan.blocks.map(\.start) == anchors, "Later quiets the suggestion without moving the plan")
     planner.tick(now: date(14, 9, 5), checkClockGap: false)
-    check(planner.workSelection == reference, "replanning never swaps the open panel's action target")
     check(planner.startNudge?.taskID != first.id, "a missed-start replan cannot bypass occurrence-based quieting")
     let restored = CalendarCoordinator(store: fixture, defaults: preferences, externalCalendars: source)
     restored.bootstrap(now: date(14, 9, 6), monitorsEnabled: false)

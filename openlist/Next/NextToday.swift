@@ -213,8 +213,7 @@ struct NXTodayView: View {
                 // folded away and the keys leave them be until it opens.
                 let allDone = model.isAllDone && workbench.shownNewTask == nil
                 NXPageScroll(rowIDs: model.drawnIDs(groups: workbench.groupsTodayByList ? model.byList(library) : nil,
-                                                    foldOpen: workbench.todayShowsDone, allDone: allDone),
-                             titleDepth: NXTodayTitle.depth) {
+                                                    foldOpen: workbench.todayShowsDone, allDone: allDone)) {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                         // The + (⌘N) on the title's line at the right (MacNewTask).
@@ -293,9 +292,6 @@ private struct NXTodayTitle: View {
     /// The header's top, 80pt down the window: MacTodayDark's and
     /// MacNewTask's 44pt over the page's 20 and the window's 16.
     static let top: CGFloat = NXShellMetrics.inset + 20 + 44
-    /// How far the page scrolls before the title has gone under the
-    /// toolbar: a page's 64, and the way further down it sits.
-    static let depth: CGFloat = 64 + top - NXShellMetrics.pageTop
     /// SwiftUI's line over the design's 42pt box: half the difference, which
     /// the page's top margin takes up.
     static let offset = (NXType.pageTitle * 1.05 - NX.lineHeight(NXType.pageTitle)) / 2

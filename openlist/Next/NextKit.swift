@@ -174,16 +174,6 @@ struct NXChip: View {
 
 // MARK: - A list's tile
 
-/// A list's emoji on its tile, wherever one sits on a tile (its card in
-/// Lists, its page's header): a neutral well (`NX.tile`), never a tint of the
-/// list's colour, so the emoji is
-/// the only colour on it and the tile reads on a card and on the page, in
-/// light, dark and Increase Contrast. The list's colour stays on its
-/// progress fill and its dot.
-enum NXListTile {
-    static var fill: Color { NX.tile }
-}
-
 // MARK: - Keys & small controls
 
 /// A monospaced key hint such as `N`, `⌘K` or `↩`.
@@ -385,169 +375,35 @@ extension View {
 
 // MARK: - Screen header
 
-/// A screen title renamed in place, like a list's: a click on it starts,
-/// Return or clicking away commits, Esc cancels.
-struct NXTitleRename {
-    var isEditing: Binding<Bool>
-    /// What the field starts from, all selected: the title as stored, or
-    /// nothing for a title still to be given.
-    var value: String
-    var placeholder: String
-    var commit: (String) -> Void
-}
-
-struct NXScreenHeader<Trailing: View>: View {
-    @Environment(\.nextStyle) private var style
-    enum Tile { case icon(String), list(TaskList) }
+/// Settings' header, the last page with a tile: a quiet tile with its
+/// symbol, the title and a line under it. Every other page draws the bare
+/// 2030 title (`NXBarePageHeader`).
+struct NXScreenHeader: View {
+    enum Tile { case icon(String) }
     let tile: Tile
-    /// An icon tile's symbol: its place's colour (`place`), or grey; a
-    /// label's screen gives its label's.
-    var color: Color = NX.ink(0.6)
-    /// The place the screen is, whose colour its tile wears as the sidebar's
-    /// row does: the symbol in its words' tone on its wash.
-    var place: NXPlaceColor?
     let title: String
     let subtitle: String
-    var progress: (done: Int, total: Int)?
-    /// Makes the title editable in place.
-    var rename: NXTitleRename?
-    /// Makes a list's tile open its Icon & Colour.
-    var appearance: Binding<Bool>?
-    @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        NXHeaderFlow(gap: 12) {
-            HStack(alignment: .center, spacing: 12) {
-                if case let .list(list) = tile, let appearance {
-                    ListAppearanceTile(list: list, isPresented: appearance) { tileView }
-                } else {
-                    tileView
-                }
-
-                VStack(alignment: .leading, spacing: 5) {
-                    if let rename {
-                        NXHeaderTitleField(title: title, rename: rename)
-                    } else {
-                        NXHeaderTitle(text: title)
-                    }
-                    // Wraps, as the design's, rather than cut off in a narrow window.
-                    // Its 12px/1.2 line box over SwiftUI's line.
-                    Text(subtitle)
-                        .font(.system(size: NXType.callout, weight: .medium))
-                        .foregroundStyle(NX.textTertiary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .contentTransition(NXMotion.number(style))
-                        .padding(.vertical, (NXType.callout * 1.2 - NX.lineHeight(NXType.callout)) / 2)
+        HStack(alignment: .center, spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous).fill(NX.ink(0.05))
+                if case let .icon(name) = tile {
+                    Image(systemName: name).font(.system(size: NXGlyph.tile, weight: .semibold)).foregroundStyle(NX.ink(0.6))
                 }
             }
-            if let progress, progress.total > 0 {
-                NXProgress(done: progress.done, total: progress.total, color: listMark)
-            }
-            trailing()
-        }
-    }
-
-    /// A list's progress in its own colour, as its card in Lists draws it.
-    private var listMark: Color? {
-        if case let .list(list) = tile { return NXListTone.text(list.nxHex) }
-        return nil
-    }
-
-    /// Its place's wash, or a list's neutral tile (`NXListTile.fill`), or
-    /// the ink's grey.
-    private var tileFill: Color {
-        if let place { return place.wash }
-        if case .list = tile { return NXListTile.fill }
-        return NX.ink(0.05)
-    }
-
-    private var tileView: some View {
-        ZStack {
-            // A quiet tile: a grey symbol, or a list's own glyph.
-            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(tileFill)
-            switch tile {
-            case let .icon(name):
-                Image(systemName: name).font(.system(size: NXGlyph.tile, weight: .semibold)).foregroundStyle(place?.text ?? color)
-            case let .list(list):
-                // Large enough that an emoji drawn small in its own box,
-                // like 🗻, still fills the tile as 🌱 does.
-                NXListGlyph(list: list, size: 26)
+            .frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 5) {
+                NXHeaderTitle(text: title)
+                // Wraps, as the design's, rather than cut off in a narrow window.
+                // Its 12px/1.2 line box over SwiftUI's line.
+                Text(subtitle)
+                    .font(.system(size: NXType.callout, weight: .medium))
+                    .foregroundStyle(NX.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, (NXType.callout * 1.2 - NX.lineHeight(NXType.callout)) / 2)
             }
         }
-        .frame(width: 44, height: 44)
-    }
-}
-
-/// The design's header row, which wraps: the tile and title lead, and the
-/// progress and any controls sit on the same line's trailing edge, the flex
-/// spacer's two gaps from the title at least. When they don't all fit beside
-/// the title, they flow onto lines of their own below it, from the leading
-/// edge, one gap apart and one gap down, and the title takes the whole width.
-private struct NXHeaderFlow: Layout {
-    var gap: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        arrange(width: proposal.width, subviews: subviews).size
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for placement in arrange(width: bounds.width, subviews: subviews).placements {
-            subviews[placement.index].place(at: CGPoint(x: bounds.minX + placement.origin.x, y: bounds.minY + placement.origin.y),
-                                            proposal: ProposedViewSize(placement.size))
-        }
-    }
-
-    private struct Placement { var index: Int; var origin: CGPoint; var size: CGSize }
-
-    private func arrange(width proposed: CGFloat?, subviews: Subviews) -> (placements: [Placement], size: CGSize) {
-        guard let lead = subviews.first else { return ([], .zero) }
-        let trail = Array(subviews.indices.dropFirst())
-        let ideals = trail.map { subviews[$0].sizeThatFits(.unspecified) }
-        let trailWidth = ideals.reduce(0) { $0 + $1.width } + gap * CGFloat(max(0, ideals.count - 1))
-        let oneLine = lead.sizeThatFits(.unspecified).width + (trail.isEmpty ? 0 : 2 * gap + trailWidth)
-        let width = proposed.flatMap { $0.isFinite ? $0 : nil } ?? oneLine
-
-        if trail.isEmpty || oneLine <= width {
-            // One line: what trails ends at the trailing edge, and the title
-            // has all that's left, as a title being renamed fills it.
-            let leadWidth = trail.isEmpty ? width : width - 2 * gap - trailWidth
-            let leadSize = lead.sizeThatFits(ProposedViewSize(width: leadWidth, height: nil))
-            let height = max(leadSize.height, ideals.map(\.height).max() ?? 0)
-            var placements = [Placement(index: 0, origin: CGPoint(x: 0, y: (height - leadSize.height) / 2), size: leadSize)]
-            var x = width - trailWidth
-            for (index, size) in zip(trail, ideals) {
-                placements.append(Placement(index: index, origin: CGPoint(x: x, y: (height - size.height) / 2), size: size))
-                x += size.width + gap
-            }
-            return (placements, CGSize(width: width, height: height))
-        }
-
-        let leadSize = lead.sizeThatFits(ProposedViewSize(width: width, height: nil))
-        var placements = [Placement(index: 0, origin: .zero, size: leadSize)]
-        var y = leadSize.height + gap
-        var line: [(index: Int, size: CGSize)] = []
-        var x: CGFloat = 0
-        func endLine() {
-            let height = line.map(\.size.height).max() ?? 0
-            var left: CGFloat = 0
-            for item in line {
-                placements.append(Placement(index: item.index, origin: CGPoint(x: left, y: y + (height - item.size.height) / 2),
-                                            size: item.size))
-                left += item.size.width + gap
-            }
-            y += height + gap
-            line = []
-            x = 0
-        }
-        for (index, ideal) in zip(trail, ideals) {
-            // No wider than the header, so the progress can drop its count.
-            let size = ideal.width > width ? subviews[index].sizeThatFits(ProposedViewSize(width: width, height: nil)) : ideal
-            if !line.isEmpty, x + size.width > width { endLine() }
-            line.append((index, size))
-            x += size.width + gap
-        }
-        endLine()
-        return (placements, CGSize(width: width, height: y - gap))
     }
 }
 
@@ -565,113 +421,13 @@ struct NXHeaderTitle: View {
     }
 }
 
-/// The header title's face, shared by the title and the field renaming it.
+/// The header title's face.
 private struct NXHeaderTitleType: ViewModifier {
     func body(content: Content) -> some View {
         content
             .font(.system(size: NXType.screenTitle, weight: .medium))
             .kerning(-1.056)
             .foregroundStyle(NX.ink)
-    }
-}
-
-/// The header's title renamed in place. The field sits on the title's own
-/// line box, which keeps laying out what's typed, so the header keeps its
-/// metrics while the title is written.
-private struct NXHeaderTitleField: View {
-    let title: String
-    let rename: NXTitleRename
-    @State private var draft = ""
-    @State private var selection: TextSelection?
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        if rename.isEditing.wrappedValue {
-            NXHeaderTitle(text: draft.isEmpty ? rename.placeholder : draft)
-                .opacity(0)
-                // The field over it is what VoiceOver reads.
-                .accessibilityHidden(true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .overlay(alignment: .leading) {
-                    TextField(rename.placeholder, text: $draft, selection: $selection, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .modifier(NXHeaderTitleType())
-                        .lineLimit(1...2)
-                        .focused($focused)
-                        .onSubmit(commit)
-                        .onExitCommand { rename.isEditing.wrappedValue = false }
-                        .accessibilityLabel("Title")
-                }
-                .onAppear {
-                    draft = rename.value
-                    selection = TextSelection(range: draft.startIndex..<draft.endIndex)
-                    // Once the field is on screen, or the focus can miss it.
-                    DispatchQueue.main.async { focused = true }
-                }
-                .onChange(of: focused) { _, now in if !now { commit() } }
-        } else {
-            NXHeaderTitle(text: title)
-                .contentShape(Rectangle())
-                .onTapGesture { rename.isEditing.wrappedValue = true }
-                .pointerStyle(.horizontalText)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction(named: "Rename") { rename.isEditing.wrappedValue = true }
-        }
-    }
-
-    /// Return or clicking away: a name that isn't empty, and has changed, is
-    /// kept, on one line, as a paste's or ⌥↩'s breaks become spaces.
-    private func commit() {
-        guard rename.isEditing.wrappedValue else { return }
-        rename.isEditing.wrappedValue = false
-        let name = BlockNSTextView.joiningLines(NSAttributedString(string: draft)).string
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if !name.isEmpty, name != rename.value { rename.commit(name) }
-    }
-}
-
-extension NXScreenHeader where Trailing == EmptyView {
-    init(tile: Tile, color: Color = NX.ink(0.6), place: NXPlaceColor? = nil, title: String, subtitle: String,
-         progress: (done: Int, total: Int)? = nil) {
-        self.init(tile: tile, color: color, place: place, title: title, subtitle: subtitle, progress: progress) { EmptyView() }
-    }
-}
-
-struct NXProgress: View {
-    @Environment(\.nextStyle) private var style
-    let done: Int
-    let total: Int
-    /// The bar's colour, a list's own on its page; the accent otherwise.
-    var color: Color?
-
-    var body: some View {
-        // Wrapped under the title and still too narrow, it drops the count, then the bar.
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) {
-                Text("\(done) of \(total) done")
-                    .font(.system(size: NXType.caption, weight: .medium))
-                    .foregroundStyle(NX.textTertiary)
-                    .monospacedDigit()
-                    .contentTransition(NXMotion.number(style))
-                    .fixedSize()
-                bar
-            }
-            bar
-            Color.clear.frame(width: 0, height: 4)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(done) of \(total) done")
-    }
-
-    private var bar: some View {
-        let fraction = total > 0 ? Double(done) / Double(total) : 0
-        return ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: 3).fill(NX.track)
-            RoundedRectangle(cornerRadius: 3).fill(fraction >= 1 ? NX.green : color ?? style.accentMark)
-                .frame(width: 110 * fraction)
-        }
-        .frame(width: 110, height: 4)
-        .animation(.linear(duration: style.ms(400) / 1000), value: fraction)
     }
 }
 
@@ -731,4 +487,59 @@ struct NXSegmented<Value: Hashable>: View {
 enum NXModifiers {
     static var command: Bool { NSEvent.modifierFlags.contains(.command) }
     static var shift: Bool { NSEvent.modifierFlags.contains(.shift) }
+}
+
+// MARK: - Flow
+
+/// Left-to-right wrapping layout for pills.
+struct NXFlow: Layout {
+    var spacing: CGFloat = 6
+    /// Where shorter views sit in a row of taller ones.
+    var alignment: VerticalAlignment = .top
+    /// The design's `flex:1` spacer before a final view: the last view sits on the
+    /// trailing edge of whichever line it wraps onto.
+    var pinsLastToTrailing = false
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+        let width = rows.map { $0.width }.max() ?? 0
+        let height = rows.reduce(0) { $0 + $1.height } + CGFloat(max(0, rows.count - 1)) * spacing
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for index in row.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                let inset = alignment == .center ? (row.height - size.height) / 2
+                    : alignment == .bottom ? row.height - size.height : 0
+                if pinsLastToTrailing, index == subviews.indices.last { x = bounds.maxX - size.width }
+                subviews[index].place(at: CGPoint(x: x, y: y + inset), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Row { var indices: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = []
+        var row = Row()
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let needed = row.indices.isEmpty ? size.width : row.width + spacing + size.width
+            if needed > width, !row.indices.isEmpty {
+                rows.append(row)
+                row = Row()
+            }
+            row.width = row.indices.isEmpty ? size.width : row.width + spacing + size.width
+            row.height = max(row.height, size.height)
+            row.indices.append(index)
+        }
+        if !row.indices.isEmpty { rows.append(row) }
+        return rows
+    }
 }

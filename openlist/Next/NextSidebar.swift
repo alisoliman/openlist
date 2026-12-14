@@ -155,10 +155,9 @@ struct NextSidebar: View {
 
     // MARK: Nav
 
-    private static let placeKeys: [AppRoute: String] = [.today: "⌘1", .calendar: "⌘2", .inbox: "⌘3", .lists: "⌘4"]
-
+    /// A place's ⌘-number, shown while Command is held.
     @ViewBuilder private func placeKey(_ route: AppRoute) -> some View {
-        if let key = Self.placeKeys[route] { NXToolKey(key) }
+        if route.commandNumber != nil { NXToolKey(route.commandKey) }
     }
 
     struct NavItem {
@@ -166,14 +165,13 @@ struct NextSidebar: View {
         var icon: String
         var label: String
         /// Its View menu key and G chord, which the row names under the pointer.
-        var keys: String
+        var keys: String { route.keysHelp }
 
         /// Today and Calendar: the 2030 sidebar's places. Lists are below,
-        /// the Inbox first; Work, Tasks and Activity stay on the View menu,
-        /// their keys and the palette.
+        /// the Inbox first; Activity stays on the View menu, its keys and ⌘K.
         static let all: [NavItem] = [
-            NavItem(route: .today, icon: "", label: "Today", keys: "G then T"),
-            NavItem(route: .calendar, icon: "calendar", label: "Calendar", keys: "G then C"),
+            NavItem(route: .today, icon: "", label: "Today"),
+            NavItem(route: .calendar, icon: "calendar", label: "Calendar"),
         ]
     }
 
@@ -198,7 +196,7 @@ struct NextSidebar: View {
         // on the app's clock.
         let progress = today ? NXTodayProgress.of(library.tasks, workbench: workbench, now: now) : (done: 0, total: 0)
         let fraction = progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
-        return NXSidebarRow(on: on, pulsing: false, title: item.label, help: "\(item.label) · \(Self.placeKeys[item.route] ?? "") or \(item.keys)",
+        return NXSidebarRow(on: on, pulsing: false, title: item.label, help: "\(item.label) · \(item.keys)",
                             value: today ? "\(Int((fraction * 100).rounded()))% done" : "") {
             Group {
                 if today {
@@ -209,7 +207,7 @@ struct NextSidebar: View {
                         .contentShape(Circle())
                         .highPriorityGesture(TapGesture().onEnded { workbench.go(.activity) })
                         .padding(-6)
-                        .help("Activity  ⌘7")
+                        .help("Activity · \(AppRoute.activity.keysHelp)")
                 } else {
                     Image(systemName: item.icon).font(.system(size: NXGlyph.row))
                         .foregroundStyle(NX.textSecondary)
@@ -240,10 +238,17 @@ struct NextSidebar: View {
     private var listsBlock: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack {
-                Text("Lists")
-                    .font(.system(size: NXType.callout, weight: .semibold))
-                    .foregroundStyle(NX.textSecondary)
-                    .accessibilityAddTraits(.isHeader)
+                // Opens the Lists page, where every list is, the unpinned too.
+                Button { workbench.go(.lists) } label: {
+                    Text("Lists")
+                        .font(.system(size: NXType.callout, weight: .semibold))
+                        .contentShape(Rectangle())
+                }
+                // The word goes to the ink under the pointer, and on the page.
+                .buttonStyle(NXHoverButtonStyle(hover: .clear, padding: EdgeInsets(),
+                                                foreground: route == .lists ? NX.ink : NX.textSecondary, hoverForeground: NX.ink))
+                .help("Lists · \(AppRoute.lists.keysHelp)")
+                .accessibilityAddTraits(.isHeader)
                 Spacer()
                 placeKey(.lists)
                 Button { workbench.createList() } label: {
@@ -286,7 +291,7 @@ struct NextSidebar: View {
         // Meetings' notes waiting to be filed count with the captures.
         let count = library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count
         let row = NXSidebarRow(on: on, pulsing: pulsing, target: inbox.map { isDropTarget($0.id) } ?? false,
-                               title: "Inbox", help: "Inbox · \(Self.placeKeys[.inbox] ?? "") or G then I",
+                               title: "Inbox", help: "Inbox · \(AppRoute.inbox.keysHelp)",
                                value: count > 0 ? "\(count) to file" : "") {
             Image(systemName: "tray").font(.system(size: NXGlyph.row))
                 .foregroundStyle(NX.textSecondary)

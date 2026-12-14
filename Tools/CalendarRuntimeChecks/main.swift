@@ -957,7 +957,6 @@ func checkSchedulingNudges() throws {
         fixtureStore.toggleCompletion(picked, now: date(14, 11, 1))
         planner.storeDidChange(now: date(14, 11, 1))
         check(carried(date(14, 11, 1)) && placed.selectedForDay == nil, "a material replan keeps it in the plan, still unpicked")
-        check(planner.suggestedWork(now: date(14, 11, 1))?.id == placed.id, "the Work panel suggests it once nothing comes before it")
     }
 }
 try checkSchedulingNudges()

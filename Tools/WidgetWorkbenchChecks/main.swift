@@ -98,7 +98,6 @@ check(porch.isCompleted && recycling.trashID != nil, "fixture: the window's chan
 
 let report = task("Write the report")
 check(processor.apply(tap(.startWork, report)) && coordinator.activeSession?.taskID == report.id, "Start records work on the task")
-check(!coordinator.isWorkPanelPresented, "without opening the Work panel")
 check(processor.apply(tap(.pauseWork, report)) && coordinator.activeSession == nil && workbench.workTask?.id == report.id
       && workbench.isWorkPaused, "Pause pauses the work in hand")
 check(processor.apply(tap(.resumeWork, report)) && coordinator.activeSession?.taskID == report.id && !workbench.isWorkPaused,

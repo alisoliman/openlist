@@ -16,8 +16,8 @@ import UniformTypeIdentifiers
 /// Completed Tasks, Icon & Colour, Description, Cover), after the list's
 /// presentation and hours. The Inbox, in the sidebar, has those a system
 /// list can: its presentation, hours, link, share, copy and export. The
-/// menu bar's List menu has the page's, for the list on show; the page
-/// draws no toolbar of its own (owner, 2026-12-10).
+/// menu bar's List menu has the page's, for the list on show, as the
+/// page's ⋯ does (MacList).
 struct NXListMenu<Options: View>: View {
     enum Surface { case sidebar, gallery, page, childRow }
 

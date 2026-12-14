@@ -191,8 +191,7 @@ struct NXPanelTitle: View {
     }
 }
 
-/// A text field on a faint fill, with an optional leading symbol, like the
-/// Tasks screen's title filter. The plain field has no focus ring, so the
+/// A text field on a faint fill, with an optional leading symbol. The plain field has no focus ring, so the
 /// border darkens to the focus ring while it has focus.
 struct NXPanelField<Field: View>: View {
     @Environment(\.nextStyle) private var style

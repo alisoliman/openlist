@@ -1151,7 +1151,6 @@ enum NXDocumentEditing {
     @MainActor
     static func leaveFields(_ workbench: Workbench) {
         workbench.focusID = nil
-        workbench.tasksQueryFocused = false
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
 }

@@ -157,7 +157,6 @@ check(!processor.apply(WidgetCommand(action: .reopen, taskID: plumber.id), now: 
 
 check(apply(.startWork, okrs, now: now) && coordinator.activeSession?.taskID == okrs.id,
       "Start records work on the task")
-check(!coordinator.isWorkPanelPresented, "Start never opens the Work panel")
 check(!apply(.startWork, notes, now: date(23, 10, 5)) && coordinator.activeSession?.taskID == okrs.id,
       "Start while other work runs is ignored: a widget never switches what you are recording")
 check(!apply(.startWork, okrs, occurrence: UUID(), now: date(23, 10, 5)), "Start for another occurrence is ignored")
@@ -267,7 +266,6 @@ check(apply(.complete, watering, at: date(23, 23), now: date(24, 2)) && watering
 let late = task("Plan the weekend")
 check(apply(.startWork, late, now: date(23, 22)) && coordinator.activeSession?.taskID == late.id,
       "Start outside the list's hours records, as Start in the app does")
-check(!coordinator.isWorkPanelPresented, "without opening the Work panel")
 check(apply(.pauseWork, late, now: date(23, 22, 5)) && apply(.finishWork, late, now: date(23, 22, 6)), "fixture: and finishes")
 
 // MARK: - The queue
@@ -426,11 +424,10 @@ check(navigator.route == .inbox && unavailable == 1, "a missing list leaves the 
 
 
 navigator.isSearchOpen = true
-navigator.isCommandPaletteOpen = true
 open(.task(deposit.id))
 check(navigator.route == .list(home.id) && navigator.openTaskID == deposit.id && navigator.contentReveal?.taskID == deposit.id,
       "a task link opens its list and inspects the task, as an item link does")
-check(!navigator.isSearchOpen && !navigator.isCommandPaletteOpen, "closing search and the command palette first")
+check(!navigator.isSearchOpen, "closing ⌘K first")
 // A widget lists subtasks under folded parents and, with Show completed,
 // done tasks, which the page may be hiding: the link shows its path.
 let folder = task("Pack for Kyoto")

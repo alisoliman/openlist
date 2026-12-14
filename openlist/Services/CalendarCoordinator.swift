@@ -71,7 +71,6 @@ final class CalendarCoordinator {
     }
     private(set) var resumeTaskID: UUID?
     private(set) var resumeOccurrenceID: UUID?
-    var isWorkPanelPresented = false
     private(set) var workSelection: WorkTaskReference?
     private(set) var workCompletion: WorkCompletionSummary?
     private(set) var quietUntil: [String: Double] = [:]
@@ -1164,30 +1163,6 @@ final class CalendarCoordinator {
         return validWorkTask(WorkTaskReference(task))
     }
 
-    var selectedWorkTask: Block? { workSelection.flatMap(validWorkTask) }
-
-    func suggestedWork(now: Date = .now) -> Block? {
-        for block in plan.blocks where !block.isActive && block.end > now {
-            guard (quietUntil[block.occurrenceID.uuidString] ?? 0) <= now.timeIntervalSince1970,
-                  let task = store.block(id: block.taskID), task.occurrenceID == block.occurrenceID,
-                  validWorkTask(WorkTaskReference(task)) != nil else { continue }
-            return task
-        }
-        return nil
-    }
-
-    func showWork(now: Date = .now) {
-        selectCurrentWork(now: now)
-        isWorkPanelPresented = true
-    }
-
-    /// The work in hand, paused, or next on the plan, as Show Work and the
-    /// Work page open on it.
-    func selectCurrentWork(now: Date = .now) {
-        if let session = activeSession, let task = store.block(id: session.taskID) { workSelection = WorkTaskReference(task) }
-        else if let task = resumableTask { workSelection = WorkTaskReference(task) }
-        else if workCompletion == nil { workSelection = suggestedWork(now: now).map(WorkTaskReference.init) }
-    }
 
     func selectWork(_ reference: WorkTaskReference) {
         guard validWorkTask(reference) != nil else { return }
@@ -1196,17 +1171,15 @@ final class CalendarCoordinator {
         notice = nil
     }
 
-    /// Starts `reference` from the Work panel, a menu or a notification. Like
-    /// Start working anywhere, it replaces other running work straight away.
+    /// Starts `reference`, a task's occurrence. Like Start working
+    /// anywhere, it replaces other running work straight away.
     @discardableResult
     func requestWork(_ reference: WorkTaskReference, now: Date = .now) -> Bool {
         guard let task = validWorkTask(reference) else {
             notice = "This task occurrence is no longer available. Choose another task."
-            isWorkPanelPresented = true
             return false
         }
         selectWork(reference)
-        isWorkPanelPresented = true
         return start(task: task, now: now)
     }
 
@@ -1282,7 +1255,6 @@ final class CalendarCoordinator {
         if resumeTaskID != nil && resumableTask == nil { resumeTaskID = nil; resumeOccurrenceID = nil; persistResume() }
         if let reference = workSelection, validWorkTask(reference) == nil {
             workSelection = nil
-            if isWorkPanelPresented && workCompletion == nil { notice = "This task occurrence is no longer available. Choose another task." }
         }
     }
 

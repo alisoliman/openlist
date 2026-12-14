@@ -154,7 +154,6 @@ final class WidgetLinkRouter {
         }
         prepare()
         navigator.isSearchOpen = false
-        navigator.isCommandPaletteOpen = false
         navigator.reveal(request)
         activate()
     }

@@ -242,17 +242,10 @@ final class Workbench {
     }
     /// When `calendarAnchor` was last set.
     @ObservationIgnored private(set) var calendarAnchorSetAt = Date.now
-    var tasksStatus: TasksStatusFilter = .open
-    var tasksGrouping: TasksGroupingMode = .list
-    var tasksQuery = ""
-    /// Whether the query field on Tasks has keyboard focus (drives its popover).
-    var tasksQueryFocused = false
     /// The hours a list's menu asked to edit, which Settings opens in view.
     var settingsHours: AvailabilityCategory?
     /// A pane asked of the Settings window, which it opens on.
     var settingsPane: NXSettingsTab?
-    var paletteQuery = ""
-    var paletteIndex = 0
     var searchQuery = ""
     var searchIndex = 0
     var searchIncludesCompleted = false
@@ -421,9 +414,6 @@ final class Workbench {
     /// Opens a task in a window of its own (the details' Open in new
     /// window), set by the main window, which has SwiftUI's action for it.
     @ObservationIgnored var openTaskWindow: ((UUID) -> Void)?
-    /// The page's large title has scrolled up out of sight, so the toolbar
-    /// names the page in its place.
-    var pageTitleScrolledAway = false
     /// The route the last navigation reset ran for.
     @ObservationIgnored private var shownRoute: AppRoute?
     /// The route `visibleIDs` was published on.
@@ -530,10 +520,8 @@ final class Workbench {
 
     // MARK: Navigation
 
-    /// Going to the screen already on show only closes the palette and
-    /// search, as the design's go returns: the focus and selection stay.
+    /// Going to the screen already on show only closes ⌘K, as the design's go returns: the focus and selection stay.
     func go(_ route: AppRoute) {
-        navigator.isCommandPaletteOpen = false
         navigator.isSearchOpen = false
         // Settings is a window of its own, beside the page you were on. With
         // none to open, as in the checks, it's a page in the window.
@@ -559,18 +547,15 @@ final class Workbench {
     func routeDidChange() {
         guard shownRoute != navigator.route else { return }
         shownRoute = navigator.route
-        pageTitleScrolledAway = false
         focusID = nil
         selection = []
         // Done today opens again folded, as it did when its state was the page's.
         todayShowsDone = false
         // The new screen may already have published its rows.
         if visibleRoute != navigator.route { visibleIDs = [] }
-        tasksQueryFocused = false
         endGoChord()
         // The new-task row belongs to its page; what's written in it is kept.
         closeNewTask()
-        navigator.isCommandPaletteOpen = false
         navigator.isSearchOpen = false
         if let openID = navigator.openTaskID,
            !(store.block(id: openID).map { $0.isTask && $0.trashID == nil } ?? false) {
@@ -1742,45 +1727,5 @@ private final class TrashBatch {
         self.mark = mark
         self.ids = ids
         self.changes = changes
-    }
-}
-
-// MARK: - Screen filters
-
-enum TasksStatusFilter: String, CaseIterable, Identifiable {
-    case open, done, all
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .open: "Open"
-        case .done: "Completed"
-        case .all: "All"
-        }
-    }
-    var word: String {
-        switch self {
-        case .open: "open"
-        case .done: "completed"
-        case .all: "all"
-        }
-    }
-}
-
-enum TasksGroupingMode: String, CaseIterable, Identifiable {
-    case list, due, none
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .list: "By list"
-        case .due: "By date"
-        case .none: "Flat"
-        }
-    }
-    var word: String {
-        switch self {
-        case .list: "list"
-        case .due: "due date"
-        case .none: "nothing"
-        }
     }
 }

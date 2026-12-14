@@ -24,10 +24,9 @@ struct NXSelectionBar: View {
         workbench.visibleIDs.filter(workbench.selection.contains)
     }
 
-    /// Whether it's up: while rows on show are selected, and ⌘K's actions
-    /// palette isn't over them.
+    /// Whether it's up: while rows on show are selected.
     static func shows(_ workbench: Workbench, navigator: Navigator) -> Bool {
-        !selected(workbench).isEmpty && !navigator.isCommandPaletteOpen
+        !selected(workbench).isEmpty
     }
 
     var body: some View {

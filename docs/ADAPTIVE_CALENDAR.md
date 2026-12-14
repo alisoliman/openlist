@@ -1,7 +1,7 @@
 # Adaptive calendar
 
 Openlist plans task sessions around available hours and the busy time in connected
-macOS calendars. Open **Calendar** in the sidebar or press **⌘5**. It shows seven
+macOS calendars. Open **Calendar** in the sidebar or press **⌘2**. It shows seven
 days (`MacCalendar`); the arrows in its header (View ▸ **Previous Week** and
 **Next Week**) step a week back or on, and **Today** returns to the week around
 today. A pinch, or ⌘+ and ⌘−, zooms its hours. Browsing another week does not
@@ -15,7 +15,7 @@ Choose **Plan for Today** in a task’s menu, in its details card’s **⋯** to
 it: a task picked for today, or due soon, waits under **Not planned yet** until
 **Plan** or **Task → Find a Slot** places it (see
 [Place a task](#place-a-task-or-move-its-planned-time)). The rolling plan behind
-the Work panel’s suggestion and deadline coverage takes in selected tasks and, by
+deadline coverage takes in selected tasks and, by
 itself, tasks with a deadline inside the next four weeks; it never adds a block to
 the calendar. Undated backlog stays unscheduled until selected, deferred to a day,
 or placed. A selection that overruns its day carries forward until the task is
@@ -132,19 +132,19 @@ card. Starting always records, even outside the list’s
 available hours or during a meeting: hours and busy time shape the plan and its
 warnings, not whether work may start. Starting another task switches straight away, and the
 tray offers Undo. While work records, Today's **Up next**, Focus, the menu bar's
-panel and the **Work** menu keep Pause, **Done** and **Stop** within reach on
-every page.
+panel and the **Task** menu (**Start Focus**, **Pause**, **Stop**, **Complete
+Current Task**) keep Pause, **Done** and **Stop** within reach on every page.
 
-Choose **Work → Show Work** to open the Work panel. **Pause** saves the current segment for later resumption; **Stop** saves
-it and ends work without completing the task. Suggestions never start a timer
-or open the panel automatically.
+**Pause** saves the current segment for later resumption; **Stop** saves it and
+ends work without completing the task. Suggestions never start a timer
+automatically.
 
 While a placed slot runs, Today's **Up next** offers one-click **▶**.
 A slot that goes by without it stays where it was drawn, marked **carried
 forward**, and nothing else on the calendar moves; the task is listed under **Not
 planned yet** again once that week is over. Missed time is never logged as work.
 The rolling plan moves only the missed task’s remaining work into its next free
-gap, for the Work panel’s suggestion, and rates any resulting deadline risk only
+gap and rates any resulting deadline risk only
 inside the planner (see [deadline coverage](#understand-deadline-coverage)).
 
 Recording continues past the estimate. A minute before the working block ends,
@@ -162,13 +162,13 @@ Reaching an estimate never marks a task complete.
 Routine moves animate quietly. Background calendar nudges use silent macOS notifications
 when notification permission is available, worded as a task's reminder ("Home ·
 14:00 · 90 min", with **Start focus**, **Done** and **In 15 minutes**; see
-[Notifications](NOTIFICATIONS.md)); Today's Up next and the Work menu
+[Notifications](NOTIFICATIONS.md)); Today's Up next and the Task menu
 remain available without that permission. Clicking a nudge opens the
 main window on the Calendar, again if it was closed, on the slot's day, whichever range
 it was stepped to, with the task's details open.
 
 When a meeting or a break leaves the working block no more room, work keeps
-recording and the Work panel names what it is running into. The end of available
+recording and VoiceOver is told what it is running into. The end of available
 hours only stops the block growing, as the planner never places work past it. A
 placement it runs over with no room left that day stays where it is, beside the
 running work. **Defer Work…** (the details card’s **⋯ › Planning**) pauses work, removes that occurrence’s placements, and
@@ -194,8 +194,8 @@ was absent is not silently recorded as work.
 **Not planned yet**, beside the calendar, lists open tasks due soon or picked for
 today that have no block. Its **Plan** button, and **Task → Find a Slot**, place
 the task in the next free slot around meetings and your hours, as one change with
-Undo in the tray. That placement is pinned. In the Work panel, **Later… → Move
-planned time…** moves a placed block to another start, as long as it is: its sheet
+Undo in the tray. That placement is pinned. On the Calendar, a block's **Move
+Planned Time…** moves it to another start, as long as it is: its sheet
 lists what the new time would overlap on the calendar (**Move anyway** keeps the
 overlap), and the move is pinned the same way, one change with Undo in the tray.
 None of these changes the task’s due date or picks it for today, so a placed task
@@ -329,8 +329,8 @@ normal reconciliation and, if necessary, a recorded-time correction.
 Production paths: `openlist/Services/AdaptiveScheduler.swift`,
 `CalendarCoordinator.swift`, `ExternalCalendarSource.swift`, `MacWorkMonitor.swift`,
 `Store+Calendar.swift`; model additions are under `openlist/Model`. The Calendar
-screen is `openlist/Next/NextCalendar.swift`; the Work panel, history and pickers
-are under `openlist/Views`.
+screen is `openlist/Next/NextCalendar.swift`; its history and pickers are under
+`openlist/Views`.
 
 ## Validation
 

@@ -386,7 +386,7 @@ struct NextLabelScreen: View {
 
     var body: some View {
         // Ordered here, where the workbench isn't read, so it doesn't walk every outline again.
-        NXLabelPage(label: label, tasks: NextTasksScreen.outlineOrder(library: library, blocks: blocks))
+        NXLabelPage(label: label, tasks: library.tasksInOutlineOrder(blocks: blocks))
     }
 }
 
@@ -404,18 +404,25 @@ private struct NXLabelPage: View {
         let open = mine.filter { !$0.isCompleted || workbench.closing[$0.id] != nil }
         let done = mine.filter { $0.isCompleted && workbench.closing[$0.id] == nil }.sorted(by: Block.byCompletionDate)
         let groups = NextListScreen.groups(open: open, done: done, showsCompleted: env.settings.showsCompletedTasks)
-        NXPage(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
-            NXScreenHeader(tile: .icon("tag.fill"), color: label.nxColor, title: "#\(label.name)",
-                           subtitle: "\(open.count) open \(open.count == 1 ? "task" : "tasks") with this label",
-                           progress: (mine.filter(\.isCompleted).count, mine.count)) { NXNewTaskButton() }
-            // A new task here takes the label, and opens at the top.
-            NXNewTaskSlot()
-            // The design's 20s clock, so Completed's done-ago chips move on.
-            TimelineView(.periodic(from: .now, by: 20)) { context in
-                NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: context.now))
+        NXPageScroll(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
+                NXBarePageHeader(title: "#\(label.name)",
+                                 subtitle: "\(open.count) open \(open.count == 1 ? "task" : "tasks") with this label") {
+                    NXNewTaskButton()
+                }
+                // A new task here takes the label, and opens at the top.
+                NXNewTaskSlot(top: 18)
+                // The design's 20s clock, so Completed's done-ago chips move on.
+                TimelineView(.periodic(from: .now, by: 20)) { context in
+                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: context.now))
+                }
+                .padding(.top, 12)
             }
+            .nxPartsForNewTask(workbench, style: style)
+            .nxBarePage()
         }
-        .nxPartsForNewTask(workbench, style: style)
-        .nxNewTaskHints(readingColumn: NXPageMeasure.reading)
+        .modifier(NXPageEntrance())
+        .nxNewTaskHints(leading: NXShellMetrics.pageSide, trailing: NXShellMetrics.inset + NXShellMetrics.pageSide)
     }
 }
