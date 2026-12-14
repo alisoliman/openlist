@@ -391,7 +391,7 @@ final class CaptureGalleryUITests: XCTestCase {
         // Keep the start of the grid in view when the days wrap.
         let first = app.buttons["dateSheet.day.0"]
         let sheet = app.screen("dateSheet")
-        if first.frame.maxY > app.windows.firstMatch.frame.maxY - 40 {
+        if first.frame.minY > app.windows.firstMatch.frame.height * 0.6 {
             sheet.swipeUp(velocity: .slow)
         }
         snap(app, settle: 1)

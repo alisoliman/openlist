@@ -223,6 +223,7 @@ struct OLTrailingView: View {
     @Environment(\.olPadMetrics) private var pad
 
     @Environment(\.olRowSelected) private var selected
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(_ trailing: OLTrailing) { self.trailing = trailing }
 
@@ -245,7 +246,8 @@ struct OLTrailingView: View {
         }
         .font(pad ? .system(size: 14 * scale).monospacedDigit() : OLFont.trailing)
         .foregroundStyle(color)
-        .fixedSize()
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: !typeSize.isAccessibilitySize || trailing.tone != .deadline, vertical: true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(trailing.accessibilityLabel ?? trailing.text ?? "")
     }
