@@ -475,6 +475,7 @@ final class ScreensUITests: XCTestCase {
                                                  object: app.buttons["triage.day"])
         XCTAssertEqual(XCTWaiter().wait(for: [tomorrow], timeout: 5), .completed)
         XCTAssertEqual(title.label, "Return the library books", "Changing doesn't deal the next card")
+        XCTAssertFalse(app.buttons["triage.fileAll"].exists, "File commits the edited day")
         snap(app, "triage-picked")
         app.buttons["triage.next"].tap()
         let moved = app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",

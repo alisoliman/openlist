@@ -113,10 +113,15 @@ struct TriageSheets: ViewModifier {
             .sheet(isPresented: $picksList) {
                 if let card {
                     let id = card.id
-                    ListPickerSheet(title: "Move to", excluding: Set([card.listID].compactMap(\.self)),
-                                    suggested: library.suggestedDestination(for: card)) { list in
+                    let pick: (TaskList) -> Void = { list in
                         guard shownCard == id else { return }
                         draft.listID = list.id
+                    }
+                    if library.destinations.isEmpty {
+                        NewListSheet(lists: library.lists, created: pick)
+                    } else {
+                        ListPickerSheet(title: "Move to", excluding: Set([card.listID].compactMap(\.self)),
+                                        suggested: library.suggestedDestination(for: card), pick: pick)
                     }
                 }
             }
