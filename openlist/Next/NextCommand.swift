@@ -600,20 +600,20 @@ enum NXCommandPanel {
         }
         // Lift the whole section, keeping its heading and a single copy of each row.
         if !needle.isEmpty {
-            func exact(_ item: NXCommandItem) -> Bool {
-                let name: String
-                switch item {
-                case let .go(_, title): name = title
-                case let .command(command): name = command.title(state)
-                case let .section(_, title, _): name = title
-                default: return false
-                }
-                return name.localizedCaseInsensitiveCompare(needle) == .orderedSame
+            func matches(_ name: String) -> Bool {
+                name.localizedCaseInsensitiveCompare(needle) == .orderedSame
                     || (name.hasSuffix("…") && String(name.dropLast()).localizedCaseInsensitiveCompare(needle) == .orderedSame)
             }
-            if let index = sections.firstIndex(where: { $0.items.contains(where: exact) }) {
+            func exact(_ item: NXCommandItem) -> Bool {
+                switch item {
+                case let .go(_, title), let .section(_, title, _): matches(title)
+                case let .command(command): matches(command.title(state)) || matches(command.menuTitle(state))
+                default: false
+                }
+            }
+            if let index = sections.firstIndex(where: { section in section.items.contains { exact($0) } }) {
                 let section = sections.remove(at: index)
-                let ordered = section.items.filter(exact) + section.items.filter { !exact($0) }
+                let ordered = section.items.filter { exact($0) } + section.items.filter { !exact($0) }
                 sections.insert(NXCommandSection(title: section.title, items: ordered), at: 0)
             }
         }
@@ -800,7 +800,7 @@ private struct NXCommandCard: View {
         let state = NXCommandState(env: env, targets: NXCommandPanel.selectedTasks(env))
         let items = sections.flatMap(\.items)
         let highlighted = NXCommandPanel.highlighted(in: items, choice: workbench.searchChoice)?.id
-        let needle = session.hitsOptions.needle
+        let needle = options.needle
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: workbench.commandPicksList ? "folder" : "magnifyingglass")

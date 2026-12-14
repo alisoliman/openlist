@@ -803,17 +803,15 @@ enum NXSearch {
         return options
     }
 
-    /// The listed results. The last answer stays listed while the query typed
-    /// since is searched, so the list narrows rather than blanking; an empty
-    /// field lists nothing, even before the session hears of it.
+    /// Never attach the previous query's hits or count to the new Show all row.
     @MainActor
     static func hits(_ session: SearchSession, workbench: Workbench) -> [SearchHit] {
-        guard !options(workbench).needle.isEmpty else { return [] }
+        let typed = options(workbench)
+        guard !typed.needle.isEmpty, typed == session.hitsOptions else { return [] }
         return session.hits
     }
 
-    /// Whether the results for the query typed now are still to come; the
-    /// listed ones answer an older query.
+    /// Whether the results for the query typed now are still to come.
     @MainActor
     static func isAnswering(_ session: SearchSession, workbench: Workbench) -> Bool {
         let options = options(workbench)
