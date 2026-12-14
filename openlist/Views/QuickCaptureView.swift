@@ -107,7 +107,11 @@ struct QuickCaptureView: View {
         // or with ⇧, one line for the field.
         case let .paste(text, asOneLine):
             guard !draft.captureAssist.focusesNote, CaptureLines.tasks(in: text) != nil else { return false }
-            if !asOneLine { draft.takePasted(text) }
+            if !asOneLine {
+                let before = draft.spokenTasks.count
+                draft.takePasted(text)
+                if draft.spokenTasks.count > before { env.workbench.hints.record(.paste) }
+            }
             return true
         default:
             break

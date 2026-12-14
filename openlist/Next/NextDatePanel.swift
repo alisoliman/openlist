@@ -35,6 +35,7 @@ struct NXDatePanelRequest: Equatable {
 /// The names anchors report their frames under.
 enum NXDatePanelAnchor {
     static func row(_ id: UUID) -> String { "row:\(id)" }
+    static func deadline(_ id: UUID) -> String { "deadline:\(id)" }
     static func chip(_ id: UUID) -> String { "chip:\(id)" }
     /// The select bar's Date, which the panel rises from, centred over it.
     static let selectBar = "select-bar"
@@ -48,7 +49,7 @@ struct NXDatePanelSeed: Equatable {
 
 extension Workbench {
     /// Opens the date panel on `ids`, hanging from `anchor`.
-    func openDatePanel(_ ids: [UUID], anchor: String, byKey: Bool = false, hangsFromRow: Bool = true) {
+    func openDatePanel(_ ids: [UUID], anchor: String, byKey: Bool = false, hangsFromRow: Bool = true, deadline: Bool = false) {
         // A done task has no date to change, and no deadline.
         let ids = tasks(ids).filter(Self.isSchedulable).map(\.id)
         guard !ids.isEmpty else { return }
@@ -57,7 +58,8 @@ extension Workbench {
         datePanelSeed = nil
         datePanelHighlight = nil
         // It grows from its anchor once that has reported where it is.
-        datePanel = NXDatePanelRequest(ids: ids, anchor: anchor, byKey: byKey, hangsFromRow: hangsFromRow)
+        hints.record(.date)
+        datePanel = NXDatePanelRequest(ids: ids, anchor: anchor, byKey: byKey, hangsFromRow: hangsFromRow, picksDeadline: deadline)
     }
 
     /// The select bar's Date: the panel on the selected rows, rising from
@@ -535,10 +537,6 @@ private struct NXDatePanel: View {
         return HStack(spacing: 4) {
             Button { env.workbench.toggleDatePanelDeadline() } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: day == nil ? "flag" : "flag.fill")
-                        .font(.system(size: NXGlyph.chip, weight: .medium))
-                        .foregroundStyle(NX.deadline)
-                        .frame(width: 15)
                     Text("Deadline").foregroundStyle(NX.ink)
                     Spacer()
                     Text(value)

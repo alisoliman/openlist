@@ -409,6 +409,9 @@ offer.suggest = { title, _ in
     return ["Book flights", "Find a place in Alfama", "Pack"]
 }
 let trip = task("Lisbon trip")
+check(offer.offersSteps(for: trip) && !offer.offersSteps(for: trip, now: trip.createdAt.addingTimeInterval(600)),
+      "only a project less than ten minutes old gets an automatic offer")
+check(!offer.offersSteps(for: task("Buy milk")), "a simple task opens without suggestions")
 offer.ask(.task(trip.id), title: "Lisbon tr", after: 0.05)
 offer.ask(.task(trip.id), title: "Lisbon trip", after: 0.05)
 spin(0.5)
@@ -430,6 +433,11 @@ offer.dismissAll()
 offer.ask(.task(trip.id), title: "Lisbon trip", after: 0.05)
 spin(0.3)
 check(!offer.shows(.task(trip.id)), "Dismiss doesn't offer the same title again")
+check(!offer.offersSteps(for: trip), "a settled task does not ask automatically again")
+offer.requestSteps(for: trip)
+spin(0.3)
+check(offer.shows(.task(trip.id)), "asking explicitly works after dismissal")
+offer.dismissAll()
 offer.ask(.list(home.id), title: "Garden", after: 0.05)
 offer.cancel(.list(home.id))
 spin(0.3)
@@ -1476,25 +1484,27 @@ check(ringAlpha(menuRing, 7.5, 13) > 0.5 && ringAlpha(menuRing, 9, 7.5) > 0.5 &&
 check(ringAlpha(NXMenuBarItem.ringImage(fraction: 0), 9, 7.5) < 0.1 && ringAlpha(NXMenuBarItem.ringImage(fraction: 1), 6, 7.5) > 0.5,
       "empty at the day's start, full once Today is done")
 
+// Keep the panel's clock and rows together. The reminder checks above
+// leave an open 10:00 task, which could otherwise win Up next before 10.
+let panelNow = todayAt(13)
 let soon = task("Draft the excellence proposal")
-soon.dueDate = Date.now.addingTimeInterval(3_600)
-soon.includesTime = day.isDate(soon.dueDate!, inSameDayAs: .now)
+soon.dueDate = todayAt(14)
+soon.includesTime = true
 soon.schedulingEstimateMinutes = 90
+var panelTasks = [soon]
 for title in ["Book Lisbon flights", "Reply to Manar about the documents", "Ship OpenRay 0.9 notes", "Pair hallway Zigbee sensor",
               "Water the plants", "Pay the electricity bill", "Order a new kettle"] {
     let row = task(title)
-    row.dueDate = day.startOfDay(for: .now)
+    row.dueDate = day.startOfDay(for: panelNow)
+    panelTasks.append(row)
 }
 store.save()
-let allTasks = (try? store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil && $0.kindRaw == "task" }))) ?? []
-let emptySchedule = TodaySchedule(blocks: [], busy: [], now: .now, calendar: day, title: { _ in "" }, isDone: { _ in false })
-let panel = NXMenuBarContent.make(tasks: allTasks, lists: store.allLists(), sections: store.allSections(), schedule: emptySchedule,
-                                  workbench: workbench, now: .now)
-if soon.includesTime {
-    check(panel.upNext?.taskID == soon.id && panel.upNext?.minutes == 90 && panel.upNext?.eyebrow.hasPrefix("Next · ") == true,
-          "Up next is the next task with a time today, with how long it takes")
-    check(!panel.rows.contains { $0.id == soon.id }, "and isn't listed again among the rows")
-}
+let emptySchedule = TodaySchedule(blocks: [], busy: [], now: panelNow, calendar: day, title: { _ in "" }, isDone: { _ in false })
+let panel = NXMenuBarContent.make(tasks: panelTasks, lists: store.allLists(), sections: store.allSections(), schedule: emptySchedule,
+                                  workbench: workbench, now: panelNow)
+check(panel.upNext?.taskID == soon.id && panel.upNext?.minutes == 90 && panel.upNext?.eyebrow.hasPrefix("Next · ") == true,
+      "Up next is the next task with a time today, with how long it takes")
+check(!panel.rows.contains { $0.id == soon.id }, "and isn't listed again among the rows")
 check(panel.rows.count == NXMenuBarPanel.rowLimit && panel.more > 0 && panel.rows.allSatisfy { !$0.isCompleted },
       "the panel lists Today's open rows up to its limit and counts the rest")
 check(panel.fraction >= 0 && panel.fraction < 1, "its ring is Today's progress")

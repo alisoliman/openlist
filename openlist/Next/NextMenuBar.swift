@@ -423,6 +423,14 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
                 // As a reminder's click lands: on its list's page, in its details.
                 env.reminderNavigation.receive(id)
             },
+            openDeadline: { [weak self, env] id in
+                self?.closePanel()
+                self?.bringMainWindow(env)
+                env.reminderNavigation.receive(id) { [weak env] id in
+                    env?.workbench.openDatePanel([id], anchor: NXDatePanelAnchor.details(id, "deadline"),
+                                                 hangsFromRow: false, deadline: true)
+                }
+            },
             openToday: { [weak self] in
                 self?.closePanel()
                 self?.bringMainWindow(env)
@@ -489,6 +497,7 @@ struct NXMenuBarActions {
     var close: () -> Void
     var openApp: () -> Void
     var openTask: (UUID) -> Void
+    var openDeadline: (UUID) -> Void
     var openToday: () -> Void
     var openActivity: () -> Void
     var startFocus: (UUID) -> Void
@@ -711,6 +720,7 @@ private struct NXMenuBarUpNext: View {
             }
             .buttonStyle(NXPressable())
             .accessibilityLabel("Up next, \(item.title), \(eyebrow)")
+            if let task { NXMenuBarDeadline(task: task, actions: actions) }
             if item.working {
                 let running = env.calendar.activeSession != nil
                 Button { workbench.toggleWorkPause() } label: {
@@ -808,10 +818,30 @@ private struct NXMenuBarRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(NXMenuBarPanel.openLabel(task))
+            NXMenuBarDeadline(task: task, actions: actions)
         }
         .padding(.horizontal, 8)
         .background {
             NXMenuBarRowHover(reviewLit: workbench.isReviewHovered(task.id))
+        }
+    }
+}
+
+/// The date panel belongs to the task's details in the main window.
+private struct NXMenuBarDeadline: View {
+    let task: Block
+    let actions: NXMenuBarActions
+
+    var body: some View {
+        if let day = task.deadline, !task.isCompleted {
+            Button { actions.openDeadline(task.id) } label: {
+                Text(TaskDeadline.label(day, now: .now))
+                    .font(.system(size: NXType.callout))
+                    .foregroundStyle(NX.deadline)
+                    .fixedSize()
+            }
+            .buttonStyle(NXPressable(.dim))
+            .help("Change the deadline")
         }
     }
 }

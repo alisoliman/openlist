@@ -466,13 +466,24 @@ struct NXTaskDetails: View {
     private var footer: some View {
         let workbench = workbench
         let startable = !task.isCompleted && env.calendar.validWorkTask(WorkTaskReference(task)) != nil
+        let scope: NXKeyHints.Window = place == .window ? .task(task.id) : .main
+        let hints: [(NXKeyHints.Action, String, String)] = [
+            (.complete, "⌘↵ complete", "Command Return completes"),
+            (.date, "D date", "D changes the date"),
+            (.trash, "⌫ delete", "Delete moves to Trash"),
+        ]
+        let shown = hints.filter { workbench.hints.shows($0.0, in: scope) }
+        let words = shown.map { $0.1 }.joined(separator: " · ")
         return HStack(spacing: 8) {
-            Text("⌘↵ complete · D date · ⌫ delete")
+            Text(words)
+                .contentTransition(.opacity)
+                .animation(NXMotion.hover, value: words)
                 .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textSecondary)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("Command Return completes, D changes the date, Delete moves to Trash")
+                .accessibilityLabel(shown.map { $0.2 }.joined(separator: ", "))
+                .accessibilityHidden(shown.isEmpty)
             Button {
                 // What's being typed goes to Trash with the task, and comes
                 // back on Undo; the trash is a step of its own.

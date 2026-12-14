@@ -7,6 +7,7 @@
 //  as it's tall. It can press, as the Inbox's legend does with each key.
 //
 
+import AppKit
 import SwiftUI
 
 struct NXCap: View {
@@ -38,5 +39,124 @@ struct NXCap: View {
             .scaleEffect(pressed && style.slides ? 0.88 : 1)
             .fixedSize()
             .accessibilityHidden(true)
+    }
+}
+
+/// Each reminder retires on this Mac after its action succeeds.
+@MainActor @Observable
+final class NXKeyHints {
+    enum Action: String { case row, capture, paste, complete, date, trash }
+    enum Window: Equatable { case main, task(UUID) }
+
+    private static let key = "hints.used"
+    private let defaults: UserDefaults?
+    private var used: Set<String>
+    var revealed: Window?
+
+    init(defaults: UserDefaults?) {
+        self.defaults = defaults
+        used = Set(defaults?.stringArray(forKey: Self.key) ?? [])
+    }
+
+    func record(_ action: Action) {
+        guard !used.contains(action.rawValue) else { return }
+        used.insert(action.rawValue)
+        defaults?.set(used.sorted(), forKey: Self.key)
+    }
+
+    func shows(_ action: Action, in window: Window = .main) -> Bool {
+        revealed == window || !used.contains(action.rawValue)
+    }
+
+    var pageActions: [Action] { [.row, .capture, .paste].filter { shows($0) } }
+    var showsPage: Bool { !pageActions.isEmpty }
+}
+
+/// Each window listens for a deliberate Command hold. A shortcut released
+/// before the delay ends never puts a key cap on screen.
+struct NXCommandHold: NSViewRepresentable {
+    @Environment(AppEnvironment.self) private var env
+    let scope: NXKeyHints.Window
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        context.coordinator.install(view)
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        context.coordinator.scope = scope
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(hints: env.workbench.hints, scope: scope) }
+
+    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) { coordinator.uninstall() }
+
+    @MainActor final class Coordinator {
+        let hints: NXKeyHints
+        var scope: NXKeyHints.Window
+        private var monitor: Any?
+        private var observers: [NSObjectProtocol] = []
+        private var pending: Task<Void, Never>?
+
+        init(hints: NXKeyHints, scope: NXKeyHints.Window) {
+            self.hints = hints
+            self.scope = scope
+        }
+
+        func install(_ view: NSView) {
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self, weak view] event in
+                MainActor.assumeIsolated {
+                    guard let self, let window = view?.window else { return }
+                    if !event.modifierFlags.contains(.command) {
+                        self.hide()
+                    } else if event.window === window || (event.window == nil && window.isKeyWindow),
+                              self.pending == nil, !(window.firstResponder is NSText) {
+                        self.pending = Task { @MainActor [weak self, weak window] in
+                            try? await Task.sleep(for: .milliseconds(400))
+                            // Losing key or resigning active cancels the hold.
+                            guard !Task.isCancelled, let self, let window, !(window.firstResponder is NSText) else { return }
+                            self.hints.revealed = self.scope
+                        }
+                    }
+                }
+                return event
+            }
+            for name in [NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification,
+                         NSText.didBeginEditingNotification, NSControl.textDidBeginEditingNotification] {
+                observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.hide() }
+                })
+            }
+        }
+
+        private func hide() {
+            pending?.cancel()
+            pending = nil
+            if hints.revealed == scope { hints.revealed = nil }
+        }
+
+        func uninstall() {
+            hide()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            observers.forEach(NotificationCenter.default.removeObserver)
+        }
+    }
+}
+
+/// A row tool's key, shown only while Command is held.
+struct NXToolKey: View {
+    @Environment(AppEnvironment.self) private var env
+    let key: String
+
+    init(_ key: String) { self.key = key }
+
+    var body: some View {
+        let show = env.workbench.hints.revealed == .main
+        Group {
+            if show { NXCap(key).transition(.opacity) }
+        }
+        .animation(NXMotion.hover, value: show)
+        .allowsHitTesting(false)
     }
 }

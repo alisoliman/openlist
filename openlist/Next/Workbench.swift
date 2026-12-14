@@ -56,6 +56,7 @@ struct ChangeEntry: Identifiable, Equatable {
 /// flashes after an edit, the tray and the change log.
 @Observable @MainActor
 final class Workbench {
+    let hints: NXKeyHints
     @ObservationIgnored let store: Store
     @ObservationIgnored let navigator: Navigator
     @ObservationIgnored let settings: AppSettings
@@ -443,6 +444,7 @@ final class Workbench {
         self.settings = settings
         self.calendar = calendar
         self.defaults = defaults
+        hints = NXKeyHints(defaults: defaults)
         undoManager = sharedUndo
         // Notes no longer show under their tasks.
         defaults?.removeObject(forKey: Self.retiredOpenNotesKey)
@@ -1414,6 +1416,7 @@ final class Workbench {
         trash.changes.beginUndoGrouping()
         let wrote = store.trashBlocks(blocks, undoManager: trash.changes)
         trash.changes.endUndoGrouping()
+        if wrote, blocks.contains(where: \.isTask) { hints.record(.trash) }
         return wrote
     }
 

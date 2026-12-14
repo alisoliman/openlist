@@ -41,6 +41,7 @@ struct NXTaskWindow: View {
         .frame(minWidth: 420, maxWidth: .infinity, minHeight: 420, maxHeight: .infinity, alignment: .top)
         // Its keys and its share of the one Undo, whether the task is there
         // or already in Trash as the window's restored.
+        .background { taskID.map { NXCommandHold(scope: .task($0)) } }
         .background { taskID.map { NXTaskWindowKeys(taskID: $0) } }
         .background(NX.card)
         .environment(\.nextLibrary, library)

@@ -335,6 +335,7 @@ extension Workbench {
         draft.focusesNote = false
         // Already open here, it moves, as itself, to where it's asked for.
         let id = shownNewTask?.id ?? UUID()
+        hints.record(.row)
         newTaskRow = NXNewTaskRow(id: id, place: place)
         draft.focusRequest += 1
     }
@@ -401,6 +402,7 @@ extension Workbench {
             draft.aim(at: place)
         }
         guard !added.isEmpty else { return true }
+        hints.record(.paste)
         let lists = Set(added.map(\.listID))
         let name = lists.count == 1 ? store.list(id: added[0].listID)?.displayTitle ?? "Inbox" : "\(lists.count) lists"
         let label = added.count == 1 ? "Added to \(name)" : "Added \(added.count) tasks to \(name)"
@@ -453,6 +455,7 @@ extension Workbench {
         datePanelAnchor = nil
         datePanelSeed = nil
         datePanelHighlight = nil
+        hints.record(.date)
         datePanel = NXDatePanelRequest(ids: [], anchor: deadline ? NXNewTaskCard.deadlineAnchor : NXNewTaskCard.dayAnchor,
                                        byKey: false, hangsFromRow: false, picksDeadline: deadline, forNewTask: true)
     }
@@ -791,16 +794,19 @@ struct NXNewTaskCard: View {
             .accessibilityLabel(flagged ? "Unflag" : "Flag")
             .accessibilityHint("Or type an exclamation mark in the title.")
 
-            let deadlineOpen = workbench.datePanel?.anchor == Self.deadlineAnchor
-            Button { workbench.openNewTaskDatePanel(deadline: true) } label: {
-                Image(systemName: "bell").font(.system(size: NXGlyph.row))
+            if draft.deadline == nil {
+                Button { workbench.openNewTaskDatePanel(deadline: true) } label: {
+                    Text("Deadline")
+                        .font(.system(size: NXType.body, weight: .medium))
+                        .foregroundStyle(NX.textSecondary)
+                        .padding(.horizontal, 6)
+                        .frame(height: 28)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(NXPressable(.well(9)))
+                .modifier(NXDatePanelAnchorReport(anchor: Self.deadlineAnchor))
+                .accessibilityHint("Opens the date panel to pick the day it's due by.")
             }
-            .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: draft.deadline != nil ? NX.deadline : NX.textTertiary,
-                                           on: deadlineOpen))
-            .modifier(NXDatePanelAnchorReport(anchor: Self.deadlineAnchor))
-            .help("Deadline")
-            .accessibilityLabel("Deadline")
-            .accessibilityHint("Opens the date panel to pick the day it's due by.")
 
             Menu {
                 Button("Never") { draft.setRepeat(nil) }.disabled(repeats == nil)
@@ -889,14 +895,16 @@ private struct NXNewTaskChip: View {
     let chip: NXNewTaskDraft.Chip
 
     var body: some View {
-        if chip.kind == .day {
-            let open = env.workbench.datePanel?.anchor == NXNewTaskCard.dayAnchor
-            Button { env.workbench.openNewTaskDatePanel(deadline: false) } label: { pill(open: open) }
+        if chip.kind == .day || chip.kind == .deadline {
+            let deadline = chip.kind == .deadline
+            let anchor = deadline ? NXNewTaskCard.deadlineAnchor : NXNewTaskCard.dayAnchor
+            let open = env.workbench.datePanel?.anchor == anchor
+            Button { env.workbench.openNewTaskDatePanel(deadline: deadline) } label: { pill(open: open) }
                 .buttonStyle(NXPressable(open ? .lift : .dim))
                 .fixedSize()
-                .modifier(NXDatePanelAnchorReport(anchor: NXNewTaskCard.dayAnchor))
-                .help("Change date")
-                .accessibilityLabel("Date: \(chip.label)")
+                .modifier(NXDatePanelAnchorReport(anchor: anchor))
+                .help(deadline ? "Change the deadline" : "Change date")
+                .accessibilityLabel(spoken)
         } else {
             pill(open: false)
                 .accessibilityElement(children: .ignore)
@@ -915,10 +923,10 @@ private struct NXNewTaskChip: View {
                 .animation(NXMotion.state(style), value: chip.label)
         }
         .font(.system(size: NXType.body, weight: .medium))
-        .foregroundStyle(open ? NX.onPrimary : deadline ? NX.deadline : NX.ink)
+        .foregroundStyle(deadline ? NX.deadline : open ? NX.onPrimary : NX.ink)
         .padding(.horizontal, 10)
         .frame(height: 28)
-        .background(open ? NX.ink : deadline ? NX.deadlineWash : NX.well, in: Capsule())
+        .background(deadline ? NX.deadlineWash : open ? NX.ink : NX.well, in: Capsule())
         .contentShape(Capsule())
         .fixedSize()
     }
@@ -930,7 +938,7 @@ private struct NXNewTaskChip: View {
             if let list = library.list(id) { NXListIcon(list: list, size: 13) }
         case .label: Image(systemName: "number").font(.system(size: NXGlyph.chip, weight: .medium))
         case .repeatRule: Image(systemName: "repeat").font(.system(size: NXGlyph.chip, weight: .medium))
-        case .deadline: Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
+        case .deadline: EmptyView()
         case .estimate: Image(systemName: "hourglass").font(.system(size: NXGlyph.chip, weight: .medium))
         }
     }
@@ -1004,7 +1012,7 @@ struct NXNewTaskHints: View {
                 line(1)
             }
             .opacity(selecting ? 0 : 1)
-            .accessibilityHidden(selecting)
+            .accessibilityHidden(selecting || !env.workbench.hints.showsPage)
             Text(Self.selectHint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -1022,11 +1030,18 @@ struct NXNewTaskHints: View {
     }
 
     private func line(_ parts: Int) -> some View {
-        HStack(spacing: 22) {
-            Text("\(key("Space")) or \(key("⌘N")) opens a row where you are")
-            if parts > 1 { Text("\(key("⌃Space")) captures from any app") }
-            if parts > 2 { Text("paste lines for many tasks") }
+        let actions = env.workbench.hints.pageActions
+        return HStack(spacing: 22) {
+            ForEach(actions.prefix(parts), id: \.self) { action in
+                switch action {
+                case .row: Text("\(key("Space")) or \(key("⌘N")) opens a row where you are")
+                case .capture: Text("\(key("⌃Space")) captures from any app")
+                case .paste: Text("paste lines for many tasks")
+                default: EmptyView()
+                }
+            }
         }
+        .animation(NXMotion.hover, value: actions)
         .lineLimit(1)
         .fixedSize()
     }
@@ -1107,6 +1122,8 @@ private struct NXNewTaskHintsFade: View {
             .scaleEffect(y: selecting ? 1 : (NXNewTaskHints.height + 44) / (NXNewTaskHints.height + 44 + NXNewTaskHints.selectRise),
                          anchor: .bottom)
             .animation(NXMotion.state(style), value: selecting)
+            .opacity(selecting || env.workbench.hints.showsPage ? 1 : 0)
+            .animation(NXMotion.hover, value: env.workbench.hints.showsPage)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

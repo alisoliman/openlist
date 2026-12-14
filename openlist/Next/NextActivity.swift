@@ -15,6 +15,7 @@ struct NextActivityScreen: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @State private var heatmap: ActivityHeatmap?
+    @State private var availableWidth: CGFloat = 0
     @State private var heatmapCache = ActivityHeatmapCache()
     @State private var loadError: String?
     /// The read a save asked for, held a moment so a run of saves reads once.
@@ -43,16 +44,19 @@ struct NextActivityScreen: View {
                     .padding(.top, 8)
                 Group {
                     if let heatmap {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(alignment: .top, spacing: 28) {
-                                NXHeatmapGrid(heatmap: heatmap).frame(minWidth: 420)
-                                NXActivityDayPanel(heatmap: heatmap).frame(width: NXActivityDayPanel.width)
-                            }
-                            VStack(alignment: .leading, spacing: 28) {
-                                NXHeatmapGrid(heatmap: heatmap)
-                                NXActivityDayPanel(heatmap: heatmap).frame(maxWidth: NXActivityDayPanel.width)
-                            }
+                        let panelRoom = 28 + NXActivityDayPanel.width
+                        let sideBySide = availableWidth >= 420 + panelRoom
+                        let layout = sideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: 28))
+                            : AnyLayout(VStackLayout(alignment: .leading, spacing: 28))
+                        layout {
+                            NXHeatmapGrid(heatmap: heatmap, width: sideBySide ? availableWidth - panelRoom : availableWidth)
+                            NXActivityDayPanel(heatmap: heatmap)
+                                .frame(width: sideBySide ? NXActivityDayPanel.width : nil)
                         }
+                        // Measure the page's proposal, even while the cells
+                        // still have their size from the previous layout.
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self, of: \.size.width) { availableWidth = $0 }
                     } else if let loadError {
                         NXDashedEmpty(text: loadError)
                     } else {
@@ -197,7 +201,7 @@ enum NXHeat {
     static let labels: CGFloat = 40
     static let labelGap: CGFloat = 10
     /// A day's cell at its largest, on a wide window.
-    static let largest: CGFloat = 56
+    static let largest: CGFloat = 40
 
     /// The design's ink steps (MacActivity): a well for none, then the ink
     /// at 18%, 38%, 60% and in full, for 1, 2–3, 4–6 and 7 or more.
@@ -236,14 +240,14 @@ private struct NXHeatmapGrid: View {
     let heatmap: ActivityHeatmap
     /// The day the grid's one stop is on: the day picked, which the arrows move.
     @FocusState private var focusedDay: Date?
-    @State private var width: CGFloat = 0
+    let width: CGFloat
     @State private var revealed = false
 
     var body: some View {
         let calendar = heatmap.calendar
         let weeks = Int((Double(heatmap.days.count) / 7).rounded(.up))
         let cell = width > 0 ? min(NXHeat.largest, max(20, (width - NXHeat.labels - NXHeat.labelGap - CGFloat(weeks - 1) * NXHeat.gap)
-            / CGFloat(weeks))) : 44
+            / CGFloat(weeks))) : 20
         let today = calendar.startOfDay(for: .now)
         let selected = env.workbench.activityDay.map { calendar.startOfDay(for: $0) } ?? today
         VStack(alignment: .leading, spacing: 0) {
@@ -262,7 +266,7 @@ private struct NXHeatmapGrid: View {
                                 let day = index < heatmap.days.count ? heatmap.days[index] : nil
                                 NXHeatCell(day: day, size: cell, selected: day?.id == selected, isToday: day?.id == today,
                                            focus: $focusedDay) {
-                                    withAnimation(NXMotion.state(style)) { env.workbench.activityDay = day?.id }
+                                    if let day { select(day.id) }
                                 } step: { days in
                                     step(from: selected, by: days)
                                 }
@@ -290,7 +294,6 @@ private struct NXHeatmapGrid: View {
             .accessibilityLabel("Darker days had more done")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         .onAppear { revealed = true }
     }
 
@@ -300,6 +303,10 @@ private struct NXHeatmapGrid: View {
     private func step(from day: Date, by days: Int) {
         guard let target = heatmap.calendar.date(byAdding: .day, value: days, to: day),
               heatmap.days.contains(where: { $0.id == target }) else { return }
+        select(target)
+    }
+
+    private func select(_ target: Date) {
         withAnimation(NXMotion.state(style)) { env.workbench.activityDay = target }
         // Once the day picked is the grid's stop.
         DispatchQueue.main.async { focusedDay = target }
@@ -334,6 +341,24 @@ private struct NXHeatCell: View {
     }
 
     private func cell(_ day: ActivityHeatmapDay) -> some View {
+        Button(action: action) { face(day) }
+            .buttonStyle(NXPressable(.dim))
+            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 10, style: .continuous).inset(by: -2))
+            .onHover { hovering = $0 }
+            // One stop for the whole grid, on the day picked, as a calendar's
+            // grid is: Tab lands there, and the arrows move through the days.
+            .focusable(selected)
+            .focused(focus, equals: day.id)
+            .onKeyPress(.leftArrow) { step(-7); return .handled }
+            .onKeyPress(.rightArrow) { step(7); return .handled }
+            .onKeyPress(.upArrow) { step(-1); return .handled }
+            .onKeyPress(.downArrow) { step(1); return .handled }
+            .accessibilityLabel(day.id.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+            .accessibilityValue("\(day.count) done")
+            .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private func face(_ day: ActivityHeatmapDay) -> some View {
         let count = day.count
         let level = NXHeat.level(count)
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -366,7 +391,7 @@ private struct NXHeatCell: View {
                         .fixedSize()
                         .padding(.vertical, 5)
                         .padding(.horizontal, 9)
-                        .background(NX.inverse, in: Capsule())
+                        .background(NX.ink, in: Capsule())
                         .offset(y: -30)
                         .allowsHitTesting(false)
                         .transition(NXMotion.transition(.opacity.combined(with: .offset(y: 4)), style))
@@ -377,22 +402,6 @@ private struct NXHeatCell: View {
             .animation(NXMotion.state(style), value: selected)
             .zIndex(hovering ? 1 : 0)
             .contentShape(shape)
-            .contentShape(.focusEffect, shape.inset(by: -2))
-            .onHover { hovering = $0 }
-            .onTapGesture(perform: action)
-            // One stop for the whole grid, on the day picked, as a calendar's
-            // grid is: Tab lands there, and the arrows move through the days.
-            .focusable(selected)
-            .focused(focus, equals: day.id)
-            .onKeyPress(.leftArrow) { step(-7); return .handled }
-            .onKeyPress(.rightArrow) { step(7); return .handled }
-            .onKeyPress(.upArrow) { step(-1); return .handled }
-            .onKeyPress(.downArrow) { step(1); return .handled }
-            .accessibilityElement()
-            .accessibilityLabel(day.id.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-            .accessibilityValue("\(count) done")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
 
@@ -967,7 +976,7 @@ private struct NXChangesSection: View {
         case .moved: "folder"
         case .deleted, .listDeleted: "trash"
         case .labeled: "tag"
-        case .starred: "star"
+        case .starred: "flag.fill"
         case .noteAdded, .renamed: "pencil"
         case .restored: "arrow.up.bin"
         }
@@ -983,7 +992,6 @@ private struct NXChangesSection: View {
         switch kind {
         case .completed: .green
         case .deleted, .listDeleted: .red
-        case .starred: .amber
         case .reopened, .completionUndone, .renamed, .noteAdded: .neutral
         default: .accent
         }

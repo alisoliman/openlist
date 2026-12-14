@@ -68,6 +68,7 @@ struct NextShell: View {
         .onChange(of: showsSidebar && (env.workbench.focus?.shrunk ?? true), initial: true) { _, shows in
             chrome.placement = shows ? .sidebar : .bar
         }
+        .background { NXCommandHold(scope: .main) }
         .background { NextKeyMonitorHost(library: library, overlays: overlays) }
         .background { NXWindowChromeHost(chrome: chrome) }
         // The window's name, which VoiceOver, the Window menu and Mission

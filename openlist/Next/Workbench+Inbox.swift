@@ -46,6 +46,44 @@ extension Workbench {
         inboxKeyPress = NXInboxKeyPress(cap: cap)
     }
 
+    /// The open card numbers only the lists beside its suggestion.
+    func numberedDestinations(for task: Block, library: NextLibrary) -> [TaskList] {
+        let suggested = library.inboxSuggestion(for: task)?.listID
+        return Array(library.destinations.filter { $0.id != suggested }.prefix(9))
+    }
+
+    /// The same number on the card and the keyboard files the same rows.
+    func fileNumberedCapture(_ digit: Int, library: NextLibrary) {
+        let captures = inboxCaptures(library).filter { inboxLeaving[$0.id] == nil }
+        guard !isFilingAllCaptures, let open = captures.first(where: { $0.id == focusID }) else { return }
+        let lists = numberedDestinations(for: open, library: library)
+        guard lists.indices.contains(digit - 1) else { return }
+        let list = lists[digit - 1]
+        pressInboxKey(String(digit))
+        if selection.isEmpty {
+            fileCapture(open.id, into: list.id, when: nil, library: library)
+        } else {
+            let ids = captures.map(\.id).filter(selection.contains)
+            guard !ids.isEmpty else { return }
+            let plan = ids.map { NXFiling(id: $0, listID: list.id, when: nil) }
+            let name = list.displayTitle
+            let next = Self.neighbour(of: open.id, leaving: Set(ids), in: captures.map(\.id))
+            withAnimation(NXMotion.state(style)) {
+                if selection.contains(open.id) { focusID = next }
+                selection = []
+                for id in ids { inboxLeaving[id] = .file }
+            }
+            let key = UUID()
+            inboxWork[key] = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(Self.inboxExitDuration))
+                guard let self, !Task.isCancelled else { return }
+                self.commitFiling(plan, trayText: { "Filed \($0) to \(name)" })
+                for id in ids { self.inboxLeaving[id] = nil }
+                self.inboxWork[key] = nil
+            }
+        }
+    }
+
     /// Files the capture where it's suggested (↵ and its ink button).
     func fileCaptureAsSuggested(_ id: UUID, library: NextLibrary) {
         guard let task = store.block(id: id), let suggestion = library.inboxSuggestion(for: task) else { return }
@@ -99,6 +137,7 @@ extension Workbench {
             let trashed = workbench.store.trashBlocks([task], undoManager: trash)
             trash.endUndoGrouping()
             guard trashed else { return }
+            workbench.hints.record(.trash)
             let undoManager = workbench.undoManager
             workbench.separateUndoStep()
             undoManager?.beginUndoGrouping()

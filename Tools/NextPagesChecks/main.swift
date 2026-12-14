@@ -63,6 +63,22 @@ func library() -> NextLibrary {
 }
 workbench.go(.inbox)
 
+// The focused card suggests Home. Its 1 files the selection into Work.
+workbench.visibleIDs = [boiler.id, notary.id, gift.id]
+workbench.focusID = boiler.id
+workbench.selection = [boiler.id, gift.id]
+check(workbench.numberedDestinations(for: boiler, library: library()).map(\.id) == [work.id],
+      "the suggestion never takes a digit")
+workbench.fileNumberedCapture(1, library: library())
+spin()
+check(boiler.listID == work.id && gift.listID == work.id && notary.listID == inbox.id,
+      "the card's number applies to every selected capture")
+undoManager.undo()
+check(boiler.listID == inbox.id && gift.listID == inbox.id, "one Undo returns the whole selection")
+let onlyInbox = NextLibrary(lists: [inbox], sections: [], labels: [], tasks: [boiler])
+check(onlyInbox.inboxSuggestion(for: boiler) == nil && workbench.numberedDestinations(for: boiler, library: onlyInbox).isEmpty,
+      "without destinations there is no suggestion or numbered action")
+
 // MARK: - Filing as suggested, its Undo and Redo
 
 let suggestion = library().inboxSuggestion(for: boiler)

@@ -9,7 +9,7 @@
 //
 //  Steps, separated by ";": "wait 1.5", "key d" (a character, or esc,
 //  return, delete, space, up, down, left, right, with cmd+, opt+, shift+ or ctrl+
-//  before it), "move 640,300" and
+//  before it), "command down" or "command up", "move 640,300" and
 //  "click 640,300" (points from the window's top-left), "hold 640,300" (a
 //  click held a third of a second), "type <words>" (a key
 //  at a time, into the main window), "hover <title>" (the pointer over the
@@ -68,6 +68,8 @@ enum ReviewScript {
                     try? await Task.sleep(for: .seconds(Double(argument) ?? 0.5))
                 case "key":
                     key(argument)
+                case "command":
+                    key(argument == "down" ? "cmd+command" : "command")
                 case "type":
                     // Words typed a key at a time into the key window, the Quick Add panel included.
                     for character in argument {
@@ -361,11 +363,12 @@ enum ReviewScript {
             }
         }
         let codes: [String: (UInt16, String)] = [
-            "esc": (53, "\u{1B}"), "return": (36, "\r"), "delete": (51, "\u{7F}"), "space": (49, " "),
+            "command": (55, ""), "esc": (53, "\u{1B}"), "return": (36, "\r"), "delete": (51, "\u{7F}"), "space": (49, " "),
             "left": (123, "\u{F702}"), "right": (124, "\u{F703}"), "down": (125, "\u{F701}"), "up": (126, "\u{F700}"),
         ]
         let (code, characters) = codes[name] ?? (keyCode(for: name), name)
-        for type in [NSEvent.EventType.keyDown, .keyUp] {
+        let types: [NSEvent.EventType] = name == "command" ? [.flagsChanged] : [.keyDown, .keyUp]
+        for type in types {
             guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                                windowNumber: window.windowNumber, context: nil, characters: characters,
                                                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)

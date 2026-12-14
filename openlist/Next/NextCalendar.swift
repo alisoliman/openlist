@@ -1140,11 +1140,14 @@ private struct NXUnplannedRow: View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
         HStack(spacing: 10) {
             NXGrip().foregroundStyle(NX.textTertiary)
-            Text(task.displayTitle)
-                .font(.system(size: NXType.subhead))
-                .foregroundStyle(NX.ink)
-                .lineLimit(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(task.displayTitle)
+                    .font(.system(size: NXType.subhead))
+                    .foregroundStyle(NX.ink)
+                    .lineLimit(2)
+                NXRowDeadline(task: task, now: .now)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             Text(CalendarFreeTime.estimate(minutes))
                 .font(.system(size: NXType.callout).monospacedDigit())
                 .foregroundStyle(NX.textSecondary)
@@ -1179,7 +1182,7 @@ private struct NXUnplannedRow: View {
             NXTaskMenu(ids: [task.id])
         }
         .id(task.id)
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: task.deadline == nil ? .ignore : .contain)
         .accessibilityLabel(task.displayTitle)
         .accessibilityValue(CalendarFreeTime.estimate(minutes))
         .accessibilityAddTraits(.isButton)
