@@ -93,7 +93,7 @@ struct ComponentGallery: View {
         ("sunken", OL.sunken), ("raised", OL.raised), ("line", OL.line), ("lineStrong", OL.lineStrong),
         ("ink", OL.ink), ("muted", OL.muted),
         ("accent", OL.accent), ("accentText", OL.accentText), ("accentSoft", OL.accentSoft),
-        ("accentRing", OL.accentRing), ("highlight", OL.highlight), ("info", OL.info), ("star", OL.star),
+        ("accentRing", OL.accentRing), ("highlight", OL.highlight), ("info", OL.info),
         ("danger", OL.danger), ("dangerSoft", OL.dangerSoft), ("success", OL.success), ("successText", OL.successText),
         ("successSoft", OL.successSoft), ("amber", OL.amber), ("tray", OL.tray),
     ]
@@ -108,7 +108,7 @@ struct ComponentGallery: View {
                           separator: .task(nested: false))
                 OLTaskRow(title: "Ask Mika to water the planters", trailing: .repeats("Repeats every Wednesday"),
                           separator: .task(nested: false))
-                OLTaskRow(title: "Book the ryokan", trailing: .flag, separator: .task(nested: false))
+                OLTaskRow(title: "Book the ryokan", trailing: .deadline("Due Mon"), separator: .task(nested: false))
                 OLTaskRow(title: "Compare Gion vs Arashiyama", state: .done, depth: 1, separator: .task(nested: true))
                 OLTaskRow(title: "Renew passports", state: .selected, trailing: .text("Sat"), separator: .task(nested: true),
                           isHighlighted: true)

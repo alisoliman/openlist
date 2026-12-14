@@ -147,8 +147,7 @@ struct PhoneTaskRow: View {
     }
 
     /// Done while it dwells or once written, red when it's late, else plain.
-    /// The ring's red means late and nothing else: a priority shows as its
-    /// flag at the title's end, never in the ring as well.
+    /// The ring's red means late and nothing else: the flag sits at the title's end.
     static func check(for task: Block, closing: Bool, now: Date, calendar: Calendar) -> OLCheck {
         if closing || task.isCompleted { return .done }
         if let due = task.dueDate, CompactText.dayOffset(from: now, to: due, calendar: calendar) < 0 { return .late }

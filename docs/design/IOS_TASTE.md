@@ -29,7 +29,7 @@ widgets. It replaces the ios-taste generator's seed-38 honey of rounds 1–3.
 
 - **The accent is the ink.** Near-black `1D1D1F` in light mode, near-white
   `F5F5F7` in dark, pure black and white with Increase Contrast. Primary
-  buttons, the +, selection, rings, hero numbers, the star, switches and the
+  buttons, the +, selection, rings, hero numbers, the flag, switches and the
   heatmap all draw in it; words on its fill are the page's colour
   (`onAccent`).
 - **Neutral grounds, one page.** Every page in light mode sits on the
@@ -118,12 +118,11 @@ Activity use `OLPalette(scheme, contrast:)`, which fixes one appearance.
 | Lines | `line` (hairline), `lineStrong` (open checkbox, 3:1) | Separators, edges |
 | Words | `ink`, `muted` | Body and secondary text (`muted` is the "whisper") |
 | The accent | `accent` (fill), `onAccent` (the page's colour), `accentText` (words), `accentRing` (rings, bars, symbols), `accentSoft` (quiet buttons, soft fills), `controlTint` | Primary actions, the +, on-states, links, hero figures, rings: all the ink |
-| Selection | `OL.selectionWash` (`selection`) | The dock's tab, the iPad sidebar's row, an open row: a neutral step |
+| Selection | `OL.selectionWash` (`sunken`) | An open row |
 | Retired hues | `highlight`, `onHighlight`, `info`, `amber` | Kept so no view breaks: a dark neutral fill under white, and the secondary grey (low priority, a calendar's events, what drew in amber) |
 | Status | `danger`/`onDanger`/`dangerSoft`, `success`/`onSuccess`/`successText`/`successSoft` | Late, destructive hold, done |
-| Star | `star`, `starText` | The ink |
 | Floating bars | `floatingBar`, `onTray` | Select's bar: a neutral dark in both appearances, never the page's near-black. The tray draws in the other appearance's colours instead (see Restyled chrome); `tray` is kept only for the gallery |
-| Rings | `OL.ringColors` (`ringStart`, `star`, `ringEnd`) | A ring's gradient: a step off the ink into the ink |
+| Rings | `OL.ringColors` (`ringStart`, `accentRing`, `ringEnd`) | A ring's gradient: a step off the ink into the ink |
 | Heatmap | `OL.heat(level)` (uses `heatEmpty`) | Activity's squares: the ink at four strengths |
 | Collection | `OL.collection[0…5]` (`fill`, `text`) | The app's own sets: six neutral steps, the ink for words |
 
@@ -154,9 +153,7 @@ near-white track.
 | `accent` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink as a fill: primary buttons, the +, selected chips |
 | `onAccent` | `FFFFFF` | `111214` | `FFFFFF` | `111214` | On the ink's fill |
 | `accentText` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink: links and the tab on show |
-| `star` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink: selected symbols and progress |
 | `controlTint` | `111214` | `949494` | `111214` | `757575` | A switch's track under its white knob |
-| `starText` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | The ink: the flag's words |
 | `highlight` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | A badge: the ink |
 | `onHighlight` | `FFFFFF` | `111214` | `FFFFFF` | `111214` | On a badge |
 | `info` | `62646A` | `A1A3AA` | `46474C` | `A5A7AE` | Informational text: the secondary grey |
@@ -187,15 +184,14 @@ near-white track.
 | `item4Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
 | `item5` | `E0DEDB` | `252629` | `E0DEDB` | `252629` | Neutral collection swatch 5 |
 | `item5Text` | `111214` | `F4F4F6` | `000000` | `FFFFFF` | Collection label |
-| `selection` | `DCDCDB` | `434345` | `DCDCDB` | `434345` | The tab on show, a selected row (opaque, over the dock) |
 
 Contrast these guarantee (each tested in `DesignTokenTests`), against every
 surface in the Roles table:
 
 | Kind | Tokens | Standard | Increase Contrast |
 | --- | --- | --- | --- |
-| Words | `ink`, `muted`, `accentText`, `starText`, `info`, `danger`, `successText`, every `collection[i].text` | 4.5:1 | 7:1 |
-| Rings, symbols | `lineStrong`, `star`/`accentRing`, `ringStart`, `ringEnd`, `success`, `amber` | 3:1 | 4.5:1 |
+| Words | `ink`, `muted`, `accentText`, `info`, `danger`, `successText`, every `collection[i].text` | 4.5:1 | 7:1 |
+| Rings, symbols | `lineStrong`, `accentRing`, `ringStart`, `ringEnd`, `success`, `amber` | 3:1 | 4.5:1 |
 | Fill + its words | `accent`/`onAccent` (7:1 in every variant), `highlight`/`onHighlight`, `danger`/`onDanger`, `floatingBar`/`onTray`, `raised`/`ink`, every `collection[i].fill`/`ink`, soft chips and their status words | 4.5:1 | 7:1 |
 | Picked part on its well | `raised` on `sunken` | lighter, ΔE ≥ 6 | lighter, ΔE ≥ 6, plus a `lineStrong` edge |
 | Fill + its glyph | `success`/`onSuccess` (a tick) | 3:1 | 4.5:1 |
@@ -618,7 +614,7 @@ Non-negotiable, and what the components already do:
   a glyph's replace) are removed at the root and on every sheet, cover and
   popover it presents, so they need no check of their own.
 - Differentiate Without Color: shapes in `OLCompositionBar`, a tick on the
-  picked pill, priority rings dash; never let a collection colour be the only
+  picked pill, a flag beside the title; never let a collection colour be the only
   cue.
 - Reduce Transparency: materials go opaque; the dock already falls back to
   `surface`.
@@ -644,7 +640,7 @@ Feature screens inherit these without code changes:
 - Colours: the accent is the ink (`1D1D1F` light, `F5F5F7` dark); surfaces
   are white and Apple's system greys, a neutral near-black in dark; danger
   and success keep the honey palette's red and green; `info`, `highlight`
-  and `amber` are neutral; `star` is the ink.
+  and `amber` are neutral.
 - `OLMetrics.gutter` 18, `cardRadius` 16, `cardGap` 10; `olCard()` radius 16
   and mode-aware fill and shadow; `OLListGrid` 10 pt apart.
 - `OLFont.stat` and `OLFont.timer` are rounded (bold and semibold).
