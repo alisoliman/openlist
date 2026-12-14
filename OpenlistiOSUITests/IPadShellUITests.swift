@@ -510,7 +510,14 @@ final class IPadShellUITests: XCTestCase {
         // A row picked, the bar acts on it.
         app.buttons["Close out Q2 retro actions"].tap()
         XCTAssertTrue(app.staticTexts["1 selected"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["select.Flag"].isEnabled)
+        let flag = app.buttons["select.Flag"]
+        XCTAssertTrue(flag.isEnabled && flag.isHittable)
+        app.buttons["select.Move to list"].tap()
+        let cancel = app.buttons["listPicker.cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        app.searchFields.firstMatch.tap()
+        cancel.tap()
+        XCTAssertTrue(flag.wait(for: \.isHittable, toEqual: true, timeout: 5))
         app.buttons["select.done"].firstMatch.tap()
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
         XCTAssertTrue(plus.waitForExistence(timeout: 5), "The + is back as the selection ends")

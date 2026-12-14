@@ -18,6 +18,7 @@ struct PhoneSelectBar: View {
 
     var body: some View {
         let selection = env.selection
+        let covered = picksList || env.navigator.dateSheet?.fromSelection == true
         let tasks = selection.ids.compactMap { env.store.block(id: $0) }.filter { $0.isTask && $0.trashID == nil }
         let open = tasks.filter { !$0.isCompleted && !env.actions.isClosing($0.id) }
         let flags = !open.isEmpty && open.allSatisfy(\.isFlagged)
@@ -43,6 +44,10 @@ struct PhoneSelectBar: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Selection")
         .accessibilityIdentifier("select.bar")
+        // Keep the sheet host alive while its picker covers the bar.
+        .opacity(covered ? 0 : 1)
+        .allowsHitTesting(!covered)
+        .accessibilityHidden(covered)
         .sheet(isPresented: $picksList) {
             let shared = Set(tasks.map(\.listID))
             ListPickerSheet(title: "Move \(tasks.count == 1 ? "1 task" : "\(tasks.count) tasks") to",

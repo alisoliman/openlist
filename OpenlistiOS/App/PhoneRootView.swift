@@ -68,6 +68,9 @@ private struct PhoneShell: View {
             }
             .ignoresSafeArea(.keyboard)
         }
+        .onChange(of: env.selection.isActive) { _, active in
+            if active { PadWindowState.keyWindow?.endEditing(true) }
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
             isKeyboardUp = true
         }
@@ -235,7 +238,7 @@ private struct PhoneShell: View {
                         // The inset below doesn't pass through to the tab's scroll view.
                         // The select bar takes the dock's room, so the
                         // selection's hint ends above it.
-                        .environment(\.olDockRoom, showsDock || (selecting && !isKeyboardUp)
+                        .environment(\.olDockRoom, showsDock || selecting
                                      ? OLMetrics.dockHeight - dockDrop : 0)
                         .environment(\.olScrollToTop, navigator.scrollToTopRequests(for: tab))
                 }
@@ -249,13 +252,7 @@ private struct PhoneShell: View {
                     DockHost()
                         .transition(rises)
                 } else if selecting {
-                    // The select bar takes the dock's place, from below. Out
-                    // of sight under the keyboard (its list picker's search),
-                    // but kept, so the picker it shows stays up.
                     PhoneSelectBar()
-                        .opacity(isKeyboardUp ? 0 : 1)
-                        .allowsHitTesting(!isKeyboardUp)
-                        .accessibilityHidden(isKeyboardUp)
                         .transition(rises)
                 }
             }
