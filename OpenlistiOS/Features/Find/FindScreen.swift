@@ -389,7 +389,9 @@ private struct FindPage: View {
     private func rows(_ tasks: [Block], words: [String], namesList: Bool) -> some View {
         OLCardRows(tasks, lazy: true) { task, separator in
             PhoneTaskRow(task: task, context: .list, subtitle: namesList ? library.list(task.listID)?.displayTitle : nil,
-                         separator: separator, highlight: words)
+                         highlight: words)
+                .padding(.horizontal, 16)
+                .overlay(alignment: .top) { OLSeparatorLine(separator: separator) }
         }
     }
 
