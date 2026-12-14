@@ -777,6 +777,8 @@ private struct NXCalendarBlock: View {
                     .font(.system(size: NXType.caption).monospacedDigit())
                     .foregroundStyle(working ? NX.onPrimary.opacity(0.75) : NX.textSecondary)
                     .lineLimit(1)
+                    // A narrow day keeps the whole span, a little smaller.
+                    .minimumScaleFactor(0.85)
             }
         }
         .foregroundStyle(foreground)
