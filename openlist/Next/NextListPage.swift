@@ -316,6 +316,7 @@ struct NXListTaskRow<Title: View>: View {
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .modifier(NXTaskRowActions(task: task))
     }
 
     /// The card's note, in the strong secondary ink, under the title.

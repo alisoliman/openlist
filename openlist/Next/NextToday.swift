@@ -921,6 +921,7 @@ struct NXTodayRow: View {
         .accessibilityElement(children: .contain)
         // VoiceOver says a row in the multi-selection is selected, as the grey well shows it.
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .modifier(NXTaskRowActions(task: task))
         .id(id)
     }
 

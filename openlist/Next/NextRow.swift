@@ -308,12 +308,41 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         // VoiceOver says a row in the multi-selection is selected, as the grey well shows it.
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .modifier(NXTaskRowActions(task: task))
         .id(id)
     }
 
     private func enter() {
         guard let entrance else { entered = true; return }
         withAnimation(style.ease(entrance)) { entered = true }
+    }
+}
+
+/// VoiceOver can reach the same actions without bringing up the hover tools.
+struct NXTaskRowActions: ViewModifier {
+    @Environment(AppEnvironment.self) private var env
+    let task: Block
+
+    func body(content: Content) -> some View {
+        let workbench = env.workbench
+        let id = task.id
+        let done = task.isCompleted || workbench.closing[id] != nil
+        content.accessibilityActions {
+            Button(done ? "Reopen" : "Mark as done") {
+                NXDocumentEditing.end()
+                workbench.toggle(id)
+            }
+            if !done {
+                Button("Change date") { workbench.openDatePanel([id], anchor: NXDatePanelAnchor.row(id)) }
+            }
+            Button(task.isFlagged ? "Unflag" : "Flag") { workbench.star([id]) }
+            Button("Open details") { workbench.inspect(id) }
+            Button("Move to list…") {
+                workbench.click(id, command: false, shift: false)
+                workbench.pickListToMove()
+            }
+            Button("Move to Trash") { workbench.trash([id]) }
+        }
     }
 }
 
@@ -553,7 +582,7 @@ struct NXCheckbox: View {
         }
         .buttonStyle(NXPressStyle())
         // Filled covers the completion dwell too; clicking then cancels it, so it reads as Reopen.
-        .accessibilityLabel("\(filled ? "Reopen" : "Complete") \(title.isEmpty ? "task" : title)")
+        .accessibilityLabel("\(filled ? "Reopen" : "Mark as done"), \(title.isEmpty ? "task" : title)")
         // Its value says whether it's done: "selected" is for a row's selection.
         .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : "Open")
     }
