@@ -132,9 +132,16 @@ struct NavigationTests {
         #expect(navigator.visibleRoute == .inbox)
         // The task open on the list's page closes under the Inbox.
         #expect(navigator.listsPath == [.list(Self.id), .inbox])
+        // Narrow, a task open over the Inbox closes, bringing the Inbox back.
+        navigator.open(.taskDetail(Self.id))
+        navigator.selectPlace(.inbox)
+        #expect(navigator.listsPath == [.list(Self.id), .inbox])
+        // Wide, the task in the column beside the Inbox stays.
+        navigator.taskColumnChanged(fits: true)
         navigator.open(.taskDetail(Self.id))
         navigator.selectPlace(.inbox)
         #expect(navigator.listsPath == [.list(Self.id), .inbox, .taskDetail(Self.id)])
+        #expect(navigator.mainPath(for: .lists).last == .inbox)
     }
 
     @Test func pushesGoOnTheStackInFront() {
