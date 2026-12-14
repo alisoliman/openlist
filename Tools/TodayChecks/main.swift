@@ -64,6 +64,19 @@ let undoManager = UndoManager()
 workbench.undoManager = undoManager
 workbench.installCompletionUndo()
 
+let hints = workbench.hints
+check(hints.showsPage && hints.shows(.date), "a new Mac shows both sets of reminders")
+hints.record(.capture)
+check(!hints.shows(.capture) && hints.shows(.row), "a reminder retires independently of the others")
+hints.record(.paste)
+hints.record(.row)
+let reloaded = NXKeyHints(defaults: defaults)
+check(!reloaded.showsPage && reloaded.shows(.complete), "learned actions persist locally")
+reloaded.revealed = .main
+check(reloaded.showsPage && !reloaded.shows(.row, in: .task(UUID())), "a hold reveals only its own window")
+reloaded.revealed = nil
+check(!reloaded.showsPage, "releasing Command leaves learned actions hidden")
+
 let now = Date.now
 let home = store.createList(title: "Home", icon: "🏡", accent: .green, in: store.defaultSection())
 var nextIndex = 0.0

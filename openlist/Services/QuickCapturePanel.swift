@@ -95,6 +95,7 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
     /// key or File ▸ Quick Add, the card stays as it was.
     func show(_ request: QuickCaptureRequest? = nil) {
         guard let env, let container else { return }
+        env.workbench.hints.record(.capture)
         let panel = panel ?? makePanel()
         self.panel = panel
         if panel.isVisible, let draft {

@@ -137,6 +137,7 @@ extension Workbench {
             let trashed = workbench.store.trashBlocks([task], undoManager: trash)
             trash.endUndoGrouping()
             guard trashed else { return }
+            workbench.hints.record(.trash)
             let undoManager = workbench.undoManager
             workbench.separateUndoStep()
             undoManager?.beginUndoGrouping()

@@ -335,6 +335,7 @@ extension Workbench {
         draft.focusesNote = false
         // Already open here, it moves, as itself, to where it's asked for.
         let id = shownNewTask?.id ?? UUID()
+        hints.record(.row)
         newTaskRow = NXNewTaskRow(id: id, place: place)
         draft.focusRequest += 1
     }
@@ -401,6 +402,7 @@ extension Workbench {
             draft.aim(at: place)
         }
         guard !added.isEmpty else { return true }
+        hints.record(.paste)
         let lists = Set(added.map(\.listID))
         let name = lists.count == 1 ? store.list(id: added[0].listID)?.displayTitle ?? "Inbox" : "\(lists.count) lists"
         let label = added.count == 1 ? "Added to \(name)" : "Added \(added.count) tasks to \(name)"
@@ -453,6 +455,7 @@ extension Workbench {
         datePanelAnchor = nil
         datePanelSeed = nil
         datePanelHighlight = nil
+        hints.record(.date)
         datePanel = NXDatePanelRequest(ids: [], anchor: deadline ? NXNewTaskCard.deadlineAnchor : NXNewTaskCard.dayAnchor,
                                        byKey: false, hangsFromRow: false, picksDeadline: deadline, forNewTask: true)
     }
@@ -1009,7 +1012,7 @@ struct NXNewTaskHints: View {
                 line(1)
             }
             .opacity(selecting ? 0 : 1)
-            .accessibilityHidden(selecting)
+            .accessibilityHidden(selecting || !env.workbench.hints.showsPage)
             Text(Self.selectHint)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
@@ -1027,11 +1030,18 @@ struct NXNewTaskHints: View {
     }
 
     private func line(_ parts: Int) -> some View {
-        HStack(spacing: 22) {
-            Text("\(key("Space")) or \(key("⌘N")) opens a row where you are")
-            if parts > 1 { Text("\(key("⌃Space")) captures from any app") }
-            if parts > 2 { Text("paste lines for many tasks") }
+        let actions = env.workbench.hints.pageActions
+        return HStack(spacing: 22) {
+            ForEach(actions.prefix(parts), id: \.self) { action in
+                switch action {
+                case .row: Text("\(key("Space")) or \(key("⌘N")) opens a row where you are")
+                case .capture: Text("\(key("⌃Space")) captures from any app")
+                case .paste: Text("paste lines for many tasks")
+                default: EmptyView()
+                }
+            }
         }
+        .animation(NXMotion.hover, value: actions)
         .lineLimit(1)
         .fixedSize()
     }
@@ -1112,6 +1122,8 @@ private struct NXNewTaskHintsFade: View {
             .scaleEffect(y: selecting ? 1 : (NXNewTaskHints.height + 44) / (NXNewTaskHints.height + 44 + NXNewTaskHints.selectRise),
                          anchor: .bottom)
             .animation(NXMotion.state(style), value: selecting)
+            .opacity(selecting || env.workbench.hints.showsPage ? 1 : 0)
+            .animation(NXMotion.hover, value: env.workbench.hints.showsPage)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

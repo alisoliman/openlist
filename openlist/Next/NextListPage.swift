@@ -282,6 +282,9 @@ struct NXListTaskRow<Title: View>: View {
                     workbench.toggle(id)
                 }
                 .help(task.isCompleted || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
+                .overlay(alignment: .leading) {
+                    if tools, !task.isCompleted { NXToolKey("E").offset(x: -23) }
+                }
                 .padding(.top, max(0, (line - ring) / 2))
                 title()
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -358,6 +361,7 @@ struct NXListTaskRow<Title: View>: View {
                     .buttonStyle(NXIconButtonStyle(size: 28, radius: 9))
                     .help("Change date  D")
                     .accessibilityLabel("Change date")
+                    NXToolKey("D")
                 }
                 Button { workbench.star([task.id]) } label: {
                     Image(systemName: task.isFlagged ? "flag.fill" : "flag").font(.system(size: NXGlyph.row))
@@ -368,6 +372,7 @@ struct NXListTaskRow<Title: View>: View {
                 .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: task.isFlagged ? NX.ink : NX.icon))
                 .help(task.isFlagged ? "Unflag  F" : "Flag  F")
                 .accessibilityLabel(task.isFlagged ? "Unflag" : "Flag")
+                NXToolKey("F")
                 Menu {
                     NXTaskMenu(ids: workbench.selection.contains(task.id) ? Array(workbench.selection) : [task.id])
                 } label: {
