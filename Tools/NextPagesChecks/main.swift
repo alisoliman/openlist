@@ -287,6 +287,8 @@ let doneHits = NXTaskSearch("done", library: searchLibrary).hits((1...6).map { h
 check(doneHits.map(\.id) == [.block(finished.id)], "six literal open hits cannot displace the one done task")
 check(NXTaskSearch("overdue", library: searchLibrary).hits([hit("Overdue", "checkmark.circle")], library: searchLibrary)
         .map(\.id) == [.block(late.id)], "an earlier deadline without a plan is overdue, a completed literal match isn't")
+check(NXCommandPanel.spoken(.task(NXTaskSearch("overdue", library: searchLibrary).hits([], library: searchLibrary)[0]))
+        .contains(TaskDeadline.label(late.deadline!)), "a scoped task speaks its deadline")
 let route = AppRoute.query("flagged home: call")
 navigator.go(to: route)
 check(Navigator(defaults: defaults).launchRoute == route, "a query restores with its punctuation")

@@ -111,6 +111,8 @@ enum NXCommandAction: String, CaseIterable {
     case planToday, findSlot, startFocus, moveToList, openDetails, openInWindow, trash
     case snooze, snoozeWeek
 
+    static let dates: [NXCommandAction] = [.today, .tonight, .tomorrow, .someday, .changeDate, .clearDate, .deadline]
+
     /// The ones ⌘K lists with nothing typed, in its order; the rest wait
     /// to be typed.
     static let listed: [NXCommandAction] = [.done, .flag, .today, .tomorrow, .someday, .changeDate, .deadline,
@@ -467,7 +469,7 @@ struct NXTaskSearch {
         return kept + scoped(library.tasks, now: .now).map { task in
             SearchHit(id: .block(task.id), title: task.displayTitle, context: library.list(task.listID)?.displayTitle ?? "", snippet: "",
                       symbol: task.isCompleted ? "checkmark.circle" : "circle", field: .text,
-                      dueDate: task.dueDate, deadline: task.deadline)
+                      dueDate: task.dueDate, deadline: task.isCompleted ? nil : task.deadline)
         }
     }
 
@@ -725,7 +727,7 @@ enum NXCommandPanel {
     /// What VoiceOver hears for the highlighted row.
     static func spoken(_ item: NXCommandItem, state: NXCommandState = NXCommandState()) -> String {
         switch item {
-        case let .task(hit), let .note(hit), let .list(hit): NXSearchRow.spoken(hit)
+        case let .task(hit), let .note(hit), let .list(hit): NXSearch.spoken(hit)
         case let .showAll(_, count): "Show all \(count) tasks"
         case let .action(action): action.key.isEmpty ? action.title(state) : "\(action.title(state)), \(action.key)"
         case let .moveTo(_, title): "Move to \(title)"
@@ -981,13 +983,21 @@ private struct NXCommandRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if case let .task(hit) = item, let day = hit.deadline {
+                Text(TaskDeadline.label(day))
+                    .font(.system(size: NXType.callout, weight: .medium))
+                    .foregroundStyle(NX.deadline)
+                    .monospacedDigit()
+                    .fixedSize()
+            }
             if let meta {
                 Text(meta)
                     .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textSecondary)
                     .monospacedDigit()
                     .lineLimit(1)
-                    .fixedSize()
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 200, alignment: .trailing)
             }
             // A toggle that's on wears a tick; a row with a key, its cap.
             if case let .command(command) = item, command.isOn(state) == true {

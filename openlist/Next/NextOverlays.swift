@@ -870,74 +870,12 @@ struct NXSearchCorpus: View {
     }
 }
 
-struct NXSearchRow: View {
-    @Environment(\.nextStyle) private var style
-    let hit: SearchHit
-    let needle: String
-    let isOn: Bool
-
-    var body: some View {
-        HStack(spacing: 11) {
-            Image(systemName: hit.symbol)
-                .font(.system(size: NXType.body))
-                .foregroundStyle(isOn ? NX.ink(0.6) : NX.ink(0.4))
-                .frame(width: 16)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(highlighted(hit.title))
-                    .font(.system(size: NXType.body, weight: .medium))
-                    .foregroundStyle(NX.ink)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if !hit.snippet.isEmpty {
-                    Text(highlighted(hit.snippet))
-                        .font(.system(size: NXType.callout))
-                        .foregroundStyle(NX.textSecondary)
-                        .lineLimit(2)
-                }
-                context
-                    .font(.system(size: NXType.caption, weight: .medium))
-                    .foregroundStyle(NX.textTertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 9)
-        .padding(.horizontal, 10)
-        .background(isOn ? style.selectedFill : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .contentShape(Rectangle())
-        // One result, which Return opens while it's highlighted.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.spoken(hit))
-        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
-    }
-
-    /// The title, the matched passage and where it is, as VoiceOver reads them.
+extension NXSearch {
     static func spoken(_ hit: SearchHit) -> String {
-        let context = hit.context + (hit.dueDate.map { ", " + NXFormat.dueLabel($0) } ?? "")
-            + (hit.field == .note ? ", matched in note" : "")
-        return [hit.title, hit.snippet, context].filter { !$0.isEmpty }.joined(separator: ", ")
-    }
-
-    /// Where the hit is, after its list's icon, as the design's `emoji + " " + name`,
-    /// then its due day, and "matched in note" when only its note matched.
-    private var context: Text {
-        let text = hit.context + (hit.dueDate.map { " · " + NXFormat.dueLabel($0) } ?? "")
-            + (hit.field == .note ? " · matched in note" : "")
-        guard let icon = hit.listIcon else { return Text(verbatim: text) }
-        return Text("\(NXListGlyph.text(icon, size: 11)) \(text)")
-    }
-
-    /// Tints the match with the same folding the search used.
-    private func highlighted(_ text: String) -> AttributedString {
-        var value = AttributedString(text)
-        if !needle.isEmpty,
-           let range = value.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) {
-            // The ink on the match's honey, which stands off the card and
-            // the row on show alike, in either appearance.
-            value[range].backgroundColor = NX.matchWash
-            value[range].foregroundColor = NX.ink
-        }
-        return value
+        let deadline = hit.deadline.map { TaskDeadline.label($0) }
+        let when = hit.dueDate.map { NXFormat.dueLabel($0) }
+        let note = hit.field == .note ? "matched in note" : nil
+        return [hit.title, hit.snippet, hit.context, deadline, when, note]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

@@ -1051,6 +1051,7 @@ struct NXGroupView: View {
 /// What a task's details change in their own ⋯ menu: no Open Details,
 /// their planning after Find a Slot, and the note written in them.
 struct NXTaskMenuDetails {
+    let place: NXDetailsPlace
     var planning: AnyView
     /// Edit Note and Add Note: the details' own note takes the keyboard.
     var writeNote: () -> Void
@@ -1087,13 +1088,19 @@ struct NXTaskMenu: View {
         }
         // A done task has no date to change, as the date panel says: off
         // when every target is done.
-        let schedules = workbench.canSchedule(tasks)
-        Button("Due Today", systemImage: "calendar") { workbench.schedule(ids, offset: 0) }
-            .disabled(!schedules)
-        Button("Due Tonight", systemImage: "moon") { workbench.scheduleTonight(ids) }
-            .disabled(!schedules)
-        Button("Due Tomorrow", systemImage: "sun.horizon") { workbench.schedule(ids, offset: 1) }
-            .disabled(!schedules)
+        let state = NXCommandState(env: env, targets: tasks)
+        ForEach(NXCommandAction.dates, id: \.self) { action in
+            Button(action.menuTitle(state), systemImage: action.symbol) {
+                if let details, let task = tasks.first, action == .changeDate || action == .deadline {
+                    let part = action == .changeDate ? "date" : task.deadline == nil ? "add" : "deadline"
+                    let anchor = NXDatePanelAnchor.details(task.id, part, in: details.place)
+                    workbench.openDatePanel(ids, anchor: anchor, hangsFromRow: false, deadline: action == .deadline)
+                } else {
+                    NXCommandPanel.perform(action, on: ids, env: env)
+                }
+            }
+            .disabled(!action.isEnabled(state))
+        }
         // Both skip completed tasks, so they're off when every target is done,
         // as Task ▸'s items are.
         let plans = workbench.canPlan(tasks)

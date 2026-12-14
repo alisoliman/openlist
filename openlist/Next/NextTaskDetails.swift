@@ -387,7 +387,7 @@ struct NXTaskDetails: View {
             Menu {
                 let fields = fields
                 NXTaskMenu(ids: [task.id], details: NXTaskMenuDetails(
-                    planning: AnyView(NXDetailsPlanningItems(task: task, place: place, deferring: $deferring,
+                    place: place, planning: AnyView(NXDetailsPlanningItems(task: task, place: place, deferring: $deferring,
                                                              showsHistory: $showsCalendarHistory)),
                     // Once the menu has closed, so the note keeps the keyboard.
                     writeNote: { DispatchQueue.main.async { fields.write(.note) } }),
