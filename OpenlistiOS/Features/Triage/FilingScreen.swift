@@ -308,6 +308,7 @@ struct FilingScreen: View {
     static func file(_ plans: [(id: UUID, suggestion: InboxSuggestion)], env: PhoneEnvironment, changes: UndoManager,
                      animation: Animation? = nil, didFile: () async -> Void = {}) async -> BatchResult {
         let store = env.store
+        let hadUndo = changes.canUndo
         var result = BatchResult()
         for (id, suggestion) in plans {
             if Task.isCancelled { break }
@@ -331,6 +332,8 @@ struct FilingScreen: View {
                 result.skipped += 1
             }
         }
+        // Even an empty group can make Undo available after a failed move.
+        if !hadUndo && result.filed.isEmpty && result.skipped > 0 { changes.removeAllActions() }
         return result
     }
 
