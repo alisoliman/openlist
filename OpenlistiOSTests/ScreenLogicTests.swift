@@ -204,9 +204,9 @@ struct ScreenLogicTests {
         let late = try #require(phone.task("Close out Q2 retro actions")?.dueDate)
         #expect(try trailing("Close out Q2 retro actions", .today)
                 == due(CompactText.day(late, now: now, calendar: calendar), tone: .late))
-        // A due time wears the clock, as the Mac's chip does.
+        // A timed plan wears the clock, as the Mac's chip does.
         #expect(try trailing("Pay the ryokan deposit", .today) == due("18:00", tone: .due, hasTime: true))
-        // Due today with no time: Today says only that it repeats.
+        // Planned for today with no time: Today says only that it repeats.
         #expect(try trailing("Ask Mika to water the planters", .today)?.symbol == "repeat")
         #expect(try trailing("Ask Mika to water the planters", .today)?.text == nil)
         #expect(try trailing("Ask Mika to water the planters", .list)?.text == "Today")
@@ -962,6 +962,9 @@ struct ScreenLogicTests {
         #expect(meeting.top + meeting.height <= task.top, "Both targets are clear at 16:45 and 17:00")
         #expect(scale.clock(task.top) == 17 * 44)
         #expect(scale.clock(meeting.top + 14) == 16.875 * 44, "Drops follow the stretched grid")
+        #expect(TimelinePlanning.start(atContentY: task.top + OLTimeline.inset, day: base, minutes: 15,
+                                       now: TestClock.mockupNow, hourHeight: 44, calendar: TestClock.calendar,
+                                       scale: scale) == at(17))
         #expect(scale.position(18 * 44) - task.top == 44, "The next hour keeps its usual scale")
     }
 

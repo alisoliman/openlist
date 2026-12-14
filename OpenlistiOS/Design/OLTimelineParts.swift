@@ -482,8 +482,7 @@ struct OLDayAgenda: View {
     /// The time, or what the block is doing now, over its title; a meeting's
     /// place under that.
     private func words(_ item: OLTimelineItem) -> some View {
-        let missed = item.kind == .missed
-        return VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(when(item))
                 .font(OLFont.meta.weight(.semibold))
                 .monospacedDigit()
