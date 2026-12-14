@@ -94,19 +94,25 @@ struct NXListPageControls: View {
     let list: TaskList
 
     var body: some View {
+        // With a task's details open beside the page, the column is too
+        // narrow for all three: the title would wrap. Share and Copy Link
+        // stay in the ⋯, so only it remains.
+        let roomy = env.navigator.openTaskID == nil
         HStack(spacing: 2) {
-            Button { NXListShare.share(list, store: env.store) } label: {
-                Image(systemName: "square.and.arrow.up").font(.system(size: NXGlyph.row, weight: .medium))
+            if roomy {
+                Button { NXListShare.share(list, store: env.store) } label: {
+                    Image(systemName: "square.and.arrow.up").font(.system(size: NXGlyph.row, weight: .medium))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
+                .help("Share…")
+                .accessibilityLabel("Share")
+                Button { env.copyLink(to: .list(list.id)) } label: {
+                    Image(systemName: "link").font(.system(size: NXGlyph.row, weight: .medium))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
+                .help("Copy Link")
+                .accessibilityLabel("Copy link")
             }
-            .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
-            .help("Share…")
-            .accessibilityLabel("Share")
-            Button { env.copyLink(to: .list(list.id)) } label: {
-                Image(systemName: "link").font(.system(size: NXGlyph.row, weight: .medium))
-            }
-            .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
-            .help("Copy Link")
-            .accessibilityLabel("Copy link")
             Menu {
                 NXListMenu(list: list, surface: .page)
             } label: {
