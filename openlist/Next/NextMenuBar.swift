@@ -423,7 +423,7 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
                 // As a reminder's click lands: on its list's page, in its details.
                 env.reminderNavigation.receive(id)
             },
-            openDeadline: { [weak self] id in
+            openDeadline: { [weak self, env] id in
                 self?.closePanel()
                 self?.bringMainWindow(env)
                 env.reminderNavigation.receive(id) { [weak env] id in
