@@ -34,6 +34,8 @@ final class NXStepOffer {
     /// Kept steps whose rings are going solid, which the offer waits for.
     private var settling: Set<UUID> = []
     @ObservationIgnored private var request: Task<Void, Never>?
+    /// Like the phone, remember settled tasks for this run.
+    private var settledTasks: Set<UUID> = []
     /// Titles turned down, so the same offer doesn't come back.
     @ObservationIgnored private var declined: Set<String> = []
     @ObservationIgnored private let suggester = StepSuggester()
@@ -44,6 +46,18 @@ final class NXStepOffer {
     @ObservationIgnored var assumesAvailable = false
 
     var isAvailable: Bool { assumesAvailable || StepSuggester.isAvailable() }
+
+    func offersSteps(for task: Block, now: Date = .now) -> Bool {
+        !task.isCompleted && now.timeIntervalSince(task.createdAt) < 10 * 60
+            && !settledTasks.contains(task.id) && StepSuggester.suggestsSteps(forTask: task.displayTitle) && isAvailable
+    }
+
+    /// The person asked, even if they dismissed the automatic offer before.
+    func requestSteps(for task: Block) {
+        let target = Target.task(task.id)
+        declined.remove(Self.key(target, task.displayTitle))
+        ask(target, title: task.displayTitle, after: 0)
+    }
 
     /// Whether the offer is for `target` and has something to show.
     func shows(_ target: Target) -> Bool { self.target == target && (isThinking || !steps.isEmpty) }
@@ -133,6 +147,7 @@ final class NXStepOffer {
     }
 
     private func finish() {
+        if case let .task(id) = target { settledTasks.insert(id) }
         request?.cancel()
         request = nil
         settling = []

@@ -409,6 +409,9 @@ offer.suggest = { title, _ in
     return ["Book flights", "Find a place in Alfama", "Pack"]
 }
 let trip = task("Lisbon trip")
+check(offer.offersSteps(for: trip) && !offer.offersSteps(for: trip, now: trip.createdAt.addingTimeInterval(600)),
+      "only a project less than ten minutes old gets an automatic offer")
+check(!offer.offersSteps(for: task("Buy milk")), "a simple task opens without suggestions")
 offer.ask(.task(trip.id), title: "Lisbon tr", after: 0.05)
 offer.ask(.task(trip.id), title: "Lisbon trip", after: 0.05)
 spin(0.5)
@@ -430,6 +433,11 @@ offer.dismissAll()
 offer.ask(.task(trip.id), title: "Lisbon trip", after: 0.05)
 spin(0.3)
 check(!offer.shows(.task(trip.id)), "Dismiss doesn't offer the same title again")
+check(!offer.offersSteps(for: trip), "a settled task does not ask automatically again")
+offer.requestSteps(for: trip)
+spin(0.3)
+check(offer.shows(.task(trip.id)), "asking explicitly works after dismissal")
+offer.dismissAll()
 offer.ask(.list(home.id), title: "Garden", after: 0.05)
 offer.cancel(.list(home.id))
 spin(0.3)

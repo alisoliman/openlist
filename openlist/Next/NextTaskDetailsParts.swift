@@ -535,17 +535,35 @@ struct NXDetailsSteps: View {
                 NXDetailsStepRow(row: row, place: place)
                     .transition(NXMotion.appearing(NXMotion.row(style), style))
             }
-            // A title that reads like a small project gets steps suggested on
-            // this Mac, while it has none (PhoneDraft).
-            if (rows.isEmpty && !task.isCompleted && StepSuggester.suggestsSteps(forTask: task.text))
-                || workbench.stepOffer.shows(.task(task.id)) {
-                NXStepOfferCard(target: .task(task.id), title: task.text) { workbench.addSuggestedStep($0, to: .task(task.id)) }
-                    .padding(.vertical, 6)
-            }
             if depth < OutlinePolicy.maximumDepth, !task.isCompleted {
-                NXAddStepRow(taskID: task.id)
+                let offer = workbench.stepOffer
+                let automatic = rows.isEmpty && offer.offersSteps(for: task)
+                let showing = offer.shows(.task(task.id))
+                if automatic || showing {
+                    NXStepOfferCard(target: .task(task.id), title: task.displayTitle) {
+                        workbench.addSuggestedStep($0, to: .task(task.id))
+                    }
+                    .padding(.vertical, 6)
+                }
+                HStack {
+                    NXAddStepRow(taskID: task.id)
+                    if rows.isEmpty, !automatic, !showing, offer.isAvailable {
+                        Button { offer.requestSteps(for: task) } label: {
+                            Label("Suggest", systemImage: "sparkle")
+                                .font(.system(size: NXType.body, weight: .medium))
+                                .foregroundStyle(NX.textSecondary)
+                                .padding(.horizontal, 8)
+                                .frame(height: 28)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(NXPressable(.well(8)))
+                        .accessibilityLabel("Suggest steps")
+                        .transition(.opacity)
+                    }
+                }
             }
         }
+        .animation(NXMotion.state(style), value: workbench.stepOffer.shows(.task(task.id)))
         .animation(NXMotion.layout(style), value: rows.map(\.id))
     }
 
