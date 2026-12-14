@@ -207,7 +207,7 @@ private struct InboxRow: View {
         let select = { if selectable { selection.toggle(task.id) } }
         OLTaskChipRow(title: task.displayTitle,
                       state: PhoneTaskRow.check(for: task, closing: closing, now: now, calendar: env.settings.calendar),
-                      starred: task.isFlagged && !task.isCompleted,
+                      flagged: task.isFlagged,
                       depth: depth, subtitle: details.subtitle, trailing: details.trailing,
                       onToggle: selecting ? select : { if env.navigator.lift == nil { env.actions.tick(task) } },
                       onOpen: selecting ? select : {

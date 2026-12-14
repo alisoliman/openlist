@@ -180,7 +180,7 @@ struct TaskPropertyChips: View {
     private var flagChip: some View {
         Button { open(.labels) } label: {
             OLWellChip("Flagged") {
-                OLChipSymbol(name: "flag", tint: OL.danger)
+                OLChipSymbol(name: "flag")
                     .symbolEffect(.bounce, value: task.isFlagged)
             }
         }

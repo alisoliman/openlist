@@ -108,12 +108,12 @@ struct ComponentGallery: View {
                           separator: .task(nested: false))
                 OLTaskRow(title: "Ask Mika to water the planters", trailing: .repeats("Repeats every Wednesday"),
                           separator: .task(nested: false))
-                OLTaskRow(title: "Book the ryokan", trailing: .star, separator: .task(nested: false))
+                OLTaskRow(title: "Book the ryokan", trailing: .flag, separator: .task(nested: false))
                 OLTaskRow(title: "Compare Gion vs Arashiyama", state: .done, depth: 1, separator: .task(nested: true))
                 OLTaskRow(title: "Renew passports", state: .selected, trailing: .text("Sat"), separator: .task(nested: true),
                           isHighlighted: true)
-                OLTaskRow(title: "Reserve the Nishiki market tour", state: .priority(.high), subtitle: "Weekend in Kyoto",
-                          trailing: .text("2d late", tone: .late), separator: .task(nested: false))
+                OLTaskRow(title: "Reserve the Nishiki market tour", subtitle: "Weekend in Kyoto",
+                          trailing: .deadline("Due today"), separator: .task(nested: false))
             }
             .olCard()
             OLFold("done", count: 1, isExpanded: $foldOpen) {

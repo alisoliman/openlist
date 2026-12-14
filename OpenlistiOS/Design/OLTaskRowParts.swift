@@ -101,10 +101,8 @@ enum OLTaskRowMetrics {
 struct OLTaskChipRow<DueControl: View>: View {
     let title: String
     var state: OLCheck = .open
-    /// A task with a priority reads as flagged (PLAN.md, "Flag").
-    var priority: TaskPriority = .none
     /// Flagged: the flag at the title's end.
-    var starred = false
+    var flagged = false
     var depth = 0
     /// Words to light in the title and note (Find).
     var highlight: [String] = []
@@ -142,17 +140,10 @@ struct OLTaskChipRow<DueControl: View>: View {
     @Environment(\.olRowDensity) private var density
     @Environment(\.olStyle) private var style
 
-    /// The value: a bare star is the flag, at the title's end instead.
-    private var value: OLTrailing? { trailing?.tone == .star && trailing?.text == nil ? nil : trailing }
-    private var showsFlag: Bool {
-        Self.showsFlag(state: state, starred: starred, priority: priority, trailing: trailing)
-    }
+    private var showsFlag: Bool { Self.showsFlag(state: state, flagged: flagged) }
 
-    /// The flag at the title's end: a flagged or prioritised task's, or a
-    /// bare star value's, until it's done.
-    static func showsFlag(state: OLCheck, starred: Bool, priority: TaskPriority, trailing: OLTrailing?) -> Bool {
-        state != .done && (starred || priority != .none || (trailing?.tone == .star && trailing?.text == nil))
-    }
+    static func showsFlag(state: OLCheck, flagged: Bool) -> Bool { state != .done && flagged }
+
     private var under: Bool { dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
@@ -245,10 +236,10 @@ struct OLTaskChipRow<DueControl: View>: View {
                     OLTaskSource(text: subtitle, icon: subtitleIcon, accent: subtitleAccent)
                 }
                 // The countdown takes the value's place at every size.
-                if under, dwell == nil, let value { valueView(value) }
+                if under, dwell == nil, let trailing { valueView(trailing) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if !under, dwell == nil, let value { valueView(value) }
+            if !under, dwell == nil, let trailing { valueView(trailing) }
         }
         .padding(.vertical, Self.labelPadding)
         .frame(maxWidth: .infinity, minHeight: density.rowHeight, alignment: .leading)
@@ -261,7 +252,7 @@ struct OLTaskChipRow<DueControl: View>: View {
                 .accessibilityValue(spokenMeta)
                 .accessibilityHint(openHint)
                 .accessibilityAddTraits(isOpen ? .isSelected : [])
-            if let dueControl, let valueFrame, value != nil, dwell == nil {
+            if let dueControl, let valueFrame, trailing != nil, dwell == nil {
                 // Centred on the value it draws, at least the target's size.
                 let target = OLTaskRowMetrics.dueTarget
                 let height = max(target, valueFrame.height)
@@ -305,7 +296,7 @@ struct OLTaskChipRow<DueControl: View>: View {
     /// Read after the title: its flag, where it's from, the note's match,
     /// the value.
     private var spokenMeta: String {
-        [showsFlag ? "Flagged" : nil, subtitle, note, value.map { $0.accessibilityLabel ?? $0.text ?? "" }]
+        [showsFlag ? "Flagged" : nil, subtitle, note, trailing.map { $0.accessibilityLabel ?? $0.text ?? "" }]
             .compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }
@@ -410,19 +401,6 @@ enum OLRowDensity: Hashable, Sendable {
 
 extension EnvironmentValues {
     @Entry var olRowDensity: OLRowDensity = .list
-}
-
-extension OLTaskChipRow where DueControl == EmptyView {
-    init(title: String, state: OLCheck = .open, priority: TaskPriority = .none, starred: Bool = false, depth: Int = 0,
-         highlight: [String] = [], subtitle: String? = nil, subtitleIcon: String? = nil,
-         subtitleAccent: Color = OL.muted, note: String? = nil, emphasizesTitle: Bool = false,
-         trailing: OLTrailing? = nil, separator: OLSeparator = .none, onToggle: @escaping () -> Void = {},
-         onOpen: @escaping () -> Void, openHint: String = "Opens the task") {
-        self.init(title: title, state: state, priority: priority, starred: starred, depth: depth, highlight: highlight,
-                  subtitle: subtitle, subtitleIcon: subtitleIcon, subtitleAccent: subtitleAccent, note: note,
-                  emphasizesTitle: emphasizesTitle, trailing: trailing, separator: separator, onToggle: onToggle,
-                  onOpen: onOpen, openHint: openHint, dueControl: nil)
-    }
 }
 
 /// The row's words, where its date chip is measured for the control drawn

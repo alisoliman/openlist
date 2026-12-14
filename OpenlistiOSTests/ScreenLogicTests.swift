@@ -664,10 +664,10 @@ struct ScreenLogicTests {
 
         let task = try #require(phone.task("Start Piranesi"))
         phone.env.actions.setFlagged(true, for: [task])
-        #expect(OLTaskChipRow<EmptyView>.showsFlag(state: .open, starred: task.isFlagged, priority: .none, trailing: nil))
-        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .done, starred: task.isFlagged, priority: .none, trailing: nil))
+        #expect(OLTaskChipRow<EmptyView>.showsFlag(state: .open, flagged: task.isFlagged))
+        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .done, flagged: task.isFlagged))
         phone.env.actions.setFlagged(false, for: [task])
-        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .open, starred: task.isFlagged, priority: .none, trailing: nil))
+        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .open, flagged: task.isFlagged))
     }
 
     /// A tick dwells for the undo window, drawn done where it was, its

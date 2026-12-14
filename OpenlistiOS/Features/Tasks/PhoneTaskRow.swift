@@ -58,7 +58,7 @@ struct PhoneTaskRow: View {
         let isOpen = openTaskID == task.id
         let trailing = task.isCompleted && !closing && !showsCompletion ? nil
             : Self.trailing(for: task, closing: closing, context: context, slot: slot, agendaDay: agendaDay, subtasks: subtasks,
-                            showsDueToday: showsDueToday, showsStar: false,
+                            showsDueToday: showsDueToday,
                             now: env.now, calendar: env.settings.calendar)
         // At the accessibility sizes, where nothing sits beside the title,
         // Today's row says its list under it unless a time says enough
@@ -82,7 +82,7 @@ struct PhoneTaskRow: View {
                       state: state,
                       // The one flag (a priority from an older version reads
                       // as it), beside whatever the row's value is.
-                      starred: task.isFlagged && !task.isCompleted,
+                      flagged: task.isFlagged,
                       depth: depth,
                       highlight: highlight,
                       subtitle: subtitle,
@@ -155,13 +155,10 @@ struct PhoneTaskRow: View {
         return .open
     }
 
-    /// The one value at a row's end. `showsStar`: an undated starred task
-    /// on a list's page gives its star here, for a row that doesn't mark it
-    /// itself (`OLTaskChipRow`'s `starred:`), which then shows it as a mark.
+    /// The one value at a row's end. The flag sits beside the title.
     static func trailing(for task: Block, closing: Bool = false, context: PhoneRowContext, slot: Date? = nil,
                          agendaDay: Date? = nil, subtasks: (done: Int, total: Int)? = nil, showsDueToday: Bool = false,
-                         showsStar: Bool = true, now: Date,
-                         calendar: Calendar) -> OLTrailing? {
+                         now: Date, calendar: Calendar) -> OLTrailing? {
         let day = agendaDay ?? now
         if let deadline = task.deadline, !task.isCompleted, !closing {
             return .deadline(TaskDeadline.label(deadline, now: now, calendar: calendar))
@@ -214,7 +211,6 @@ struct PhoneTaskRow: View {
             if let subtasks, subtasks.total > 0 { return .text("\(subtasks.done) of \(subtasks.total)") }
             return repeats.map { .repeats($0) }
         case .list, .calendar:
-            if showsStar, task.isStarred { return .star }
             return repeats.map { .repeats($0) }
         }
     }
