@@ -520,29 +520,25 @@ struct NextInboxDocumentScreen: View {
         let groups = NextListScreen.completedGroups(library.tasks(in: inbox.id), in: inbox.id, workbench: workbench,
                                                     showsCompleted: inbox.showsCompleted(default: env.settings.showsCompletedTasks),
                                                     inDocument: Set(documentRowIDs))
-        NXPage(rowIDs: documentRowIDs + NXGroupsStack.rowIDs(groups, workbench: workbench)) {
-            NXScreenHeader(tile: .icon("tray.fill"), place: .copper, title: "Inbox",
-                           subtitle: NextInboxScreen.countText(library.inboxQueue(workbench).count)) {
-                Button { env.navigator.setListViewMode(.tasks, for: inbox.id) } label: {
-                    Image(systemName: "rectangle.stack").font(.system(size: NXType.headline, weight: .medium))
+        NXPageScroll(rowIDs: documentRowIDs + NXGroupsStack.rowIDs(groups, workbench: workbench)) {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
+                // A list's header: the tray, "Inbox", the + and the list's
+                // controls, whose ⋯ shows it as triage again.
+                NXListPageHeader(list: inbox, renaming: .constant(false), appearanceOpen: .constant(false))
+                NXDocumentOutline(list: inbox)
+                    // The Turn into card draws over the Completed group.
+                    .zIndex(1)
+                    .onPreferenceChange(NXDocumentRowsKey.self) { documentRowIDs = $0 }
+                // The design's 20s clock, so Completed's done-ago chips move on.
+                TimelineView(.periodic(from: .now, by: 20)) { context in
+                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: inbox.id,
+                                                                        now: context.now))
                 }
-                .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 7,
-                                                padding: EdgeInsets(top: 5, leading: 5, bottom: 5, trailing: 5),
-                                                foreground: NX.ink(0.45), hoverForeground: NX.ink))
-                .help("Show the captures to file")
-                .accessibilityLabel("Show the captures to file")
-                NXNewTaskButton()
             }
-            NXDocumentOutline(list: inbox)
-                // The Turn into card draws over the Completed group.
-                .zIndex(1)
-                .onPreferenceChange(NXDocumentRowsKey.self) { documentRowIDs = $0 }
-            // The design's 20s clock, so Completed's done-ago chips move on.
-            TimelineView(.periodic(from: .now, by: 20)) { context in
-                NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: inbox.id,
-                                                                    now: context.now))
-            }
+            .nxBarePage()
         }
-        .nxNewTaskHints(readingColumn: NXPageMeasure.reading)
+        .modifier(NXPageEntrance())
+        .nxNewTaskHints(leading: NXShellMetrics.pageSide, trailing: NXShellMetrics.inset + NXShellMetrics.pageSide)
     }
 }

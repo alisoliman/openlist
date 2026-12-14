@@ -308,8 +308,6 @@ extension Workbench {
             return NXNewTaskPlace(route: route, listID: inboxID, day: day)
         case let .label(id):
             return NXNewTaskPlace(route: route, listID: inboxID, labelID: id)
-        case .tasks:
-            return NXNewTaskPlace(route: route, listID: inboxID)
         default:
             return nil
         }
@@ -325,7 +323,6 @@ extension Workbench {
             return
         }
         navigator.isSearchOpen = false
-        navigator.isCommandPaletteOpen = false
         closeDatePanel()
         NXDocumentEditing.end()
         if expandedTaskID != nil { expandedTaskID = nil }
@@ -513,7 +510,6 @@ extension Workbench {
         case .inbox: store.list(id: block.listID)?.isSystemInbox == true
         case let .label(id): block.labelIDs.contains(id)
         case .calendar: block.dueDate != nil
-        case .tasks: true
         default: false
         }
     }

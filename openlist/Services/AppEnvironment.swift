@@ -50,10 +50,6 @@ final class AppEnvironment {
 
     var templateCopyRequest: TemplateCopyRequest?
 
-    /// Work ▸ Show Work asked for the Work panel as it opened the main window,
-    /// so its toolbar shows the panel once up. The window's closing clears it.
-    @ObservationIgnored var showsWorkPanelOnOpen = false
-
     /// A command awaiting pickup by the focused document view.
     var pendingCommand: EditorCommand?
     /// Bumped to make the focused document re-read `pendingCommand` even when
@@ -234,15 +230,12 @@ final class AppEnvironment {
     }
 
     /// Clears the window for something arriving from outside it, so it lands
-    /// where it can be seen and takes the keys: search and the palette close,
-    /// capture puts its draft aside as a click away does, the Work panel
-    /// closes, and a sheet waiting on an answer goes, as
-    /// its Cancel would.
+    /// where it can be seen and takes the keys: ⌘K closes, capture puts its
+    /// draft aside as a click away does, and a sheet waiting on an answer
+    /// goes, as its Cancel would.
     func prepareForArrival() {
         navigator.isSearchOpen = false
-        navigator.isCommandPaletteOpen = false
         workbench.endGoChord()
-        calendar.isWorkPanelPresented = false
         templateCopyRequest = nil
         listPendingMove = nil
         listPendingDeletion = nil
@@ -295,12 +288,12 @@ final class AppEnvironment {
     #if DEBUG
     /// A review session's `OpenlistOpenRoute`, as the iPhone's: what a launch
     /// opens on, so a screenshot needs no keystrokes or Accessibility access
-    /// (Tools/capture-screens.sh). A screen ("inbox", "today", "work",
-    /// "calendar", "tasks", "lists", "activity", "trash", "settings"), "list:<title>",
+    /// (Tools/capture-screens.sh). A screen ("inbox", "today", "calendar",
+    /// "lists", "someday", "done", "activity", "trash", "settings"), "list:<title>",
     /// "task:<title>" (its list with the task's details), "card:<title>" (its
     /// list with the task open into its card), "nested:<title>" (with a list
     /// and an archived list made inside it), "search:<query>",
-    /// "actions" (the palette), "new-task:[<row title>|]<typed>" (Today's
+    /// "actions" (⌘K with nothing typed), "new-task:[<row title>|]<typed>" (Today's
     /// new-task row under that row, or at the top, with the words typed into
     /// it; "↵" or "⇧↵" at the end adds), "quick-add" ("quick-add:<text>" typed), "today-schedule"
     /// (Today with its schedule shown),
@@ -324,8 +317,9 @@ final class AppEnvironment {
         guard ReviewSession.identifier != nil, let value = environment["OpenlistOpenRoute"], !value.isEmpty else { return }
         let parts = value.split(separator: ":", maxSplits: 1).map(String.init)
         let name = parts.count > 1 ? parts[1] : ""
-        let screens: [String: AppRoute] = ["inbox": .inbox, "today": .today, "work": .work, "calendar": .calendar, "tasks": .tasks,
-                                           "lists": .lists, "activity": .activity, "trash": .trash, "settings": .settings]
+        let screens: [String: AppRoute] = ["inbox": .inbox, "today": .today, "calendar": .calendar, "lists": .lists,
+                                           "someday": .someday, "done": .done, "activity": .activity, "trash": .trash,
+                                           "settings": .settings]
         // Settings opens its window once the main window, which opens it, is up.
         if parts[0] == "settings" { return Self.later(1) { [workbench] in workbench.go(.settings) } }
         if let route = screens[parts[0]] { return workbench.go(route) }
@@ -379,7 +373,8 @@ final class AppEnvironment {
             // After the card has opened, which empties the field.
             Self.later(1) { [workbench] in workbench.searchQuery = name }
         case "actions":
-            navigator.isCommandPaletteOpen = true
+            // ⌘K with nothing typed: the task's actions, the places and the commands.
+            navigator.isSearchOpen = true
         case "new-task":
             workbench.go(.today)
             Self.later(1.2) { [self] in await ReviewScript.newTask(name, env: self) }

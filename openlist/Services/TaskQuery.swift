@@ -5,8 +5,8 @@
 
 import Foundation
 
-/// The task filter's word language, the Mac's Tasks field and the phone's
-/// Find: dates, flags, list keys and `#labels` combine, and anything else
+/// The task filter's word language, the Mac's ⌘K and the phone's Find:
+/// dates, flags, list keys and `#labels` combine, and anything else
 /// matches the title. UI-free: segments name their list or label, and each
 /// screen colours them its own way.
 struct TaskQuery {
@@ -38,8 +38,7 @@ struct TaskQuery {
 
     static let dateWords = ["overdue", "today", "tomorrow", "week", "later", "undated", "someday"]
     static let flagWords = ["starred", "flagged", "planned", "high"]
-    /// The phone's Find chip for done tasks. The Mac's Tasks screen filters
-    /// status on its own, so it never reserves the word.
+    /// Find's chip for done tasks, and ⌘K's word for them.
     static let statusWords = ["done"]
 
     let vocab: [Word]

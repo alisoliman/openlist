@@ -2,12 +2,14 @@
 //  NextCommand.swift
 //  openlist
 //
-//  Search and commands (MacCommand, ⌘K): a centred panel over the dimmed,
-//  blurred window with the search field and esc; Tasks, with a ring to
-//  finish each and the matched words in bold; Notes; and what can be done
-//  with the selected task (Change date D, Plan for today P, Move to
-//  list… L); and Ask Openlist for what's typed, whose answer shows here.
-//  ↑↓ move the highlight, which slides; ↵ runs it; esc closes.
+//  Search and commands (MacCommand, ⌘K), the one palette: a centred panel
+//  over the dimmed, blurred window with the search field and esc; Tasks,
+//  with a ring to finish each and the matched words in bold; Notes; what
+//  can be done with the selected task (Change date D, Plan for today P,
+//  Move to list… L and the rest); the places to go; the app's commands;
+//  and Ask Openlist for what's typed, whose answer shows here. With nothing
+//  typed it lists the task's actions, the places and the commands. ↑↓ move
+//  the highlight, which slides; ↵ runs it; esc closes.
 //
 
 import SwiftData
@@ -24,6 +26,8 @@ enum NXCommandItem: Identifiable, Equatable {
     /// The meeting on show, waiting in the Inbox, filed into a list, or
     /// kept as a list of its own (nil).
     case fileMeeting(UUID?, String)
+    /// A place: a page of the sidebar's, Settings, or a label's.
+    case go(AppRoute, String)
     /// A command of the app's own, such as Record meeting.
     case command(NXAppCommand)
     /// What's typed, asked of Openlist on this Mac (`NXAsk`).
@@ -35,69 +39,361 @@ enum NXCommandItem: Identifiable, Equatable {
         case let .action(action): "action:\(action.rawValue)"
         case let .moveTo(id, _): "move:\(id)"
         case let .fileMeeting(id, _): "file:\(id?.uuidString ?? "list")"
+        case let .go(route, title): "go:\(route.savedValue ?? title)"
         case let .command(command): "command:\(command.rawValue)"
         case .ask: "ask"
         }
     }
 }
 
-/// The app's own commands ⌘K finds by name: Record meeting, or Stop
-/// recording while one records (MacMeeting).
-enum NXAppCommand: String, CaseIterable {
-    case recordMeeting, stopRecording, changes
+/// What the shared commands' words and enabled states read: the tasks they
+/// act on and the window's state, once per menu update or palette draw.
+@MainActor
+struct NXCommandState {
+    var targets: [Block] = []
+    var canSchedule = false
+    var canPlan = false
+    /// Every target is done (or finishing): Done reads Reopen.
+    var reopens = false
+    /// Every target is flagged: Flag reads Unflag.
+    var unflags = false
+    /// The one target can start work, so Focus.
+    var canFocus = false
+    var onInbox = false
+    var groupsTodayByList = false
+    var todayFlaggedOnly = false
+    var showsDoneToday = true
+    var showsSchedule = false
+    var showsCompleted = false
+    var recordsMeeting = false
+    var showsShortcuts = false
 
-    var title: String {
+    init(targets: [Block] = []) { self.targets = targets }
+
+    init(env: AppEnvironment, targets: [Block]) {
+        let workbench = env.workbench
+        self.targets = targets
+        canSchedule = workbench.canSchedule(targets)
+        canPlan = workbench.canPlan(targets)
+        reopens = !targets.isEmpty && targets.allSatisfy(workbench.isDoneOrClosing)
+        unflags = !targets.isEmpty && targets.allSatisfy(\.isFlagged)
+        canFocus = targets.count == 1 && env.calendar.validWorkTask(WorkTaskReference(targets[0])) != nil
+        onInbox = env.navigator.route == .inbox
+        groupsTodayByList = workbench.groupsTodayByList
+        todayFlaggedOnly = workbench.todayFlaggedOnly
+        showsDoneToday = !workbench.todayHidesDone
+        showsSchedule = workbench.showsTodaySchedule
+        showsCompleted = env.settings.showsCompletedTasks
+        recordsMeeting = workbench.meeting.isActive
+        showsShortcuts = env.isShowingShortcuts
+    }
+}
+
+/// What can be done with the selected task, in ⌘K and the Task menu alike:
+/// its words (Title Case in the menu bar, sentence case in ⌘K), its single
+/// key on the page, its menu key and when it can run, defined once.
+enum NXCommandAction: String, CaseIterable {
+    case done, flag, today, tonight, tomorrow, someday, changeDate, clearDate, deadline
+    case planToday, findSlot, startFocus, moveToList, openDetails, openInWindow, trash
+    case snooze, snoozeWeek
+
+    /// The ones ⌘K lists with nothing typed, in its order; the rest wait
+    /// to be typed.
+    static let listed: [NXCommandAction] = [.done, .flag, .today, .tomorrow, .someday, .changeDate, .deadline,
+                                            .planToday, .startFocus, .moveToList]
+
+    /// The ones listed under what a search finds, as MacCommand's "zig" shows them.
+    static let withResults: [NXCommandAction] = [.changeDate, .planToday, .moveToList]
+
+    /// Its name in the menu bar.
+    func menuTitle(_ state: NXCommandState) -> String {
         switch self {
-        case .recordMeeting: "Record meeting"
-        case .stopRecording: "Stop recording meeting"
-        case .changes: "Changes"
+        case .done: state.reopens ? "Reopen" : "Mark as Done"
+        case .flag: state.unflags ? "Unflag" : "Flag"
+        case .today: "Today"
+        case .tonight: "Tonight"
+        case .tomorrow: "Tomorrow"
+        case .someday: "Someday"
+        case .changeDate: "Change Date…"
+        case .clearDate: "Clear Date"
+        case .deadline: "Deadline…"
+        case .planToday: "Plan for Today"
+        case .findSlot: "Find a Slot"
+        case .startFocus: "Start Focus"
+        case .moveToList: "Move to List…"
+        case .openDetails: "Open Details"
+        case .openInWindow: "Open in New Window"
+        case .trash: "Move to Trash"
+        case .snooze: "Snooze Until Tomorrow"
+        case .snoozeWeek: "Snooze Until Next Week"
+        }
+    }
+
+    /// Its name in ⌘K and ⌘/: the menu's words in sentence case.
+    func title(_ state: NXCommandState = NXCommandState()) -> String {
+        switch self {
+        case .done: state.reopens ? "Reopen" : "Mark as done"
+        case .changeDate: "Change date…"
+        case .clearDate: "Clear date"
+        case .planToday: "Plan for today"
+        case .findSlot: "Find a slot"
+        case .moveToList: "Move to list…"
+        case .openDetails: "Open details"
+        case .openInWindow: "Open in new window"
+        case .snooze: "Snooze until tomorrow"
+        case .snoozeWeek: "Snooze until next week"
+        default: menuTitle(state)
+        }
+    }
+
+    /// What it does, where its name doesn't say it all.
+    var help: String? {
+        switch self {
+        case .planToday: "Finds it a time today"
+        case .deadline: "The day it must be done by"
+        default: nil
         }
     }
 
     var symbol: String {
         switch self {
-        case .recordMeeting: "waveform"
-        case .stopRecording: "stop.circle"
-        case .changes: "clock.arrow.circlepath"
+        case .done: "checkmark.circle"
+        case .flag: "flag"
+        case .today: "star"
+        case .tonight: "moon.stars"
+        case .tomorrow: "sunrise"
+        case .someday: "moon"
+        case .changeDate: "calendar"
+        case .clearDate: "calendar.badge.minus"
+        case .deadline: "calendar.badge.exclamationmark"
+        case .planToday: "clock"
+        case .findSlot: "sparkles"
+        case .startFocus: "play"
+        case .moveToList: "folder"
+        case .openDetails: "sidebar.right"
+        case .openInWindow: "macwindow"
+        case .trash: "trash"
+        case .snooze, .snoozeWeek: "moon.zzz"
         }
     }
 
-    /// More words it's found by than its title: Changes by "history" and "undo".
+    /// The key that does it on the page, as ⌘K shows it, or the menu's.
+    var key: String {
+        switch self {
+        case .done: "E"
+        case .flag: "F"
+        case .today: "T"
+        case .tomorrow: "M"
+        case .changeDate: "D"
+        case .planToday: "P"
+        case .moveToList: "L"
+        case .openDetails: "↩"
+        case .openInWindow: "⇧⌘↩"
+        case .trash: "⌫"
+        case .snooze: "S"
+        case .snoozeWeek: "⇧S"
+        default: menuShortcut?.display ?? ""
+        }
+    }
+
+    /// The menu bar's key equivalent. The single keys stay off the menu, as
+    /// a menu key would fire while typing; these carry ⌘ for the same reason.
+    var menuShortcut: KeyboardShortcut? {
+        switch self {
+        case .done: KeyboardShortcut("d", modifiers: .command)
+        case .today: KeyboardShortcut("t", modifiers: [.command, .shift])
+        case .tomorrow: KeyboardShortcut("m", modifiers: [.command, .shift])
+        case .changeDate: KeyboardShortcut("d", modifiers: [.command, .shift])
+        case .clearDate: KeyboardShortcut("d", modifiers: [.command, .option, .shift])
+        case .openDetails: KeyboardShortcut(.return, modifiers: .command)
+        case .openInWindow: KeyboardShortcut(.return, modifiers: [.command, .shift])
+        default: nil
+        }
+    }
+
+    /// Whether it can run on the state's targets: a date only while one can
+    /// have one, Plan only on open tasks, one task's own only on one.
+    func isEnabled(_ state: NXCommandState) -> Bool {
+        guard !state.targets.isEmpty else { return false }
+        switch self {
+        case .today, .tonight, .tomorrow, .someday, .changeDate, .clearDate, .deadline: return state.canSchedule
+        case .planToday, .findSlot: return state.canPlan
+        case .startFocus: return state.canFocus
+        case .openDetails, .openInWindow: return state.targets.count == 1
+        case .snooze, .snoozeWeek: return state.onInbox
+        case .done, .flag, .moveToList, .trash: return true
+        }
+    }
+
+    var isDestructive: Bool { self == .trash }
+}
+
+/// The app's own commands, in ⌘K and the menu bar alike, defined once as
+/// the task's actions are.
+enum NXAppCommand: String, CaseIterable {
+    case groupTodayByList, showOnlyFlagged, showDoneToday, schedule, showCompleted
+    case newList, recordMeeting, changes, shortcuts
+
+    /// Its name in the menu bar.
+    func menuTitle(_ state: NXCommandState) -> String {
+        switch self {
+        case .groupTodayByList: "Group Today by List"
+        case .showOnlyFlagged: "Show Only Flagged"
+        case .showDoneToday: "Show Done Today"
+        case .schedule: state.showsSchedule ? "Hide Schedule" : "Show Schedule"
+        case .showCompleted: "Show Completed Tasks"
+        case .newList: "New List"
+        case .recordMeeting: state.recordsMeeting ? "Stop Recording Meeting" : "Record Meeting"
+        case .changes: "Changes"
+        case .shortcuts: state.showsShortcuts ? "Hide Keyboard Shortcuts" : "Show Keyboard Shortcuts"
+        }
+    }
+
+    /// Its name in ⌘K and ⌘/: the menu's words in sentence case.
+    func title(_ state: NXCommandState = NXCommandState()) -> String {
+        switch self {
+        case .groupTodayByList: "Group Today by list"
+        case .showOnlyFlagged: "Show only flagged"
+        case .showDoneToday: "Show done today"
+        case .schedule: state.showsSchedule ? "Hide schedule" : "Show schedule"
+        case .showCompleted: "Show completed tasks"
+        case .newList: "New list"
+        case .recordMeeting: state.recordsMeeting ? "Stop recording meeting" : "Record meeting"
+        case .changes: "Changes"
+        case .shortcuts: "Keyboard shortcuts"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .groupTodayByList: "square.stack"
+        case .showOnlyFlagged: "flag"
+        case .showDoneToday: "checkmark.circle"
+        case .schedule: "sidebar.right"
+        case .showCompleted: "checklist.checked"
+        case .newList: "plus"
+        case .recordMeeting: "waveform"
+        case .changes: "clock.arrow.circlepath"
+        case .shortcuts: "keyboard"
+        }
+    }
+
+    var menuShortcut: KeyboardShortcut? {
+        switch self {
+        case .schedule: KeyboardShortcut("s", modifiers: [.option, .command])
+        case .newList: KeyboardShortcut("n", modifiers: [.command, .shift])
+        case .shortcuts: KeyboardShortcut("/", modifiers: .command)
+        default: nil
+        }
+    }
+
+    var key: String { menuShortcut?.display ?? "" }
+
+    /// A toggle's state, for its tick; nil for a command.
+    func isOn(_ state: NXCommandState) -> Bool? {
+        switch self {
+        case .groupTodayByList: state.groupsTodayByList
+        case .showOnlyFlagged: state.todayFlaggedOnly
+        case .showDoneToday: state.showsDoneToday
+        case .showCompleted: state.showsCompleted
+        default: nil
+        }
+    }
+
+    /// More words it's found by than its title: Changes by "history".
     var searchWords: [String] {
         switch self {
+        case .groupTodayByList: ["group", "view"]
+        case .showOnlyFlagged: ["filter", "view"]
+        case .showDoneToday: ["completed", "view"]
+        case .schedule: ["calendar", "view"]
+        case .showCompleted: ["done", "view"]
+        case .recordMeeting: ["notes"]
         case .changes: ["history", "undo", "edits"]
+        case .shortcuts: ["keys", "help"]
         default: []
+        }
+    }
+
+    /// Runs it, as its menu item does: Today's toggles go to Today to show
+    /// what they changed, as Show Schedule does.
+    @MainActor
+    func run(env: AppEnvironment) {
+        let workbench = env.workbench
+        if [.groupTodayByList, .showOnlyFlagged, .showDoneToday, .schedule].contains(self), env.navigator.route != .today {
+            workbench.go(.today)
+        }
+        switch self {
+        case .groupTodayByList: workbench.groupsTodayByList.toggle()
+        case .showOnlyFlagged: workbench.todayFlaggedOnly.toggle()
+        case .showDoneToday: workbench.todayHidesDone.toggle()
+        case .schedule: workbench.showsTodaySchedule.toggle()
+        case .showCompleted: env.settings.showsCompletedTasks.toggle()
+        case .newList: workbench.createList()
+        case .recordMeeting: if workbench.meeting.isActive { workbench.meeting.stop() } else { workbench.meeting.start() }
+        case .changes: workbench.showsChanges = true
+        case .shortcuts: env.showShortcuts()
         }
     }
 }
 
-/// What can be done with the selected task from the panel, with the key
-/// that does it on the page.
-enum NXCommandAction: String, CaseIterable {
-    case changeDate, planToday, moveToList
+extension KeyboardShortcut {
+    /// "⇧⌘N", as a menu writes it.
+    var display: String {
+        var text = ""
+        if modifiers.contains(.control) { text += "⌃" }
+        if modifiers.contains(.option) { text += "⌥" }
+        if modifiers.contains(.shift) { text += "⇧" }
+        if modifiers.contains(.command) { text += "⌘" }
+        switch key {
+        case .return: text += "↩"
+        case .space: text += "Space"
+        default: text += String(key.character).uppercased()
+        }
+        return text
+    }
+}
 
-    var title: String {
-        switch self {
-        case .changeDate: "Change date"
-        case .planToday: "Plan for today"
-        case .moveToList: "Move to list…"
+/// The places ⌘K goes to, in the sidebar's order, then Settings.
+enum NXPlaces {
+    static let listed: [AppRoute] = [.today, .calendar, .inbox, .lists, .activity, .trash, .settings]
+    /// Found by typing: the Lists page's chips.
+    static let typed: [AppRoute] = [.someday, .done]
+
+    static func title(_ route: AppRoute) -> String {
+        switch route {
+        case .today: "Today"
+        case .calendar: "Calendar"
+        case .inbox: "Inbox"
+        case .lists: "Lists"
+        case .activity: "Activity"
+        case .trash: "Trash"
+        case .settings: "Settings"
+        case .someday: "Someday"
+        case .done: "Done"
+        case .list, .label: ""
         }
     }
 
-    var symbol: String {
-        switch self {
-        case .changeDate: "calendar"
-        case .planToday: "clock"
-        case .moveToList: "folder"
+    static func symbol(_ route: AppRoute) -> String {
+        switch route {
+        case .today: "circle.dashed"
+        case .calendar: "calendar"
+        case .inbox: "tray"
+        case .lists: "square.2.layers.3d"
+        case .activity: "square.grid.2x2"
+        case .trash: "trash"
+        case .settings: "gearshape"
+        case .someday: "moon"
+        case .done: "checkmark"
+        case .list: "square.2.layers.3d"
+        case .label: "tag"
         }
     }
 
-    var key: String {
-        switch self {
-        case .changeDate: "D"
-        case .planToday: "P"
-        case .moveToList: "L"
-        }
+    /// Its key: ⌘1–⌘4, Settings' ⌘,.
+    static func key(_ route: AppRoute) -> String {
+        route == .settings ? "⌘," : route.commandKey
     }
 }
 
@@ -110,67 +406,65 @@ struct NXCommandSection: Identifiable {
 @MainActor
 enum NXCommandPanel {
     /// The panel's sections for what's typed: in Move to list…, the lists;
-    /// otherwise the matching tasks (open first), notes and lists, then what
-    /// can be done with the selected task.
+    /// otherwise the matching tasks (open first), notes and lists, what can
+    /// be done with the selected task, the places and the commands.
     static func sections(env: AppEnvironment, library: NextLibrary, overlays: NXOverlayState) -> [NXCommandSection] {
         let workbench = env.workbench
         let selected = selectedTasks(env)
+        let state = NXCommandState(env: env, targets: selected)
         // A meeting's notes waiting in the Inbox, on show: where they can be filed.
         var filing: [(id: UUID, title: String)]?
         if case let .list(id) = env.navigator.route, let meeting = env.store.list(id: id), meeting.waitsInInbox,
            meeting.meeting != nil {
             filing = library.lists.filter { !$0.isSystemInbox && $0.id != id && !$0.waitsInInbox }.map { ($0.id, $0.displayTitle) }
         }
-        // A done task's date and plan don't change: those actions aren't
-        // offered for done tasks alone.
-        var unavailable: Set<NXCommandAction> = []
-        if !workbench.canSchedule(selected) { unavailable.insert(.changeDate) }
-        if !workbench.canPlan(selected) { unavailable.insert(.planToday) }
-        return sections(hits: NXSearch.hits(overlays.search, workbench: workbench), query: workbench.searchQuery,
-                        picksList: workbench.commandPicksList, selectedCount: selected.count, unavailable: unavailable,
+        let labels = library.labels.map { (route: AppRoute.label($0.id), title: "#\($0.name)") }
+        return sections(hits: wordHits(env: env, library: library) + NXSearch.hits(overlays.search, workbench: workbench),
+                        query: workbench.searchQuery, picksList: workbench.commandPicksList, state: state,
                         lists: library.lists.map { ($0.id, $0.displayTitle) }, currentListIDs: Set(selected.compactMap(\.listID)),
-                        commands: [workbench.meeting.isActive ? .stopRecording : .recordMeeting, .changes], meetingFiling: filing,
-                        asks: AskOpenlist.isAvailable())
+                        labels: labels, meetingFiling: filing, asks: AskOpenlist.isAvailable())
     }
 
-    /// The sections for `hits` found for `query`, with `selectedCount` tasks
+    /// Tasks the query's words find, the Tasks page's language (`TaskQuery`):
+    /// "today", "overdue", "flagged", "someday", "done", a list's word or a
+    /// #label, with any other words in the title. Only when a word of the
+    /// language is typed, in the lists' order; else nothing, and search alone answers.
+    static func wordHits(env: AppEnvironment, library: NextLibrary) -> [SearchHit] {
+        let query = TaskQuery(lists: library.lists, labels: library.labels, readsStatus: true)
+        let typed = env.workbench.searchQuery
+        guard query.parse(typed).segments.contains(where: { $0.kind != nil }) else { return [] }
+        return query.apply(typed, to: library.tasks, isPlanned: env.workbench.isPlanned).prefix(NXSearch.shownLimit).map { task in
+            SearchHit(id: .block(task.id), title: task.displayTitle, context: library.list(task.listID)?.displayTitle ?? "", snippet: "",
+                      symbol: task.isCompleted ? "checkmark.circle" : "circle", field: .text)
+        }
+    }
+
+    /// The sections for `hits` found for `query`, with `state`'s tasks
     /// selected on the page beneath, or in Move to list… the `lists` that
     /// aren't the one the selected task is already in. Where Openlist
     /// `asks`, what's typed can be asked: first when it reads as a question,
     /// last otherwise.
-    static func sections(hits: [SearchHit], query: String, picksList: Bool, selectedCount: Int,
-                         unavailable: Set<NXCommandAction> = [], lists: [(id: UUID, title: String)], currentListIDs: Set<UUID>,
-                         commands: [NXAppCommand] = [], meetingFiling: [(id: UUID, title: String)]? = nil,
-                         asks: Bool = false) -> [NXCommandSection] {
+    static func sections(hits: [SearchHit], query: String, picksList: Bool, state: NXCommandState,
+                         lists: [(id: UUID, title: String)], currentListIDs: Set<UUID>,
+                         labels: [(route: AppRoute, title: String)] = [],
+                         meetingFiling: [(id: UUID, title: String)]? = nil, asks: Bool = false) -> [NXCommandSection] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if picksList {
             let choices = lists.filter { !currentListIDs.contains($0.id) || currentListIDs.count > 1 }
                 .filter { needle.isEmpty || $0.title.localizedStandardContains(needle) }
             return choices.isEmpty ? [] : [NXCommandSection(title: "Move to", items: choices.map { .moveTo($0.id, $0.title) })]
         }
+        func named(_ words: [String]) -> Bool { words.contains { $0.localizedStandardContains(needle) } }
         var sections: [NXCommandSection] = []
-        let tasks = hits.filter { $0.symbol == "circle" } + hits.filter { $0.symbol == "checkmark.circle" }
-        let listHits = hits.filter { $0.symbol == "square.2.layers.3d" }
-        let notes = hits.filter { !["circle", "checkmark.circle", "square.2.layers.3d"].contains($0.symbol) }
+        // A task the words found and search found too is listed once.
+        var seen = Set<SearchHit.ID>()
+        let unique = hits.filter { seen.insert($0.id).inserted }
+        let tasks = unique.filter { $0.symbol == "circle" } + unique.filter { $0.symbol == "checkmark.circle" }
+        let listHits = unique.filter { $0.symbol == "square.2.layers.3d" }
+        let notes = unique.filter { !["circle", "checkmark.circle", "square.2.layers.3d"].contains($0.symbol) }
         if !tasks.isEmpty { sections.append(NXCommandSection(title: "Tasks", items: tasks.prefix(6).map { .task($0) })) }
         if !notes.isEmpty { sections.append(NXCommandSection(title: "Notes", items: notes.prefix(4).map { .note($0) })) }
         if !listHits.isEmpty { sections.append(NXCommandSection(title: "Lists", items: listHits.prefix(3).map { .list($0) })) }
-        // What can be done with the selected task: all of it under what's
-        // found, as MacCommand's "zig" shows it, and with nothing found only
-        // what the words name, so a search that finds nothing says so
-        // rather than offer an unrelated command.
-        let found = !hits.isEmpty
-        let offered = NXCommandAction.allCases.filter { !unavailable.contains($0) }
-        let named = offered.filter { !needle.isEmpty && $0.title.localizedStandardContains(needle) }
-        // The ones the words name come first ("move" finds Move to list…).
-        let actions = needle.isEmpty ? offered
-            : found ? named + offered.filter { !named.contains($0) } : named
-        // The app's commands, found by what's typed.
-        let appCommands = commands.filter { command in
-            !needle.isEmpty && (command.title.localizedStandardContains(needle)
-                                || command.searchWords.contains { $0.localizedStandardContains(needle) })
-        }
-        if !appCommands.isEmpty { sections.append(NXCommandSection(title: "Commands", items: appCommands.map { .command($0) })) }
         // File Meeting, for the meeting on show that waits in the Inbox: all
         // its places with nothing typed or for the start of "file" or
         // "meeting", else the lists a word of whose name starts as typed. Two
@@ -186,10 +480,29 @@ enum NXCommandPanel {
             }
             if !shown.isEmpty { sections.append(NXCommandSection(title: "File Meeting", items: shown)) }
         }
-        if selectedCount > 0, !actions.isEmpty {
-            sections.append(NXCommandSection(title: selectedCount == 1 ? "With the selected task" : "With the \(selectedCount) selected tasks",
+        // What can be done with the selected task: with nothing typed, the
+        // listed ones; under what's found, the artboard's three after any
+        // the words name; with nothing found, only what the words name, so
+        // a search that finds nothing says so rather than offer an
+        // unrelated command.
+        let offered = NXCommandAction.allCases.filter { $0.isEnabled(state) }
+        let actions: [NXCommandAction] = if needle.isEmpty {
+            NXCommandAction.listed.filter(offered.contains)
+        } else {
+            offered.filter { named([$0.title(state), $0.menuTitle(state)]) }
+                + (unique.isEmpty ? [] : NXCommandAction.withResults.filter { offered.contains($0) && !named([$0.title(state)]) })
+        }
+        if !actions.isEmpty {
+            let count = state.targets.count
+            sections.append(NXCommandSection(title: count == 1 ? "With the selected task" : "With the \(count) selected tasks",
                                              items: actions.map { .action($0) }))
         }
+        let places = (NXPlaces.listed + (needle.isEmpty ? [] : NXPlaces.typed)).map { ($0, NXPlaces.title($0)) }
+            + (needle.isEmpty ? [] : labels.map { ($0.route, $0.title) })
+        let go = places.filter { needle.isEmpty || named([$1, "Go to \($1)"]) }
+        if !go.isEmpty { sections.append(NXCommandSection(title: "Go to", items: go.map { .go($0, $1) })) }
+        let commands = NXAppCommand.allCases.filter { needle.isEmpty || named([$0.title(state), $0.menuTitle(state)] + $0.searchWords) }
+        if !commands.isEmpty { sections.append(NXCommandSection(title: "Commands", items: commands.map { .command($0) })) }
         if let offer = NXAsk.offer(needle, available: asks) {
             let ask = NXCommandSection(title: "Openlist", items: [.ask(needle)])
             if offer == .first { sections.insert(ask, at: 0) } else { sections.append(ask) }
@@ -215,24 +528,18 @@ enum NXCommandPanel {
             NXSearch.open(hit, env: env, library: library, overlays: overlays)
         case let .action(action):
             let ids = selectedTasks(env).map(\.id)
-            guard let first = ids.first else { return }
-            switch action {
-            case .changeDate:
-                env.navigator.isSearchOpen = false
-                // Once the panel has gone, so the date panel grows from the row.
-                DispatchQueue.main.async {
-                    // On the Inbox it hangs under the open capture's card.
-                    workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.row(workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? first),
-                                            byKey: true, hangsFromRow: env.navigator.route != .inbox)
-                }
-            case .planToday:
-                env.navigator.isSearchOpen = false
-                workbench.plan(ids)
-            case .moveToList:
+            guard !ids.isEmpty else { return }
+            if action == .moveToList {
                 workbench.commandPicksList = true
                 workbench.searchQuery = ""
                 workbench.searchIndex = 0
+                return
             }
+            if [.openDetails, .openInWindow, .trash].contains(action) { overlays.willNavigate() }
+            env.navigator.isSearchOpen = false
+            // Once the panel has gone, so a date panel grows from the row and
+            // focus lands where the action leaves it.
+            DispatchQueue.main.async { perform(action, on: ids, env: env) }
         case let .moveTo(listID, _):
             let ids = selectedTasks(env).map(\.id)
             env.navigator.isSearchOpen = false
@@ -241,27 +548,62 @@ enum NXCommandPanel {
             env.navigator.isSearchOpen = false
             guard case let .list(id) = env.navigator.route, let meeting = env.store.list(id: id) else { return }
             workbench.fileMeeting(meeting, under: parentID.flatMap { env.store.list(id: $0) })
+        case let .go(route, _):
+            overlays.willNavigate()
+            env.navigator.isSearchOpen = false
+            workbench.go(route)
         case let .command(command):
             env.navigator.isSearchOpen = false
-            switch command {
-            case .recordMeeting: workbench.meeting.start()
-            case .stopRecording: workbench.meeting.stop()
-            case .changes: workbench.showsChanges = true
-            }
+            command.run(env: env)
         case let .ask(question):
             // The answer takes the results' place, under the field.
             workbench.ask.ask(question, tasks: NXAsk.askable(library))
         }
     }
 
+    /// Runs a task's action on `ids`, as its key or menu item does.
+    static func perform(_ action: NXCommandAction, on ids: [UUID], env: AppEnvironment) {
+        let workbench = env.workbench
+        guard let first = ids.first else { return }
+        // A date panel hangs from the focused row; on the Inbox, under the open capture's card.
+        let anchor = NXDatePanelAnchor.row(workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? first)
+        let hangsFromRow = env.navigator.route != .inbox
+        switch action {
+        case .done: workbench.toggleCompletion(ids)
+        case .flag: workbench.star(ids)
+        case .today: workbench.schedule(ids, offset: 0)
+        case .tonight: workbench.scheduleTonight(ids)
+        case .tomorrow: workbench.schedule(ids, offset: 1)
+        case .someday: if !workbench.setWhen(ids, to: .someday).isEmpty { workbench.selection = [] }
+        case .changeDate: workbench.openDatePanel(ids, anchor: anchor, byKey: true, hangsFromRow: hangsFromRow)
+        case .clearDate: workbench.schedule(ids, offset: nil)
+        case .deadline: workbench.openDatePanel(ids, anchor: anchor, byKey: true, hangsFromRow: hangsFromRow, deadline: true)
+        case .planToday: workbench.plan(ids)
+        case .findSlot: workbench.fit(ids)
+        case .startFocus: workbench.openFocus(on: first)
+        case .moveToList: break
+        case .openDetails: workbench.inspect(first)
+        case .openInWindow: workbench.openInWindow(first)
+        case .trash: workbench.trash(ids)
+        case .snooze: workbench.snooze(ids, until: Workbench.snoozeDays()[0].day)
+        case .snoozeWeek: workbench.snooze(ids, until: Workbench.snoozeDays()[2].day)
+        }
+    }
+
     /// What VoiceOver hears for the highlighted row.
-    static func spoken(_ item: NXCommandItem) -> String {
+    static func spoken(_ item: NXCommandItem, state: NXCommandState = NXCommandState()) -> String {
         switch item {
         case let .task(hit), let .note(hit), let .list(hit): NXSearchRow.spoken(hit)
-        case let .action(action): "\(action.title), \(action.key)"
+        case let .action(action): action.key.isEmpty ? action.title(state) : "\(action.title(state)), \(action.key)"
         case let .moveTo(_, title): "Move to \(title)"
         case let .fileMeeting(id, title): id == nil ? title : "File in \(title)"
-        case let .command(command): command.title
+        case let .go(route, title): NXPlaces.key(route).isEmpty ? "Go to \(title)" : "Go to \(title), \(NXPlaces.key(route))"
+        case let .command(command):
+            switch command.isOn(state) {
+            case true?: "\(command.title(state)), on"
+            case false?: "\(command.title(state)), off"
+            case nil: command.title(state)
+            }
         case let .ask(question): "Ask Openlist: \(question)"
         }
     }
@@ -319,6 +661,7 @@ private struct NXCommandCard: View {
         let session = overlays.search
         let options = NXSearch.options(workbench)
         let sections = NXCommandPanel.sections(env: env, library: library, overlays: overlays)
+        let state = NXCommandState(env: env, targets: NXCommandPanel.selectedTasks(env))
         let items = sections.flatMap(\.items)
         let index = min(workbench.searchIndex, max(0, items.count - 1))
         let highlighted = items.indices.contains(index) ? items[index].id : nil
@@ -371,7 +714,7 @@ private struct NXCommandCard: View {
                                 .accessibilityAddTraits(.isHeader)
                             ForEach(section.items) { item in
                                 let position = items.firstIndex(of: item) ?? 0
-                                NXCommandRow(item: item, needle: needle, on: item.id == highlighted)
+                                NXCommandRow(item: item, needle: needle, on: item.id == highlighted, state: state)
                                     .background {
                                         if item.id == highlighted {
                                             // The well slides between rows; with Reduce Motion it
@@ -441,7 +784,7 @@ private struct NXCommandCard: View {
             let byPointer = id != nil && id == pointedID
             pointedID = nil
             guard !byPointer, let id, let item = items.first(where: { $0.id == id }) else { return }
-            AccessibilityNotification.Announcement(NXCommandPanel.spoken(item)).post()
+            AccessibilityNotification.Announcement(NXCommandPanel.spoken(item, state: state)).post()
         }
         // Return pressed before the answer opens its first result once it
         // arrives, unless the query changed in between.
@@ -494,13 +837,14 @@ private struct NXCommandRow: View {
     let item: NXCommandItem
     let needle: String
     let on: Bool
+    let state: NXCommandState
 
     var body: some View {
         HStack(spacing: 12) {
             leading.frame(width: 18, height: 18)
             title
                 .font(.system(size: NXType.row))
-                .foregroundStyle(isDone ? NX.textSecondary : NX.ink)
+                .foregroundStyle(isDone ? NX.textSecondary : isDestructive ? NX.deadline : NX.ink)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -512,8 +856,13 @@ private struct NXCommandRow: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            if case let .action(action) = item {
-                NXCap(action.key, height: 20)
+            // A toggle that's on wears a tick; a row with a key, its cap.
+            if case let .command(command) = item, command.isOn(state) == true {
+                Image(systemName: "checkmark").font(.system(size: NXGlyph.chip, weight: .semibold))
+                    .foregroundStyle(NX.ink)
+            }
+            if let key, !key.isEmpty {
+                NXCap(key, height: 20)
             } else if on {
                 NXCap("↵", height: 20).transition(.opacity)
             }
@@ -522,7 +871,7 @@ private struct NXCommandRow: View {
         .padding(.horizontal, 14)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(NXCommandPanel.spoken(item))
+        .accessibilityLabel(NXCommandPanel.spoken(item, state: state))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         // The ring the row hides from VoiceOver, as an action of its own.
         .accessibilityActions {
@@ -532,6 +881,21 @@ private struct NXCommandRow: View {
                 }
             }
         }
+    }
+
+    /// The key it runs on: a task action's, a place's, a command's.
+    private var key: String? {
+        switch item {
+        case let .action(action): action.key
+        case let .go(route, _): NXPlaces.key(route)
+        case let .command(command): command.key
+        default: nil
+        }
+    }
+
+    private var isDestructive: Bool {
+        if case let .action(action) = item { return action.isDestructive }
+        return false
     }
 
     private var isDone: Bool {
@@ -570,7 +934,10 @@ private struct NXCommandRow: View {
             if let id, let list = library.list(id) { NXListIcon(list: list) }
             else { Image(systemName: "folder").font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon) }
         case let .action(action):
-            Image(systemName: action.symbol).font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
+            Image(systemName: action.symbol).font(.system(size: NXGlyph.bar))
+                .foregroundStyle(action.isDestructive ? NX.deadline : NX.icon)
+        case let .go(route, _):
+            Image(systemName: NXPlaces.symbol(route)).font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         case let .command(command):
             Image(systemName: command.symbol).font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         case .ask:
@@ -581,10 +948,11 @@ private struct NXCommandRow: View {
     private var title: Text {
         switch item {
         case let .task(hit), let .note(hit), let .list(hit): Text(Self.bolded(hit.title, needle: needle))
-        case let .action(action): Text(action.title)
+        case let .action(action): Text(Self.bolded(action.title(state), needle: needle))
+        case let .go(_, name): Text(Self.bolded(name, needle: needle))
         case let .moveTo(_, name): Text(Self.bolded(name, needle: env.workbench.searchQuery))
         case let .fileMeeting(id, name): Text(Self.bolded(id == nil ? name : "File in \(name)", needle: needle))
-        case let .command(command): Text(Self.bolded(command.title, needle: needle))
+        case let .command(command): Text(Self.bolded(command.title(state), needle: needle))
         case let .ask(question): Text("Ask Openlist  \(Text("“\(question)”").foregroundStyle(NX.textSecondary))")
         }
     }

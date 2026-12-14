@@ -48,7 +48,8 @@ struct NXDatePanelSeed: Equatable {
 
 extension Workbench {
     /// Opens the date panel on `ids`, hanging from `anchor`.
-    func openDatePanel(_ ids: [UUID], anchor: String, byKey: Bool = false, hangsFromRow: Bool = true) {
+    /// `deadline` opens it with its Deadline row on, as Task ▸ Deadline… asks.
+    func openDatePanel(_ ids: [UUID], anchor: String, byKey: Bool = false, hangsFromRow: Bool = true, deadline: Bool = false) {
         // A done task has no date to change, and no deadline.
         let ids = tasks(ids).filter(Self.isSchedulable).map(\.id)
         guard !ids.isEmpty else { return }
@@ -57,7 +58,7 @@ extension Workbench {
         datePanelSeed = nil
         datePanelHighlight = nil
         // It grows from its anchor once that has reported where it is.
-        datePanel = NXDatePanelRequest(ids: ids, anchor: anchor, byKey: byKey, hangsFromRow: hangsFromRow)
+        datePanel = NXDatePanelRequest(ids: ids, anchor: anchor, byKey: byKey, hangsFromRow: hangsFromRow, picksDeadline: deadline)
     }
 
     /// The select bar's Date: the panel on the selected rows, rising from

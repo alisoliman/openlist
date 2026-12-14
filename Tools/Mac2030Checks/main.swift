@@ -488,12 +488,12 @@ check(store.fileMeeting(second, under: nil) && second.isPinned && second.section
 
 // MARK: - ⌘K's Record meeting
 
-let named = NXCommandPanel.sections(hits: [], query: "record", picksList: false, selectedCount: 0, lists: [], currentListIDs: [],
-                                    commands: [.recordMeeting])
+let named = NXCommandPanel.sections(hits: [], query: "record", picksList: false, state: NXCommandState(), lists: [], currentListIDs: [])
 check(named.map(\.title) == ["Commands"] && named.first?.items == [.command(.recordMeeting)], "⌘K finds Record meeting by name")
-check(NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 0, lists: [], currentListIDs: [],
-                              commands: [.recordMeeting]).isEmpty, "and lists it only when it's asked for")
-check(NXAppCommand.stopRecording.title == "Stop recording meeting", "while one records, it stops it")
+var recording = NXCommandState()
+recording.recordsMeeting = true
+check(NXAppCommand.recordMeeting.title(recording) == "Stop recording meeting"
+      && NXAppCommand.recordMeeting.menuTitle(recording) == "Stop Recording Meeting", "while one records, it stops it")
 
 // MARK: - Overlaps
 
@@ -1221,10 +1221,12 @@ workbench.selection = [returned.id]
 workbench.scheduleTonight([returned.id])
 check(workbench.selection == [returned.id], "Tonight that moves nothing leaves the selection")
 workbench.selection = []
-let dueTodayCommand = NXCommand(id: "today", icon: "calendar", label: "Due Today", needsTarget: true, schedules: true) {}
-check(!NXPalette.offers(dueTodayCommand, hasTarget: true, canSchedule: workbench.canSchedule([returned]), query: "")
-      && NXPalette.offers(dueTodayCommand, hasTarget: true, canSchedule: workbench.canSchedule([cleaning]), query: ""),
-      "⌘K offers a done task no date to change, and an open one its dates")
+var doneCommandState = NXCommandState(targets: [returned])
+doneCommandState.canSchedule = workbench.canSchedule([returned])
+var openCommandState = NXCommandState(targets: [cleaning])
+openCommandState.canSchedule = workbench.canSchedule([cleaning])
+check(!NXCommandAction.today.isEnabled(doneCommandState) && NXCommandAction.today.isEnabled(openCommandState),
+      "⌘K and the Task menu offer a done task no date to change, and an open one its dates")
 
 // MARK: - Quitting
 
@@ -1269,9 +1271,6 @@ check(workbench.selection == [lamp.id, tickets.id] && NXSelectionBar.selected(wo
 workbench.click(oldMonitor.id, command: false, shift: true)
 check(NXSelectionBar.selected(workbench) == picked && workbench.targetIDs == picked && workbench.focusID == lamp.id,
       "⇧-click extends to the run, the focus staying where it began")
-workbench.navigator.isCommandPaletteOpen = true
-check(!NXSelectionBar.shows(workbench, navigator: workbench.navigator), "the actions palette over it puts the bar away")
-workbench.navigator.isCommandPaletteOpen = false
 // L and the bar's Move: ⌘K, straight into Move to list….
 workbench.pickListToMove()
 check(workbench.navigator.isSearchOpen && workbench.commandOpensMove && workbench.selection.count == 3,
@@ -1346,22 +1345,16 @@ let paletteEnv = AppEnvironment(context: container.mainContext, sync: ICloudSync
 let paletteLibrary = NextLibrary(lists: store.allLists(), sections: store.allSections(), labels: store.allLabels(),
                                  tasks: [returned, cleaning])
 paletteEnv.workbench.focusID = returned.id
-let doneCommands = Set(NXPalette.commands(env: paletteEnv, library: paletteLibrary).map(\.id))
-check(doneCommands.contains("done") && doneCommands.isDisjoint(with: ["today", "tomorrow", "date"]),
-      "⌘K's commands leave a done task's dates out")
-paletteEnv.workbench.focusID = cleaning.id
-check(Set(NXPalette.commands(env: paletteEnv, library: paletteLibrary).map(\.id)).isSuperset(of: ["today", "tomorrow", "date"]),
-      "and give an open one its dates")
-// The / panel's, as it builds them from the page.
+// ⌘K, as it builds its rows from the page.
 let overlays = NXOverlayState()
-paletteEnv.workbench.focusID = returned.id
 let doneActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
-check(doneActions.contains(.action(.moveToList)) && !doneActions.contains(.action(.changeDate))
-      && !doneActions.contains(.action(.planToday)), "the / panel offers a done task a list, no date or plan")
+check(doneActions.contains(.action(.done)) && doneActions.contains(.action(.moveToList))
+      && [.today, .tomorrow, .changeDate, .deadline, .planToday].allSatisfy { !doneActions.contains(.action($0)) },
+      "⌘K offers a done task a list, no date or plan")
 paletteEnv.workbench.focusID = cleaning.id
 let openActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
-check(openActions.contains(.action(.changeDate)) && openActions.contains(.action(.planToday))
-      && openActions.contains(.action(.moveToList)), "and an open one all three")
+check([.today, .tomorrow, .someday, .changeDate, .deadline, .planToday, .moveToList].allSatisfy { openActions.contains(.action($0)) },
+      "and an open one its dates, plan and lists")
 
 // A list page's document undoes into the workbench's, whatever window is key.
 let pageEditor = OutlineEditor.forPage(document: DocumentContext(listID: home.id), sorting: .manual, env: paletteEnv)

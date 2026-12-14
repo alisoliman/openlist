@@ -166,13 +166,14 @@ final class NextKeyHandler {
             return handled
         }
 
-        if flags == [.command, .shift] && chars == "k" && navigator.isCommandPaletteOpen {
-            navigator.isCommandPaletteOpen = false
+        // ⇧⌘K, the Actions palette's key before ⌘K took its commands, opens
+        // ⌘K too, and closes it.
+        if flags == [.command, .shift] && chars == "k" {
+            navigator.isSearchOpen.toggle()
             return true
         }
         // ⌘F, Search's key before ⌘K took it, still finds.
         if flags == .command && chars == "f" && !isEditingText {
-            navigator.isCommandPaletteOpen = false
             navigator.isSearchOpen = true
             return true
         }
@@ -180,8 +181,7 @@ final class NextKeyHandler {
         // A G chord only waits for a plain key; anything else lets it go,
         // and Esc lets it go before it closes anything else.
         if workbench.gPressedAt != nil {
-            if !(flags.isEmpty || flags == .shift) || isEditingText
-                || navigator.isCommandPaletteOpen || navigator.isSearchOpen {
+            if !(flags.isEmpty || flags == .shift) || isEditingText || navigator.isSearchOpen {
                 workbench.endGoChord()
             } else if key == Key.escape {
                 let pending = workbench.awaitsGoKey
@@ -190,20 +190,11 @@ final class NextKeyHandler {
             }
         }
 
-        // The Settings window, wherever focus is and over search or the
-        // palette.
+        // The Settings window, wherever focus is and over ⌘K.
         if flags == .command && chars == "," {
             overlays.willNavigate()
-            if workbench.tasksQueryFocused { blurQuery(window) }
             workbench.go(.settings)
             return true
-        }
-
-        if navigator.isCommandPaletteOpen {
-            guard !isComposing else { return false }
-            return handleList(key, index: \.paletteIndex, items: { NXPalette.commands(env: env, library: library) },
-                              run: { NXPalette.run($0, env: env, overlays: overlays) },
-                              close: { navigator.isCommandPaletteOpen = false })
         }
 
         if navigator.isSearchOpen {
@@ -226,28 +217,6 @@ final class NextKeyHandler {
                               items: { NXCommandPanel.items(env: env, library: library, overlays: overlays) },
                               run: { NXCommandPanel.run($0, env: env, library: library, overlays: overlays) },
                               close: { navigator.isSearchOpen = false })
-        }
-
-        // Only the Tasks screen has the query; the flag alone can outlive it.
-        if workbench.tasksQueryFocused && isEditingText && navigator.route == .tasks {
-            guard !isComposing, flags.isEmpty || flags == .shift else { return false }
-            switch key {
-            // Tab takes the completion, if there is one; otherwise Tab and ⇧Tab
-            // leave the field, as they leave any other.
-            case Key.tab:
-                let ghost = TaskQuery(library: library).parse(workbench.tasksQuery).ghost
-                guard flags.isEmpty, !ghost.isEmpty else { return false }
-                workbench.tasksQuery += ghost + " "
-                return true
-            case Key.escape:
-                if workbench.tasksQuery.isEmpty { blurQuery(window) } else { workbench.tasksQuery = "" }
-                return true
-            case Key.enter, Key.keypadEnter:
-                blurQuery(window)
-                return true
-            default:
-                return false
-            }
         }
 
         // Undo while a list document line is being written: once the line's
@@ -432,11 +401,6 @@ final class NextKeyHandler {
         }
     }
 
-    private func blurQuery(_ window: NSWindow) {
-        env.workbench.tasksQueryFocused = false
-        window.makeFirstResponder(nil)
-    }
-
     /// A view other than the shell's hosting view (or the window) has the keys.
     private func isForeign(_ responder: NSResponder?) -> Bool {
         guard let focused = responder as? NSView, let host = view else { return false }
@@ -482,7 +446,7 @@ final class NextKeyHandler {
             if pending && chars == "g" { return true }
             workbench.endGoChord()
             if pending {
-                if let route = Self.goRoutes[chars] { workbench.go(route) }
+                if let route = AppRoute.route(goKey: chars) { workbench.go(route) }
                 return true
             }
         }
@@ -813,10 +777,6 @@ final class NextKeyHandler {
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
             userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
-
-    private static let goRoutes: [String: AppRoute] = [
-        "i": .inbox, "t": .today, "w": .work, "c": .calendar, "a": .tasks, "l": .lists, "h": .activity,
-    ]
 
     /// The design's letter keys besides J/K: x, the row actions, N and G.
     private static let actionKeys: Set<String> = ["x", "e", "t", "m", "f", "!", "p", "d", "s", "n", "g", "r", "l"]
