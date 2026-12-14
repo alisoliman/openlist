@@ -766,10 +766,12 @@ struct NXSwitchStyle: ToggleStyle {
                         .padding(2)
                 }
                 .frame(width: Self.size.width, height: Self.size.height)
-                .animation(style.slides ? NXMotion.state(style) : NXMotion.fade, value: on)
+                // With Reduce Motion the knob doesn't travel: it's at its end at once.
+                .animation(style.slides ? NXMotion.state(style) : nil, value: on)
                 .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .opacity(isEnabled ? 1 : 0.45)
             .accessibilityRepresentation {
                 Toggle(isOn: configuration.$isOn) { configuration.label }
             }
