@@ -52,6 +52,13 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app)
     }
 
+    func test55_row_deadline() {
+        let app = open(nil, screen: "screen.today")
+        app.buttons["task.due.Reserve the Nishiki market tour"].tap()
+        expect(app.buttons["dateSheet.day.0"], "The two weeks")
+        snap(app, settle: 1)
+    }
+
     /// A tick, dwelling on its row with the undo countdown (`PhoneComplete`).
     func test02_today_undo_tray() {
         let app = open(nil, screen: "screen.today")

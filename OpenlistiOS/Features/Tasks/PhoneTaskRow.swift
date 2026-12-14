@@ -133,7 +133,7 @@ struct PhoneTaskRow: View {
     /// the row shows a date. Not while it dwells: ticked, it's on its way out.
     static func dueControl(for task: Block, trailing: OLTrailing?, closing: Bool,
                            style: PhoneDueButton.Style = .text) -> PhoneDueButton? {
-        guard let trailing, trailing.isDue || trailing.symbol == "flag", !closing, !task.isCompleted else { return nil }
+        guard let trailing, trailing.isDue || trailing.tone == .deadline, !closing, !task.isCompleted else { return nil }
         return PhoneDueButton(task: task, trailing: trailing, style: style)
     }
 
