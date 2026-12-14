@@ -470,6 +470,10 @@ struct NXTaskSearch {
             && filter.flags.allSatisfy { Self.oldFlagWords.contains($0.lowercased()) }
     }
 
+    /// Whether what's typed also finds tasks by their words, in ⌘K's preview
+    /// and on its Show all page alike: with no filter word, or only old ones.
+    var findsWords: Bool { allowsLiteral || saysOnlyOldFlagWords }
+
     func scoped(_ tasks: [Block], now: Date) -> [Block] {
         guard !allowsLiteral || !filter.lists.isEmpty else { return [] }
         // Find includes completed tasks with "done". Here it asks for only those tasks.
@@ -482,7 +486,7 @@ struct NXTaskSearch {
         // A filter word drops literal task matches, except the old flag words
         // the app no longer shows ("high", "starred"): typed now, they're more
         // likely words of a title, so "high" still finds "High school forms".
-        let kept = allowsLiteral || saysOnlyOldFlagWords ? literal
+        let kept = findsWords ? literal
             : literal.filter { $0.symbol != "circle" && $0.symbol != "checkmark.circle" }
         return kept + scoped(library.tasks, now: .now).map { task in
             SearchHit(id: .block(task.id), title: task.displayTitle, context: library.list(task.listID)?.displayTitle ?? "", snippet: "",
@@ -493,10 +497,10 @@ struct NXTaskSearch {
 
     func groups(tasks: [Block], library: NextLibrary, now: Date) -> [NXGroup] {
         let ids = Set(scoped(tasks, now: now).map(\.id))
-        let lists = library.lists + (allowsLiteral ? library.archived : [])
-        let pool = tasks + (allowsLiteral ? library.archived.flatMap { library.tasks(in: $0.id) } : [])
+        let lists = library.lists + (findsWords ? library.archived : [])
+        let pool = tasks + (findsWords ? library.archived.flatMap { library.tasks(in: $0.id) } : [])
         let rows = pool.filter { task in
-            ids.contains(task.id) || (allowsLiteral && (SearchProjection.matches(task.text, text) || SearchProjection.matches(task.note, text)))
+            ids.contains(task.id) || (findsWords && (SearchProjection.matches(task.text, text) || SearchProjection.matches(task.note, text)))
         }
         let byList = Dictionary(grouping: rows, by: \.listID)
         let groups = lists.compactMap { list -> NXGroup? in

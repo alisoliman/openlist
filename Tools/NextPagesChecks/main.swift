@@ -294,6 +294,13 @@ for count in [1, 3] {
         }
     }
 }
+check(NXCommandPanel.highlighted(in: [.moveTo(home.id, "Home"), .moveTo(work.id, "Work")], choice: nil) == .moveTo(home.id, "Home"),
+      "in Move to list… the first list is Return's")
+let homeList = SearchHit(id: .block(UUID()), title: "Home", context: "", snippet: "", symbol: "square.2.layers.3d", field: .text)
+let byListName = NXCommandPanel.sections(hits: [hit("Home inventory", "circle"), homeList], query: "home", picksList: false,
+                                         state: selected(0), lists: lists, currentListIDs: [])
+check(NXCommandPanel.highlighted(in: byListName.flatMap(\.items), choice: nil) == .list(homeList),
+      "a list typed by its whole name is where Return goes, before its tasks")
 let trash = NXCommandItem.action(.trash)
 check(NXCommandPanel.highlighted(in: [trash], choice: nil) == nil
       && NXCommandPanel.highlighted(in: [.action(.done), trash], choice: trash.id) == trash
