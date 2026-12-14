@@ -44,15 +44,18 @@ struct NextActivityScreen: View {
                     .padding(.top, 8)
                 Group {
                     if let heatmap {
-                        let sideBySide = availableWidth >= 420 + 28 + NXActivityDayPanel.width
+                        let panelRoom = 28 + NXActivityDayPanel.width
+                        let sideBySide = availableWidth >= 420 + panelRoom
                         let layout = sideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: 28))
                             : AnyLayout(VStackLayout(alignment: .leading, spacing: 28))
                         layout {
-                            NXHeatmapGrid(heatmap: heatmap)
+                            NXHeatmapGrid(heatmap: heatmap, width: sideBySide ? availableWidth - panelRoom : availableWidth)
                             NXActivityDayPanel(heatmap: heatmap)
                                 .frame(width: sideBySide ? NXActivityDayPanel.width : nil)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        // Measure the page's proposal, even while the cells
+                        // still have their size from the previous layout.
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                         .onGeometryChange(for: CGFloat.self, of: \.size.width) { availableWidth = $0 }
                     } else if let loadError {
                         NXDashedEmpty(text: loadError)
@@ -237,7 +240,7 @@ private struct NXHeatmapGrid: View {
     let heatmap: ActivityHeatmap
     /// The day the grid's one stop is on: the day picked, which the arrows move.
     @FocusState private var focusedDay: Date?
-    @State private var width: CGFloat = 0
+    let width: CGFloat
     @State private var revealed = false
 
     var body: some View {
@@ -291,7 +294,6 @@ private struct NXHeatmapGrid: View {
             .accessibilityLabel("Darker days had more done")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .onGeometryChange(for: CGFloat.self, of: \.size.width) { width = $0 }
         .onAppear { revealed = true }
     }
 
