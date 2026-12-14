@@ -103,7 +103,7 @@ extension Workbench {
             if resumes, calendar.activeSession?.taskID != id, resumeFocusWork(current, now: now) { syncFocusWithWork(now: now) }
             return expandFocus()
         }
-        if calendar.activeSession?.taskID != id {
+        if calendar.activeSession?.taskID != id, resumes {
             startWork(id)
             // Work that couldn't start says why in the window's notices, and
             // Focus doesn't open without it.
