@@ -198,8 +198,9 @@ struct NXTodayView: View {
     static let measure: CGFloat = 860
 
     /// The task Up next showed before, which stays out of the run while
-    /// its completion dwells rather than flash into it.
-    @State private var previousNext: UUID?
+    /// its completion dwells rather than flash into it. Read and kept in the
+    /// same pass that draws the new Up next, so no frame shows it in the run.
+    @State private var nextMemo = NXUpNextMemo()
 
     var body: some View {
         // A 20s clock: the day, Up next and the lines move on with it, midnight included.
@@ -209,11 +210,11 @@ struct NXTodayView: View {
             let schedule = NXUpNext.schedule(env: env, meetings: meetings, now: now)
             let next = env.mcp.agentChanges.review == nil
                 ? NXUpNext.make(schedule: schedule, tasks: library.tasks, workbench: workbench, now: now) : nil
+            let leaving = nextMemo.leaving(showing: next?.taskID)
             let model = NXTodayModel.make(outline: outline, workbench: workbench, now: now,
                                           hidesDone: workbench.todayHidesDone, flaggedOnly: workbench.todayFlaggedOnly,
-                                          next: next?.taskID, leaving: previousNext)
+                                          next: next?.taskID, leaving: leaving)
             page(model: model, schedule: schedule, next: next, now: now)
-                .onChange(of: next?.taskID) { old, _ in previousNext = old }
         }
     }
 
@@ -499,6 +500,22 @@ struct NXUpNext {
         guard minutes >= 120 else { return "\(minutes) min" }
         let hours = minutes / 60, rest = minutes % 60
         return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
+    }
+}
+
+/// The task Up next showed until it changed, kept outside SwiftUI's
+/// observation so reading it while drawing never redraws.
+final class NXUpNextMemo {
+    private var shown: UUID?
+    private var left: UUID?
+
+    /// The task Up next showed before `next`, once it changes.
+    func leaving(showing next: UUID?) -> UUID? {
+        if next != shown {
+            left = shown
+            shown = next
+        }
+        return left
     }
 }
 
