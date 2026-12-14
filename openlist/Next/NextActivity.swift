@@ -266,7 +266,7 @@ private struct NXHeatmapGrid: View {
                                 let day = index < heatmap.days.count ? heatmap.days[index] : nil
                                 NXHeatCell(day: day, size: cell, selected: day?.id == selected, isToday: day?.id == today,
                                            focus: $focusedDay) {
-                                    withAnimation(NXMotion.state(style)) { env.workbench.activityDay = day?.id }
+                                    if let day { select(day.id) }
                                 } step: { days in
                                     step(from: selected, by: days)
                                 }
@@ -303,6 +303,10 @@ private struct NXHeatmapGrid: View {
     private func step(from day: Date, by days: Int) {
         guard let target = heatmap.calendar.date(byAdding: .day, value: days, to: day),
               heatmap.days.contains(where: { $0.id == target }) else { return }
+        select(target)
+    }
+
+    private func select(_ target: Date) {
         withAnimation(NXMotion.state(style)) { env.workbench.activityDay = target }
         // Once the day picked is the grid's stop.
         DispatchQueue.main.async { focusedDay = target }
@@ -337,6 +341,24 @@ private struct NXHeatCell: View {
     }
 
     private func cell(_ day: ActivityHeatmapDay) -> some View {
+        Button(action: action) { face(day) }
+            .buttonStyle(NXPressable(.dim))
+            .contentShape(.focusEffect, RoundedRectangle(cornerRadius: 10, style: .continuous).inset(by: -2))
+            .onHover { hovering = $0 }
+            // One stop for the whole grid, on the day picked, as a calendar's
+            // grid is: Tab lands there, and the arrows move through the days.
+            .focusable(selected)
+            .focused(focus, equals: day.id)
+            .onKeyPress(.leftArrow) { step(-7); return .handled }
+            .onKeyPress(.rightArrow) { step(7); return .handled }
+            .onKeyPress(.upArrow) { step(-1); return .handled }
+            .onKeyPress(.downArrow) { step(1); return .handled }
+            .accessibilityLabel(day.id.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+            .accessibilityValue("\(day.count) done")
+            .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    private func face(_ day: ActivityHeatmapDay) -> some View {
         let count = day.count
         let level = NXHeat.level(count)
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -380,22 +402,6 @@ private struct NXHeatCell: View {
             .animation(NXMotion.state(style), value: selected)
             .zIndex(hovering ? 1 : 0)
             .contentShape(shape)
-            .contentShape(.focusEffect, shape.inset(by: -2))
-            .onHover { hovering = $0 }
-            .onTapGesture(perform: action)
-            // One stop for the whole grid, on the day picked, as a calendar's
-            // grid is: Tab lands there, and the arrows move through the days.
-            .focusable(selected)
-            .focused(focus, equals: day.id)
-            .onKeyPress(.leftArrow) { step(-7); return .handled }
-            .onKeyPress(.rightArrow) { step(7); return .handled }
-            .onKeyPress(.upArrow) { step(-1); return .handled }
-            .onKeyPress(.downArrow) { step(1); return .handled }
-            .accessibilityElement()
-            .accessibilityLabel(day.id.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-            .accessibilityValue("\(count) done")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAddTraits(selected ? [.isSelected] : [])
     }
 }
 
