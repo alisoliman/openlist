@@ -113,7 +113,9 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "⌘Z", action: "Undo what was just added"),
             Shortcut(keys: "Esc", action: "Close capture; the draft waits for the next"),
             Shortcut(keys: "⌃Space", action: QuickCaptureHotKey.capturesFromAnyApp(env.settings) ? "Quick capture from anywhere"
-                     : env.settings.quickCaptureHotKeyEnabled ? "Quick capture from anywhere (taken by another app; see Settings)"
+                     : env.settings.quickCaptureHotKeyEnabled
+                        ? (QuickCaptureHotKey.shared.failure == .taken ? "Quick capture from anywhere (taken by another app; see Settings)"
+                                                                        : "Quick capture from anywhere (unavailable; see Settings)")
                      : "Quick capture from anywhere (off in Settings)"),
             Shortcut(keys: "⌥⌘R", action: "Say tasks, or stop listening"),
             Shortcut(keys: env.settings.voiceCaptureShortcut.display,
