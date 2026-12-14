@@ -161,7 +161,7 @@ nonisolated struct OLTick: Shape {
 // MARK: - C8 Trailing meta
 
 /// The one value a row shows at its end (`.tr`): "3d late", "11:30", "Sat",
-/// a flag, "1 of 3", "2h".
+/// "Due Mon", "1 of 3", "2h".
 struct OLTrailing: Equatable {
     enum Tone: Equatable {
         case muted
@@ -172,8 +172,6 @@ struct OLTrailing: Equatable {
         case late
         /// A deadline is the only red in a row.
         case deadline
-        /// The flag: the ink.
-        case flag
         /// When a task was done, on an earlier day: the secondary grey.
         case done
     }
@@ -181,7 +179,7 @@ struct OLTrailing: Equatable {
     var text: String?
     var symbol: String?
     var tone: Tone = .muted
-    /// Read instead of the text: "Repeats every Wednesday", "Flagged".
+    /// Read instead of the text: "Repeats every Wednesday".
     var accessibilityLabel: String?
     /// It's the task's due date, which a row can offer to change in place.
     var isDue = false
@@ -191,7 +189,6 @@ struct OLTrailing: Equatable {
     var hasTime = false
 
     static func text(_ text: String, tone: Tone = .muted) -> OLTrailing { OLTrailing(text: text, tone: tone) }
-    static let flag = OLTrailing(symbol: "flag.fill", tone: .flag, accessibilityLabel: "Flagged")
     static func deadline(_ text: String) -> OLTrailing {
         OLTrailing(text: text, tone: .deadline)
     }
@@ -217,7 +214,7 @@ struct OLTrailing: Equatable {
 struct OLTrailingView: View {
     let trailing: OLTrailing
     /// How far Dynamic Type has grown the value's text, which its glyph
-    /// grows with: a flag or a repeat says as much as the words beside it.
+    /// grows with.
     @ScaledMetric(relativeTo: .footnote) private var scale: CGFloat = 1
     /// On an iPad's page, 14 pt, as `Pad` sets a row's time and deadline.
     @Environment(\.olPadMetrics) private var pad
@@ -230,17 +227,8 @@ struct OLTrailingView: View {
     var body: some View {
         HStack(spacing: 4) {
             if let symbol = trailing.symbol {
-                // A flag alone fills the design's 16 pt box (a glyph of about
-                // 11 pt, which SF draws from a 10 pt flag); a repeat alone 15;
-                // beside a date, 13. All at the default text size.
-                if trailing.tone == .flag && trailing.text == nil {
-                    Image(systemName: symbol)
-                        .font(.system(size: 10 * scale, weight: .medium))
-                        .frame(width: 16 * scale, height: 16 * scale)
-                } else {
-                    Image(systemName: symbol)
-                        .font(.system(size: (trailing.text == nil ? 15 : 11) * scale, weight: .semibold))
-                }
+                Image(systemName: symbol)
+                    .font(.system(size: (trailing.text == nil ? 15 : 11) * scale, weight: .semibold))
             }
             if let text = trailing.text { Text(text) }
         }
@@ -256,7 +244,6 @@ struct OLTrailingView: View {
         switch trailing.tone {
         case .muted, .due, .late, .done: OL.muted
         case .deadline: selected ? OL.selectedDeadline : OL.danger
-        case .flag: OL.ink
         }
     }
 }

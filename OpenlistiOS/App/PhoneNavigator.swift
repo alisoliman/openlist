@@ -260,6 +260,14 @@ final class PhoneNavigator {
         }
     }
 
+    /// The numbered keys select tabs as the dock does. Inbox is a page
+    /// inside Lists, so opening it keeps a way back to the previous page.
+    func selectPlace(_ route: PhoneRoute) {
+        guard route == .inbox else { return select(route.home) }
+        tab = .lists
+        if listsPath.last != .inbox { listsPath = Self.pushing(.inbox, onto: listsPath) }
+    }
+
     /// How many times `tab`'s root page has been asked to scroll to its top.
     func scrollToTopRequests(for tab: PhoneTab) -> Int { scrollsToTop[tab] ?? 0 }
 

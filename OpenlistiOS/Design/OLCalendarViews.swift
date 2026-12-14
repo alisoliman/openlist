@@ -135,8 +135,8 @@ struct OLTimelineItem: Identifiable, Equatable {
         case missed
         /// A meeting: a quiet grey block, as tall as it runs.
         case event
-        /// Due at a time with no slot: a card at that time, "Due" in red.
-        case due
+        /// A timed plan with no calendar slot.
+        case timed
     }
 
     /// What's under way now and what comes next today, a step heavier.
@@ -176,11 +176,59 @@ struct OLTimelineFrame: Equatable {
     var count = 1
 }
 
+/// Stretch only the gaps where a one-line block would cover the next
+/// start. The grid, now-line and drop targets all use the same scale.
+struct OLTimelineScale {
+    private var stops: [(clock: CGFloat, drawn: CGFloat)] = []
+
+    init() {}
+
+    init(_ items: [OLTimelineItem], top: (Date) -> CGFloat) {
+        let intervals = items.map { (start: top($0.start), end: top($0.end)) }
+        var ends = intervals.filter { $0.end > $0.start }.sorted { $0.end < $1.end }[...]
+        var drawn: [CGFloat: CGFloat] = [:]
+        var bottom: CGFloat = 0
+        var extra: CGFloat = 0
+        var previous: CGFloat = 0
+        for start in Set(intervals.map(\.start)).sorted() {
+            // Real overlaps have their own lanes. Only finished blocks
+            // can have handed their lane to this one.
+            while let first = ends.first, first.end <= start {
+                if let y = drawn[first.start] { bottom = max(bottom, y + OLTimeline.minimumHeight) }
+                ends.removeFirst()
+            }
+            if bottom > start + extra {
+                if stops.last?.clock != previous { stops.append((previous, previous + extra)) }
+                extra = bottom - start
+                stops.append((start, bottom))
+            }
+            drawn[start] = start + extra
+            previous = start
+        }
+    }
+
+    func position(_ clock: CGFloat) -> CGFloat { convert(clock, inverse: false) }
+    func clock(_ position: CGFloat) -> CGFloat { convert(position, inverse: true) }
+
+    private func convert(_ value: CGFloat, inverse: Bool) -> CGFloat {
+        guard value > 0 else { return value }
+        var x: CGFloat = 0, y: CGFloat = 0
+        for stop in stops {
+            let (nextX, nextY) = inverse ? (stop.drawn, stop.clock) : (stop.clock, stop.drawn)
+            if value < nextX { return y + (value - x) * (nextY - y) / (nextX - x) }
+            x = nextX
+            y = nextY
+        }
+        return y + (value - x)
+    }
+}
+
 /// The hour grid: a rule every hour from the gutter's edge, 52 pt in at the
 /// default text size, the hour in mono beside it.
 struct OLTimelineGrid: View {
     let hours: ClosedRange<Int>
     var hourHeight: CGFloat = 44
+    var scale = OLTimelineScale()
     /// Where the rules start: the hours' column (`OLTimeline.gutter`).
     var gutter: CGFloat = 52
     /// The hour's line: 16 pt at the default text size.
@@ -189,7 +237,7 @@ struct OLTimelineGrid: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(Array(hours), id: \.self) { hour in
-                let y = CGFloat(hour - hours.lowerBound) * hourHeight
+                let y = scale.position(CGFloat(hour - hours.lowerBound) * hourHeight)
                 Rectangle()
                     .fill(OL.line)
                     .frame(height: 1)
@@ -317,7 +365,7 @@ struct OLTimelineBlock: View {
                                  isDark: colorScheme == .dark)
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         let missed = item.kind == .missed
-        let twoLines = height >= Self.twoLines && item.kind != .due
+        let twoLines = height >= Self.twoLines && item.kind != .timed
         return VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 checkbox(look)
@@ -327,7 +375,7 @@ struct OLTimelineBlock: View {
                     .foregroundStyle(look.foreground)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if !twoLines, let trailing, width >= Self.trailingRoom || item.kind == .due {
+                if !twoLines, let trailing, width >= Self.trailingRoom || item.kind == .timed {
                     time(trailing, color: look.detail, fixed: true)
                 }
             }
@@ -358,26 +406,22 @@ struct OLTimelineBlock: View {
         .overlay(alignment: .topLeading) { checkTarget }
     }
 
-    /// The checkbox's 44 pt square from the block's corner, in a block tall
-    /// and wide enough to hold it with room left to open the task by
-    /// (Accessibility › Mobility). A smaller block keeps the checkbox's own
-    /// target, and VoiceOver's Complete action, rather than give a tap meant
-    /// to open it to the checkbox.
+    /// Keep the check inside its own block, leaving room to open the
+    /// task beside it. A compact block gives it the whole line's height.
     @ViewBuilder private var checkTarget: some View {
-        if let check, item.kind != .done, height >= 44, width >= Self.trailingRoom {
+        if let check, item.kind != .done {
+            let side = min(height, width >= Self.trailingRoom ? 44 : OLTimeline.minimumHeight)
             Color.clear
-                .frame(width: 44, height: 44)
+                .frame(width: min(side, width / 2), height: side)
                 .contentShape(.interaction, .rect)
                 .onTapGesture(perform: check)
                 .accessibilityHidden(true)
         }
     }
 
-    /// What follows the title on one line: its start, the working block's
-    /// note, or "Due".
+    /// The start time, or the working block's note.
     private var trailing: String? {
         switch item.kind {
-        case .due: "Due"
         case .working: item.detail
         default: clock(item.start)
         }
@@ -387,7 +431,7 @@ struct OLTimelineBlock: View {
     private var note: String? {
         switch item.kind {
         case .missed: "carried forward"
-        case .done, .due, .event: nil
+        case .done, .timed, .event: nil
         case .working, .planned: item.detail
         }
     }
@@ -402,11 +446,9 @@ struct OLTimelineBlock: View {
             .fixedSize(horizontal: fixed, vertical: false)
     }
 
-    /// The task's neutral checkbox, filled once done. A
-    /// tap on it, and a little around it, ticks the task; a block with room
-    /// for more gives it a whole 44 pt square (`checkTarget`).
-    @ViewBuilder private func checkbox(_ look: OLSessionLook) -> some View {
-        let circle = ZStack {
+    /// The check's hit area is `checkTarget`.
+    private func checkbox(_ look: OLSessionLook) -> some View {
+        ZStack {
             if item.kind == .done {
                 Circle().fill(OL.success)
                 Image(systemName: "checkmark").font(.system(size: 7, weight: .bold)).foregroundStyle(OL.onSuccess)
@@ -416,15 +458,6 @@ struct OLTimelineBlock: View {
         }
         .frame(width: 13, height: 13)
         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-        if let check, item.kind != .done {
-            circle
-                // Only taps take the wider target: a drag lifted there still
-                // carries the block's own shape (`.interaction`).
-                .contentShape(.interaction, Circle().inset(by: -10))
-                .onTapGesture(perform: check)
-        } else {
-            circle
-        }
     }
 }
 
@@ -564,11 +597,11 @@ struct OLNowLine: View {
 
 /// The timeline card's canvas: the grid for `hours`, blocks where their times
 /// fall and as tall as they run (at least 28 pt, the smallest a target should
-/// be; a due time is a 28 pt card), side by side where they overlap, in the
+/// be; a timed plan is a 28 pt card), side by side where they overlap, in the
 /// lanes the Mac's calendar lays out (`CalendarOverlapLayout`), and the
 /// now-line. `hourHeight` an hour, blocks from 6 pt past the hours' gutter to
 /// 10 pt short of the edge, 10 pt inside the card top and bottom. With
-/// `drag`, a planned or due block lifts to be dropped at another time;
+/// `drag`, a slot or timed plan lifts to be dropped at another time;
 /// `ghost` draws where a drop would land. A planned block's long-press menu
 /// moves it a quarter hour or takes it off the calendar; a meeting's shows
 /// its details.
@@ -734,7 +767,7 @@ struct OLTimeline: View {
 
     /// What VoiceOver reads for a block: "Write interview feedback for Priya,
     /// 11:30 to 11:50, next", "Design sync, meeting, 14:00 to 15:00, Studio,
-    /// Work calendar", "Pay the ryokan deposit, Due, 18:00".
+    /// Work calendar", "Pay the ryokan deposit, 18:00".
     static func spoken(_ item: OLTimelineItem, calendar: Calendar = .current) -> String {
         let start = CompactText.clock(item.start, calendar: calendar)
         let range = "\(start) to \(CompactText.clock(item.end, calendar: calendar))"
@@ -744,7 +777,7 @@ struct OLTimeline: View {
         case .none: nil
         }
         let parts: [String?] = switch item.kind {
-        case .due: [item.title, "Due", start]
+        case .timed: [item.title, start]
         case .done: [item.title, "Done", range]
         case .working: [item.title, item.detail, range]
         case .missed: [item.title, "missed, carried forward", range]

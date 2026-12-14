@@ -136,6 +136,7 @@ struct TaskLine: View {
     let item: WidgetSnapshot.Item
     let state: WidgetState
     var showsTrailing = true
+    var compactTrailing = false
     /// Small widgets open only their own URL; there the title isn't a link.
     var linksTitle = true
     @Environment(\.widgetStyle) private var style
@@ -176,13 +177,13 @@ struct TaskLine: View {
                 .foregroundStyle(check == .open ? style.ink : style.sub)
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if showsTrailing, check == .open, let trailing = state.rowTrailing(for: item) {
+            if showsTrailing, check == .open, let trailing = state.rowTrailing(for: item, compact: compactTrailing) {
                 Text(trailing.text)
                     .widgetFont(12, .regular, digits: true)
                     .foregroundStyle(trailing.isDeadline ? style.deadline : style.sub)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .layoutPriority(1)
+                    .layoutPriority(compactTrailing ? 0 : 1)
             }
         }
         .contentShape(Rectangle())
@@ -326,6 +327,7 @@ struct DayRows: View {
     let excluding: UUID?
     let limit: Int
     var showsTonight = false
+    var compactTrailing = false
     var linksTitles = true
     @Environment(\.widgetStyle) private var style
 
@@ -343,7 +345,7 @@ struct DayRows: View {
                     .frame(height: 30)
             }
             ForEach(dayShown, id: \.occurrenceID) { item in
-                TaskLine(item: item, state: state, linksTitle: linksTitles)
+                TaskLine(item: item, state: state, compactTrailing: compactTrailing, linksTitle: linksTitles)
                     .transition(.widgetRow(reduceMotion: reduceMotion))
             }
             if !tonightShown.isEmpty {
@@ -358,7 +360,7 @@ struct DayRows: View {
                 .padding(.bottom, 2)
                 .accessibilityAddTraits(.isHeader)
                 ForEach(tonightShown, id: \.occurrenceID) { item in
-                    TaskLine(item: item, state: state, linksTitle: linksTitles)
+                    TaskLine(item: item, state: state, compactTrailing: compactTrailing, linksTitle: linksTitles)
                         .transition(.widgetRow(reduceMotion: reduceMotion))
                 }
             }

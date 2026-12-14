@@ -584,7 +584,7 @@ private struct KeyboardShortcuts: View {
             newTask: { if free() { navigator.open(.capture(navigator.captureRequest)) } },
             // Search, or beside the sidebar its Find page (`openSearch`).
             find: { if free() { navigator.openSearch() } },
-            select: { if free() { navigator.show($0) } },
+            select: { if free() { navigator.selectPlace($0) } },
             settings: { if free() { navigator.open(.settings) } })
         ZStack {
             // An alias without a second Find item in the iPad menu.

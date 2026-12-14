@@ -28,8 +28,7 @@ struct OLChip: View {
     var glyph: String?
     var style: Style = .plain
     var small = false
-    /// The text's colour when not `on`: a parsed date in `accentText`, a
-    /// priority in `danger`.
+    /// The text's colour when not `on`: a parsed date in `accentText`.
     var tint: Color?
     /// A label's own colour, drawn as a dot before its name: the one colour
     /// a label shows.

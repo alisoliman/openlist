@@ -147,8 +147,7 @@ struct PhoneTaskRow: View {
     }
 
     /// Done while it dwells or once written, red when it's late, else plain.
-    /// The ring's red means late and nothing else: a priority shows as its
-    /// flag at the title's end, never in the ring as well.
+    /// The ring's red means late and nothing else: the flag sits at the title's end.
     static func check(for task: Block, closing: Bool, now: Date, calendar: Calendar) -> OLCheck {
         if closing || task.isCompleted { return .done }
         if let due = task.dueDate, CompactText.dayOffset(from: now, to: due, calendar: calendar) < 0 { return .late }
@@ -177,11 +176,11 @@ struct PhoneTaskRow: View {
         let repeats = task.recurrence.map(RecurrenceWording.summary)
         if context == .today, !calendar.isDate(day, inSameDayAs: now) {
             if let due = task.dueDate, calendar.isDate(due, inSameDayAs: day) {
-                let text = task.includesTime ? "Due at \(CompactText.clock(due, calendar: calendar))"
-                    : "Due \(CompactText.day(due, now: now, calendar: calendar))"
-                let deadline = CompactText.Due(text: text, tone: .upcoming,
+                let text = task.includesTime ? CompactText.clock(due, calendar: calendar)
+                    : CompactText.day(due, now: now, calendar: calendar)
+                let plan = CompactText.Due(text: text, tone: .upcoming,
                                                dayOffset: CompactText.dayOffset(from: now, to: due, calendar: calendar))
-                return .due(deadline, repeats: repeats, hasTime: task.includesTime)
+                return .due(plan, repeats: repeats, hasTime: task.includesTime)
             }
             if let slot, calendar.isDate(slot, inSameDayAs: day) {
                 return .text("Scheduled at \(CompactText.clock(slot, calendar: calendar))")

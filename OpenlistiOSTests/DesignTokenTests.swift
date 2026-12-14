@@ -29,7 +29,7 @@ struct DesignTokenTests {
     /// Words: 4.5:1 on every surface, 7:1 with Increase Contrast.
     static let words: [Token] = [
         ("ink", OL.Pair.ink), ("muted", OL.Pair.muted), ("muted-strong", OL.Pair.mutedStrong), ("icon", OL.Pair.icon),
-        ("accent-text", OL.Pair.accentText), ("star-text", OL.Pair.starText), ("info", OL.Pair.info),
+        ("accent-text", OL.Pair.accentText), ("info", OL.Pair.info),
         ("success-text", OL.Pair.successText),
     ] + OL.Pair.items.enumerated().map { ("item\($0.offset)-text", $0.element.text) }
 
@@ -39,7 +39,7 @@ struct DesignTokenTests {
 
     /// Rings, symbols and graphics: 3:1 on every surface, 4.5:1 with Increase Contrast.
     static let graphics: [Token] = [
-        ("star", OL.Pair.star), ("success", OL.Pair.success), ("amber", OL.Pair.amber),
+        ("success", OL.Pair.success), ("amber", OL.Pair.amber),
     ]
 
     /// Fills and the words or glyphs drawn on them, at the ratio they need.
@@ -105,7 +105,7 @@ struct DesignTokenTests {
         // In dark over the raised card, so it's lighter than every card
         // rather than a groove darker than them.
         #expect(OL.Pair.line.dark == OL.Tint.hairline.over(OL.Pair.card).dark)
-        for token in [OL.Pair.accent, OL.Pair.accentText, OL.Pair.star, OL.Pair.success, OL.Pair.highlight] {
+        for token in [OL.Pair.accent, OL.Pair.accentText, OL.Pair.success, OL.Pair.highlight] {
             #expect(token == OL.Pair.ink)
         }
         for (name, token) in Self.allTokens where name != "danger" && name != "danger-soft" && name != "synced" {

@@ -113,6 +113,26 @@ struct NavigationTests {
         #expect(navigator.visibleRoute == .calendar)
     }
 
+    @Test func numberedKeysKeepEachPlace() {
+        let navigator = PhoneNavigator()
+        navigator.openTimeline(on: TestClock.mockupNow)
+        navigator.selectPlace(.lists)
+        navigator.open(.list(Self.id))
+        navigator.open(.taskDetail(Self.id))
+        navigator.selectPlace(.today)
+        navigator.selectPlace(.today)
+        #expect(navigator.scrollToTopRequests(for: .today) == 1)
+        navigator.selectPlace(.calendar)
+        #expect(navigator.visibleRoute == .timeline && navigator.timelineDay == TestClock.mockupNow)
+        navigator.selectPlace(.lists)
+        #expect(navigator.listsPath == [.list(Self.id), .taskDetail(Self.id)])
+        navigator.selectPlace(.inbox)
+        navigator.selectPlace(.today)
+        navigator.selectPlace(.inbox)
+        #expect(navigator.visibleRoute == .inbox)
+        #expect(navigator.listsPath == [.list(Self.id), .taskDetail(Self.id), .inbox])
+    }
+
     @Test func pushesGoOnTheStackInFront() {
         let navigator = PhoneNavigator()
         navigator.open(.activity)

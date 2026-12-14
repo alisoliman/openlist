@@ -111,6 +111,7 @@ struct OLDayTimeline: View {
     /// Where the now-line goes: today's time, nil on another day.
     var now: Date?
     var hourHeight: CGFloat = 44
+    let scale: OLTimelineScale
     var calendar: Calendar = .current
     /// The day drawn, so a block running to midnight ends at 24:00.
     var day: Date?
@@ -140,7 +141,7 @@ struct OLDayTimeline: View {
     private var leading: CGFloat { gutter + 6 }
 
     var body: some View {
-        let height = CGFloat(hours.count - 1) * hourHeight
+        let height = scale.position(CGFloat(hours.count - 1) * hourHeight)
         GeometryReader { proxy in
             canvas(width: max(0, proxy.size.width - leading - OLTimeline.trailing))
         }
@@ -151,7 +152,7 @@ struct OLDayTimeline: View {
     private func canvas(width: CGFloat) -> some View {
         let frames = OLTimeline.frames(items, top: offset(of:), minimum: OLTimeline.minimumHeight)
         return ZStack(alignment: .topLeading) {
-            OLTimelineGrid(hours: hours, hourHeight: hourHeight, gutter: gutter)
+            OLTimelineGrid(hours: hours, hourHeight: hourHeight, scale: scale, gutter: gutter)
             if let now, let y = nowOffset(now) {
                 OLNowLine(now: now, gutter: gutter).offset(y: y - 1)
             }
@@ -237,9 +238,12 @@ struct OLDayTimeline: View {
         }
     }
 
-    /// Wall-clock hours down the grid; with `day`, anything before it at
-    /// 00:00 and anything after it at 24:00.
     private func offset(of date: Date) -> CGFloat {
+        scale.position(Self.offset(of: date, day: day, calendar: calendar, hours: hours, hourHeight: hourHeight))
+    }
+
+    /// Wall-clock hours down the grid, before making room for short blocks.
+    static func offset(of date: Date, day: Date?, calendar: Calendar, hours: ClosedRange<Int>, hourHeight: CGFloat) -> CGFloat {
         let hour: Double
         if let day, date <= day {
             hour = 0
@@ -254,7 +258,7 @@ struct OLDayTimeline: View {
 
     private func nowOffset(_ now: Date) -> CGFloat? {
         let y = offset(of: now)
-        return y >= 0 && y <= CGFloat(hours.count - 1) * hourHeight ? y : nil
+        return y >= 0 && y <= scale.position(CGFloat(hours.count - 1) * hourHeight) ? y : nil
     }
 }
 
@@ -478,8 +482,7 @@ struct OLDayAgenda: View {
     /// The time, or what the block is doing now, over its title; a meeting's
     /// place under that.
     private func words(_ item: OLTimelineItem) -> some View {
-        let missed = item.kind == .missed
-        return VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(when(item))
                 .font(OLFont.meta.weight(.semibold))
                 .monospacedDigit()
@@ -499,7 +502,7 @@ struct OLDayAgenda: View {
     private func when(_ item: OLTimelineItem) -> String {
         let range = OLFormat.range(item.start, item.end, calendar: calendar)
         switch item.kind {
-        case .due: return "Due \(CompactText.clock(item.start, calendar: calendar))"
+        case .timed: return CompactText.clock(item.start, calendar: calendar)
         case .working: return [range, item.detail].compactMap(\.self).joined(separator: " · ")
         case .missed: return "\(range) · carried forward"
         case .planned: return [range, item.detail].compactMap(\.self).joined(separator: " · ")

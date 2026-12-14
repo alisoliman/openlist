@@ -93,7 +93,7 @@ struct ComponentGallery: View {
         ("sunken", OL.sunken), ("raised", OL.raised), ("line", OL.line), ("lineStrong", OL.lineStrong),
         ("ink", OL.ink), ("muted", OL.muted),
         ("accent", OL.accent), ("accentText", OL.accentText), ("accentSoft", OL.accentSoft),
-        ("accentRing", OL.accentRing), ("highlight", OL.highlight), ("info", OL.info), ("star", OL.star),
+        ("accentRing", OL.accentRing), ("highlight", OL.highlight), ("info", OL.info),
         ("danger", OL.danger), ("dangerSoft", OL.dangerSoft), ("success", OL.success), ("successText", OL.successText),
         ("successSoft", OL.successSoft), ("amber", OL.amber), ("tray", OL.tray),
     ]
@@ -108,7 +108,7 @@ struct ComponentGallery: View {
                           separator: .task(nested: false))
                 OLTaskRow(title: "Ask Mika to water the planters", trailing: .repeats("Repeats every Wednesday"),
                           separator: .task(nested: false))
-                OLTaskRow(title: "Book the ryokan", trailing: .flag, separator: .task(nested: false))
+                OLTaskRow(title: "Book the ryokan", trailing: .deadline("Due Mon"), separator: .task(nested: false))
                 OLTaskRow(title: "Compare Gion vs Arashiyama", state: .done, depth: 1, separator: .task(nested: true))
                 OLTaskRow(title: "Renew passports", state: .selected, trailing: .text("Sat"), separator: .task(nested: true),
                           isHighlighted: true)
@@ -351,7 +351,7 @@ struct ComponentGallery: View {
                       emphasis: .next),
                 .init(id: "d", kind: .event, title: "Design sync", start: at(14), end: at(15), location: "Studio, 3rd floor",
                       calendarTitle: "Work"),
-                .init(id: "e", kind: .due, title: "Pay the ryokan deposit", start: at(18), end: at(18)),
+                .init(id: "e", kind: .timed, title: "Pay the ryokan deposit", start: at(18), end: at(18)),
             ], hours: 8...19, now: at(10, 40), calendar: calendar)
             .olCard()
         }

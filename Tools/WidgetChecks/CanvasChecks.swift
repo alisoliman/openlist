@@ -27,12 +27,14 @@ func canvasChecks() {
     check(state.rowTrailing(for: dueMonday).map { $0.isDeadline && $0.text != "Due today" } == true,
           "a deadline days off is red too, as every row draws one")
     // The canvas's day is Saturday 5 Dec 2026.
-    func deadline(_ days: Int) -> String? {
+    func deadline(_ days: Int, compact: Bool = false) -> String? {
         var item = canvas.todayPlan[2]
         item.deadline = calendar.date(byAdding: .day, value: days, to: day)
-        return state.rowTrailing(for: item).flatMap { $0.isDeadline ? $0.text : nil }
+        return state.rowTrailing(for: item, compact: compact).flatMap { $0.isDeadline ? $0.text : nil }
     }
     check(deadline(-1) == "Due yesterday" && deadline(1) == "Due tomorrow", "a deadline a day either side says so")
+    check(deadline(-1, compact: true) == "Due 4 Dec" && deadline(0, compact: true) == "Due Sat"
+            && deadline(1, compact: true) == "Due Sun", "the medium column keeps Due and shortens the date")
     check(deadline(-6) == "Due 29 Nov" && deadline(6) == "Due Fri", "only upcoming deadlines within six days name their weekday")
     check(deadline(-7) == "Due 28 Nov" && deadline(7) == "Due 12 Dec" && deadline(20) == "Due 25 Dec",
           "a deadline a week or more off names its month, so it can't pass for next week's")

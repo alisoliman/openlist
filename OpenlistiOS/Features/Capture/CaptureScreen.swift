@@ -715,7 +715,7 @@ struct CaptureScreen: View {
     }
 
     /// The empty field's line: what can be typed, shown rather than said. A
-    /// real task with a day, a priority and one of the person's own lists
+    /// real task with a day and one of the person's own lists
     /// (the shortest name, so the line stays short), all in the prompt's
     /// grey, as the Mac's Quick Add draws it: tinted tokens would read as
     /// words already typed. Typed, the tokens take their colours.
@@ -1007,11 +1007,7 @@ struct CaptureScreen: View {
     }
 }
 
-/// What a token was read as, in its palette colours: the day and its repeat
-/// on Today's gold, an estimate on Work's amber, a priority in its status's
-/// colour (high on the danger's soft chip, medium's mark amber, low in the
-/// highlight's words), a list with its own glyph. Each also says what it is
-/// in words and a glyph.
+/// Each parsed token names its meaning with words and a glyph.
 enum CaptureToken {
     static func date(_ label: String) -> OLTokenChip {
         OLTokenChip(label, symbol: "calendar", fill: OL.collection[3].fill)

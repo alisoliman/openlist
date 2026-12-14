@@ -133,7 +133,7 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.today", timeout: 20)
 
         let list = listShortcut("Weekend in Kyoto", in: app)
-        XCTAssertTrue(list.isHittable)
+        XCTAssertTrue(list.wait(for: \.isHittable, toEqual: true, timeout: 10))
         list.tap()
         app.waitForScreen("screen.list")
         XCTAssertTrue(list.isSelected)
@@ -148,6 +148,12 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(list.isSelected)
         XCTAssertTrue(app.buttons["pad.capture"].isHittable)
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Renew passports")
+        app.typeKey("1", modifierFlags: .command)
+        app.waitForScreen("screen.today")
+        app.typeKey("4", modifierFlags: .command)
+        app.waitForScreen("screen.list")
+        app.waitForScreen("screen.taskDetail")
+        expectTitle("Renew passports", in: app)
         // Another row picked in the list takes the column's place.
         app.buttons["Book the ryokan"].tap()
         expectTitle("Book the ryokan", in: app)
@@ -300,10 +306,7 @@ final class IPadShellUITests: XCTestCase {
     }
 
     /// The hardware keyboard: the Mac's place keys and Find alias.
-    /// The arrow keys put the well on
-    /// a row and Space completes it, ahead of the page's own scrolling.
-    /// (Return, D and ⌘⌫ can't be typed here: the simulator hands them to
-    /// text input only.)
+    /// The arrows pick a row, F flags it, E ticks it and Space starts a new task.
     func testHardwareKeysMoveAndComplete() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -327,14 +330,20 @@ final class IPadShellUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["Complete Close out Q2 retro actions"].waitForExistence(timeout: 5))
         app.typeKey(.downArrow, modifierFlags: [])
-        app.typeKey(" ", modifierFlags: [])
-        XCTAssertTrue(app.buttons["row.undo"].waitForExistence(timeout: 5), "Space completes the row the keys are on")
-        // Up goes back to it, and Space takes the tick back while it dwells.
+        app.typeKey("f", modifierFlags: [])
+        XCTAssertTrue(app.screen("tray").staticTexts["Flagged “Close out Q2 retro actions”"].waitForExistence(timeout: 5))
+        app.typeKey("f", modifierFlags: [])
+        XCTAssertTrue(app.screen("tray").staticTexts["Unflagged “Close out Q2 retro actions”"].waitForExistence(timeout: 5))
+        app.typeKey("e", modifierFlags: [])
+        XCTAssertTrue(app.buttons["row.undo"].waitForExistence(timeout: 5), "E completes the row the keys are on")
+        // Up goes back to it, and E takes the tick back while it dwells.
         app.typeKey(.downArrow, modifierFlags: [])
         app.typeKey(.upArrow, modifierFlags: [])
-        app.typeKey(" ", modifierFlags: [])
-        XCTAssertTrue(app.buttons["row.undo"].waitForNonExistence(timeout: 5), "Space again takes the tick back")
+        app.typeKey("e", modifierFlags: [])
+        XCTAssertTrue(app.buttons["row.undo"].waitForNonExistence(timeout: 5), "E again takes the tick back")
         XCTAssertTrue(app.buttons["Complete Close out Q2 retro actions"].exists)
+        app.typeKey(" ", modifierFlags: [])
+        app.waitForScreen("screen.capture")
     }
 
     /// Today's ring in the sidebar opens Activity, Today staying lit.
@@ -388,7 +397,7 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(passports.waitForExistence(timeout: 5))
         passports.press(forDuration: 1.2, thenDragTo: sidebar("today", in: app))
         let today = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "“Renew passports” due today")).firstMatch
+            .matching(NSPredicate(format: "label CONTAINS %@", "“Renew passports” planned for today")).firstMatch
         XCTAssertTrue(today.waitForExistence(timeout: 8), "Dropped on Today, it's planned for today")
 
         sidebar("calendar", in: app).tap()
@@ -402,11 +411,11 @@ final class IPadShellUITests: XCTestCase {
         let day = app.descendants(matching: .any).matching(identifier: "calendar.day.0").firstMatch
         ryokan.press(forDuration: 1.2, thenDragTo: day)
         let dated = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS %@", "“Book the ryokan” due today")).firstMatch
+            .matching(NSPredicate(format: "label CONTAINS %@", "“Book the ryokan” planned for today")).firstMatch
         XCTAssertTrue(dated.waitForExistence(timeout: 8), "Dropped on a day, it's dated that day")
     }
 
-    /// A page's own sheet has the keys: ↓ and Space under it move and tick
+    /// A page's own sheet has the keys: ↓ and E under it move and tick
     /// nothing behind it, and once it's gone they're the page's again.
     func testKeysStandBackForAPagesSheet() throws {
         try requireIPad()
@@ -421,7 +430,7 @@ final class IPadShellUITests: XCTestCase {
         let sheet = app.descendants(matching: .any)["sheet.appearance"]
         XCTAssertTrue(sheet.waitForExistence(timeout: 5))
         app.typeKey(.downArrow, modifierFlags: [])
-        app.typeKey(" ", modifierFlags: [])
+        app.typeKey("e", modifierFlags: [])
         let top = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
         top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 600)))
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
@@ -429,7 +438,7 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Complete Renew passports"].exists)
 
         app.typeKey(.downArrow, modifierFlags: [])
-        app.typeKey(" ", modifierFlags: [])
+        app.typeKey("e", modifierFlags: [])
         XCTAssertTrue(app.buttons["row.undo"].waitForExistence(timeout: 5), "The keys are the page's again")
     }
 
