@@ -243,6 +243,10 @@ struct ScreenLogicTests {
     @Test func theTimelineDrawsTheMockupsDay() throws {
         let phone = try TestPhone(seeded: true)
         let now = phone.env.now
+        var meetings = PhoneFixture.meetings(now: now)
+        let sync = try #require(meetings.firstIndex { $0.title == "Design sync" })
+        meetings[sync].colorHex = 0x3A86F0
+        phone.env.calendar.externalCalendars.editFixture(meetings)
         let schedule = TimelineSchedule(env: phone.env, library: try library(phone),
                                         day: phone.env.settings.calendar.startOfDay(for: now), now: now)
         let drawn = Dictionary(schedule.items.map { ($0.title, $0) }, uniquingKeysWith: { first, _ in first })
@@ -256,7 +260,7 @@ struct ScreenLogicTests {
         #expect(drawn["Update the design role scorecard"]?.emphasis == OLTimelineItem.Emphasis.none)
         #expect(drawn["Order new water filters"]?.movable == true)
         #expect(drawn["Design sync"]?.kind == .event)
-        #expect(drawn["Design sync"]?.calendarColor == OLColorPair.color(0xF07A3A))
+        #expect(drawn["Design sync"]?.calendarColor == OLColorPair.color(0x3A86F0))
         #expect(drawn["Design sync"]?.location == "Studio, 3rd floor" && drawn["Design sync"]?.isPast == false)
         #expect(drawn["Team standup"]?.kind == .event && drawn["Team standup"]?.isPast == true)
         let timed = try #require(drawn["Pay the ryokan deposit"])
@@ -948,9 +952,17 @@ struct ScreenLogicTests {
         #expect(frames["b"]?.height == 66)
 
         let short = OLTimelineItem(id: "short", kind: .event, title: "Standup", start: at(16.75), end: at(17))
-        let touching = OLTimeline.frames([short, items[3]], top: { CGFloat($0.timeIntervalSince(base) / 3600) * 44 }, minimum: 28)
-        #expect(touching["short"]?.height == 28)
-        #expect(touching["d"]?.count == 1, "The meeting ends as D starts, even though its drawing is taller")
+        func clock(_ date: Date) -> CGFloat { date.timeIntervalSince(base) / 3600 * 44 }
+        let pair = [short, items[3]]
+        let scale = OLTimelineScale(pair, top: clock)
+        let touching = OLTimeline.frames(pair, top: { scale.position(clock($0)) }, minimum: OLTimeline.minimumHeight)
+        let meeting = try #require(touching["short"])
+        let task = try #require(touching["d"])
+        #expect(meeting.height == 28 && meeting.count == 1 && task.count == 1)
+        #expect(meeting.top + meeting.height <= task.top, "Both targets are clear at 16:45 and 17:00")
+        #expect(scale.clock(task.top) == 17 * 44)
+        #expect(scale.clock(meeting.top + 14) == 16.875 * 44, "Drops follow the stretched grid")
+        #expect(scale.position(18 * 44) - task.top == 44, "The next hour keeps its usual scale")
     }
 
     /// Dropping a planned task moves its slot there, pinned, for its

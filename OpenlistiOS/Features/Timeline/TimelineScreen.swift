@@ -276,10 +276,6 @@ final class TimelinePlanning {
         lifted = nil
     }
 
-    func scroll(toHour hour: Int, hourHeight: CGFloat) {
-        position.scrollTo(y: CGFloat(max(0, hour)) * hourHeight)
-    }
-
     static func speed(at y: CGFloat, viewport: CGFloat) -> CGFloat {
         guard viewport > edge * 2 else { return 0 }
         if y < edge { return -fastest * (edge - max(0, y)) / edge }
@@ -320,10 +316,10 @@ final class TimelinePlanning {
     /// the next quarter hour from now at the earliest. Nil where that
     /// can't be: a day gone, or too late today for it to fit.
     static func start(atContentY y: CGFloat, day: Date, minutes: Int, now: Date, hourHeight: CGFloat,
-                      calendar: Calendar) -> Date? {
+                      calendar: Calendar, scale: OLTimelineScale = OLTimelineScale()) -> Date? {
         let latest = 24 * 60 - minutes
         guard latest >= 0 else { return nil }
-        let raw = Double(max(0, y - OLTimeline.inset)) / Double(hourHeight) * 60
+        let raw = Double(scale.clock(max(0, y - OLTimeline.inset))) / Double(hourHeight) * 60
         let quarter = min(Int((raw / 15).rounded()) * 15, latest / 15 * 15)
         guard let start = calendar.date(bySettingHour: quarter / 60, minute: quarter % 60, second: 0, of: day) else { return nil }
         guard start < now else { return start }
@@ -625,11 +621,15 @@ private struct TimelineCard: View {
 
     private func card(calendar: Calendar, bottomMargin: CGFloat = 0) -> some View {
         @Bindable var planning = planning
+        let scale = OLTimelineScale(schedule.items) {
+            OLDayTimeline.offset(of: $0, day: day, calendar: calendar, hours: schedule.hours, hourHeight: hourHeight)
+        }
         let today = calendar.startOfDay(for: now)
         let takesDrops = day >= today
         return ScrollView {
             OLDayTimeline(items: schedule.items, hours: schedule.hours, now: day == today ? now : nil,
-                       hourHeight: hourHeight, calendar: calendar, day: day, moment: now, ghost: ghost(calendar: calendar),
+                       hourHeight: hourHeight, scale: scale, calendar: calendar, day: day, moment: now,
+                       ghost: ghost(calendar: calendar),
                        dragging: planning.landing == nil ? nil : planning.lifted?.id,
                        drag: takesDrops ? { lift($0) } : nil, nudge: takesDrops ? { nudge($0, by: $1) } : nil,
                        unplace: takesDrops ? { unplace($0) } : nil, check: { complete($0) },
@@ -652,13 +652,13 @@ private struct TimelineCard: View {
                 let minutes = lifted.minutes
                 return planning.hover(at: point.y) { y in
                     TimelinePlanning.start(atContentY: y, day: day, minutes: minutes, now: env.now,
-                                           hourHeight: hourHeight, calendar: calendar)
+                                           hourHeight: hourHeight, calendar: calendar, scale: scale)
                 }
             },
             leave: { planning.leave() },
-            drop: { drop(at: $0, providers: $1) }))
-        .onAppear { openOnDay() }
-        .onChange(of: day) { openOnDay() }
+            drop: { drop(at: $0, providers: $1, scale: scale) }))
+        .onAppear { openOnDay(scale) }
+        .onChange(of: day) { openOnDay(scale) }
         .onDisappear { planning.end() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("timeline.card")
@@ -673,10 +673,10 @@ private struct TimelineCard: View {
 
     /// Opens a day an hour before now, or before its first block, once:
     /// coming back from a task keeps where it was scrolled.
-    private func openOnDay() {
+    private func openOnDay(_ scale: OLTimelineScale) {
         guard planning.scrolledDay != day else { return }
         planning.scrolledDay = day
-        planning.scroll(toHour: schedule.scrollHour, hourHeight: hourHeight)
+        planning.position.scrollTo(y: scale.position(CGFloat(schedule.scrollHour) * hourHeight))
     }
 
     /// A block lifts as its slot, keeping its length; a timed plan as the
@@ -707,31 +707,32 @@ private struct TimelineCard: View {
 
     /// Places the lifted task where it was shown landing, else at the
     /// drop's point; a drag this card never saw lift carries its task's ID.
-    private func drop(at point: CGPoint, providers: [NSItemProvider]) -> Bool {
+    private func drop(at point: CGPoint, providers: [NSItemProvider], scale: OLTimelineScale) -> Bool {
         let landing = planning.landing
         let lifted = planning.lifted
         planning.end()
-        let env = env, day = day, hourHeight = hourHeight, y = point.y + planning.offset
+        let env = env, day = day, hourHeight = hourHeight
+        let y = point.y + planning.offset
         if let lifted {
             return Self.place(lifted.id, placementID: lifted.placementID, at: landing, contentY: y, day: day,
-                              hourHeight: hourHeight, env: env)
+                              hourHeight: hourHeight, scale: scale, env: env)
         }
         guard let provider = providers.first else { return false }
         _ = provider.loadDataRepresentation(forTypeIdentifier: PlanDrag.type.identifier) { data, _ in
             guard let data, let id = UUID(uuidString: String(decoding: data, as: UTF8.self)) else { return }
             Task { @MainActor in
-                _ = Self.place(id, placementID: nil, at: nil, contentY: y, day: day, hourHeight: hourHeight, env: env)
+                _ = Self.place(id, placementID: nil, at: nil, contentY: y, day: day, hourHeight: hourHeight, scale: scale, env: env)
             }
         }
         return true
     }
 
     private static func place(_ id: UUID, placementID: UUID?, at landing: Date?, contentY y: CGFloat, day: Date,
-                              hourHeight: CGFloat, env: PhoneEnvironment) -> Bool {
+                              hourHeight: CGFloat, scale: OLTimelineScale, env: PhoneEnvironment) -> Bool {
         guard let task = env.store.block(id: id),
               let start = landing ?? TimelinePlanning.start(atContentY: y, day: day, minutes: env.actions.planMinutes(for: task),
                                                             now: env.now, hourHeight: hourHeight,
-                                                            calendar: env.settings.calendar)
+                                                            calendar: env.settings.calendar, scale: scale)
         else { return false }
         return env.actions.place(task, at: start, placementID: placementID)
     }

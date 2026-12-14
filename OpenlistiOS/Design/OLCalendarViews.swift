@@ -176,11 +176,59 @@ struct OLTimelineFrame: Equatable {
     var count = 1
 }
 
+/// Stretch only the gaps where a one-line block would cover the next
+/// start. The grid, now-line and drop targets all use the same scale.
+struct OLTimelineScale {
+    private var stops: [(clock: CGFloat, drawn: CGFloat)] = []
+
+    init() {}
+
+    init(_ items: [OLTimelineItem], top: (Date) -> CGFloat) {
+        let intervals = items.map { (start: top($0.start), end: top($0.end)) }
+        var ends = intervals.filter { $0.end > $0.start }.sorted { $0.end < $1.end }[...]
+        var drawn: [CGFloat: CGFloat] = [:]
+        var bottom: CGFloat = 0
+        var extra: CGFloat = 0
+        var previous: CGFloat = 0
+        for start in Set(intervals.map(\.start)).sorted() {
+            // Real overlaps have their own lanes. Only finished blocks
+            // can have handed their lane to this one.
+            while let first = ends.first, first.end <= start {
+                if let y = drawn[first.start] { bottom = max(bottom, y + OLTimeline.minimumHeight) }
+                ends.removeFirst()
+            }
+            if bottom > start + extra {
+                if stops.last?.clock != previous { stops.append((previous, previous + extra)) }
+                extra = bottom - start
+                stops.append((start, bottom))
+            }
+            drawn[start] = start + extra
+            previous = start
+        }
+    }
+
+    func position(_ clock: CGFloat) -> CGFloat { convert(clock, inverse: false) }
+    func clock(_ position: CGFloat) -> CGFloat { convert(position, inverse: true) }
+
+    private func convert(_ value: CGFloat, inverse: Bool) -> CGFloat {
+        guard value > 0 else { return value }
+        var x: CGFloat = 0, y: CGFloat = 0
+        for stop in stops {
+            let (nextX, nextY) = inverse ? (stop.drawn, stop.clock) : (stop.clock, stop.drawn)
+            if value < nextX { return y + (value - x) * (nextY - y) / (nextX - x) }
+            x = nextX
+            y = nextY
+        }
+        return y + (value - x)
+    }
+}
+
 /// The hour grid: a rule every hour from the gutter's edge, 52 pt in at the
 /// default text size, the hour in mono beside it.
 struct OLTimelineGrid: View {
     let hours: ClosedRange<Int>
     var hourHeight: CGFloat = 44
+    var scale = OLTimelineScale()
     /// Where the rules start: the hours' column (`OLTimeline.gutter`).
     var gutter: CGFloat = 52
     /// The hour's line: 16 pt at the default text size.
@@ -189,7 +237,7 @@ struct OLTimelineGrid: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(Array(hours), id: \.self) { hour in
-                let y = CGFloat(hour - hours.lowerBound) * hourHeight
+                let y = scale.position(CGFloat(hour - hours.lowerBound) * hourHeight)
                 Rectangle()
                     .fill(OL.line)
                     .frame(height: 1)
@@ -358,15 +406,13 @@ struct OLTimelineBlock: View {
         .overlay(alignment: .topLeading) { checkTarget }
     }
 
-    /// The checkbox's 44 pt square from the block's corner, in a block tall
-    /// and wide enough to hold it with room left to open the task by
-    /// (Accessibility › Mobility). A smaller block keeps the checkbox's own
-    /// target, and VoiceOver's Complete action, rather than give a tap meant
-    /// to open it to the checkbox.
+    /// Keep the check inside its own block, leaving room to open the
+    /// task beside it. A compact block gives it the whole line's height.
     @ViewBuilder private var checkTarget: some View {
-        if let check, item.kind != .done, height >= 44, width >= Self.trailingRoom {
+        if let check, item.kind != .done {
+            let side = min(height, width >= Self.trailingRoom ? 44 : OLTimeline.minimumHeight)
             Color.clear
-                .frame(width: 44, height: 44)
+                .frame(width: min(side, width / 2), height: side)
                 .contentShape(.interaction, .rect)
                 .onTapGesture(perform: check)
                 .accessibilityHidden(true)
@@ -400,11 +446,9 @@ struct OLTimelineBlock: View {
             .fixedSize(horizontal: fixed, vertical: false)
     }
 
-    /// The task's neutral checkbox, filled once done. A
-    /// tap on it, and a little around it, ticks the task; a block with room
-    /// for more gives it a whole 44 pt square (`checkTarget`).
-    @ViewBuilder private func checkbox(_ look: OLSessionLook) -> some View {
-        let circle = ZStack {
+    /// The check's hit area is `checkTarget`.
+    private func checkbox(_ look: OLSessionLook) -> some View {
+        ZStack {
             if item.kind == .done {
                 Circle().fill(OL.success)
                 Image(systemName: "checkmark").font(.system(size: 7, weight: .bold)).foregroundStyle(OL.onSuccess)
@@ -414,15 +458,6 @@ struct OLTimelineBlock: View {
         }
         .frame(width: 13, height: 13)
         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
-        if let check, item.kind != .done {
-            circle
-                // Only taps take the wider target: a drag lifted there still
-                // carries the block's own shape (`.interaction`).
-                .contentShape(.interaction, Circle().inset(by: -10))
-                .onTapGesture(perform: check)
-        } else {
-            circle
-        }
     }
 }
 
