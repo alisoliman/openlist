@@ -620,7 +620,7 @@ private struct NXDetailsStepRow: View {
             .help("Open its details")
             // Its own minute clock, as the card has no page clock to pass down.
             TimelineView(.everyMinute) { context in
-                NXRowDeadline(task: task, now: context.date, detailsAnchor: deadlineAnchor)
+                NXRowDeadline(task: task, now: context.now, detailsAnchor: deadlineAnchor)
             }
         }
         .padding(.leading, CGFloat(row.depth) * 26)

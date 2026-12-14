@@ -539,7 +539,7 @@ private struct NXWorkedDay: View {
     var body: some View {
         // A 30s clock, so a session still recording grows.
         TimelineView(.periodic(from: .now, by: 30)) { context in
-            let now = context.date
+            let now = context.now
             let sessions = NXWorked.sessions(env.store.workSessions(), on: day, calendar: calendar)
             let lengths = sessions.map { Int(env.calendar.recordedMinutes(for: $0, now: now).rounded()) }
             if !sessions.isEmpty {
