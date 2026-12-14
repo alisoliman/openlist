@@ -185,6 +185,9 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             }
             // E only completes, as in the design; Task ▸ Reopen takes one back.
             .help(task.isCompleted || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
+            .overlay(alignment: .leading) {
+                if (hovering || focused) && !editing && !task.isCompleted { NXToolKey("E").offset(x: -23) }
+            }
             .frame(width: 26, alignment: .leading)
             // Centres the 16pt circle on the title's 20pt first line, as the design's 2px does.
             .padding(.top, 2)
@@ -252,6 +255,9 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             // Out of sight at rest, it's no Tab stop either: Return and ⌘↩ do what it does.
             .focusable(false)
             .accessibilityLabel("Open details")
+            .overlay(alignment: .trailing) {
+                if (hovering || focused || openHovering) && !editing { NXToolKey("↩").offset(x: 22) }
+            }
             .padding(.top, style.rowVerticalPadding + 1)
             .offset(x: 21 + 4)
         }
@@ -338,7 +344,10 @@ struct NXTaskRowActions: ViewModifier {
             Button(task.isFlagged ? "Unflag" : "Flag") { workbench.star([id]) }
             Button("Open details") { workbench.inspect(id) }
             Button("Move to list…") {
-                workbench.click(id, command: false, shift: false)
+                NXDocumentEditing.end()
+                workbench.clearSelection()
+                workbench.detailsHaveKeys = false
+                workbench.focusID = id
                 workbench.pickListToMove()
             }
             Button("Move to Trash") { workbench.trash([id]) }
