@@ -565,6 +565,9 @@ struct NXHoldButton: View {
     @State private var confirming = false
 
     var body: some View {
+        // Out of sight, its colours go clear rather than the button: VoiceOver
+        // and the keyboard still reach it.
+        let shown = revealed || focused || holding || hovering
         // A line-height 1 label and the design's 14pt icon box, whatever the
         // symbol's own height: Hold to Erase is 24pt, Hold to Empty Trash 28.
         HStack(spacing: 5) {
@@ -574,19 +577,18 @@ struct NXHoldButton: View {
         }
         .font(.system(size: size, weight: .semibold))
         // Red, as it destroys: the deadline's red, the only one (PLAN.md, Tokens).
-        .foregroundStyle(NX.deadline)
+        .foregroundStyle(shown ? NX.deadline : .clear)
         .padding(padding)
         .background {
             ZStack(alignment: .leading) {
-                NX.deadline.opacity(hovering ? max(rest, 0.08) : rest)
+                NX.deadline.opacity(hovering ? max(rest, 0.08) : shown ? rest : 0)
                 GeometryReader { proxy in
                     NX.deadline.opacity(0.28).frame(width: proxy.size.width * progress)
                 }
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .opacity(revealed || focused || holding || hovering ? 1 : 0)
-        .animation(NXMotion.hover, value: revealed || focused || holding || hovering)
+        .animation(NXMotion.hover, value: shown)
         .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
         .contentShape(.focusEffect, RoundedRectangle(cornerRadius: radius, style: .continuous))
         .onGeometryChange(for: CGSize.self, of: \.size) { bounds = $0 }
