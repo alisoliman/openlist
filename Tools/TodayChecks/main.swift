@@ -65,17 +65,18 @@ workbench.undoManager = undoManager
 workbench.installCompletionUndo()
 
 let hints = workbench.hints
-check(hints.showsPage && hints.shows(.date), "a new Mac shows both sets of reminders")
+check(hints.showsPage(capturesAnywhere: true) && hints.shows(.date), "a new Mac shows both sets of reminders")
 hints.record(.capture)
 check(!hints.shows(.capture) && hints.shows(.row), "a reminder retires independently of the others")
 hints.record(.paste)
 hints.record(.row)
 let reloaded = NXKeyHints(defaults: defaults)
-check(!reloaded.showsPage && reloaded.shows(.complete), "learned actions persist locally")
+check(!reloaded.showsPage(capturesAnywhere: true) && reloaded.shows(.complete), "learned actions persist locally")
 reloaded.revealed = .main
-check(reloaded.showsPage && !reloaded.shows(.row, in: .task(UUID())), "a hold reveals only its own window")
+check(reloaded.showsPage(capturesAnywhere: true) && !reloaded.shows(.row, in: .task(UUID())), "a hold reveals only its own window")
+check(!reloaded.pageActions(capturesAnywhere: false).contains(.capture), "⌃Space isn't offered while it captures nowhere")
 reloaded.revealed = nil
-check(!reloaded.showsPage, "releasing Command leaves learned actions hidden")
+check(!reloaded.showsPage(capturesAnywhere: true), "releasing Command leaves learned actions hidden")
 
 let now = Date.now
 let home = store.createList(title: "Home", icon: "🏡", accent: .green, in: store.defaultSection())
@@ -193,10 +194,21 @@ check(model().runIDs == [late.id, timed.id, dueToday.id, planned.id, evening.id]
 workbench.groupsTodayByList = true
 check(model().runIDs == [late.id, dueToday.id, planned.id, timed.id, evening.id], "grouping restores outline order")
 workbench.groupsTodayByList = false
-let withoutNext = NXTodayModel.make(outline: library().taskRowsInOutlineOrder(blocks: store.blocks(inList: home.id)),
-                                    workbench: workbench, now: now, hidesDone: false, flaggedOnly: false, excluding: timed.id)
-check(withoutNext.drawnIDs(foldOpen: false, allDone: false) == today.runIDs && withoutNext.progress == model().progress,
-      "Up next leaves the keyboard run but still counts")
+let outlineRows = library().taskRowsInOutlineOrder(blocks: store.blocks(inList: home.id))
+let withNext = NXTodayModel.make(outline: outlineRows, workbench: workbench, now: now, hidesDone: false, flaggedOnly: false,
+                                 next: timed.id)
+check(!withNext.runIDs.contains(timed.id) && withNext.progress == model().progress,
+      "Up next stays out of the run but still counts")
+check(withNext.drawnIDs(foldOpen: false, allDone: false) == [timed.id] + withNext.runIDs,
+      "J/K, X and ⌘A reach Up next first, once")
+let afterNext = NXTodayModel.make(outline: outlineRows, workbench: workbench, now: now, hidesDone: false, flaggedOnly: false,
+                                  next: late.id, leaving: timed.id)
+check(afterNext.runIDs.contains(timed.id), "a task Up next showed before returns to the run unless it's finishing")
+workbench.complete([timed.id])
+check(!NXTodayModel.make(outline: outlineRows, workbench: workbench, now: now, hidesDone: false, flaggedOnly: false,
+                         next: late.id, leaving: timed.id).runIDs.contains(timed.id),
+      "finishing Up next doesn't flash it into the run through its dwell")
+workbench.cancelClosing([timed.id])
 let tomorrow = day(1, from: now)
 // Each a step of its own, as each event is in the app.
 workbench.separateUndoStep()
