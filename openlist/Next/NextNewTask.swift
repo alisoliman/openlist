@@ -923,10 +923,10 @@ private struct NXNewTaskChip: View {
                 .animation(NXMotion.state(style), value: chip.label)
         }
         .font(.system(size: NXType.body, weight: .medium))
-        .foregroundStyle(open ? NX.onPrimary : deadline ? NX.deadline : NX.ink)
+        .foregroundStyle(deadline ? NX.deadline : open ? NX.onPrimary : NX.ink)
         .padding(.horizontal, 10)
         .frame(height: 28)
-        .background(open ? NX.ink : deadline ? NX.deadlineWash : NX.well, in: Capsule())
+        .background(deadline ? NX.deadlineWash : open ? NX.ink : NX.well, in: Capsule())
         .contentShape(Capsule())
         .fixedSize()
     }

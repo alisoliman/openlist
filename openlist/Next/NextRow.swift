@@ -737,17 +737,19 @@ struct NXRowDeadline: View {
     let task: Block
     let now: Date
     var pill = false
+    var detailsAnchor: String?
 
     var body: some View {
         if let day = task.deadline, !task.isCompleted {
-            let anchor = NXDatePanelAnchor.deadline(task.id)
+            let anchor = detailsAnchor ?? NXDatePanelAnchor.deadline(task.id)
             let workbench = env.workbench
             let open = workbench.datePanel?.anchor == anchor
             let words = TaskDeadline.label(day, now: now)
             Button {
                 if open { workbench.closeDatePanel(); return }
-                let ids = workbench.selection.contains(task.id) ? workbench.selectedVisibleIDs : [task.id]
-                workbench.openDatePanel(ids, anchor: anchor, hangsFromRow: false, deadline: true)
+                let selected = detailsAnchor == nil && workbench.selection.contains(task.id)
+                workbench.openDatePanel(selected ? workbench.selectedVisibleIDs : [task.id], anchor: anchor,
+                                        hangsFromRow: false, deadline: true)
             } label: {
                 Text(words)
                     .font(.system(size: NXType.body))

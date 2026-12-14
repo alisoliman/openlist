@@ -335,7 +335,7 @@ struct NXPropertyChip: View {
         var quiet = false
 
         var body: some View {
-            let ink: Color = open ? NX.onPrimary : tone == .deadline ? NX.deadline : quiet ? NX.textSecondary : NX.ink
+            let ink: Color = tone == .deadline ? NX.deadline : open ? NX.onPrimary : quiet ? NX.textSecondary : NX.ink
             HStack(spacing: 7) {
                 if let icon {
                     Image(systemName: icon).font(.system(size: NXGlyph.chip, weight: .medium))
@@ -350,7 +350,7 @@ struct NXPropertyChip: View {
             .foregroundStyle(ink)
             .padding(.horizontal, 12)
             .frame(height: 32)
-            .background(open ? NX.ink : tone == .deadline ? NX.deadlineWash : NX.well, in: Capsule())
+            .background(tone == .deadline ? NX.deadlineWash : open ? NX.ink : NX.well, in: Capsule())
             .contentShape(Capsule())
         }
     }
@@ -528,7 +528,7 @@ struct NXDetailsSteps: View {
                 .transition(.opacity)
             }
             ForEach(rows) { row in
-                NXDetailsStepRow(row: row, place: place)
+                NXDetailsStepRow(row: row, place: place, parentID: task.id)
                     .transition(NXMotion.appearing(NXMotion.row(style), style))
             }
             if depth < OutlinePolicy.maximumDepth, !task.isCompleted {
@@ -588,6 +588,7 @@ private struct NXDetailsStepRow: View {
     @Environment(AppEnvironment.self) private var env
     let row: BlockRow
     let place: NXDetailsPlace
+    let parentID: UUID
     @State private var hovering = false
 
     /// Its details, in the main window: from a task's own window, it comes forward.
@@ -616,6 +617,7 @@ private struct NXDetailsStepRow: View {
             }
             .buttonStyle(NXPressStyle())
             .help("Open its details")
+            NXRowDeadline(task: task, now: .now, detailsAnchor: NXDatePanelAnchor.details(parentID, "step-\(task.id)", in: place))
         }
         .padding(.leading, CGFloat(row.depth) * 26)
         .frame(minHeight: 38)
@@ -628,7 +630,7 @@ private struct NXDetailsStepRow: View {
         .onHover { hovering = $0 }
         // From a task's own window, what opens in the main window brings it forward.
         .contextMenu { NXTaskMenu(ids: [task.id], showMain: { [place, env] in NXDetailsPlace.showMain(from: place, env: env) }) }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(task.displayTitle)
         .accessibilityValue(closing != nil ? "Completing" : done ? "Completed" : "Open")
         .accessibilityAddTraits(.isButton)

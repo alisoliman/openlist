@@ -135,6 +135,7 @@ struct NXAgentRow: View {
             NXStrikeText(text: task?.displayTitle ?? change.title, struck: done || task == nil, closing: false,
                          dimmed: done || task == nil, size: NXType.row, dimmedColor: NX.textSecondary, strikeColor: NX.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if let task { NXRowDeadline(task: task, now: now) }
             if words.before != nil || words.after != nil {
                 HStack(spacing: 4) {
                     if let before = words.before {
