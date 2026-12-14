@@ -155,7 +155,7 @@ struct NextListsGallery: View {
     private static let columns = [GridItem(.adaptive(minimum: 200), spacing: 12, alignment: .top)]
 }
 
-/// The Inbox first on Lists, as Today's "6 in Inbox to file" row draws it:
+/// The Inbox first on Lists, as Today's "6 to file" row draws it:
 /// its tray, its name, what's left to file and a chevron.
 private struct NXListsInboxRow: View {
     @Environment(AppEnvironment.self) private var env

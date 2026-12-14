@@ -112,8 +112,9 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "⌥", action: "In Quick capture, attach the browser's page, or take it off"),
             Shortcut(keys: "⌘Z", action: "Undo what was just added"),
             Shortcut(keys: "Esc", action: "Close capture; the draft waits for the next"),
-            Shortcut(keys: "⌃Space", action: QuickCaptureHotKey.capturesFromAnyApp(env.settings)
-                     ? "Quick capture from anywhere" : "Quick capture from anywhere (off in Settings)"),
+            Shortcut(keys: "⌃Space", action: QuickCaptureHotKey.capturesFromAnyApp(env.settings) ? "Quick capture from anywhere"
+                     : env.settings.quickCaptureHotKeyEnabled ? "Quick capture from anywhere (taken by another app; see Settings)"
+                     : "Quick capture from anywhere (off in Settings)"),
             Shortcut(keys: "⌥⌘R", action: "Say tasks, or stop listening"),
             Shortcut(keys: env.settings.voiceCaptureShortcut.display,
                      action: "Say tasks from anywhere (opt-in in Settings)"),
