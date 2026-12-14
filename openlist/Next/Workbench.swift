@@ -246,8 +246,11 @@ final class Workbench {
     var settingsHours: AvailabilityCategory?
     /// A pane asked of the Settings window, which it opens on.
     var settingsPane: NXSettingsTab?
-    var searchQuery = ""
-    var searchIndex = 0
+    var searchQuery = "" {
+        didSet { if searchQuery != oldValue { searchChoice = nil } }
+    }
+    /// An arrow-key choice follows the row as search answers.
+    var searchChoice: String?
     var searchIncludesCompleted = false
     /// ⌘K's Move to list…: the panel lists the lists to move the selected task into.
     var commandPicksList = false

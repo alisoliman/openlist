@@ -1089,18 +1089,6 @@ extension View {
             }
         }
     }
-
-    /// The hint line for a page set in the centred reading column (`NXPage`).
-    func nxNewTaskHints(readingColumn measure: CGFloat) -> some View {
-        overlay(alignment: .bottom) {
-            ZStack(alignment: .bottom) {
-                NXNewTaskHintsFade()
-                NXReadingColumnView(measure: measure + 80) {
-                    NXNewTaskHints().padding(.horizontal, 40)
-                }
-            }
-        }
-    }
 }
 
 /// The ground the rows scrolled under the hint line fade into.

@@ -380,8 +380,8 @@ let undated = NXAgentWords.when(wordsLog.change(for: unscheduled.id)!, task: uns
 check(undated.before != nil && undated.after == nil, "a move to no day strikes the old day and names no new one")
 check(NXAgentWords.label(nil, now: .now) == nil && NXAgentWords.label(.someday, now: .now) == "Someday",
       "no day says nothing; Someday says Someday")
-check(NextInboxScreen.countText(3) == "3 captures to file" && NextInboxScreen.countText(0, meetings: 1) == "1 meeting to file"
-      && NextInboxScreen.countText(1, meetings: 2) == "1 capture and 2 meetings to file" && NextInboxScreen.countText(0) == "Nothing to file",
+check(NextInboxScreen.countText(3) == "3 to file" && NextInboxScreen.countText(0, meetings: 1) == "1 to file"
+      && NextInboxScreen.countText(1, meetings: 2) == "3 to file" && NextInboxScreen.countText(0) == "Nothing to file",
       "the Inbox counts its meetings beside its captures")
 check(NXAgentBanner.ago(Date.now.addingTimeInterval(-125), now: .now) == "2 min ago"
       && NXAgentBanner.ago(Date.now, now: .now) == "just now", "and when it happened")

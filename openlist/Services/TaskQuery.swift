@@ -198,7 +198,11 @@ struct TaskQuery {
                 && (filter.lists.isEmpty || task.listID.map(filter.lists.contains) == true)
                 && (filter.due.isEmpty || {
                     let offset = offset()
-                    return filter.due.contains { $0 == "someday" ? task.isSomeday : dueMatches($0, offset) }
+                    return filter.due.contains { word in
+                        if word == "someday" { return task.isSomeday }
+                        if word == "overdue", let deadline = task.deadline { return deadline < today }
+                        return dueMatches(word, offset)
+                    }
                 }())
                 && (filter.labels.isEmpty || filter.labels.contains { task.labelIDs.contains($0) })
                 && filter.flags.allSatisfy { flag in

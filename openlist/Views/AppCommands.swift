@@ -41,8 +41,7 @@ struct AppCommands: Commands {
         }
         // File ▸ replaces the template "New Window" with task and list creation.
         CommandGroup(replacing: .newItem) {
-            Button("New Task…") { inMainWindow { env.presentTaskCapture() } }
-                .keyboardShortcut("n", modifiers: .command)
+            command(.newTask, state, inWindow: true)
                 .disabled(env.mainWindowHasSheet)
 
             // Open capture takes ⌥⌘R itself, to stop listening. Not ⌥⌘V, the
@@ -65,8 +64,8 @@ struct AppCommands: Commands {
 
             // Held by another app, ⌃Space opens that app's feature even over
             // Openlist, so the menu doesn't promise it, as the menu bar's key
-            // cap doesn't. Off, it still opens Quick Add from here.
-            Button("Quick Add…") { QuickCapturePanel.shared.show() }
+            // cap doesn't. Off, it still opens Quick Capture from here.
+            Button("Quick Capture…") { QuickCapturePanel.shared.show() }
                 .keyboardShortcut(QuickCaptureHotKey.shared.failure == .taken
                     ? nil : KeyboardShortcut(.space, modifiers: [.control]))
         }
@@ -378,8 +377,7 @@ struct AppCommands: Commands {
     /// `RootView.handleGlobalCommand` does; a list document on its own, the
     /// line being written first.
     private var taskTargetIDs: [UUID] {
-        guard env.isMainWindowKey, !env.navigator.isCommandPaletteOpen,
-              !env.navigator.isSearchOpen, !env.mainWindowHasSheet else { return [] }
+        guard env.isMainWindowKey, !env.navigator.isSearchOpen, !env.mainWindowHasSheet else { return [] }
         guard let active = env.activeDocument else { return env.workbench.targetIDs }
         // Only the document that claimed them runs the commands.
         guard let document = env.workbench.document, document.document == active else { return [] }
@@ -433,7 +431,7 @@ struct AppCommands: Commands {
     }
 
     private var hasBlockSelection: Bool {
-        guard !env.navigator.isCommandPaletteOpen else { return false }
+        guard !env.navigator.isSearchOpen else { return false }
         if env.navigator.selection.count == 1, env.navigator.selection.contains(where: { env.store.block(id: $0) != nil }) {
             return true
         }

@@ -16,6 +16,7 @@ enum AppRoute: Hashable {
     /// The Lists page's chips: open tasks set for someday, and what's done.
     case someday
     case done
+    case query(String)
     case list(UUID)
     case label(UUID)
     case trash
@@ -37,6 +38,7 @@ enum AppRoute: Hashable {
         case .lists: "lists"
         case .someday: "someday"
         case .done: "done"
+        case let .query(text): "query:\(text)"
         case .trash: "trash"
         case .settings: nil
         case let .list(id): "list:\(id.uuidString)"
@@ -45,6 +47,12 @@ enum AppRoute: Hashable {
     }
 
     init?(savedValue: String) {
+        if savedValue.hasPrefix("query:") {
+            let text = String(savedValue.dropFirst("query:".count))
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            self = .query(text)
+            return
+        }
         let parts = savedValue.split(separator: ":", maxSplits: 1).map(String.init)
         switch (parts.first, parts.count == 2 ? UUID(uuidString: parts[1]) : nil) {
         case ("inbox", nil): self = .inbox
@@ -82,9 +90,6 @@ extension AppRoute {
 
     /// The route's G chord's letter, or nil.
     var goKey: Character? { Self.goKeys.first { $0.route == self }?.key }
-
-    /// "G T", or "".
-    var goChord: String { goKey.map { "G \($0.uppercased())" } ?? "" }
 
     /// "⌘1 or G then T", as a place's help names its keys.
     var keysHelp: String {
@@ -262,7 +267,6 @@ final class Navigator {
     }
 
     // Overlays.
-    var isCommandPaletteOpen = false
     var isSearchOpen = false
 
     /// Reusable exact-content navigation, retained only while viewing its page.

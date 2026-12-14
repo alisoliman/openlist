@@ -58,7 +58,7 @@ struct NextToolbar: View {
             return "Still recording. \(session.title) is running into \(workbench.conflictLabel(conflict, inSentence: true))."
         }
         if let session = calendar.activeSession { return "Recording work on \(session.title)." }
-        if let summary = calendar.workCompletion { return "Completed \(summary.title). Recording stopped." }
+        if let title = calendar.completedWorkTitle { return "Completed \(title). Recording stopped." }
         if let task = calendar.resumableTask { return "Paused \(task.displayTitle). No time is being recorded." }
         return nil
     }

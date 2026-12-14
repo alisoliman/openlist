@@ -270,7 +270,7 @@ private struct NXChipLink: View {
 /// lists' order, or what's done, newest first, today's and yesterday's
 /// open and the rest folded. Rows as everywhere else.
 struct NextResultsScreen: View {
-    enum Kind { case someday, done }
+    enum Kind: Equatable { case someday, done, query(String) }
 
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
@@ -288,15 +288,20 @@ struct NextResultsScreen: View {
     private func page(now: Date) -> some View {
         let workbench = env.workbench
         let tasks = library.tasksInOutlineOrder(blocks: blocks)
-        let groups = Self.groups(kind, tasks: tasks, closing: { workbench.closing[$0.id] != nil }, now: now)
+        let groups = Self.groups(kind, tasks: tasks, closing: { workbench.closing[$0.id] != nil }, now: now, library: library)
+        let title: String = switch kind {
+        case .someday: "Someday"
+        case .done: "Done"
+        case let .query(text): NXTaskSearch(text, library: library).title
+        }
         let count = groups.reduce(0) { $0 + $1.rows.count }
         return NXPageScroll(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 // How many, once there are any; the empty page says why it's empty.
-                NXBarePageHeader(title: kind == .someday ? "Someday" : "Done",
-                                 subtitle: count == 0 ? nil : kind == .someday ? "\(count) \(count == 1 ? "task" : "tasks")" : "\(count) done")
-                NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: now))
+                NXBarePageHeader(title: title,
+                                 subtitle: count == 0 ? nil : kind == .done ? "\(count) done" : "\(count) \(count == 1 ? "task" : "tasks")")
+                NXGroupsStack(groups: groups, options: NXRowOptions(showList: kind == .someday || kind == .done, now: now))
                     .padding(.top, 18)
             }
             .nxBarePage()
@@ -307,8 +312,9 @@ struct NextResultsScreen: View {
     /// Someday's open tasks (one finishing stays until it settles), or the
     /// done ones by when: Today, Yesterday, then Earlier, folded.
     static func groups(_ kind: Kind, tasks: [Block], closing: (Block) -> Bool, now: Date,
-                       calendar: Calendar = NXFormat.calendar) -> [NXGroup] {
+                       calendar: Calendar = NXFormat.calendar, library: NextLibrary) -> [NXGroup] {
         switch kind {
+        case let .query(text): return NXTaskSearch(text, library: library).groups(tasks: tasks, library: library, now: now)
         case .someday:
             let rows = tasks.filter { (!$0.isCompleted || closing($0)) && $0.when.isSomeday }
             return [NXGroup(id: "someday", rows: rows, showHead: false,

@@ -18,6 +18,7 @@ import SwiftUI
 /// One row of the panel.
 enum NXCommandItem: Identifiable, Equatable {
     case task(SearchHit)
+    case showAll(String, Int)
     case note(SearchHit)
     case list(SearchHit)
     case action(NXCommandAction)
@@ -30,16 +31,27 @@ enum NXCommandItem: Identifiable, Equatable {
     case go(AppRoute, String)
     /// A command of the app's own, such as Record meeting.
     case command(NXAppCommand)
+    case section(UUID, String, delete: Bool)
     /// What's typed, asked of Openlist on this Mac (`NXAsk`).
     case ask(String)
+
+    /// Only a deliberate choice can change a task or file a meeting.
+    var allowsDefault: Bool {
+        switch self {
+        case .action, .moveTo, .fileMeeting, .command(.undo), .section(_, _, true): false
+        default: true
+        }
+    }
 
     var id: String {
         switch self {
         case let .task(hit), let .note(hit), let .list(hit): "hit:\(hit.id)"
+        case let .showAll(query, _): "all:\(query)"
         case let .action(action): "action:\(action.rawValue)"
         case let .moveTo(id, _): "move:\(id)"
         case let .fileMeeting(id, _): "file:\(id?.uuidString ?? "list")"
         case let .go(route, title): "go:\(route.savedValue ?? title)"
+        case let .section(id, _, delete): "section:\(id):\(delete)"
         case let .command(command): "command:\(command.rawValue)"
         case .ask: "ask"
         }
@@ -67,6 +79,7 @@ struct NXCommandState {
     var showsCompleted = false
     var recordsMeeting = false
     var showsShortcuts = false
+    var canUndo = false
 
     init(targets: [Block] = []) { self.targets = targets }
 
@@ -86,6 +99,7 @@ struct NXCommandState {
         showsCompleted = env.settings.showsCompletedTasks
         recordsMeeting = workbench.meeting.isActive
         showsShortcuts = env.isShowingShortcuts
+        canUndo = workbench.undoLabel != nil
     }
 }
 
@@ -96,6 +110,8 @@ enum NXCommandAction: String, CaseIterable {
     case done, flag, today, tonight, tomorrow, someday, changeDate, clearDate, deadline
     case planToday, findSlot, startFocus, moveToList, openDetails, openInWindow, trash
     case snooze, snoozeWeek
+
+    static let dates: [NXCommandAction] = [.today, .tonight, .tomorrow, .someday, .changeDate, .clearDate, .deadline]
 
     /// The ones ⌘K lists with nothing typed, in its order; the rest wait
     /// to be typed.
@@ -232,7 +248,7 @@ enum NXCommandAction: String, CaseIterable {
 /// the task's actions are.
 enum NXAppCommand: String, CaseIterable {
     case groupTodayByList, showOnlyFlagged, showDoneToday, schedule, showCompleted
-    case newList, recordMeeting, changes, shortcuts
+    case newList, recordMeeting, changes, shortcuts, newTask, undo
 
     /// Its name in the menu bar.
     func menuTitle(_ state: NXCommandState) -> String {
@@ -242,6 +258,8 @@ enum NXAppCommand: String, CaseIterable {
         case .showDoneToday: "Show Done Today"
         case .schedule: state.showsSchedule ? "Hide Schedule" : "Show Schedule"
         case .showCompleted: "Show Completed Tasks"
+        case .newTask: "New Task…"
+        case .undo: "Undo Last Change"
         case .newList: "New List"
         case .recordMeeting: state.recordsMeeting ? "Stop Recording Meeting" : "Record Meeting"
         case .changes: "Changes"
@@ -257,6 +275,8 @@ enum NXAppCommand: String, CaseIterable {
         case .showDoneToday: "Show done today"
         case .schedule: state.showsSchedule ? "Hide schedule" : "Show schedule"
         case .showCompleted: "Show completed tasks"
+        case .newTask: "New task…"
+        case .undo: "Undo last change"
         case .newList: "New list"
         case .recordMeeting: state.recordsMeeting ? "Stop recording meeting" : "Record meeting"
         case .changes: "Changes"
@@ -271,6 +291,8 @@ enum NXAppCommand: String, CaseIterable {
         case .showDoneToday: "checkmark.circle"
         case .schedule: "sidebar.right"
         case .showCompleted: "checklist.checked"
+        case .newTask: "plus.circle"
+        case .undo: "arrow.uturn.backward"
         case .newList: "plus"
         case .recordMeeting: "waveform"
         case .changes: "clock.arrow.circlepath"
@@ -281,6 +303,8 @@ enum NXAppCommand: String, CaseIterable {
     var menuShortcut: KeyboardShortcut? {
         switch self {
         case .schedule: KeyboardShortcut("s", modifiers: [.option, .command])
+        case .newTask: KeyboardShortcut("n", modifiers: .command)
+        case .undo: KeyboardShortcut("z", modifiers: .command)
         case .newList: KeyboardShortcut("n", modifiers: [.command, .shift])
         case .shortcuts: KeyboardShortcut("/", modifiers: .command)
         default: nil
@@ -309,7 +333,7 @@ enum NXAppCommand: String, CaseIterable {
         case .schedule: ["calendar", "view"]
         case .showCompleted: ["done", "view"]
         case .recordMeeting: ["notes"]
-        case .changes: ["history", "undo", "edits"]
+        case .changes: ["history", "edits"]
         case .shortcuts: ["keys", "help"]
         default: []
         }
@@ -329,6 +353,8 @@ enum NXAppCommand: String, CaseIterable {
         case .showDoneToday: workbench.todayHidesDone.toggle()
         case .schedule: workbench.showsTodaySchedule.toggle()
         case .showCompleted: env.settings.showsCompletedTasks.toggle()
+        case .newTask: env.presentTaskCapture()
+        case .undo: workbench.undoLast()
         case .newList: workbench.createList()
         case .recordMeeting: if workbench.meeting.isActive { workbench.meeting.stop() } else { workbench.meeting.start() }
         case .changes: workbench.showsChanges = true
@@ -371,7 +397,7 @@ enum NXPlaces {
         case .settings: "Settings"
         case .someday: "Someday"
         case .done: "Done"
-        case .list, .label: ""
+        case .list, .label, .query: ""
         }
     }
 
@@ -388,6 +414,7 @@ enum NXPlaces {
         case .done: "checkmark"
         case .list: "square.2.layers.3d"
         case .label: "tag"
+        case .query: "magnifyingglass"
         }
     }
 
@@ -401,6 +428,65 @@ struct NXCommandSection: Identifiable {
     let title: String
     let items: [NXCommandItem]
     var id: String { title }
+}
+
+/// The palette and its full page share the same task scope. A list name
+/// alone can also be a literal match. A date, flag, label or status is a filter.
+struct NXTaskSearch {
+    let text: String
+    let query: TaskQuery
+    let filter: TaskQuery.Filter
+    let title: String
+
+    init(_ text: String, library: NextLibrary) {
+        self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        query = TaskQuery(lists: library.lists, labels: library.labels, readsStatus: true)
+        let parsed = query.parse(self.text)
+        filter = parsed.filter
+        let words = parsed.segments.compactMap { segment -> String? in
+            if let id = segment.listID { return library.list(id)?.displayTitle }
+            if let id = segment.labelID, let label = library.label(id) { return "#\(label.name)" }
+            return segment.text.allSatisfy(\.isWhitespace) ? nil : segment.text
+        }
+        let name = words.joined(separator: filter.lists.isEmpty ? " " : " · ")
+        title = name.prefix(1).uppercased() + name.dropFirst()
+    }
+
+    var allowsLiteral: Bool {
+        filter.due.isEmpty && filter.flags.isEmpty && filter.labels.isEmpty && filter.status.isEmpty
+    }
+
+    func scoped(_ tasks: [Block], now: Date) -> [Block] {
+        guard !allowsLiteral || !filter.lists.isEmpty else { return [] }
+        // Find includes completed tasks with "done". Here it asks for only those tasks.
+        let pool = filter.status.isEmpty ? tasks : tasks.filter(\.isCompleted)
+        return query.apply(text, to: pool, now: now)
+    }
+
+    func hits(_ literal: [SearchHit], library: NextLibrary) -> [SearchHit] {
+        guard !text.isEmpty else { return [] }
+        let kept = allowsLiteral ? literal : literal.filter { $0.symbol != "circle" && $0.symbol != "checkmark.circle" }
+        return kept + scoped(library.tasks, now: .now).map { task in
+            SearchHit(id: .block(task.id), title: task.displayTitle, context: library.list(task.listID)?.displayTitle ?? "", snippet: "",
+                      symbol: task.isCompleted ? "checkmark.circle" : "circle", field: .text,
+                      dueDate: task.dueDate, deadline: task.isCompleted ? nil : task.deadline)
+        }
+    }
+
+    func groups(tasks: [Block], library: NextLibrary, now: Date) -> [NXGroup] {
+        let ids = Set(scoped(tasks, now: now).map(\.id))
+        let lists = library.lists + (allowsLiteral ? library.archived : [])
+        let pool = tasks + (allowsLiteral ? library.archived.flatMap { library.tasks(in: $0.id) } : [])
+        let rows = pool.filter { task in
+            ids.contains(task.id) || (allowsLiteral && (SearchProjection.matches(task.text, text) || SearchProjection.matches(task.note, text)))
+        }
+        let byList = Dictionary(grouping: rows, by: \.listID)
+        let groups = lists.compactMap { list -> NXGroup? in
+            guard let matches = byList[list.id] else { return nil }
+            return NXGroup(id: "query-\(list.id)", title: list.displayTitle, glyph: list, rows: matches)
+        }
+        return groups.isEmpty ? [NXGroup(id: "query", rows: [], showHead: false, emptyText: "No matching tasks.")] : groups
+    }
 }
 
 @MainActor
@@ -419,24 +505,12 @@ enum NXCommandPanel {
             filing = library.lists.filter { !$0.isSystemInbox && $0.id != id && !$0.waitsInInbox }.map { ($0.id, $0.displayTitle) }
         }
         let labels = library.labels.map { (route: AppRoute.label($0.id), title: "#\($0.name)") }
-        return sections(hits: wordHits(env: env, library: library) + NXSearch.hits(overlays.search, workbench: workbench),
+        let search = NXTaskSearch(workbench.searchQuery, library: library)
+        let hits = search.hits(NXSearch.hits(overlays.search, workbench: workbench), library: library)
+        return sections(hits: hits,
                         query: workbench.searchQuery, picksList: workbench.commandPicksList, state: state,
                         lists: library.lists.map { ($0.id, $0.displayTitle) }, currentListIDs: Set(selected.compactMap(\.listID)),
-                        labels: labels, meetingFiling: filing, asks: AskOpenlist.isAvailable())
-    }
-
-    /// Tasks the query's words find, the Tasks page's language (`TaskQuery`):
-    /// "today", "overdue", "flagged", "someday", "done", a list's word or a
-    /// #label, with any other words in the title. Only when a word of the
-    /// language is typed, in the lists' order; else nothing, and search alone answers.
-    static func wordHits(env: AppEnvironment, library: NextLibrary) -> [SearchHit] {
-        let query = TaskQuery(lists: library.lists, labels: library.labels, readsStatus: true)
-        let typed = env.workbench.searchQuery
-        guard query.parse(typed).segments.contains(where: { $0.kind != nil }) else { return [] }
-        return query.apply(typed, to: library.tasks, isPlanned: env.workbench.isPlanned).prefix(NXSearch.shownLimit).map { task in
-            SearchHit(id: .block(task.id), title: task.displayTitle, context: library.list(task.listID)?.displayTitle ?? "", snippet: "",
-                      symbol: task.isCompleted ? "checkmark.circle" : "circle", field: .text)
-        }
+                        labels: labels, sidebarSections: library.sections, meetingFiling: filing, asks: AskOpenlist.isAvailable())
     }
 
     /// The sections for `hits` found for `query`, with `state`'s tasks
@@ -447,7 +521,7 @@ enum NXCommandPanel {
     static func sections(hits: [SearchHit], query: String, picksList: Bool, state: NXCommandState,
                          lists: [(id: UUID, title: String)], currentListIDs: Set<UUID>,
                          labels: [(route: AppRoute, title: String)] = [],
-                         meetingFiling: [(id: UUID, title: String)]? = nil, asks: Bool = false) -> [NXCommandSection] {
+                         sidebarSections: [SidebarSection] = [], meetingFiling: [(id: UUID, title: String)]? = nil, asks: Bool = false) -> [NXCommandSection] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if picksList {
             let choices = lists.filter { !currentListIDs.contains($0.id) || currentListIDs.count > 1 }
@@ -462,7 +536,11 @@ enum NXCommandPanel {
         let tasks = unique.filter { $0.symbol == "circle" } + unique.filter { $0.symbol == "checkmark.circle" }
         let listHits = unique.filter { $0.symbol == "square.2.layers.3d" }
         let notes = unique.filter { !["circle", "checkmark.circle", "square.2.layers.3d"].contains($0.symbol) }
-        if !tasks.isEmpty { sections.append(NXCommandSection(title: "Tasks", items: tasks.prefix(6).map { .task($0) })) }
+        if !tasks.isEmpty {
+            var rows = tasks.prefix(6).map(NXCommandItem.task)
+            if tasks.count > rows.count { rows.append(.showAll(needle, tasks.count)) }
+            sections.append(NXCommandSection(title: "Tasks", items: rows))
+        }
         if !notes.isEmpty { sections.append(NXCommandSection(title: "Notes", items: notes.prefix(4).map { .note($0) })) }
         if !listHits.isEmpty { sections.append(NXCommandSection(title: "Lists", items: listHits.prefix(3).map { .list($0) })) }
         // File Meeting, for the meeting on show that waits in the Inbox: all
@@ -501,13 +579,51 @@ enum NXCommandPanel {
             + (needle.isEmpty ? [] : labels.map { ($0.route, $0.title) })
         let go = places.filter { needle.isEmpty || named([$1, "Go to \($1)"]) }
         if !go.isEmpty { sections.append(NXCommandSection(title: "Go to", items: go.map { .go($0, $1) })) }
-        let commands = NXAppCommand.allCases.filter { needle.isEmpty || named([$0.title(state), $0.menuTitle(state)] + $0.searchWords) }
-        if !commands.isEmpty { sections.append(NXCommandSection(title: "Commands", items: commands.map { .command($0) })) }
+        var commands = NXAppCommand.allCases.filter { command in
+            if needle.isEmpty { return command != .newTask && command != .undo }
+            if command == .undo && !state.canUndo { return false }
+            return named([command.title(state), command.menuTitle(state)] + command.searchWords)
+        }.map(NXCommandItem.command)
+        if !needle.isEmpty {
+            for section in sidebarSections {
+                let name = NXFormat.quoted(section.displayTitle)
+                let rename = "Rename section \(name)…"
+                let delete = "Delete section \(name)"
+                if named([rename]) { commands.append(.section(section.id, rename, delete: false)) }
+                if !section.isDefault && named([delete]) { commands.append(.section(section.id, delete, delete: true)) }
+            }
+        }
+        if !commands.isEmpty { sections.append(NXCommandSection(title: "Commands", items: commands)) }
         if let offer = NXAsk.offer(needle, available: asks) {
             let ask = NXCommandSection(title: "Openlist", items: [.ask(needle)])
             if offer == .first { sections.insert(ask, at: 0) } else { sections.append(ask) }
         }
+        // Lift the whole section, keeping its heading and a single copy of each row.
+        if !needle.isEmpty {
+            func matches(_ name: String) -> Bool {
+                name.localizedCaseInsensitiveCompare(needle) == .orderedSame
+                    || (name.hasSuffix("…") && String(name.dropLast()).localizedCaseInsensitiveCompare(needle) == .orderedSame)
+            }
+            func exact(_ item: NXCommandItem) -> Bool {
+                switch item {
+                case let .go(_, title), let .section(_, title, _): matches(title)
+                case let .command(command): matches(command.title(state)) || matches(command.menuTitle(state))
+                default: false
+                }
+            }
+            if let index = sections.firstIndex(where: { section in section.items.contains { exact($0) } }) {
+                let section = sections.remove(at: index)
+                let ordered = section.items.filter { exact($0) } + section.items.filter { !exact($0) }
+                sections.insert(NXCommandSection(title: section.title, items: ordered), at: 0)
+            }
+        }
         return sections
+    }
+
+    static func highlighted(in items: [NXCommandItem], choice: String?) -> NXCommandItem? {
+        if let choice { return items.first { $0.id == choice } }
+        guard let first = items.first, first.allowsDefault else { return nil }
+        return first
     }
 
     static func items(env: AppEnvironment, library: NextLibrary, overlays: NXOverlayState) -> [NXCommandItem] {
@@ -532,7 +648,7 @@ enum NXCommandPanel {
             if action == .moveToList {
                 workbench.commandPicksList = true
                 workbench.searchQuery = ""
-                workbench.searchIndex = 0
+                workbench.searchChoice = nil
                 return
             }
             if [.openDetails, .openInWindow, .trash].contains(action) { overlays.willNavigate() }
@@ -548,13 +664,31 @@ enum NXCommandPanel {
             env.navigator.isSearchOpen = false
             guard case let .list(id) = env.navigator.route, let meeting = env.store.list(id: id) else { return }
             workbench.fileMeeting(meeting, under: parentID.flatMap { env.store.list(id: $0) })
+        case let .showAll(text, _):
+            overlays.willNavigate()
+            env.navigator.isSearchOpen = false
+            workbench.go(.query(text))
         case let .go(route, _):
             overlays.willNavigate()
             env.navigator.isSearchOpen = false
             workbench.go(route)
+        case let .section(id, _, delete):
+            guard let section = env.store.allSections().first(where: { $0.id == id }) else { return }
+            overlays.willNavigate()
+            env.navigator.isSearchOpen = false
+            if delete {
+                if !section.isDefault { workbench.deleteSection(section) }
+            } else {
+                DispatchQueue.main.async { workbench.renameSectionInSidebar(id) }
+            }
         case let .command(command):
             env.navigator.isSearchOpen = false
-            command.run(env: env)
+            if command == .newTask {
+                overlays.willNavigate()
+                DispatchQueue.main.async { command.run(env: env) }
+            } else {
+                command.run(env: env)
+            }
         case let .ask(question):
             // The answer takes the results' place, under the field.
             workbench.ask.ask(question, tasks: NXAsk.askable(library))
@@ -593,16 +727,18 @@ enum NXCommandPanel {
     /// What VoiceOver hears for the highlighted row.
     static func spoken(_ item: NXCommandItem, state: NXCommandState = NXCommandState()) -> String {
         switch item {
-        case let .task(hit), let .note(hit), let .list(hit): NXSearchRow.spoken(hit)
+        case let .task(hit), let .note(hit), let .list(hit): NXSearch.spoken(hit)
+        case let .showAll(_, count): "Show all \(count) tasks"
         case let .action(action): action.key.isEmpty ? action.title(state) : "\(action.title(state)), \(action.key)"
         case let .moveTo(_, title): "Move to \(title)"
         case let .fileMeeting(id, title): id == nil ? title : "File in \(title)"
         case let .go(route, title): NXPlaces.key(route).isEmpty ? "Go to \(title)" : "Go to \(title), \(NXPlaces.key(route))"
+        case let .section(_, title, _): title
         case let .command(command):
             switch command.isOn(state) {
             case true?: "\(command.title(state)), on"
             case false?: "\(command.title(state)), off"
-            case nil: command.title(state)
+            case nil: command.key.isEmpty ? command.title(state) : "\(command.title(state)), \(command.key)"
             }
         case let .ask(question): "Ask Openlist: \(question)"
         }
@@ -653,7 +789,7 @@ private struct NXCommandCard: View {
     @Environment(\.nextLibrary) private var library
     let overlays: NXOverlayState
     @Namespace private var well
-    @State private var pointedID: String?
+    @State private var hoveredID: String?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -663,9 +799,8 @@ private struct NXCommandCard: View {
         let sections = NXCommandPanel.sections(env: env, library: library, overlays: overlays)
         let state = NXCommandState(env: env, targets: NXCommandPanel.selectedTasks(env))
         let items = sections.flatMap(\.items)
-        let index = min(workbench.searchIndex, max(0, items.count - 1))
-        let highlighted = items.indices.contains(index) ? items[index].id : nil
-        let needle = session.hitsOptions.needle
+        let highlighted = NXCommandPanel.highlighted(in: items, choice: workbench.searchChoice)?.id
+        let needle = options.needle
         VStack(spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: workbench.commandPicksList ? "folder" : "magnifyingglass")
@@ -679,7 +814,6 @@ private struct NXCommandCard: View {
                     .foregroundStyle(NX.ink)
                     .focused($focused)
                     .onChange(of: workbench.searchQuery) { _, typed in
-                        workbench.searchIndex = 0
                         // Typing on moves on from the question: its answer, or the wait, goes.
                         if let asked = workbench.ask.asked, typed.trimmingCharacters(in: .whitespacesAndNewlines) != asked.question {
                             workbench.ask.dismiss()
@@ -713,7 +847,6 @@ private struct NXCommandCard: View {
                                 .padding(.bottom, 6)
                                 .accessibilityAddTraits(.isHeader)
                             ForEach(section.items) { item in
-                                let position = items.firstIndex(of: item) ?? 0
                                 NXCommandRow(item: item, needle: needle, on: item.id == highlighted, state: state)
                                     .background {
                                         if item.id == highlighted {
@@ -728,13 +861,15 @@ private struct NXCommandCard: View {
                                                     .fill(NX.ink(0.1))
                                                     .transition(.opacity)
                                             }
+                                        } else if item.id == hoveredID {
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous).fill(NX.ink(0.05))
                                         }
                                     }
                                     .id(item.id)
                                     .onHover { inside in
-                                        guard inside, position != index else { return }
-                                        pointedID = item.id
-                                        workbench.searchIndex = position
+                                        // Results can move under a stationary pointer while typing.
+                                        if inside { hoveredID = item.id }
+                                        else if hoveredID == item.id { hoveredID = nil }
                                     }
                                     .onTapGesture { NXCommandPanel.run(item, env: env, library: library, overlays: overlays) }
                                     .accessibilityAction { NXCommandPanel.run(item, env: env, library: library, overlays: overlays) }
@@ -752,7 +887,7 @@ private struct NXCommandCard: View {
                     .padding(.top, 8)
                     .padding(.bottom, 4)
                     // The highlight slides between rows; results come and go without jumping.
-                    .animation(NXMotion.state(style), value: index)
+                    .animation(NXMotion.state(style), value: highlighted)
                     .animation(NXMotion.state(style), value: items.map(\.id))
                 }
                 .scrollBounceBehavior(.basedOnSize)
@@ -781,9 +916,7 @@ private struct NXCommandCard: View {
             session.update(options: updated)
         }
         .onChange(of: highlighted) { _, id in
-            let byPointer = id != nil && id == pointedID
-            pointedID = nil
-            guard !byPointer, let id, let item = items.first(where: { $0.id == id }) else { return }
+            guard let id, let item = items.first(where: { $0.id == id }) else { return }
             AccessibilityNotification.Announcement(NXCommandPanel.spoken(item, state: state)).post()
         }
         // Return pressed before the answer opens its first result once it
@@ -791,9 +924,11 @@ private struct NXCommandCard: View {
         .onChange(of: NXSearch.isAnswering(session, workbench: workbench)) { _, answering in
             guard !answering, let pending = overlays.pendingSearchOpen else { return }
             overlays.pendingSearchOpen = nil
-            guard pending == NXSearch.options(workbench),
-                  let first = NXCommandPanel.items(env: env, library: library, overlays: overlays).first else { return }
-            NXCommandPanel.run(first, env: env, library: library, overlays: overlays)
+            guard pending == NXSearch.options(workbench), workbench.searchChoice == nil, env.navigator.isSearchOpen else { return }
+            let items = NXCommandPanel.items(env: env, library: library, overlays: overlays)
+            if let item = NXCommandPanel.highlighted(in: items, choice: nil) {
+                NXCommandPanel.run(item, env: env, library: library, overlays: overlays)
+            }
         }
         .animation(NXMotion.state(style), value: workbench.ask.asked)
         .onDisappear {
@@ -848,13 +983,21 @@ private struct NXCommandRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if case let .task(hit) = item, let day = hit.deadline {
+                Text(TaskDeadline.label(day))
+                    .font(.system(size: NXType.callout, weight: .medium))
+                    .foregroundStyle(NX.deadline)
+                    .monospacedDigit()
+                    .fixedSize()
+            }
             if let meta {
                 Text(meta)
                     .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textSecondary)
                     .monospacedDigit()
                     .lineLimit(1)
-                    .fixedSize()
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 200, alignment: .trailing)
             }
             // A toggle that's on wears a tick; a row with a key, its cap.
             if case let .command(command) = item, command.isOn(state) == true {
@@ -894,6 +1037,7 @@ private struct NXCommandRow: View {
     }
 
     private var isDestructive: Bool {
+        if case .section(_, _, true) = item { return true }
         if case let .action(action) = item { return action.isDestructive }
         return false
     }
@@ -923,6 +1067,8 @@ private struct NXCommandRow: View {
             } else {
                 Circle().strokeBorder(NX.openRing, lineWidth: 1.5)
             }
+        case .showAll:
+            Image(systemName: "magnifyingglass").font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         case .note:
             Image(systemName: "doc.text").font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         case let .list(hit):
@@ -938,6 +1084,9 @@ private struct NXCommandRow: View {
                 .foregroundStyle(action.isDestructive ? NX.deadline : NX.icon)
         case let .go(route, _):
             Image(systemName: NXPlaces.symbol(route)).font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
+        case let .section(_, _, delete):
+            Image(systemName: delete ? "folder.badge.minus" : "pencil").font(.system(size: NXGlyph.bar))
+                .foregroundStyle(delete ? NX.deadline : NX.icon)
         case let .command(command):
             Image(systemName: command.symbol).font(.system(size: NXGlyph.bar)).foregroundStyle(NX.icon)
         case .ask:
@@ -948,10 +1097,12 @@ private struct NXCommandRow: View {
     private var title: Text {
         switch item {
         case let .task(hit), let .note(hit), let .list(hit): Text(Self.bolded(hit.title, needle: needle))
+        case let .showAll(_, count): Text("Show all \(count)")
         case let .action(action): Text(Self.bolded(action.title(state), needle: needle))
         case let .go(_, name): Text(Self.bolded(name, needle: needle))
         case let .moveTo(_, name): Text(Self.bolded(name, needle: env.workbench.searchQuery))
         case let .fileMeeting(id, name): Text(Self.bolded(id == nil ? name : "File in \(name)", needle: needle))
+        case let .section(_, title, _): Text(Self.bolded(title, needle: needle))
         case let .command(command): Text(Self.bolded(command.title(state), needle: needle))
         case let .ask(question): Text("Ask Openlist  \(Text("“\(question)”").foregroundStyle(NX.textSecondary))")
         }

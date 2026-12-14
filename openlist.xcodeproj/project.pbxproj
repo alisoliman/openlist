@@ -158,7 +158,6 @@
 				Model/TemplateCopyRequest.swift,
 				Model/TodaySorting.swift,
 				Model/TrashMetadata.swift,
-				Model/WorkCompletionSummary.swift,
 				Model/WorkMoveOverlap.swift,
 				Model/WorkSession.swift,
 				Model/WorkSessionPresentation.swift,

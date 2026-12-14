@@ -63,18 +63,26 @@ func library() -> NextLibrary {
 }
 workbench.go(.inbox)
 
-// The focused card suggests Home. Its 1 files the selection into Work.
+// Even with no card focused, the first capture's suggestion has a digit.
 workbench.visibleIDs = [boiler.id, notary.id, gift.id]
-workbench.focusID = boiler.id
+workbench.focusID = nil
 workbench.selection = [boiler.id, gift.id]
-check(workbench.numberedDestinations(for: boiler, library: library()).map(\.id) == [work.id],
-      "the suggestion never takes a digit")
+check(workbench.numberedDestinations(for: boiler, library: library()).map(\.id) == [home.id, work.id],
+      "a selection numbers every destination including the suggestion")
 workbench.fileNumberedCapture(1, library: library())
 spin()
-check(boiler.listID == work.id && gift.listID == work.id && notary.listID == inbox.id,
+check(boiler.listID == home.id && gift.listID == home.id && notary.listID == inbox.id,
       "the card's number applies to every selected capture")
 undoManager.undo()
 check(boiler.listID == inbox.id && gift.listID == inbox.id, "one Undo returns the whole selection")
+workbench.selection = [boiler.id, notary.id]
+workbench.fileAsSuggested(boiler.id, library: library())
+spin(1)
+check(boiler.listID == home.id && notary.listID == work.id && notary.when.hasDay && gift.listID == inbox.id,
+      "Return files just the selected captures, each with its own suggestion")
+undoManager.undo()
+check(boiler.listID == inbox.id && notary.listID == inbox.id && !notary.when.hasDay,
+      "one Undo returns both captures and restores their dates")
 let onlyInbox = NextLibrary(lists: [inbox], sections: [], labels: [], tasks: [boiler])
 check(onlyInbox.inboxSuggestion(for: boiler) == nil && workbench.numberedDestinations(for: boiler, library: onlyInbox).isEmpty,
       "without destinations there is no suggestion or numbered action")
@@ -217,11 +225,25 @@ store.save()
 spin(1.5)
 check(boiler.listID == home.id && notary.listID == inbox.id && gift.listID == inbox.id && !workbench.isFilingAllCaptures,
       "File all files what it can and leaves the rest in the Inbox")
-check(workbench.tray?.text == "Filed 1 as suggested", "and counts only what it filed")
+check(workbench.tray?.text == "Filed 1, skipped 2", "and counts what it filed and what it skipped")
 undoManager.undo()
 check(boiler.listID == inbox.id, "Undo brings back the one it filed")
 work.isArchived = false
 store.save()
+
+// A second edit during the cascade must survive both filing and Undo.
+workbench.fileAllCapturesAsSuggested(library: library())
+_ = try store.moveSelection([notary.id], to: home.id)
+gift.isCompleted = true
+store.save()
+spin(1.5)
+check(boiler.listID == home.id && notary.listID == home.id && !notary.when.hasDay && gift.listID == inbox.id
+      && workbench.tray?.text == "Filed 1, skipped 2", "filing rechecks completed and independently moved captures")
+undoManager.undo()
+check(boiler.listID == inbox.id && notary.listID == home.id && gift.isCompleted && workbench.inboxReturning == [boiler.id],
+      "Undo returns only the successful root")
+gift.isCompleted = false
+_ = try store.moveSelection([notary.id], to: inbox.id)
 
 // Cancelled with the library, File all leaves everything where it was.
 workbench.fileAllCapturesAsSuggested(library: library())
@@ -251,6 +273,50 @@ check(found.map(\.title) == ["Tasks", "Notes", "With the selected task"]
       "results come as Tasks then Notes, then what can be done with the selected task, as MacCommand's")
 check(found.first?.items.first.map { if case let .task(hit) = $0 { hit.title == "Look into Zigbee" } else { false } } == true,
       "open tasks come before done ones")
+for count in [1, 3] {
+    for route in [AppRoute.trash, .today, .someday] {
+        let name = NXPlaces.title(route)
+        for hits in [[], [hit(name, "circle")]] {
+            let items = NXCommandPanel.sections(hits: hits, query: name.lowercased(), picksList: false, state: selected(count),
+                                                lists: lists, currentListIDs: []).flatMap(\.items)
+            check(NXCommandPanel.highlighted(in: items, choice: nil) == .go(route, name),
+                  "an exact place wins even with a task action and a result")
+        }
+    }
+}
+let trash = NXCommandItem.action(.trash)
+check(NXCommandPanel.highlighted(in: [trash], choice: nil) == nil
+      && NXCommandPanel.highlighted(in: [.action(.done), trash], choice: trash.id) == trash
+      && NXCommandPanel.highlighted(in: [.action(.done)], choice: trash.id) == nil,
+      "a task action needs an explicit choice, which follows its row or disappears")
+// Scoped words constrain task hits, even if a literal hit says the same word.
+let flaggedTasks = (1...14).map { task("Item \($0)", in: $0 <= 7 ? home : work) }
+for block in flaggedTasks { block.isFlagged = true }
+let finished = task("Finished", in: work)
+finished.isCompleted = true
+let late = task("Late", in: home)
+late.deadline = Calendar.current.date(byAdding: .day, value: -1, to: .now)
+let searchLibrary = library()
+let flagged = NXTaskSearch("flagged", library: searchLibrary)
+let matches = flagged.hits([hit("Not flagged", "circle")], library: searchLibrary)
+let preview = NXCommandPanel.sections(hits: matches, query: "flagged", picksList: false, state: selected(0), lists: lists, currentListIDs: [])
+check(preview.first?.items.count == 7 && preview.first?.items.last == .showAll("flagged", flaggedTasks.count),
+      "the six-row preview counts every matching task once, past the old twelve-hit limit")
+let groups = flagged.groups(tasks: searchLibrary.tasks, library: searchLibrary, now: .now)
+check(groups.count == 2 && Set(groups.flatMap(\.rows).map(\.id)) == Set(flaggedTasks.map(\.id)),
+      "Show all contains every matching task by list")
+let doneHits = NXTaskSearch("done", library: searchLibrary).hits((1...6).map { hit("Done \($0)", "circle") }, library: searchLibrary)
+check(doneHits.map(\.id) == [.block(finished.id)], "six literal open hits cannot displace the one done task")
+check(NXTaskSearch("overdue", library: searchLibrary).hits([hit("Overdue", "checkmark.circle")], library: searchLibrary)
+        .map(\.id) == [.block(late.id)], "an earlier deadline without a plan is overdue, a completed literal match isn't")
+check(NXCommandPanel.spoken(.task(NXTaskSearch("overdue", library: searchLibrary).hits([], library: searchLibrary)[0]))
+        .contains(TaskDeadline.label(late.deadline!)), "a scoped task speaks its deadline")
+let route = AppRoute.query("flagged home: call")
+navigator.go(to: route)
+check(Navigator(defaults: defaults).launchRoute == route, "a query restores with its punctuation")
+navigator.goBack()
+check(navigator.route == .inbox, "Back from all matches returns to the previous page")
+
 let moving = NXCommandPanel.sections(hits: [hit("Move the sofa", "circle")], query: "move", picksList: false, state: selected(1),
                                      lists: lists, currentListIDs: [])
 check(moving.last?.items == [.action(.moveToList), .action(.trash), .action(.changeDate), .action(.planToday)],
@@ -279,7 +345,18 @@ check(empty[1].items.map(\.id) == ["go:today", "go:calendar", "go:inbox", "go:li
       && [AppRoute.today, .calendar, .inbox, .lists].map(NXPlaces.key) == ["⌘1", "⌘2", "⌘3", "⌘4"]
       && NXPlaces.key(.activity).isEmpty && NXPlaces.key(.trash).isEmpty && NXPlaces.key(.settings) == "⌘,",
       "the places in the sidebar's order, with the keys that follow it")
-check(empty[2].items == NXAppCommand.allCases.map { .command($0) }, "and every command")
+var canUndo = selected(0)
+canUndo.canUndo = true
+func commands(_ text: String, _ state: NXCommandState) -> [NXCommandItem] {
+    NXCommandPanel.sections(hits: [], query: text, picksList: false, state: state, lists: lists, currentListIDs: [],
+                            sidebarSections: store.allSections()).flatMap(\.items)
+}
+check(commands("undo", canUndo) == [.command(.undo)] && commands("undo", selected(0)).isEmpty
+      && !NXCommandItem.command(.undo).allowsDefault, "only an available Undo is offered, and requires a choice")
+check(commands("new task", canUndo).first == .command(.newTask) && !empty[2].items.contains(.command(.newTask)),
+      "New task is found by typing")
+check(!commands("rename section", canUndo).isEmpty && commands("delete section", canUndo).isEmpty,
+      "the default section can be renamed but never deleted")
 let unselected = NXCommandPanel.sections(hits: [], query: "", picksList: false, state: selected(0), lists: lists, currentListIDs: [])
 check(unselected.map(\.title) == ["Go to", "Commands"], "with nothing selected there's nothing to do with it")
 let named = NXCommandPanel.sections(hits: [], query: "date", picksList: false, state: selected(2), lists: lists, currentListIDs: [])
@@ -310,10 +387,8 @@ check(NXCommandPanel.spoken(.command(.groupTodayByList), state: ticked) == "Grou
       && NXCommandPanel.spoken(.command(.showOnlyFlagged), state: ticked) == "Show only flagged, off"
       && NXCommandPanel.spoken(.go(.today, "Today")) == "Go to Today, ⌘1",
       "VoiceOver hears a toggle's state and a place's key")
-check(NXCommandAction.changeDate.menuTitle(NXCommandState()) == "Change Date…" && NXCommandAction.changeDate.title() == "Change date…"
-      && NXCommandAction.today.menuTitle(NXCommandState()) == "Today" && NXCommandAction.deadline.title() == "Deadline…"
-      && NXCommandAction.today.menuShortcut?.display == "⇧⌘T" && NXCommandAction.clearDate.key == "⌥⇧⌘D",
-      "the menu bar and ⌘K say the same words, Title Case and sentence case, with the same keys: \"Due\" is a deadline's")
+check(NXCommandAction.today.menuShortcut?.display == "⇧⌘T" && NXCommandAction.clearDate.key == "⌥⇧⌘D",
+      "the menu and palette use the same keyboard equivalents")
 
 // MARK: - Ask Openlist, in ⌘K (in place of the composer)
 

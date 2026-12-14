@@ -373,7 +373,7 @@ private struct NXTodayInboxRow: View {
                 HStack(spacing: 10) {
                     Image(systemName: "tray").font(.system(size: NXGlyph.row))
                         .foregroundStyle(NX.textSecondary)
-                    Text("\(count) in Inbox to file")
+                    Text(NextInboxScreen.countText(count))
                         .font(.system(size: NXType.subhead))
                         .foregroundStyle(NX.ink)
                         .monospacedDigit()
@@ -390,7 +390,7 @@ private struct NXTodayInboxRow: View {
             }
             .buttonStyle(NXPressable(.dim))
             .help("File what's in the Inbox (G then I)")
-            .accessibilityLabel("\(count) in Inbox to file")
+            .accessibilityLabel("Inbox, \(NextInboxScreen.countText(count))")
             .accessibilityHint("Opens the Inbox")
             .padding(.top, 16)
         }

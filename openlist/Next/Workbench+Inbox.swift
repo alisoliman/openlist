@@ -46,16 +46,19 @@ extension Workbench {
         inboxKeyPress = NXInboxKeyPress(cap: cap)
     }
 
-    /// The open card numbers only the lists beside its suggestion.
+    /// A selection has no single suggested destination: number every list.
+    /// On a single capture Return already names the suggested list.
     func numberedDestinations(for task: Block, library: NextLibrary) -> [TaskList] {
-        let suggested = library.inboxSuggestion(for: task)?.listID
+        let suggested = selection.isEmpty ? library.inboxSuggestion(for: task)?.listID : nil
         return Array(library.destinations.filter { $0.id != suggested }.prefix(9))
     }
 
     /// The same number on the card and the keyboard files the same rows.
     func fileNumberedCapture(_ digit: Int, library: NextLibrary) {
         let captures = inboxCaptures(library).filter { inboxLeaving[$0.id] == nil }
-        guard !isFilingAllCaptures, let open = captures.first(where: { $0.id == focusID }) else { return }
+        guard !isFilingAllCaptures,
+              let open = captures.first(where: { $0.id == focusID }) ?? captures.first(where: { selection.contains($0.id) }) else { return }
+        focusID = open.id
         let lists = numberedDestinations(for: open, library: library)
         guard lists.indices.contains(digit - 1) else { return }
         let list = lists[digit - 1]
@@ -63,9 +66,9 @@ extension Workbench {
         if selection.isEmpty {
             fileCapture(open.id, into: list.id, when: nil, library: library)
         } else {
-            let ids = captures.map(\.id).filter(selection.contains)
+            let plan = captures.filter { selection.contains($0.id) }.map { NXFiling($0, into: list.id) }
+            let ids = plan.map(\.id)
             guard !ids.isEmpty else { return }
-            let plan = ids.map { NXFiling(id: $0, listID: list.id, when: nil) }
             let name = list.displayTitle
             let next = Self.neighbour(of: open.id, leaving: Set(ids), in: captures.map(\.id))
             withAnimation(NXMotion.state(style)) {
@@ -84,7 +87,16 @@ extension Workbench {
         }
     }
 
-    /// Files the capture where it's suggested (↵ and its ink button).
+    /// Return and the card's ink button act on the same captures.
+    func fileAsSuggested(_ id: UUID, library: NextLibrary) {
+        if selection.isEmpty {
+            fileCaptureAsSuggested(id, library: library)
+        } else {
+            fileAllCapturesAsSuggested(library: library, among: selection)
+        }
+    }
+
+    /// Files a single capture where it's suggested.
     func fileCaptureAsSuggested(_ id: UUID, library: NextLibrary) {
         guard let task = store.block(id: id), let suggestion = library.inboxSuggestion(for: task) else { return }
         fileCapture(id, into: suggestion.listID, when: suggestion.when, library: library)
@@ -95,9 +107,11 @@ extension Workbench {
     /// the selection as this one leaves toward its list.
     func fileCapture(_ id: UUID, into listID: UUID, when: TaskWhen?, library: NextLibrary) {
         guard inboxLeaving[id] == nil, !isFilingAllCaptures, let list = store.list(id: listID) else { return }
+        guard let task = store.block(id: id) else { return }
+        let entry = NXFiling(task, into: listID, when: when)
         let words = InboxSuggestion(listID: listID, listTitle: list.displayTitle, when: when).label()
         leave(id, as: .file, library: library) { workbench in
-            workbench.commitFiling([NXFiling(id: id, listID: listID, when: when)], trayText: { _ in "Filed to \(words)" })
+            workbench.commitFiling([entry], trayText: { _ in "Filed to \(words)" })
         }
     }
 
@@ -155,10 +169,11 @@ extension Workbench {
     /// "File all as suggested": every capture with a suggestion leaves for
     /// its list one after another, then all are filed as one step, which
     /// one Undo brings back. Keys and clicks on the Inbox wait for it.
-    func fileAllCapturesAsSuggested(library: NextLibrary) {
+    func fileAllCapturesAsSuggested(library: NextLibrary, among selectionIDs: Set<UUID>? = nil) {
         guard !isFilingAllCaptures, inboxLeaving.isEmpty else { return }
         let plan: [NXFiling] = inboxCaptures(library).compactMap { task in
-            library.inboxSuggestion(for: task).map { NXFiling(id: task.id, listID: $0.listID, when: $0.when) }
+            guard selectionIDs?.contains(task.id) != false else { return nil }
+            return library.inboxSuggestion(for: task).map { NXFiling(task, into: $0.listID, when: $0.when) }
         }
         guard !plan.isEmpty else { return }
         isFilingAllCaptures = true
@@ -181,6 +196,9 @@ extension Workbench {
                               trayText: { count in "Filed \(count) as suggested" })
             for entry in plan { self.inboxLeaving[entry.id] = nil }
             self.isFilingAllCaptures = false
+            if self.navigator.route == .inbox, self.focusID == nil {
+                self.focusID = self.visibleIDs.first { id in !plan.contains { $0.id == id } }
+            }
         }
     }
 
@@ -226,7 +244,6 @@ extension Workbench {
                               trayText: @escaping (Int) -> String) {
         document?.commitLine()
         let tasks = plan.compactMap { store.block(id: $0.id) }.filter(\.isTask)
-        guard !tasks.isEmpty else { return }
         let before = tasks.map(TaskFields.init)
         let origins = Dictionary(uniqueKeysWithValues: tasks.map { ($0.id, $0.listID) })
         let moves = UndoManager()
@@ -234,18 +251,28 @@ extension Workbench {
         moves.beginUndoGrouping()
         var moved: [NXFiling] = []
         for (listID, entries) in Dictionary(grouping: plan, by: \.listID) {
-            let ids = entries.map(\.id).filter { id in tasks.contains { $0.id == id && $0.listID != listID } }
+            // The exit animation left time for a completion, edit or filing elsewhere.
+            let ids = entries.compactMap { entry -> UUID? in
+                guard let task = store.block(id: entry.id), task.isTask, task.trashID == nil, !task.isCompleted,
+                      closing[entry.id] == nil, task.updatedAt == entry.updatedAt, task.listID != listID,
+                      store.list(id: task.listID)?.isSystemInbox == true else { return nil }
+                return entry.id
+            }
             guard !ids.isEmpty else { continue }
             do {
-                _ = try store.moveSelection(ids, to: listID, undoManager: moves)
-                moved += entries.filter { ids.contains($0.id) }
+                let roots = try store.moveSelection(ids, to: listID, undoManager: moves)
+                moved += entries.filter { roots.contains($0.id) }
             } catch {
                 if error is BulkActionError { store.refuse(error.localizedDescription) }
                 else { store.actionError = error.localizedDescription }
             }
         }
         moves.endUndoGrouping()
-        guard !moved.isEmpty else { return }
+        let skipped = plan.count - moved.count
+        guard !moved.isEmpty else {
+            if plan.count > 1 { showTray("Skipped \(skipped) captures", icon: "tray") }
+            return
+        }
         let planned = moved.filter { $0.when != nil }
         if !planned.isEmpty {
             store.batch {
@@ -277,7 +304,8 @@ extension Workbench {
             let again = Set(ids.filter { id in workbench.store.block(id: id).map { $0.listID == destinations[id] } == true })
             workbench.restore(after.filter { again.contains($0.id) }, over: fieldsBefore.filter { again.contains($0.id) })
         })
-        snap(name, icon: "tray.and.arrow.up", tone: .accent, ids: ids, trayText: trayText(ids.count), dwell: NXMotion.toastDwell)
+        let message = skipped == 0 ? trayText(ids.count) : "Filed \(ids.count), skipped \(skipped)"
+        snap(name, icon: "tray.and.arrow.up", tone: .accent, ids: ids, trayText: message, dwell: NXMotion.toastDwell)
         undoManager?.endUndoGrouping()
         for listID in Set(moved.map(\.listID)) { pulse(list: listID) }
     }
@@ -292,10 +320,18 @@ extension Workbench {
 }
 
 /// A capture to file: where, and for when.
-struct NXFiling: Equatable {
-    var id: UUID
-    var listID: UUID
-    var when: TaskWhen?
+private struct NXFiling {
+    let id: UUID
+    let updatedAt: Date
+    let listID: UUID
+    let when: TaskWhen?
+
+    init(_ task: Block, into listID: UUID, when: TaskWhen? = nil) {
+        id = task.id
+        updatedAt = task.updatedAt
+        self.listID = listID
+        self.when = when
+    }
 }
 
 extension Workbench {
