@@ -114,7 +114,7 @@ struct TaskPropertyChips: View {
     private func deadlineChip(_ deadline: Date) -> some View {
         let label = TaskDeadline.label(deadline, now: now, calendar: env.settings.calendar)
         return Button { open(.deadline) } label: {
-            OLWellChip(label, symbol: "flag", tint: OL.danger, symbolTint: OL.danger)
+            OLWellChip(label, tint: OL.danger) { EmptyView() }
         }
         .buttonStyle(OLPressStyle())
         .disabled(task.isCompleted)
@@ -180,7 +180,7 @@ struct TaskPropertyChips: View {
     private var flagChip: some View {
         Button { open(.labels) } label: {
             OLWellChip("Flagged") {
-                OLChipSymbol(name: "flag", tint: OL.danger)
+                OLChipSymbol(name: "flag")
                     .symbolEffect(.bounce, value: task.isFlagged)
             }
         }
@@ -216,7 +216,7 @@ struct TaskPropertyChips: View {
     private func addMenu(hasLabels: Bool) -> some View {
         Menu {
             if task.deadline == nil, !task.isCompleted {
-                Button("Deadline", systemImage: "flag") { open(.deadline) }
+                Button("Deadline") { open(.deadline) }
             }
             if task.recurrence == nil {
                 Button("Repeat", systemImage: "arrow.2.squarepath") { open(.repeats(.repeats)) }

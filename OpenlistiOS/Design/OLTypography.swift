@@ -11,7 +11,7 @@ enum OLFont {
     /// 17/22 medium: a back link, Cancel, Done (`.tlink`).
     static let link = Font.body.weight(.medium)
     static let linkStrong = Font.body.weight(.semibold)
-    /// 15/20 semibold: "Starred", "Schedule" (`.gh`).
+    /// 15/20 semibold: "Flagged", "Schedule" (`.gh`).
     static let groupHeader = Font.subheadline.weight(.semibold)
     /// 16/22: a row's title (`.tt`).
     static let rowTitle = Font.callout

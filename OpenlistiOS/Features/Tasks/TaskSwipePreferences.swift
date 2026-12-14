@@ -50,6 +50,19 @@ final class TaskSwipePreferences {
     /// "Date · Select": right, then left, as Settings' row says it.
     var summary: String { "\(right.title) · \(left.title)" }
 
+    var instructions: String {
+        Side.allCases.map { side in
+            let purpose = switch action(for: side) {
+            case .date: "change its date"
+            case .select: "select it"
+            case .complete: "complete it"
+            case .star: "flag or unflag it"
+            case .trash: "move it to Trash"
+            }
+            return "\(side.title) on a task to \(purpose)."
+        }.joined(separator: " ")
+    }
+
     /// Picking the other side's action exchanges the two, keeping them distinct.
     func set(_ action: TaskSwipeAction, for side: Side) {
         switch side {

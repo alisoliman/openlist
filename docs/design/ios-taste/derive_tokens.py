@@ -197,7 +197,10 @@ def derive():
     # A native switch's white knob on the ink's track: the ink in light;
     # in dark the near-white ink walked down until the knob reads at 3:1.
     # (from a neutral near-white, as walking the ink's faint blue would make it lilac).
-    fill("controlTint", INK, 0xF4F4F4, WHITE, GRAPHIC, GRAPHIC_IC, note="A switch's track under its white knob")
+    # Increased contrast raises the system off track to #8F8F94. Keep
+    # the on track distinct from it as well as from the white knob.
+    put("controlTint", INK, readable(0xF4F4F4, True, [WHITE], GRAPHIC), INK, 0x38383C,
+        note="A switch's track under its white knob")
     put("starText", *ink, note="The ink: the flag's words")
     put("highlight", *ink, note="A badge: the ink")
     put("onHighlight", WHITE, INK, note="On a badge")

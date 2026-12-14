@@ -5,9 +5,7 @@
 
 import SwiftUI
 
-/// Flag and labels (`PhoneLabels`): the Flagged switch, on a red wash while
-/// the task is flagged and a neutral well when not (the system switch, red
-/// when on), every label as a chip, the task's own in
+/// Flag and labels: the Flagged switch, every label as a chip, the task's own in
 /// ink with a ✓, and New label to name one more. Each change is one step
 /// with Undo in the tray; a name typed and not yet added is added as the
 /// sheet goes, however it goes.
@@ -51,9 +49,6 @@ struct FlagLabelsSheet: View {
         .onDisappear(perform: addNew)
     }
 
-    /// The flag: its glyph, "Flagged" and the system switch, red when on,
-    /// the whole row on the deadline red's wash while flagged and a neutral
-    /// well when not; the two cross-fade. The flag bounces as it turns on.
     /// The row is the one thing to tap: the switch only shows it.
     private func flagRow(flagged: Bool) -> some View {
         let binding = Binding(get: { task.isFlagged }, set: { env.actions.setFlagged($0, for: [task]) })
@@ -61,24 +56,21 @@ struct FlagLabelsSheet: View {
             HStack(spacing: 12) {
                 Image(systemName: "flag")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(flagged ? OL.danger : OL.icon)
+                    .foregroundStyle(flagged ? OL.ink : OL.icon)
                     .symbolEffect(.bounce, value: flagged)
                     .frame(width: 22)
                 Text("Flagged")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(OL.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Toggle("Flagged", isOn: binding)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .tint(OL.danger)
+                OLSwitch("Flagged", isOn: binding)
                     // Drawn, not tapped: a tap anywhere on the row is the row's.
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
             .frame(minHeight: 56)
-            .background(flagged ? OL.Tint.dangerWash.color : OL.sunken, in: .rect(cornerRadius: 18, style: .continuous))
+            .background(flagged ? OL.Tint.wellStrong.color : OL.sunken, in: .rect(cornerRadius: 18, style: .continuous))
             .animation(style.fading(OLStyle.snappy), value: flagged)
             .contentShape(.rect(cornerRadius: 18))
         }
@@ -88,7 +80,6 @@ struct FlagLabelsSheet: View {
         .accessibilityValue(flagged ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
         .accessibilityIdentifier("labels.flagged")
-        .olHaptic(.selection, trigger: flagged)
     }
 
     /// A label's chip: the task's own in ink with a ✓, the others on a well.

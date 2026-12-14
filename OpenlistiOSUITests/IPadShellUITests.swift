@@ -299,8 +299,8 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertGreaterThan(plus.frame.minY, app.frame.height * 0.8, "The + is at the bottom")
     }
 
-    /// The hardware keyboard: ⌘2 and ⌘3 go to Calendar and Lists in the
-    /// sidebar's order and ⌘1 back to Today; the arrow keys put the well on
+    /// The hardware keyboard: the Mac's place keys and Find alias.
+    /// The arrow keys put the well on
     /// a row and Space completes it, ahead of the page's own scrolling.
     /// (Return, D and ⌘⌫ can't be typed here: the simulator hands them to
     /// text input only.)
@@ -316,8 +316,12 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.calendar")
         XCTAssertTrue(sidebar("calendar", in: app).isSelected)
         app.typeKey("3", modifierFlags: .command)
+        app.waitForScreen("screen.inbox")
+        app.typeKey("4", modifierFlags: .command)
         app.waitForScreen("screen.lists")
         XCTAssertTrue(sidebar("lists", in: app).isSelected)
+        app.typeKey("k", modifierFlags: .command)
+        app.waitForScreen("screen.find")
         app.typeKey("1", modifierFlags: .command)
         app.waitForScreen("screen.today")
 
@@ -510,7 +514,14 @@ final class IPadShellUITests: XCTestCase {
         // A row picked, the bar acts on it.
         app.buttons["Close out Q2 retro actions"].tap()
         XCTAssertTrue(app.staticTexts["1 selected"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["select.Flag"].isEnabled)
+        let flag = app.buttons["select.Flag"]
+        XCTAssertTrue(flag.isEnabled && flag.isHittable)
+        app.buttons["select.Move to list"].tap()
+        let cancel = app.buttons["listPicker.cancel"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        app.searchFields.firstMatch.tap()
+        cancel.tap()
+        XCTAssertTrue(flag.wait(for: \.isHittable, toEqual: true, timeout: 5))
         app.buttons["select.done"].firstMatch.tap()
         XCTAssertTrue(bar.waitForNonExistence(timeout: 5))
         XCTAssertTrue(plus.waitForExistence(timeout: 5), "The + is back as the selection ends")

@@ -496,9 +496,9 @@ final class PhoneNavigator {
     }
 
     /// Opens the date sheet on `ids`, unless something is presented.
-    func openDateSheet(_ ids: [UUID], fromSelection: Bool = false) {
+    func openDateSheet(_ ids: [UUID], fromSelection: Bool = false, picksDeadline: Bool = false) {
         guard !ids.isEmpty, !presents else { return }
-        dateSheet = DateSheetRequest(ids: ids, fromSelection: fromSelection)
+        dateSheet = DateSheetRequest(ids: ids, fromSelection: fromSelection, picksDeadline: picksDeadline)
     }
 
     /// Something is presented: from the root, a sheet, a cover, the date

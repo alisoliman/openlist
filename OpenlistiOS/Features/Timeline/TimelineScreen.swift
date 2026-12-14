@@ -154,7 +154,7 @@ private struct TimelinePage: View {
     private func fitButton(_ tasks: [Block]) -> some View {
         let count = tasks.count
         return Button("Fit into calendar") { env.actions.fit(tasks) }
-            .buttonStyle(.ol(.neutral, size: .small))
+            .buttonStyle(.olPill(.well))
             .accessibilityHint(count == 1 ? "Finds the task to plan a free slot today"
                                : "Finds each of the \(count) tasks to plan a free slot today")
             .accessibilityIdentifier("timeline.toPlan")
@@ -832,7 +832,8 @@ struct TimelineSchedule {
                 : item.isCurrent(at: now) ? .now : schedule.next?.id == item.id ? .next : .none
             if let meeting = item.meeting {
                 items.append(OLTimelineItem(id: "event-\(meeting.id)", kind: .event, title: item.title, start: start, end: end,
-                                            emphasis: emphasis, isPast: item.end <= now, location: meeting.place,
+                                            emphasis: emphasis, calendarColor: OLColorPair.color(meeting.colorHex ?? 0xF07A3A),
+                                            isPast: item.end <= now, location: meeting.place,
                                             calendarTitle: meeting.calendarTitle))
                 continue
             }
@@ -857,15 +858,13 @@ struct TimelineSchedule {
                 && task?.occurrenceID == block.occurrenceID
             items.append(OLTimelineItem(id: block.id, kind: kind, title: item.title, start: start, end: end,
                                         detail: detail, taskID: block.taskID, placementID: block.placementID,
-                                        movable: movable, emphasis: emphasis,
-                                        listColor: task.flatMap { library.list($0.listID) }?.accent.color))
+                                        movable: movable, emphasis: emphasis))
         }
         // Due at a time that day, with no slot of its own.
         for task in library.open where task.includesTime && !slotted.contains(task.id) {
             guard let due = task.dueDate, span.contains(due), !env.actions.isClosing(task.id) else { continue }
             items.append(OLTimelineItem(id: "due-\(task.id)", kind: .due, title: task.displayTitle, start: due, end: due,
-                                        taskID: task.id, movable: task.id != work.task?.id,
-                                        listColor: library.list(task.listID)?.accent.color))
+                                        taskID: task.id, movable: task.id != work.task?.id))
             slotted.insert(task.id)
         }
         items.sort { $0.start < $1.start }

@@ -475,6 +475,7 @@ final class ScreensUITests: XCTestCase {
                                                  object: app.buttons["triage.day"])
         XCTAssertEqual(XCTWaiter().wait(for: [tomorrow], timeout: 5), .completed)
         XCTAssertEqual(title.label, "Return the library books", "Changing doesn't deal the next card")
+        XCTAssertFalse(app.buttons["triage.fileAll"].exists, "File commits the edited day")
         snap(app, "triage-picked")
         app.buttons["triage.next"].tap()
         let moved = app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
@@ -805,7 +806,7 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Reply to Kasuga about the tatami room"].exists)
         app.buttons["find.filter.done"].tap()
         XCTAssertTrue(results(beginningWith: "4 tasks", in: app).waitForExistence(timeout: 5))
-        app.buttons["find.filter.starred"].tap()
+        app.buttons["find.filter.flagged"].tap()
         XCTAssertTrue(results(beginningWith: "1 task", in: app).waitForExistence(timeout: 5))
     }
 

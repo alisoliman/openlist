@@ -184,6 +184,18 @@ struct ReviewFollowUpTests {
         return library.inboxQueue(triage: phone.env.triage, closing: [], now: phone.env.now)
     }
 
+    @Test func fileAllNeedsDestinationsAndAnUneditedCard() throws {
+        let phone = try TestPhone(seeded: true)
+        let queue = inboxQueue(phone)
+        let lists = phone.store.allLists()
+        let library = NextLibrary(lists: lists, sections: [], labels: [], tasks: queue)
+        let onlyInbox = NextLibrary(lists: lists.filter(\.isSystemInbox), sections: [], labels: [], tasks: queue)
+        #expect(FilingScreen.canFileAll(queue, draft: TriageDraft(), library: library))
+        #expect(!FilingScreen.canFileAll(queue, draft: TriageDraft(), library: onlyInbox))
+        #expect(!FilingScreen.canFileAll(queue, draft: TriageDraft(when: .someday), library: library))
+        #expect(!FilingScreen.canFileAll(queue, draft: TriageDraft(listID: UUID()), library: library))
+    }
+
     @Test func fileAllIsOneStepTheAppsUndoTakesBack() async throws {
         let phone = try TestPhone(seeded: true)
         let session = phone.env.triage
@@ -195,7 +207,7 @@ struct ReviewFollowUpTests {
         _ = try phone.store.moveSelection([first.id], to: first.suggestion.listID)
         session.finish(first.id)
         let changes = PhoneActions.partsUndoManager()
-        let filed = await FilingScreen.file(plans, env: phone.env, changes: changes) { part in part() }
+        let filed = await FilingScreen.file(plans, env: phone.env, changes: changes) { part in part() }.filed
         #expect(filed.count == plans.count)
         phone.env.actions.reportParts("Filed \(filed.count) as suggested", changes: changes) { session.undeal(filed) }
         #expect(session.reviewed(queue: inboxQueue(phone)) == filed.count + 1)
@@ -217,7 +229,7 @@ struct ReviewFollowUpTests {
                 withUnsafeCurrentTask { $0?.cancel() }
             }
         }
-        #expect(await filing.value.count == 1)
+        #expect(await filing.value.filed.count == 1)
     }
 
     @Test func fileAllDatesOnlyWhatItMoved() async throws {
@@ -227,8 +239,11 @@ struct ReviewFollowUpTests {
         let due = task.dueDate
         // A list that isn't there any more: nothing moves, so nothing is dated.
         let gone = InboxSuggestion(listID: UUID(), listTitle: "Gone", when: .day(day(3, phone)))
-        let filed = await FilingScreen.file([(first.id, gone)], env: phone.env, changes: PhoneActions.partsUndoManager()) { $0() }
-        #expect(filed.isEmpty)
+        let next = try #require(plans(phone).dropFirst().first)
+        let changes = PhoneActions.partsUndoManager()
+        let result = await FilingScreen.file([(first.id, gone), next], env: phone.env, changes: changes) { $0() }
+        #expect(result.filed == [next.id])
+        #expect(result.message == "Filed 1, skipped 1")
         #expect(task.dueDate == due)
     }
 

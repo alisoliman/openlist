@@ -157,8 +157,8 @@ struct OLTimelineItem: Identifiable, Equatable {
     /// It can be dragged, or moved by a quarter hour, to another time.
     var movable = false
     var emphasis: Emphasis = .none
-    /// The task's list colour, which its checkbox wears.
-    var listColor: Color?
+    /// A meeting keeps the calendar's stripe at every text size.
+    var calendarColor: Color = OL.info
     /// Over: a meeting gone by is drawn lighter.
     var isPast = false
     /// A meeting's place and calendar, for its details.
@@ -222,7 +222,6 @@ struct OLTimelineGrid: View {
 struct OLSessionLook {
     let kind: OLTimelineItem.Kind
     var emphasis: OLTimelineItem.Emphasis = .none
-    var listColor: Color?
     /// Dark mode, where work under way is raised rather than inverted.
     var isDark = false
 
@@ -250,7 +249,7 @@ struct OLSessionLook {
     /// The 3 pt ink rule down the leading edge of work under way in dark.
     var rule: Color? { working && isDark ? OL.ink : nil }
     /// The checkbox's ring while the task is open.
-    var circle: Color { inverted ? OL.onAccent : working ? OL.ink : listColor ?? OL.muted }
+    var circle: Color { inverted ? OL.onAccent : working ? OL.ink : OL.lineStrong }
     /// The time and note under the title.
     var detail: Color { inverted ? OL.onAccent.opacity(0.8) : working ? OL.ink : OL.muted }
     /// The dashes around a slot gone by.
@@ -314,7 +313,7 @@ struct OLTimelineBlock: View {
     // MARK: Session
 
     private var session: some View {
-        let look = OLSessionLook(kind: item.kind, emphasis: item.emphasis, listColor: item.listColor,
+        let look = OLSessionLook(kind: item.kind, emphasis: item.emphasis,
                                  isDark: colorScheme == .dark)
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         let missed = item.kind == .missed
@@ -403,7 +402,7 @@ struct OLTimelineBlock: View {
             .fixedSize(horizontal: fixed, vertical: false)
     }
 
-    /// The task's checkbox in its list's colour, ticked green once done. A
+    /// The task's neutral checkbox, filled once done. A
     /// tap on it, and a little around it, ticks the task; a block with room
     /// for more gives it a whole 44 pt square (`checkTarget`).
     @ViewBuilder private func checkbox(_ look: OLSessionLook) -> some View {
@@ -543,7 +542,7 @@ struct OLTimelineGhost: View {
     }
 }
 
-/// The red now-line: 2 pt from the gutter's edge (52 pt at the default text
+/// The ink now-line: 2 pt from the gutter's edge (52 pt at the default text
 /// size), with an 8 pt dot on its start.
 struct OLNowLine: View {
     let now: Date
@@ -717,19 +716,15 @@ struct OLTimeline: View {
         }
     }
 
-    /// Each block's top, height and lane among those it overlaps, as the
-    /// Mac's calendar arranges them (`CalendarOverlapLayout`): a run of blocks
-    /// that touch shares the width, each in the first lane free, a meeting
-    /// first at the same time. Each claims its whole drawn box, so a short
-    /// block's one line is never drawn over by the next.
+    /// Lanes follow real intervals. Only a point in time needs its drawn
+    /// height to keep coincident tasks from covering one another.
     static func frames(_ items: [OLTimelineItem], top: (Date) -> CGFloat, minimum: CGFloat) -> [String: OLTimelineFrame] {
         let laid = items.map { item -> CalendarOverlapLayout.Item in
             let y = top(item.start)
-            let length: CGFloat = item.kind == .due ? 0 : top(item.end) - y
-            let height = max(minimum, length)
-            // Half a point short, so blocks that only touch don't share.
+            let end = top(item.end)
+            let height = max(minimum, end - y)
             return CalendarOverlapLayout.Item(id: item.id, top: Double(y), height: Double(height),
-                                              end: Double(y + height - 0.5), isEvent: item.kind == .event)
+                                              end: end > y ? Double(end) : nil, isEvent: item.kind == .event)
         }
         return Dictionary(CalendarOverlapLayout.arrange(laid).map {
             ($0.id, OLTimelineFrame(id: $0.id, top: CGFloat($0.top), height: CGFloat($0.height), index: $0.lane,

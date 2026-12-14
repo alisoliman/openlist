@@ -211,7 +211,7 @@ struct ScreenLogicTests {
         #expect(try trailing("Ask Mika to water the planters", .today)?.text == nil)
         #expect(try trailing("Ask Mika to water the planters", .list)?.text == "Today")
         // A deadline is the value, ahead of the flag, which the row marks itself.
-        #expect(try trailing("Book the ryokan", .list)?.symbol == "flag")
+        #expect(try trailing("Book the ryokan", .list)?.symbol == nil)
         // Red whatever its day: every deadline is (MacList's "Due Mon").
         #expect(try trailing("Book the ryokan", .list)?.tone == .deadline)
         #expect(try trailing("Renew passports", .list)?.text == "Sat")
@@ -250,13 +250,13 @@ struct ScreenLogicTests {
         #expect(drawn["Draft Q3 OKRs"]?.kind == .working)
         #expect(drawn["Draft Q3 OKRs"]?.detail == "Now · 50 min left")
         #expect(drawn["Draft Q3 OKRs"]?.emphasis == .now)
-        // What comes next is a step heavier; the rest are plain cards in their lists' colours.
+        // What comes next is a step heavier; the rest are plain cards.
         #expect(drawn["Write interview feedback for Priya"]?.kind == .planned)
         #expect(drawn["Write interview feedback for Priya"]?.emphasis == .next)
-        #expect(drawn["Write interview feedback for Priya"]?.listColor == ListAccent.pink.color)
         #expect(drawn["Update the design role scorecard"]?.emphasis == OLTimelineItem.Emphasis.none)
         #expect(drawn["Order new water filters"]?.movable == true)
         #expect(drawn["Design sync"]?.kind == .event)
+        #expect(drawn["Design sync"]?.calendarColor == OLColorPair.color(0xF07A3A))
         #expect(drawn["Design sync"]?.location == "Studio, 3rd floor" && drawn["Design sync"]?.isPast == false)
         #expect(drawn["Team standup"]?.kind == .event && drawn["Team standup"]?.isPast == true)
         #expect(drawn["Pay the ryokan deposit"]?.kind == .due)
@@ -655,20 +655,19 @@ struct ScreenLogicTests {
         let now = phone.env.now, calendar = phone.env.settings.calendar
         let tour = try #require(phone.task("Reserve the Nishiki market tour"))
         let due = try #require(PhoneTaskRow.trailing(for: tour, context: .today, now: now, calendar: calendar))
-        #expect(due.symbol == "flag" && due.tone == .deadline && due.text == "Today")
-        #expect(due.accessibilityLabel == "Deadline Today")
+        #expect(due.symbol == nil && due.tone == .deadline && due.text == "Due today")
         tour.deadline = calendar.date(byAdding: .day, value: 3, to: calendar.startOfDay(for: now))
         let ahead = try #require(PhoneTaskRow.trailing(for: tour, context: .list, now: now, calendar: calendar))
-        #expect(ahead.symbol == "flag" && ahead.tone == .deadline, "Red before its day too")
+        #expect(ahead.symbol == nil && ahead.tone == .deadline && ahead.text == "Due Sat", "Red before its day too")
         // Ticked, it's no longer a deadline to meet.
-        #expect(PhoneTaskRow.trailing(for: tour, closing: true, context: .list, now: now, calendar: calendar)?.symbol != "flag")
+        #expect(PhoneTaskRow.trailing(for: tour, closing: true, context: .list, now: now, calendar: calendar)?.tone != .deadline)
 
         let task = try #require(phone.task("Start Piranesi"))
         phone.env.actions.setFlagged(true, for: [task])
-        #expect(OLTaskChipRow<EmptyView>.showsFlag(state: .open, starred: task.isFlagged, priority: .none, trailing: nil))
-        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .done, starred: task.isFlagged, priority: .none, trailing: nil))
+        #expect(OLTaskChipRow<EmptyView>.showsFlag(state: .open, flagged: task.isFlagged))
+        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .done, flagged: task.isFlagged))
         phone.env.actions.setFlagged(false, for: [task])
-        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .open, starred: task.isFlagged, priority: .none, trailing: nil))
+        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .open, flagged: task.isFlagged))
     }
 
     /// A tick dwells for the undo window, drawn done where it was, its
@@ -945,6 +944,11 @@ struct ScreenLogicTests {
         #expect(frames["c"]?.index == 0 && frames["c"]?.count == 2, "C takes A's column once A has ended")
         #expect(frames["d"]?.index == 0 && frames["d"]?.count == 1)
         #expect(frames["b"]?.height == 66)
+
+        let short = OLTimelineItem(id: "short", kind: .event, title: "Standup", start: at(16.75), end: at(17))
+        let touching = OLTimeline.frames([short, items[3]], top: { CGFloat($0.timeIntervalSince(base) / 3600) * 44 }, minimum: 28)
+        #expect(touching["short"]?.height == 28)
+        #expect(touching["d"]?.count == 1, "The meeting ends as D starts, even though its drawing is taller")
     }
 
     /// Dropping a planned task moves its slot there, pinned, for its

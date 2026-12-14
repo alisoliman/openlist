@@ -207,7 +207,7 @@ private struct InboxRow: View {
         let select = { if selectable { selection.toggle(task.id) } }
         OLTaskChipRow(title: task.displayTitle,
                       state: PhoneTaskRow.check(for: task, closing: closing, now: now, calendar: env.settings.calendar),
-                      starred: task.isFlagged && !task.isCompleted,
+                      flagged: task.isFlagged,
                       depth: depth, subtitle: details.subtitle, trailing: details.trailing,
                       onToggle: selecting ? select : { if env.navigator.lift == nil { env.actions.tick(task) } },
                       onOpen: selecting ? select : {
@@ -219,6 +219,7 @@ private struct InboxRow: View {
                                                                             closing: closing, style: .chip),
                       dwell: closing ? env.actions.dwells[task.id] : nil,
                       selectionMark: selectable ? picked : nil)
+            .environment(\.olRowSelected, picked)
             .phoneRowSelection(task.id, picked: picked)
             .phoneTaskLift(task)
             // The iPad's drag and menu inside the swipe, so a held row lifts
@@ -235,10 +236,12 @@ private struct InboxRow: View {
             let completion = PhoneTaskRow.trailing(for: task, closing: closing, context: .list, now: now, calendar: calendar)
             return (nil, completion ?? .text("Done", tone: .done))
         }
+        let deadline = closing ? nil : task.deadline.map { OLTrailing.deadline(TaskDeadline.label($0, now: now, calendar: calendar)) }
         if let until = task.deferredUntil, InboxPolicy.isSnoozed(task, now: now, calendar: calendar) {
             let day = CompactText.day(until, now: now, calendar: calendar)
-            return ("Snoozed until \(day)", nil)
+            return ("Snoozed until \(day)", deadline)
         }
+        if let deadline { return (nil, deadline) }
         if let due = CompactText.due(task.dueDate, includesTime: task.includesTime, now: now, calendar: calendar) {
             return (nil, .due(PhoneTaskRow.withTime(due, of: task, now: now, calendar: calendar),
                               hasTime: task.includesTime && due.tone != .late))

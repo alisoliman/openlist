@@ -98,6 +98,19 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertTrue(app.screen("dateSheet").waitForNonExistence(timeout: 5))
         let toast = app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Due '")).firstMatch
         XCTAssertTrue(toast.waitForExistence(timeout: 5))
+
+        // The row now shows the deadline. Tapping it edits only that day.
+        XCTAssertEqual(due.label, "Deadline")
+        due.tap()
+        expect(deadline, selected: true)
+        XCTAssertEqual(app.staticTexts["dateSheet.current"].label, "Sat 26")
+        app.buttons["dateSheet.today"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Due today"].waitForExistence(timeout: 5))
+        app.buttons["tray.action"].tap()
+        due.tap()
+        expect(deadline, selected: true)
+        expect(app.buttons["dateSheet.day.5"], selected: true)
+        XCTAssertEqual(app.staticTexts["dateSheet.current"].label, "Sat 26")
     }
 
     /// Tonight dates a task this evening, from the row's long-press menu,

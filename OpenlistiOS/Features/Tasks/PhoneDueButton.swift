@@ -5,8 +5,7 @@
 
 import SwiftUI
 
-/// A row's date as a button: it opens the date sheet (`PhoneSwipeDate`),
-/// as swiping the row right does. Its label rolls when the date changes.
+/// A row's date opens the sheet on the date it shows.
 struct PhoneDueButton: View {
     /// How the button draws the date: the trailing words of an `OLTaskRow`,
     /// or the value of an `OLTaskChipRow`.
@@ -19,10 +18,12 @@ struct PhoneDueButton: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var olStyle
 
+    private var deadline: Bool { trailing.tone == .deadline }
+
     var body: some View {
         Button {
             guard env.navigator.lift == nil else { return }
-            env.navigator.openDateSheet([task.id])
+            env.navigator.openDateSheet([task.id], picksDeadline: deadline)
         } label: {
             switch style {
             case .text:
@@ -44,16 +45,16 @@ struct PhoneDueButton: View {
             }
         }
         .buttonStyle(OLRowPressStyle())
-        .accessibilityLabel(trailing.symbol == "flag" ? "Deadline" : "Date")
+        .accessibilityLabel(deadline ? "Deadline" : "Date")
         .accessibilityValue(trailing.accessibilityLabel ?? trailing.text ?? "")
-        .accessibilityHint("Changes when \(task.displayTitle) is planned")
+        .accessibilityHint(deadline ? "Changes the deadline for \(task.displayTitle)" : "Changes when \(task.displayTitle) is planned")
         .accessibilityIdentifier("task.due.\(task.displayTitle)")
     }
 
     /// The value, its words rolling to a new date.
     private var value: some View {
         OLTrailingView(trailing)
-            .contentTransition(.numericText())
+            .contentTransition(olStyle.reduceMotion ? .opacity : .numericText())
             .animation(olStyle.fading(OLStyle.snappy), value: trailing)
     }
 }

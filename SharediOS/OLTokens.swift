@@ -217,7 +217,7 @@ nonisolated enum OL {
         /// The ink: selected symbols and progress
         static let star = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
         /// A switch's track under its white knob
-        static let controlTint = OLColorPair(light: 0x111214, dark: 0x949494, increasedLight: 0x111214, increasedDark: 0x757575)
+        static let controlTint = OLColorPair(light: 0x111214, dark: 0x949494, increasedLight: 0x111214, increasedDark: 0x38383C)
         /// The ink: the flag's words
         static let starText = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
         /// A badge: the ink
