@@ -153,6 +153,8 @@ private struct NXInboxHeader: View {
                     .transition(.opacity)
                 }
                 NXNewTaskButton()
+                // A list's controls; its ⋯ has what the Inbox can do (`NXListMenu`).
+                if let inbox = library.inbox { NXListPageControls(list: inbox) }
             }
             .animation(NXMotion.state(style), value: count > 0)
             Text(NextInboxScreen.countText(count, meetings: meetings))

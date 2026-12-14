@@ -3,8 +3,8 @@
 //  openlist
 //
 //  A list as the 2030 artboard MacList draws it: its ring and 40pt title
-//  with the + (⌘N) at its right (MacNewTask; share, copy link and ⋯ are
-//  the List menu's), the summary under them; rows of 40pt with the open
+//  with the + (⌘N) at its right (MacNewTask), then share, copy link and
+//  ⋯, the list's menu; the summary under them; rows of 40pt with the open
 //  ring and a secondary day at their end, Change date, Flag and More under the
 //  pointer; the open task as a raised white card with its day and red
 //  deadline chips, note and steps; archived lists folded at the end and
@@ -69,11 +69,11 @@ struct NXListPageHeader: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityAction(named: "Rename") { if !list.isSystemInbox { renaming = true } }
             }
-            // New task (⌘N), on the title's line at the right (MacNewTask).
-            if !list.isEffectivelyArchived {
-                Spacer(minLength: 12)
-                NXNewTaskButton()
-            }
+            Spacer(minLength: 12)
+            // New task (⌘N), on the title's line at the right (MacNewTask),
+            // then MacList's share, link and ⋯.
+            if !list.isEffectivelyArchived { NXNewTaskButton() }
+            NXListPageControls(list: list)
         }
         .padding(.bottom, NextInboxScreen.titleOffset)
     }
@@ -83,6 +83,44 @@ struct NXListPageHeader: View {
         renaming = false
         let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty, name != list.title { env.workbench.renameList(list.id, to: name) }
+    }
+}
+
+/// MacList's controls after the +: Share, Copy Link and the list's ⋯, its
+/// own menu (`NXListMenu`), which leaves out what a list like the Inbox
+/// can't do. Glass, as the artboard floats them.
+struct NXListPageControls: View {
+    @Environment(AppEnvironment.self) private var env
+    let list: TaskList
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button { NXListShare.share(list, store: env.store) } label: {
+                Image(systemName: "square.and.arrow.up").font(.system(size: NXGlyph.row, weight: .medium))
+            }
+            .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
+            .help("Share…")
+            .accessibilityLabel("Share")
+            Button { env.copyLink(to: .list(list.id)) } label: {
+                Image(systemName: "link").font(.system(size: NXGlyph.row, weight: .medium))
+            }
+            .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
+            .help("Copy Link")
+            .accessibilityLabel("Copy link")
+            Menu {
+                NXListMenu(list: list, surface: .page)
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: NXGlyph.row, weight: .medium))
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
+            .fixedSize()
+            .help("List options")
+            .accessibilityLabel("List options")
+        }
+        .padding(3)
+        .nxGlass(radius: 13)
     }
 }
 
