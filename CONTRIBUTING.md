@@ -466,6 +466,12 @@ run `--check` with the same version and build. It fetches main and verifies
 the previously validated IPA's SHA-256. A changed tree requires preparing
 the new source. A merge with identical files can reuse the candidate.
 
+If export reports a cloud signing permission error for the team key, sign
+in to Xcode with an account authorized to sign for the Openlist team. Rerun
+the preparation command with `--xcode-export`. This reuses the verified archive
+and uses the Xcode account for export only. The team key still handles Apple
+validation. Run the usual `--check` before upload.
+
 Preparation performs no upload or App Store changes. Check for an existing
 upload of that build before starting another transfer. Verify processing and
 TestFlight access in App Store Connect separately from the review submission

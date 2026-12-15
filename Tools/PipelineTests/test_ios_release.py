@@ -39,6 +39,7 @@ class IOSReleaseTests(unittest.TestCase):
         self.git("add", "openlist.xcodeproj")
         self.commit()
         self.calls = []
+        self.commands = []
         self.tool.run = self.fake_apple
         self.tool.signed_entitlements = self.fake_entitlements
         self.invalid = {}
@@ -67,6 +68,7 @@ class IOSReleaseTests(unittest.TestCase):
 
     def fake_apple(self, folder, stage, command, **env):
         self.calls.append(stage)
+        self.commands.append(command)
         if stage == "archive":
             self.assertEqual(command[command.index("-project") + 1].read_text(), "committed")
             archive = command[command.index("-archivePath") + 1]
@@ -123,6 +125,22 @@ class IOSReleaseTests(unittest.TestCase):
             package.writestr("changed", b"after validation")
         with self.assertRaisesRegex(SystemExit, "Refusing reuse"):
             self.run_tool("--check")
+
+    def test_xcode_export_resumes_without_changing_archive_or_validation_auth(self):
+        self.interrupt = "export"
+        with self.assertRaisesRegex(SystemExit, "interrupted"):
+            self.run_tool()
+        self.interrupt = None
+        self.run_tool("--xcode-export")
+        self.run_tool("--check")
+        self.assertEqual(self.calls, ["archive", "export", "export", "validate"])
+        archive, key_export, xcode_export, validate = self.commands
+        for command in (archive, key_export):
+            self.assertIn("-authenticationKeyPath", command)
+        self.assertIn("-allowProvisioningUpdates", xcode_export)
+        self.assertFalse(any(str(x).startswith("-authenticationKey") for x in xcode_export))
+        self.assertIn("--api-key", validate)
+        self.assertIn("--api-issuer", validate)
 
     def test_prebuild_reused_only_for_identical_merged_tree(self):
         self.run_tool("--candidate", self.git("rev-parse", "HEAD"))

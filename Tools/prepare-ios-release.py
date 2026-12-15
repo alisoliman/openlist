@@ -90,7 +90,7 @@ def verify_ipa(ipa, version, build):
                 raise SystemExit(f"Invalid signed entitlements in {folder}")
 
 
-def prepare(folder, candidate, commit, check_only):
+def prepare(folder, candidate, commit, check_only, xcode_export=False):
     archive = folder / "Openlist.xcarchive"
     ipa = folder / "export/OpenlistiOS.ipa"
     receipt = folder / "validated.json"
@@ -143,8 +143,11 @@ def prepare(folder, candidate, commit, check_only):
                 ipa.parent.rename(backup / "export")
             options = folder / "ExportOptions.plist"
             options.write_bytes(plistlib.dumps(EXPORT))
+            # A team key may permit archiving and validation but lack cloud
+            # distribution signing. Only change credentials on explicit request.
+            export_auth = ["-allowProvisioningUpdates"] if xcode_export else auth
             run(folder, "export", ["xcodebuild", "-exportArchive", "-archivePath", archive,
-                                   "-exportOptionsPlist", options, "-exportPath", tmp / "export", *auth])
+                                   "-exportOptionsPlist", options, "-exportPath", tmp / "export", *export_auth])
             staged_ipa = tmp / "export" / ipa.name
             verify_ipa(staged_ipa, candidate["version"], candidate["build"])
             sha = digest(staged_ipa)
@@ -168,6 +171,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version")
     parser.add_argument("build")
+    parser.add_argument("--xcode-export", action="store_true",
+                        help="Use Xcode's signed-in account for export only, keeping the team key for archive and validation")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--candidate", help="Prebuild a reviewed local commit SHA before merge")
     mode.add_argument("--check", action="store_true", help="Verify current main and IPA only")
@@ -188,7 +193,8 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise SystemExit(f"Another process is preparing {folder}")
-        ipa, sha = prepare(folder, dict(version=args.version, build=args.build, tree=tree), commit, args.check)
+        ipa, sha = prepare(folder, dict(version=args.version, build=args.build, tree=tree), commit, args.check,
+                           xcode_export=args.xcode_export)
     if args.candidate:
         print("Candidate only. Run --check against main after merge.")
     elif not args.check and git("rev-parse", latest_main() + "^{tree}") != tree:
