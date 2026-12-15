@@ -3,6 +3,8 @@
 
     ci-scope.py <base> <head>      the files changed between two commits
     ci-scope.py --files <path>...  the given paths, to try the rules out
+    ci-scope.py --main <base> <head>  omit verified PR jobs on a main push
+    ci-scope.py --release <base> <head>  all remaining Mac regression suites
 
 Prints GitHub step outputs, then why:
   check     full, ios or none: the check job, all it can do or only suites
@@ -36,8 +38,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 DOCS = re.compile(r'(^|/)[^/]+\.md$|^docs/|^LICENSE$|^\.gitignore$')
+PIPELINE_TESTS = re.compile(r'^Tools/PipelineTests/')
 # CI's own definition: every job, every suite.
-CI = re.compile(r'^(\.github/workflows/ci\.yml|Tools/ci-scope\.py|Tools/check\.sh)$')
+CI = re.compile(r'^(\.github/workflows/ci\.yml|Tools/(ci-scope\.py|ci_reuse\.py|check\.sh|run-check-suites\.py))$')
 SHARED = re.compile(r'^(openlist\.xcodeproj/|Package\.(swift|resolved)$|Config/|Shared/|Tools/iOS/'
                     r'|Tools/ios-sources\.py$|Tools/add-ios-targets\.py$)')
 IOS_APP = re.compile(r'^(OpenlistiOS|OpenlistiOSWidget|OpenlistiOSShare|SharediOS)/')
@@ -163,7 +166,7 @@ def scope(files):
     parts = set()
     reasons = []
     for path in files:
-        if DOCS.search(path):
+        if DOCS.search(path) or PIPELINE_TESTS.search(path):
             continue
         if CI.search(path) or SHARED.search(path) or any(names(s, path) for s in shared):
             mac.append(path)
@@ -177,7 +180,7 @@ def scope(files):
         elif UNIT_TESTS.search(path):
             parts.add(1)
             reasons.append(f'{path}: iOS unit tests')
-        elif path.startswith('OpenlistiOSUITests/') or path == 'Tools/run-ios-checks.sh':
+        elif path.startswith('OpenlistiOSUITests/') or path in ('Tools/run-ios-checks.sh', 'Tools/ios-test-focus.py'):
             part = ui_test_part(path)
             parts |= {part} if part else IOS_PARTS
             reasons.append(f'{path}: iOS UI tests, part {part or "all"}')
@@ -187,6 +190,9 @@ def scope(files):
             reasons.append(f'{path}: Mac')
     if mac:
         check, suites = 'full', suites_naming(mac)
+        if suites and ios_suites:
+            needed = set(suites) | set(suites_reading_ios())
+            suites = [s for s in all_suites() if s in needed]
     elif ios_suites:
         check, suites = 'ios', suites_reading_ios()
     else:
@@ -196,18 +202,49 @@ def scope(files):
             'ios': str(bool(parts)).lower(), 'parts': json.dumps(sorted(parts) or [1])}, reasons
 
 
+def remaining(plan, verified, release):
+    """A tag always builds again with the real version. Account for every suite."""
+    plan = plan.copy()
+    mac_passed = 'check' in verified and plan['check'] != 'none'
+    if release:
+        suites = all_suites()
+        if mac_passed:
+            covered = set(plan['suites'].split() or suites)
+            suites = [s for s in suites if s not in covered]
+        plan.update(check='full' if suites else 'none', suites=' '.join(suites),
+                    release='true', ios='false', parts='[1]')
+        return plan
+    if mac_passed:
+        plan.update(check='none', suites='', release='false')
+    if plan['ios'] == 'true':
+        parts = [part for part in json.loads(plan['parts']) if part not in verified]
+        plan.update(ios=str(bool(parts)).lower(), parts=json.dumps(parts or [1]))
+    return plan
+
+
 def main(argv):
+    mode = argv[0] if argv and argv[0] in ('--main', '--release') else None
+    if mode:
+        argv = argv[1:]
+    comparable = False
     if argv[:1] == ['--files']:
         files = argv[1:]
     elif len(argv) == 2 and not set(argv[0]) <= {'0'}:
-        out = subprocess.run(['git', 'diff', '--name-only', f'{argv[0]}...{argv[1]}'], cwd=ROOT,
-                             capture_output=True, text=True)
+        out = subprocess.run(['git', 'diff', '--no-renames', '--name-only', '-z', argv[0], argv[1], '--'],
+                             cwd=ROOT, capture_output=True, text=True)
         # Commits it can't compare (history rewritten): everything.
-        files = out.stdout.split() if out.returncode == 0 else ['.github/workflows/ci.yml']
+        comparable = out.returncode == 0
+        files = out.stdout.rstrip('\0').split('\0') if comparable and out.stdout else []
+        if not comparable:
+            files = ['.github/workflows/ci.yml']
     else:
         # No base to compare with (a manual run, a new branch): everything.
         files = ['.github/workflows/ci.yml']
     outputs, reasons = scope(files)
+    if mode:
+        from ci_reuse import reusable
+        verified = reusable(argv[0], argv[1], outputs['release'] == 'true') if comparable else set()
+        outputs = remaining(outputs, verified, mode == '--release')
     for key, value in outputs.items():
         print(f'{key}={value}')
     for reason in reasons[:40]:

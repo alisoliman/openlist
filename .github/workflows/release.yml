@@ -13,6 +13,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: write
+      actions: read
+      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,8 +38,21 @@ jobs:
           }
           git merge-base --is-ancestor HEAD origin/main
           echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Identify regression suites already passed on this source
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base=$(git rev-parse --verify HEAD^ || true)
+          python3 -B Tools/ci-scope.py --release "$base" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Regression checks
-        run: ./Tools/check.sh
+        if: steps.plan.outputs.check != 'none'
+        env:
+          OPENLIST_CHECK_JOBS: '2'
+          SUITES: ${{ steps.plan.outputs.suites }}
+        run: |
+          # shellcheck disable=SC2086 # a space-separated subset of check.sh's suites
+          ./Tools/check.sh $SUITES
       - name: Build Apple Silicon app and widget
         run: ./Tools/build-release.sh "$VERSION" "$GITHUB_RUN_NUMBER"
       - name: Import release credentials
