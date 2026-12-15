@@ -4,7 +4,7 @@
 //
 //  Today, as the 2030 artboards MacTodayDark and MacNewTask draw it: a 40pt
 //  title with the + (⌘N) at its right; then, 860pt at most, the day's
-//  meetings as lines with their calendar's bar; "3 in Inbox to file", a
+//  meetings as lines with their calendar's bar; "3 to file", a
 //  full-width row that opens the Inbox; Up next as a plain row with its ink
 //  ▶; the day's tasks as one run, each with its deadline, time or list; a
 //  quiet Tonight; the "Done today" fold the finished ones go into; and, at
@@ -20,6 +20,9 @@ import SwiftUI
 struct NXTodayLine: Identifiable {
     let task: Block
     let depth: Int
+    /// "Subtask of Book the ryokan": in the flat run, whose task it's under
+    /// when that task isn't on the page, as the iPhone's Today says.
+    var parent: String?
     var id: UUID { task.id }
 }
 
@@ -31,7 +34,7 @@ struct NXTodayListGroup: Identifiable {
 }
 
 struct NXTodayModel {
-    /// The day's tasks still to do, in one run in their lists' order; a
+    /// The day's tasks still to do, in the day's order; a
     /// finished one stays, dimmed, through its dwell.
     var lines: [NXTodayLine] = []
     /// Tonight's, after the run.
@@ -49,39 +52,50 @@ struct NXTodayModel {
     /// Ids of late tasks still open, which Task ▸ Move Late Tasks to Today moves.
     var late: [UUID] = []
 
+    /// Up next's task, drawn above the run and left out of it.
+    var next: UUID?
+
     /// The run and Tonight, which the rows move and fade by.
     var runIDs: [UUID] { (lines + tonight).map(\.id) }
 
     /// The rows in the order Today draws them, for J/K, ⌘A, ⇧-click and the
-    /// select bar: the run (under each list when it's given `groups`),
-    /// Tonight, then the Done today fold while it's open; with everything
-    /// done, only the fold.
+    /// select bar: Up next, the run (under each list when it's given
+    /// `groups`), Tonight, then the Done today fold while it's open; with
+    /// everything done, only the fold.
     func drawnIDs(groups: [NXTodayListGroup]? = nil, foldOpen: Bool, allDone: Bool) -> [UUID] {
         if allDone { return foldOpen ? doneToday.map(\.id) : [] }
         let run = groups?.flatMap(\.lines) ?? lines
-        return (run + tonight + (foldOpen ? fold : [])).map(\.id)
+        return (next.map { [$0] } ?? []) + (run + tonight + (foldOpen ? fold : [])).map(\.id)
     }
     /// Everything on the day done (PhoneAllDone): its rows fold away under
     /// All done.
     var isAllDone: Bool { progress.total > 0 && progress.done == progress.total }
 
-    /// Today from the model (`TodayTasks`): every open task planned for
-    /// today or an earlier day, selected for today, or with a deadline today
-    /// or earlier, in the lists' order; Tonight's apart; what's done today in
-    /// the fold, in the lists' order. A subtask sits under a task of the same
-    /// section above it.
+    /// The scheduled run is flat, like the phone's. Only list order keeps
+    /// children beside their parents. Up next's task, and one that was Up
+    /// next until it was finished (`leaving`, through its dwell), stay out of
+    /// the run, though they still count towards progress.
     @MainActor
-    static func make(outline: [BlockRow], workbench: Workbench, now: Date, hidesDone: Bool, flaggedOnly: Bool) -> NXTodayModel {
+    static func make(outline: [BlockRow], workbench: Workbench, now: Date, hidesDone: Bool, flaggedOnly: Bool,
+                     next: UUID? = nil, leaving: UUID? = nil) -> NXTodayModel {
         let calendar = Calendar.current
         let tasks = outline.map(\.block)
         let today = TodayTasks(tasks: tasks, now: now, calendar: calendar)
-        let position = Dictionary(outline.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         let byID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        func ordered(_ tasks: [Block]) -> [Block] {
-            tasks.sorted { (position[$0.id] ?? .max) < (position[$1.id] ?? .max) }
+        var main = today.main
+        if !workbench.groupsTodayByList {
+            var slots: [UUID: Date] = [:]
+            for block in workbench.calendar.visibleBlocks where !block.isCompleted && calendar.isDate(block.start, inSameDayAs: now) {
+                slots[block.taskID] = min(slots[block.taskID] ?? block.start, block.start)
+            }
+            let agenda = TodayAgenda(tasks: main, now: now, calendar: calendar, order: .schedule, time: { slots[$0.id] })
+            main = agenda.overdue + agenda.due + agenda.planned
         }
-        var main = ordered(today.main), tonight = ordered(today.tonight)
-        let done = ordered(today.doneToday)
+        let apart = Set([next, leaving.flatMap { workbench.closing[$0] != nil ? $0 : nil }].compactMap(\.self))
+        main.removeAll { apart.contains($0.id) }
+        var tonight = today.tonight.filter { !apart.contains($0.id) }
+        let doneIDs = Set(today.doneToday.map(\.id))
+        let done = tasks.filter { doneIDs.contains($0.id) }
         var fold = hidesDone ? [] : done
         if flaggedOnly {
             main = main.filter(\.isFlagged)
@@ -101,8 +115,24 @@ struct NXTodayModel {
             }
         }
         let progress = NXTodayProgress.of(today)
-        return NXTodayModel(lines: lines(main), tonight: lines(tonight), fold: lines(fold), doneToday: lines(done), progress: progress,
-                            toPlan: toPlan(today, workbench: workbench, now: now), late: late(today, now: now))
+        let run: [NXTodayLine]
+        if workbench.groupsTodayByList {
+            run = lines(main)
+        } else {
+            let shown = Set((main + tonight).map(\.id) + [next].compactMap(\.self))
+            run = main.map { task in
+                let parent = task.parentID.flatMap { byID[$0] ?? workbench.store.block(id: $0) }
+                let words = parent.flatMap { $0.isTask && !shown.contains($0.id) ? "Subtask of \($0.displayTitle)" : nil }
+                return NXTodayLine(task: task, depth: 0, parent: words)
+            }
+        }
+        return NXTodayModel(lines: run, tonight: lines(tonight), fold: lines(fold), doneToday: lines(done), progress: progress,
+                            toPlan: toPlan(today, workbench: workbench, now: now), late: late(today, now: now),
+                            // Under Show Only Flagged, an unflagged Up next stays a
+                            // timer: J/K, ⌘A and the select bar don't take it.
+                            next: next.flatMap { id in
+                                workbench.store.block(id: id).flatMap { $0.isTask && (!flaggedOnly || $0.isFlagged) ? id : nil }
+                            })
     }
 
     /// Today's open tasks with no time, no block and no work under way,
@@ -165,29 +195,44 @@ struct NXTodayView: View {
     @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
     let outline: [BlockRow]
+    static let showsEventsKey = "today.showsEvents"
+    @AppStorage(Self.showsEventsKey, store: ReviewSession.defaults) private var showsEvents = true
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
     /// The widest the run of rows gets, as MacTodayDark's 860.
     static let measure: CGFloat = 860
+
+    /// The task Up next showed before, which stays out of the run while
+    /// its completion dwells rather than flash into it. Read and kept in the
+    /// same pass that draws the new Up next, so no frame shows it in the run.
+    @State private var nextMemo = NXUpNextMemo()
 
     var body: some View {
         // A 20s clock: the day, Up next and the lines move on with it, midnight included.
         TimelineView(.periodic(from: .now, by: 20)) { context in
             let now = context.now
             let workbench = env.workbench
+            let schedule = NXUpNext.schedule(env: env, meetings: meetings, now: now)
+            let next = env.mcp.agentChanges.review == nil
+                ? NXUpNext.make(schedule: schedule, tasks: library.tasks, workbench: workbench, now: now) : nil
+            let leaving = nextMemo.leaving(showing: next?.taskID)
             let model = NXTodayModel.make(outline: outline, workbench: workbench, now: now,
-                                          hidesDone: workbench.todayHidesDone, flaggedOnly: workbench.todayFlaggedOnly)
-            let schedule = makeSchedule(now: now)
-            page(model: model, schedule: schedule, now: now)
+                                          hidesDone: workbench.todayHidesDone, flaggedOnly: workbench.todayFlaggedOnly,
+                                          next: next?.taskID, leaving: leaving)
+            page(model: model, schedule: schedule, next: next, now: now)
         }
     }
 
-    private func page(model all: NXTodayModel, schedule: TodaySchedule, now: Date) -> some View {
+    private func page(model all: NXTodayModel, schedule: TodaySchedule, next: NXUpNext?, now: Date) -> some View {
         let workbench = env.workbench
         // An agent's changes to review (MacAgentReview): its tasks go first,
         // with their badges, and leave the run below until it's done.
         let review = env.mcp.agentChanges.review
         let reviewed = Set(review?.changes.map(\.taskID) ?? [])
         var model = all
+        // Up next is a row unless Show Only Flagged leaves its task out; then
+        // only work under way stays, as a timer.
+        let nextIsRow = next?.taskID == nil || all.next != nil
+        let showsNext = next.map { _ in nextIsRow || next?.work != nil } ?? false
         model.lines = all.lines.filter { !reviewed.contains($0.id) }
         model.tonight = all.tonight.filter { !reviewed.contains($0.id) }
         let showsSchedule = workbench.showsTodaySchedule
@@ -202,8 +247,7 @@ struct NXTodayView: View {
                 // folded away and the keys leave them be until it opens.
                 let allDone = model.isAllDone && workbench.shownNewTask == nil
                 NXPageScroll(rowIDs: model.drawnIDs(groups: workbench.groupsTodayByList ? model.byList(library) : nil,
-                                                    foldOpen: workbench.todayShowsDone, allDone: allDone),
-                             titleDepth: NXTodayTitle.depth) {
+                                                    foldOpen: workbench.todayShowsDone, allDone: allDone)) {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                         // The + (⌘N) on the title's line at the right (MacNewTask).
@@ -230,13 +274,13 @@ struct NXTodayView: View {
                             // day's events, the Inbox's row or Up next.
                             if review == nil {
                                 Group {
-                                    NXTodayEvents(schedule: schedule, now: now)
+                                    if showsEvents { NXTodayEvents(schedule: schedule, now: now) }
                                     NXTodayInboxRow(count: library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count)
-                                    NXTodayUpNext(schedule: schedule, now: now)
+                                    NXTodayUpNext(item: next, now: now, isRow: nextIsRow)
                                 }
                                 .transition(.opacity)
                             }
-                            NXTodayRuns(model: model, now: now, showsDone: Bindable(workbench).todayShowsDone)
+                            NXTodayRuns(model: model, now: now, hasNext: showsNext, showsDone: Bindable(workbench).todayShowsDone)
                             NXOfflineLine()
                             if review != nil {
                                 NXAgentFootnote()
@@ -274,9 +318,6 @@ struct NXTodayView: View {
         .modifier(NXPageEntrance())
     }
 
-    private func makeSchedule(now: Date) -> TodaySchedule {
-        NXUpNext.schedule(env: env, meetings: meetings, now: now)
-    }
 }
 
 /// "Today", 700 40/1.05 with −0.025em, in a header 42pt tall, 4pt down,
@@ -285,9 +326,6 @@ private struct NXTodayTitle: View {
     /// The header's top, 80pt down the window: MacTodayDark's and
     /// MacNewTask's 44pt over the page's 20 and the window's 16.
     static let top: CGFloat = NXShellMetrics.inset + 20 + 44
-    /// How far the page scrolls before the title has gone under the
-    /// toolbar: a page's 64, and the way further down it sits.
-    static let depth: CGFloat = 64 + top - NXShellMetrics.pageTop
     /// SwiftUI's line over the design's 42pt box: half the difference, which
     /// the page's top margin takes up.
     static let offset = (NXType.pageTitle * 1.05 - NX.lineHeight(NXType.pageTitle)) / 2
@@ -307,14 +345,16 @@ private struct NXTodayTitle: View {
 /// Each meeting still to come today, or under way: its time and title after
 /// its calendar's 3pt bar.
 private struct NXTodayEvents: View {
+    @Environment(\.nextStyle) private var style
+    @State private var expanded = false
     let schedule: TodaySchedule
     let now: Date
 
     var body: some View {
-        let meetings = schedule.items.filter { $0.kind == .meeting && $0.end > now }.prefix(3)
+        let meetings = schedule.items.filter { $0.kind == .meeting && $0.end > now }
         if !meetings.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(meetings)) { item in
+                ForEach(expanded ? meetings : Array(meetings.prefix(3))) { item in
                     HStack(spacing: 10) {
                         RoundedRectangle(cornerRadius: 2, style: .continuous)
                             .fill(item.meeting?.colorHex.map { Color(hex: $0) } ?? NX.textTertiary)
@@ -330,15 +370,31 @@ private struct NXTodayEvents: View {
                     .accessibilityLabel("\(item.title), \(NXFormat.clock(item.start))")
                     .help([item.meeting?.calendarTitle, item.place].compactMap { $0 }.joined(separator: " · "))
                 }
+                if meetings.count > 3 {
+                    Button {
+                        withAnimation(NXMotion.state(style)) { expanded.toggle() }
+                    } label: {
+                        Text(expanded ? "Show less" : "\(meetings.count - 3) more")
+                            .font(.system(size: NXType.subhead))
+                            .foregroundStyle(NX.textSecondary)
+                            .padding(.horizontal, 8)
+                            .frame(height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(NXPressable(.well(7)))
+                    .padding(.leading, 5)
+                }
             }
             .padding(.top, 14)
+            .onChange(of: schedule.day) { expanded = false }
+            .onChange(of: meetings.count > 3) { expanded = false }
         }
     }
 }
 
 // MARK: - To file
 
-/// "3 in Inbox to file" (MacTodayDark): a full-width row, 40 tall, with the
+/// "3 to file" (MacTodayDark): a full-width row, 40 tall, with the
 /// tray and a chevron, that opens the Inbox. Gone when there's nothing to file.
 private struct NXTodayInboxRow: View {
     @Environment(AppEnvironment.self) private var env
@@ -349,9 +405,9 @@ private struct NXTodayInboxRow: View {
         if count > 0 {
             Button { env.workbench.go(.inbox) } label: {
                 HStack(spacing: 10) {
-                    Image(systemName: "rectangle.stack").font(.system(size: NXGlyph.row))
+                    Image(systemName: "tray").font(.system(size: NXGlyph.row))
                         .foregroundStyle(NX.textSecondary)
-                    Text("\(count) in Inbox to file")
+                    Text(NextInboxScreen.countText(count))
                         .font(.system(size: NXType.subhead))
                         .foregroundStyle(NX.ink)
                         .monospacedDigit()
@@ -368,7 +424,7 @@ private struct NXTodayInboxRow: View {
             }
             .buttonStyle(NXPressable(.dim))
             .help("File what's in the Inbox (G then I)")
-            .accessibilityLabel("\(count) in Inbox to file")
+            .accessibilityLabel("Inbox, \(NextInboxScreen.countText(count))")
             .accessibilityHint("Opens the Inbox")
             .padding(.top, 16)
         }
@@ -383,30 +439,38 @@ extension NX {
 
 // MARK: - Up next
 
-/// Up next, as Today and the menu bar's panel say it: what's next on the
-/// calendar ("Next · 14:00", its title and how long), the work under way
-/// ("Now · until 15:30"), or with nothing planned the next task with a time
-/// today.
+/// Up next, as Today and the menu bar's panel say it, in the iPhone's words:
+/// the work in hand ("Now · 50 min left", "Paused · 50 min left"), the
+/// session on now ("Now · until 11:30"), what's next on the calendar
+/// ("Next · 14:00 · 90 min"), or with nothing planned the next task with a
+/// time today.
 struct NXUpNext {
+    enum Work { case recording, paused }
+
     var eyebrow: String
     var title: String
+    /// The planned length, which Start focus names.
     var minutes: Int?
     var taskID: UUID?
-    var working = false
+    /// The work in hand: recording, or paused and able to resume.
+    var work: Work?
+
+    var working: Bool { work != nil }
 
     @MainActor
     static func make(schedule: TodaySchedule, tasks: [Block], workbench: Workbench, now: Date) -> NXUpNext? {
         if let task = workbench.workTask {
-            let session = schedule.current.first(where: \.isActive)
-            return NXUpNext(eyebrow: session.map { "Now · until \(NXFormat.clock($0.end))" } ?? "Now",
-                            title: task.displayTitle, minutes: session.map { Int($0.end.timeIntervalSince($0.start) / 60) },
-                            taskID: task.id, working: true)
+            let recording = workbench.calendar.activeSession != nil
+            let left = workbench.calendar.remainingMinutes(for: task, now: now)
+            let minutes = left <= 0 ? 0 : Int(left.rounded(.up))
+            return NXUpNext(eyebrow: "\(recording ? "Now" : "Paused") · \(minutes) min left", title: task.displayTitle,
+                            taskID: task.id, work: recording ? .recording : .paused)
         }
         if let session = schedule.items.first(where: { $0.kind == .session && !$0.isDone && $0.end > now }) {
-            let started = session.start <= now
-            return NXUpNext(eyebrow: started ? "Now · until \(NXFormat.clock(session.end))" : "Next · \(NXFormat.clock(session.start))",
-                            title: session.title, minutes: Int(session.end.timeIntervalSince(session.start) / 60),
-                            taskID: session.taskID)
+            let minutes = Int((session.end.timeIntervalSince(session.start) / 60).rounded())
+            let eyebrow = session.start <= now ? "Now · until \(NXFormat.clock(session.end))"
+                : "Next · \(NXFormat.clock(session.start)) · \(duration(minutes))"
+            return NXUpNext(eyebrow: eyebrow, title: session.title, minutes: minutes, taskID: session.taskID)
         }
         // With nothing planned, the next task with a time today.
         let calendar = Calendar.current
@@ -416,8 +480,8 @@ struct NXUpNext {
         }.min { ($0.dueDate ?? .distantFuture) < ($1.dueDate ?? .distantFuture) }
         guard let next, let due = next.dueDate else { return nil }
         let estimate = next.schedulingEstimateMinutes
-        return NXUpNext(eyebrow: "Next · \(NXFormat.clock(due))", title: next.displayTitle, minutes: estimate > 0 ? estimate : nil,
-                        taskID: next.id)
+        return NXUpNext(eyebrow: (["Next", NXFormat.clock(due)] + (estimate > 0 ? [duration(estimate)] : [])).joined(separator: " · "),
+                        title: next.displayTitle, minutes: estimate > 0 ? estimate : nil, taskID: next.id)
     }
 
     /// Today's schedule as Up next reads it: the plan's blocks and the
@@ -447,32 +511,58 @@ struct NXUpNext {
     }
 }
 
+/// The task Up next showed until it changed, kept outside SwiftUI's
+/// observation so reading it while drawing never redraws.
+final class NXUpNextMemo {
+    private var shown: UUID?
+    private var left: UUID?
+
+    /// The task Up next showed before `next`, once it changes.
+    func leaving(showing next: UUID?) -> UUID? {
+        if next != shown {
+            left = shown
+            shown = next
+        }
+        return left
+    }
+}
+
 /// Up next on Today, as a plain row (MacTodayDark): "Next · 14:00 · 90 min"
-/// over its 16/600 title, and the ink ▶ to start working on it. Work under
-/// way shows as Now, with Pause.
+/// over its 16/600 title, and the ink ▶ that opens Focus on it. Work being
+/// recorded shows Pause, with Focus beside it to go back to the timer.
+/// It's a row like the others, though it stays out of the run: first for
+/// J/K, focused and selected as they are, with their menu, drag and actions.
 private struct NXTodayUpNext: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextLibrary) private var library
     @Environment(\.nextStyle) private var style
-    let schedule: TodaySchedule
+    let item: NXUpNext?
     let now: Date
-
-    private var item: NXUpNext? {
-        NXUpNext.make(schedule: schedule, tasks: library.tasks, workbench: env.workbench, now: now)
-    }
+    /// False when Show Only Flagged leaves its task out: work under way keeps
+    /// its timer, but it's no row to select, open or drag; a task still to
+    /// come isn't shown.
+    var isRow = true
+    @State private var hovering = false
 
     var body: some View {
-        if let item {
+        if let item, isRow || item.work != nil {
             let workbench = env.workbench
-            let task = item.taskID.flatMap { env.store.block(id: $0) }
-            let startable = !item.working && task.flatMap { env.calendar.validWorkTask(WorkTaskReference($0)) } != nil
-            let eyebrow = [item.eyebrow] + (item.minutes.flatMap { $0 > 0 ? [NXUpNext.duration($0)] : nil } ?? [])
+            let task = item.taskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask ? $0 : nil }
+            let startable = task.flatMap { env.calendar.validWorkTask(WorkTaskReference($0)) } != nil
+            let id = task?.id
+            // What selecting, opening and the row's menu act on: none for a
+            // timer whose task the filter leaves out.
+            let rowID = isRow ? id : nil
+            let selected = rowID.map(workbench.selection.contains) ?? false
+            let focused = rowID != nil && (workbench.focusID == rowID || env.navigator.openTaskID == rowID)
+            let lifted = (hovering || focused) && !selected && rowID != nil
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(eyebrow.joined(separator: " · "))
+                    Text(item.eyebrow)
                         .font(.system(size: NXType.callout, weight: .semibold))
                         .foregroundStyle(NX.textSecondary)
                         .monospacedDigit()
+                        .contentTransition(NXMotion.number(style))
+                        .animation(NXMotion.state(style), value: item.eyebrow)
                         .lineLimit(1)
                     Text(item.title)
                         .font(.system(size: NXType.lead, weight: .semibold))
@@ -481,29 +571,52 @@ private struct NXTodayUpNext: View {
                         .truncationMode(.tail)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    if let id = item.taskID { workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift) }
-                }
-                if item.working {
-                    playButton(env.calendar.activeSession == nil ? "play.fill" : "pause.fill") { workbench.toggleWorkPause() }
-                        .help(env.calendar.activeSession == nil ? "Resume" : "Pause")
-                        .accessibilityLabel(env.calendar.activeSession == nil ? "Resume" : "Pause")
-                } else if let id = item.taskID {
-                    // Focus zooms open from here.
+                if isRow, let task { NXRowDeadline(task: task, now: now) }
+                if let id, item.work == .recording {
+                    Button { workbench.openFocus(on: id) } label: {
+                        Text("Focus")
+                            .font(.system(size: NXType.subhead, weight: .medium))
+                            .foregroundStyle(NX.ink)
+                            .padding(.horizontal, 14)
+                            .frame(height: 32)
+                            .background(NX.well, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(NXPressable(.dim))
+                    .help("Back to Focus")
+                    .transition(.opacity)
+                    playButton("pause.fill") { workbench.toggleWorkPause() }
+                        .help("Pause")
+                } else if let id {
+                    // Focus zooms open from here; paused work resumes in it.
                     playButton("play.fill") { workbench.openFocus(on: id) }
                         .disabled(!startable)
-                        .help("Start focus")
-                        .accessibilityLabel(item.minutes.map { "Start focus, \($0) minutes" } ?? "Start focus")
+                        .help(item.work == .paused ? "Resume focus" : "Start focus")
                 }
             }
+            .animation(NXMotion.state(style), value: item.work == .recording)
             .padding(.horizontal, 10)
-            .padding(.top, 22)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Up next")
+            .padding(.vertical, 8)
+            .background {
+                ZStack {
+                    RoundedRectangle(cornerRadius: NXRowWell.radius, style: .continuous)
+                        .fill(selected ? NX.selectedRow : .clear)
+                        .animation(NXMotion.hover, value: selected)
+                    RoundedRectangle(cornerRadius: NXTodayRow.radius, style: .continuous)
+                        .fill(lifted ? NX.rowHover : .clear)
+                        .animation(NXMotion.hover, value: lifted)
+                }
+            }
+            .contentShape(Rectangle())
+            .padding(.top, 22 - 8)
+            .onHover { hovering = $0 }
+            .onTapGesture {
+                if let rowID { workbench.click(rowID, command: NXModifiers.command, shift: NXModifiers.shift) }
+            }
+            .simultaneousGesture(TapGesture(count: 2).onEnded { if let rowID { workbench.inspect(rowID) } })
+            .modifier(NXUpNextRow(task: isRow ? task : nil, item: item, selected: selected, startable: startable, now: now))
         }
     }
-
     /// The 36pt ink ▶ (MacTodayDark's `#F4F4F6` in dark), or Pause while
     /// the work is under way, the two replacing each other.
     private func playButton(_ symbol: String, action: @escaping () -> Void) -> some View {
@@ -521,6 +634,50 @@ private struct NXTodayUpNext: View {
     }
 }
 
+/// What makes Up next a row: the task menu, the drag, the date panel's
+/// anchor, and one VoiceOver element saying it once, with the row's actions
+/// and Focus's.
+private struct NXUpNextRow: ViewModifier {
+    @Environment(AppEnvironment.self) private var env
+    let task: Block?
+    let item: NXUpNext
+    let selected: Bool
+    let startable: Bool
+    let now: Date
+
+    func body(content: Content) -> some View {
+        if let task {
+            let workbench = env.workbench
+            let id = task.id
+            let deadline = task.deadline.map { TaskDeadline.label($0, now: now) }
+            content
+                .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? workbench.selectedVisibleIDs : [id]) }
+                .modifier(NXRowDrag(id: id, isEnabled: true))
+                .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Up next, \(task.displayTitle)")
+                .accessibilityValue(([item.eyebrow] + (deadline.map { [$0] } ?? [])).joined(separator: ", "))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityActions {
+                    if item.work == .recording {
+                        Button("Back to focus") { workbench.openFocus(on: id) }
+                        Button("Pause") { workbench.toggleWorkPause() }
+                    } else if startable {
+                        Button(item.work == .paused ? "Resume focus"
+                               : item.minutes.map { "Start focus, \($0) minutes" } ?? "Start focus") {
+                            workbench.openFocus(on: id)
+                        }
+                    }
+                }
+                .modifier(NXTaskRowActions(task: task))
+                .id(id)
+        } else {
+            content
+                .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 // MARK: - Rows
 
 /// The run of rows, or the rows under each list, then Tonight; the
@@ -531,6 +688,7 @@ private struct NXTodayRuns: View {
     @Environment(\.nextStyle) private var style
     let model: NXTodayModel
     let now: Date
+    let hasNext: Bool
     /// The Done today fold, opened, after Tonight or under All done.
     @Binding var showsDone: Bool
 
@@ -577,7 +735,7 @@ private struct NXTodayRuns: View {
                     .transition(.asymmetric(insertion: .opacity.animation(NXMotion.state(style).delay(0.25)),
                                             removal: .opacity))
                 }
-            } else if model.lines.isEmpty && model.tonight.isEmpty && card == nil {
+            } else if model.lines.isEmpty && model.tonight.isEmpty && card == nil && !hasNext {
                 Text(workbench.todayFlaggedOnly ? "Nothing flagged for today." : "Nothing for today.")
                     .font(.system(size: NXType.row))
                     .foregroundStyle(NX.textSecondary)
@@ -652,7 +810,7 @@ private struct NXTodayRuns: View {
             ForEach(Self.items(lines, card: card, atTop: atTop)) { item in
                 switch item {
                 case let .line(line):
-                    NXTodayRow(task: line.task, depth: line.depth, now: now)
+                    NXTodayRow(task: line.task, depth: line.depth, parent: line.parent, now: now)
                         .transition(rowTransition)
                 case let .card(_, depth):
                     // Its ring over the rows' rings: 10 in, 18 across, 12 to the title.
@@ -801,6 +959,7 @@ struct NXTodayRow: View {
     @Environment(\.nextLibrary) private var library
     let task: Block
     var depth = 0
+    var parent: String?
     let now: Date
     @State private var hovering = false
     @State private var entered = false
@@ -849,12 +1008,23 @@ struct NXTodayRow: View {
                 workbench.toggle(id)
             }
             .help(done || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
+            // E's key on the ring's corner, inside the row.
+            .nxToolKey("E", shown: tools && !task.isCompleted, x: 6)
             .padding(.top, (Self.line - Self.ring) / 2)
-            NXStrikeText(text: task.displayTitle, struck: closing ?? done, closing: closing != nil,
-                         dimmed: done && closing == nil, size: NXType.row,
-                         dimmedColor: NX.textSecondary, strikeColor: NX.textSecondary,
-                         weight: opened ? .semibold : .regular)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 1) {
+                NXStrikeText(text: task.displayTitle, struck: closing ?? done, closing: closing != nil,
+                             dimmed: done && closing == nil, size: NXType.row,
+                             dimmedColor: NX.textSecondary, strikeColor: NX.textSecondary,
+                             weight: opened ? .semibold : .regular)
+                if let parent {
+                    Text(parent)
+                        .font(.system(size: NXType.body))
+                        .foregroundStyle(NX.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
             trailing(open: open, tools: tools, selected: selected)
                 .frame(height: Self.line)
                 // Under the pointer the date, flag and More fade in, over 120 ms.
@@ -892,13 +1062,14 @@ struct NXTodayRow: View {
         .onHover { hovering = $0 }
         .onTapGesture { workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift) }
         .simultaneousGesture(TapGesture(count: 2).onEnded { workbench.inspect(id) })
-        .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? Array(workbench.selection) : [id]) }
+        .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? workbench.selectedVisibleIDs : [id]) }
         .modifier(NXRowDrag(id: id, isEnabled: true))
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
         .onChange(of: open) { _, isOpen in if !isOpen { hovering = false } }
         .accessibilityElement(children: .contain)
         // VoiceOver says a row in the multi-selection is selected, as the grey well shows it.
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .modifier(NXTaskRowActions(task: task))
         .id(id)
     }
 
@@ -906,6 +1077,7 @@ struct NXTodayRow: View {
     private func trailing(open: Bool, tools: Bool, selected: Bool) -> some View {
         let workbench = env.workbench
         HStack(spacing: 4) {
+            NXRowDeadline(task: task, now: now)
             if open {
                 // The open row's date in an ink chip (Main); under the
                 // pointer the row keeps its words and shows Change date,
@@ -924,6 +1096,7 @@ struct NXTodayRow: View {
                         .buttonStyle(NXIconButtonStyle())
                         .help("Change date  D")
                         .accessibilityLabel("Change date")
+                        .nxToolKey("D")
                     }
                     Button { workbench.star([task.id]) } label: {
                         Image(systemName: task.isFlagged ? "flag.fill" : "flag").font(.system(size: NXGlyph.row))
@@ -936,8 +1109,9 @@ struct NXTodayRow: View {
                     .buttonStyle(NXIconButtonStyle(foreground: task.isFlagged ? NX.ink : NX.icon))
                     .help(task.isFlagged ? "Unflag  F" : "Flag  F")
                     .accessibilityLabel(task.isFlagged ? "Unflag" : "Flag")
+                    .nxToolKey("F")
                     Menu {
-                        NXTaskMenu(ids: workbench.selection.contains(task.id) ? Array(workbench.selection) : [task.id])
+                        NXTaskMenu(ids: workbench.selection.contains(task.id) ? workbench.selectedVisibleIDs : [task.id])
                     } label: {
                         Image(systemName: "ellipsis").font(.system(size: NXGlyph.row))
                     }
@@ -962,48 +1136,41 @@ struct NXTodayRow: View {
         return when.label(now: now)
     }
 
-    /// What a row says at rest (MacTodayDark): a red deadline, "⚑ Today";
-    /// the time, or a late or later day in the secondary ink (a when-date is
-    /// never red); else the list it's in; and the flag, in the secondary ink. With the tools up,
-    /// their Flag button says it; the glyph steps aside.
+    /// The flag steps aside while the tools show their Flag button. The
+    /// column says one kind of thing, when (owner, 2026-12-14): in the run's
+    /// own order a row's list is a dot in its colour before it, named by the
+    /// tooltip and VoiceOver; grouped by list, the heading names it.
     @ViewBuilder private func meta(tools: Bool) -> some View {
         let done = task.isCompleted
-        if !done, let deadline = task.deadline {
-            // The deadline: red, however far off, the only red in a row. The
-            // flag says it's due, so the words name only the day.
-            let label = TaskDeadline.label(deadline, now: now)
-            HStack(spacing: 4) {
-                Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
-                Text(Self.deadlineDay(label)).contentTransition(NXMotion.number(style))
-            }
-            .font(.system(size: NXType.body))
-            .foregroundStyle(NX.deadline)
-            .padding(.trailing, 4)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label)
-        }
         let words = done ? nil : task.dueDate.flatMap { due in
             // Today's time alone; a late or later day as its chip says it.
             NXFormat.dayOffset(due, now: now) == 0 ? (task.includesTime ? NXFormat.clock(due) : nil) : task.when.label(now: now)
         }
-        if let due = task.dueDate, let words {
-            Text(words)
-                .font(.system(size: NXType.body))
-                .foregroundStyle(NX.textSecondary)
-                .monospacedDigit()
-                .contentTransition(NXMotion.number(style))
-                .animation(NXMotion.state(style), value: words)
-                .padding(.trailing, 4)
-                .accessibilityLabel(NXFormat.dayOffset(due, now: now) == 0 ? "At \(words)" : words)
-        } else if !done, task.deadline == nil, depth == 0, !env.workbench.groupsTodayByList,
-                  let list = library.list(task.listID) {
-            // With nothing else to say, the list it's in.
-            Text(list.displayTitle)
-                .font(.system(size: NXType.body))
-                .foregroundStyle(NX.textSecondary)
-                .lineLimit(1)
-                .padding(.trailing, 4)
-                .accessibilityLabel("In \(list.displayTitle)")
+        let list = done || env.workbench.groupsTodayByList ? nil
+            : library.list(task.listID).flatMap { $0.isSystemInbox ? nil : $0 }
+        if list != nil || words != nil {
+            let at = task.dueDate.flatMap { due in words.map { NXFormat.dayOffset(due, now: now) == 0 ? "At \($0)" : $0 } }
+            HStack(spacing: 7) {
+                if let list {
+                    Circle()
+                        .fill(list.nxColor)
+                        .frame(width: 6, height: 6)
+                }
+                if let words {
+                    Text(words)
+                        .font(.system(size: NXType.body))
+                        .foregroundStyle(NX.textSecondary)
+                        .monospacedDigit()
+                        .contentTransition(NXMotion.number(style))
+                        .animation(NXMotion.state(style), value: words)
+                }
+            }
+            .padding(.trailing, 4)
+            .help(list?.displayTitle ?? "")
+            // One stop for VoiceOver, the list the dot stands for named:
+            // "In Home, At 11:30".
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([list.map { "In \($0.displayTitle)" }, at].compactMap(\.self).joined(separator: ", "))
         }
         if !done, task.isFlagged, !tools {
             // In the secondary ink: no artboard draws a flag without a
@@ -1014,13 +1181,6 @@ struct NXTodayRow: View {
                 .padding(.trailing, 4)
                 .accessibilityLabel("Flagged")
         }
-    }
-
-    /// "Due today" as the row says it beside its flag: "Today".
-    static func deadlineDay(_ label: String) -> String {
-        guard label.hasPrefix("Due ") else { return label }
-        let day = label.dropFirst(4)
-        return day.prefix(1).uppercased() + day.dropFirst()
     }
 
     private func openDatePanel() {

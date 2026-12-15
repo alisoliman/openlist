@@ -8,9 +8,9 @@ import SwiftUI
 /// The iPad's menu bar: the keys the app answers, where people look for them
 /// and see their shortcuts (The menu bar › Tablet (iPadOS)), and holding ⌘
 /// lists them. New Task and Find in File and Edit, as the Mac has them; the
-/// three places in View, ⌘1–⌘3, in the order the sidebar or the dock shows
-/// them; the Task menu for the row the arrow keys are on (`PadTaskKeys`);
-/// and the app's own settings as In-App Settings…, beneath the system's
+/// four destinations in View, ⌘1–⌘4, as on the Mac; the Task menu for
+/// the row the arrow keys are on (`PadTaskKeys`);
+/// and the app's own settings as In-app settings…, beneath the system's
 /// Openlist Settings…, which keeps ⌘, and opens the app's page in iPadOS
 /// Settings ("Reserve the YourAppName > Settings menu item for opening your
 /// app's page in iPadOS Settings"). Each runs what the scene's shell does
@@ -21,7 +21,7 @@ struct PhoneCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
-            Button("New Task…") { shortcuts?.newTask() }
+            Button("New task…") { shortcuts?.newTask() }
                 .keyboardShortcut("n")
                 .disabled(shortcuts?.isAvailable != true)
         }
@@ -31,27 +31,29 @@ struct PhoneCommands: Commands {
                 .disabled(shortcuts?.isAvailable != true)
         }
         CommandGroup(before: .sidebar) {
-            ForEach(Array((shortcuts?.places ?? PhoneTab.allCases).enumerated()), id: \.element) { index, tab in
-                Button(tab.title) { shortcuts?.select(tab) }
-                    .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")))
+            ForEach(PhoneShortcuts.places, id: \.key) { place in
+                Button(place.title) { shortcuts?.select(place.route) }
+                    .keyboardShortcut(KeyEquivalent(place.key))
                     .disabled(shortcuts?.isAvailable != true)
             }
             Divider()
         }
         // The rows' actions, to choose from the menu bar. Their keys (the
-        // arrows, Space, Return, ⌘⌫) are the page's own (`PadKeyCatcher`),
+        // arrows, Space, E, F, Return, ⌫) are the page's own (`PadKeyCatcher`),
         // listed in the ⌘ overlay from there: here they'd take the key from
         // a sheet, popover or alert over the page as well.
         CommandMenu("Task") {
             let keys = taskKeys
             let available = keys?.isAvailable == true
             let onRow = available && keys?.hasRow == true
-            Button("Next Task") { keys?.move(1) }
+            Button("Next task") { keys?.move(1) }
                 .disabled(!available)
-            Button("Previous Task") { keys?.move(-1) }
+            Button("Previous task") { keys?.move(-1) }
                 .disabled(!available)
             Divider()
             Button("Complete") { keys?.complete() }
+                .disabled(!onRow)
+            Button(keys?.flagTitle ?? "Flag") { keys?.flag() }
                 .disabled(!onRow)
             Button("Open") { keys?.open() }
                 .disabled(!onRow)
@@ -60,7 +62,7 @@ struct PhoneCommands: Commands {
                 .disabled(!onRow)
         }
         CommandGroup(after: .appSettings) {
-            Button("In-App Settings…") { shortcuts?.settings() }
+            Button("In-app settings…") { shortcuts?.settings() }
                 .disabled(shortcuts?.isAvailable != true)
         }
     }
@@ -73,11 +75,11 @@ struct PhoneShortcuts {
     let isAvailable: Bool
     let newTask: () -> Void
     let find: () -> Void
-    let select: (PhoneTab) -> Void
+    let select: (PhoneRoute) -> Void
     let settings: () -> Void
-    /// The places in the order on show, for ⌘1–⌘3: the sidebar's (Today,
-    /// Calendar, Lists) or the dock's (Today, Lists, Calendar).
-    var places: [PhoneTab] = PhoneTab.allCases
+    static let places: [(key: Character, title: String, route: PhoneRoute)] = [
+        ("1", "Today", .today), ("2", "Calendar", .calendar), ("3", "Inbox", .inbox), ("4", "Lists", .lists),
+    ]
 }
 
 extension FocusedValues {

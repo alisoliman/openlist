@@ -220,7 +220,7 @@ open.text = "Open"; open.labelIDs = [sourceID, extraID]; nested.labelIDs = [sour
 try store.persistChanges()
 
 let history = Navigator()
-history.go(to: .label(sourceID)); history.go(to: .tasks); history.goBack()
+history.go(to: .label(sourceID)); history.go(to: .lists); history.goBack()
 history.retargetLabel(from: sourceID, to: destinationID)
 check(history.route == .label(destinationID), "history retarget updates current route")
 history.goForward(); history.goBack()

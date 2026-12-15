@@ -16,12 +16,6 @@ enum OLCheck: Equatable {
     case done
     /// Picked in Select: an `accent` fill.
     case selected
-    /// An open task with a priority: the plain open ring, as red means late
-    /// and nothing else (round 3); the row's meter shows priority. VoiceOver
-    /// hears it ("Open, high priority"), and with Differentiate Without
-    /// Color the ring's dash still says it. Late wins over priority, as in
-    /// the widgets.
-    case priority(TaskPriority)
 
     var isFilled: Bool { self == .done || self == .selected }
 }
@@ -55,15 +49,12 @@ struct OLCheckbox: View {
         .accessibilityValue(spokenValue)
     }
 
-    /// "Completed", "Selected", or "Open" with what the ring says: late, or
-    /// the task's priority.
     private var spokenValue: String {
         switch state {
         case .done: "Completed"
         case .selected: "Selected"
         case .open: "Open"
         case .late: "Open, late"
-        case let .priority(priority): priority.spokenState
         }
     }
 }
@@ -74,12 +65,11 @@ struct OLCheckmark: View {
     let state: OLCheck
     var size: CGFloat = 22
     @Environment(\.olStyle) private var style
-    @Environment(\.accessibilityDifferentiateWithoutColor) private var differentiatesWithoutColor
 
     var body: some View {
         ZStack {
             Circle().fill(fill)
-            Circle().strokeBorder(ring, style: StrokeStyle(lineWidth: 1.5, dash: ringDash))
+            Circle().strokeBorder(ring, lineWidth: 1.5)
             OLTick()
                 .trim(from: 0, to: state.isFilled ? 1 : 0)
                 .stroke(state == .selected ? OL.onAccent : OL.onSuccess,
@@ -134,13 +124,6 @@ struct OLCheckmark: View {
         var opacity = 0.0
     }
 
-    /// With Differentiate Without Color on, a priority shows in the ring's
-    /// shape: high stays solid, medium dashes, low dots.
-    private var ringDash: [CGFloat] {
-        guard differentiatesWithoutColor, case let .priority(priority) = state else { return [] }
-        return priority.ringDash(diameter: size)
-    }
-
     /// 14 of 22, 17 of 28: the design's tick on a 24-unit square.
     private var tickSize: CGFloat { size >= 28 ? size * 17 / 28 : size * 14 / 22 }
 
@@ -158,8 +141,6 @@ struct OLCheckmark: View {
         case .open, .late: OL.lineStrong
         case .done: OL.success
         case .selected: OL.accent
-        // Priority never in the lateness red, nor any hue of its own.
-        case .priority: OL.lineStrong
         }
     }
 }
@@ -180,7 +161,7 @@ nonisolated struct OLTick: Shape {
 // MARK: - C8 Trailing meta
 
 /// The one value a row shows at its end (`.tr`): "3d late", "11:30", "Sat",
-/// a star, "1 of 3", "2h".
+/// "Due Mon", "1 of 3", "2h".
 struct OLTrailing: Equatable {
     enum Tone: Equatable {
         case muted
@@ -189,11 +170,8 @@ struct OLTrailing: Equatable {
         /// A planned day gone by: the secondary grey too, as the 2030 plan
         /// has it ("a when-date in the past is not red").
         case late
-        /// A deadline, however far off: red, after its flag, the only red
-        /// in a row.
+        /// A deadline is the only red in a row.
         case deadline
-        /// The flag: the ink.
-        case star
         /// When a task was done, on an earlier day: the secondary grey.
         case done
     }
@@ -201,7 +179,7 @@ struct OLTrailing: Equatable {
     var text: String?
     var symbol: String?
     var tone: Tone = .muted
-    /// Read instead of the text: "Repeats every Wednesday", "Starred".
+    /// Read instead of the text: "Repeats every Wednesday".
     var accessibilityLabel: String?
     /// It's the task's due date, which a row can offer to change in place.
     var isDue = false
@@ -211,13 +189,8 @@ struct OLTrailing: Equatable {
     var hasTime = false
 
     static func text(_ text: String, tone: Tone = .muted) -> OLTrailing { OLTrailing(text: text, tone: tone) }
-    static let star = OLTrailing(symbol: "flag.fill", tone: .star, accessibilityLabel: "Flagged")
-    /// A deadline: "Today", "Mon", in red after the flag, however far off;
-    /// read "Deadline Today" unless its words say it themselves ("Due
-    /// today", as the iPad spells it).
-    static func deadline(_ text: String, accessibilityLabel: String? = nil) -> OLTrailing {
-        OLTrailing(text: text, symbol: "flag", tone: .deadline,
-                   accessibilityLabel: accessibilityLabel ?? "Deadline \(text)")
+    static func deadline(_ text: String) -> OLTrailing {
+        OLTrailing(text: text, tone: .deadline)
     }
     static func repeats(_ label: String, text: String? = nil, tone: Tone = .muted) -> OLTrailing {
         OLTrailing(text: text, symbol: "repeat", tone: tone, accessibilityLabel: text.map { "\(label), \($0)" } ?? label)
@@ -241,33 +214,28 @@ struct OLTrailing: Equatable {
 struct OLTrailingView: View {
     let trailing: OLTrailing
     /// How far Dynamic Type has grown the value's text, which its glyph
-    /// grows with: a star or a repeat says as much as the words beside it.
+    /// grows with.
     @ScaledMetric(relativeTo: .footnote) private var scale: CGFloat = 1
     /// On an iPad's page, 14 pt, as `Pad` sets a row's time and deadline.
     @Environment(\.olPadMetrics) private var pad
+
+    @Environment(\.olRowSelected) private var selected
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(_ trailing: OLTrailing) { self.trailing = trailing }
 
     var body: some View {
         HStack(spacing: 4) {
             if let symbol = trailing.symbol {
-                // A star alone fills the design's 16 pt box (a glyph of about
-                // 11 pt, which SF draws from a 10 pt star); a repeat alone 15;
-                // beside a date, 13. All at the default text size.
-                if trailing.tone == .star && trailing.text == nil {
-                    Image(systemName: symbol)
-                        .font(.system(size: 10 * scale, weight: .medium))
-                        .frame(width: 16 * scale, height: 16 * scale)
-                } else {
-                    Image(systemName: symbol)
-                        .font(.system(size: (trailing.text == nil ? 15 : 11) * scale, weight: .semibold))
-                }
+                Image(systemName: symbol)
+                    .font(.system(size: (trailing.text == nil ? 15 : 11) * scale, weight: .semibold))
             }
             if let text = trailing.text { Text(text) }
         }
         .font(pad ? .system(size: 14 * scale).monospacedDigit() : OLFont.trailing)
         .foregroundStyle(color)
-        .fixedSize()
+        .multilineTextAlignment(.leading)
+        .fixedSize(horizontal: !typeSize.isAccessibilitySize || trailing.tone != .deadline, vertical: true)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(trailing.accessibilityLabel ?? trailing.text ?? "")
     }
@@ -275,8 +243,7 @@ struct OLTrailingView: View {
     private var color: Color {
         switch trailing.tone {
         case .muted, .due, .late, .done: OL.muted
-        case .deadline: OL.danger
-        case .star: OL.star
+        case .deadline: selected ? OL.selectedDeadline : OL.danger
         }
     }
 }

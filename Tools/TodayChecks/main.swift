@@ -40,8 +40,6 @@ check(TaskWhen.evening(of: at(2026, 9, 23)).label(now: wednesday) == "Tonight", 
 check(TaskWhen.day(at(2026, 9, 25), hour: 15).label(now: wednesday) == "Fri 25 · 15:00", "and a day with its time")
 check(TaskDeadline.label(at(2026, 9, 23), now: wednesday) == "Due today" && TaskDeadline.label(at(2026, 9, 25), now: wednesday) == "Due Fri",
       "a deadline's words")
-check(NXTodayRow.deadlineDay("Due today") == "Today" && NXTodayRow.deadlineDay("Due Fri") == "Fri"
-      && NXTodayRow.deadlineDay("Due 14 Dec") == "14 Dec", "Today's rows name only the day beside the flag: ⚑ Today (MacTodayDark)")
 
 // MARK: - The app
 
@@ -65,6 +63,20 @@ let workbench = Workbench(store: store, navigator: Navigator(defaults: defaults)
 let undoManager = UndoManager()
 workbench.undoManager = undoManager
 workbench.installCompletionUndo()
+
+let hints = workbench.hints
+check(hints.showsPage(capturesAnywhere: true) && hints.shows(.date), "a new Mac shows both sets of reminders")
+hints.record(.capture)
+check(!hints.shows(.capture) && hints.shows(.row), "a reminder retires independently of the others")
+hints.record(.paste)
+hints.record(.row)
+let reloaded = NXKeyHints(defaults: defaults)
+check(!reloaded.showsPage(capturesAnywhere: true) && reloaded.shows(.complete), "learned actions persist locally")
+reloaded.revealed = .main
+check(reloaded.showsPage(capturesAnywhere: true) && !reloaded.shows(.row, in: .task(UUID())), "a hold reveals only its own window")
+check(!reloaded.pageActions(capturesAnywhere: false).contains(.capture), "⌃Space isn't offered while it captures nowhere")
+reloaded.revealed = nil
+check(!reloaded.showsPage(capturesAnywhere: true), "releasing Command leaves learned actions hidden")
 
 let now = Date.now
 let home = store.createList(title: "Home", icon: "🏡", accent: .green, in: store.defaultSection())
@@ -122,7 +134,7 @@ func model(hidesDone: Bool = false, flaggedOnly: Bool = false) -> NXTodayModel {
 }
 var today = model()
 check(today.lines.map(\.task.displayTitle) == ["Late", "Due today", "Planned"],
-      "one run in the list's order, of what's still to do")
+      "late, due, then planned")
 check(today.fold.map(\.task.displayTitle) == ["Done in place", "Done elsewhere"],
       "what's done today goes into the Done today fold at the end, in the lists' order (MacTodayDark)")
 check(model(hidesDone: true).fold.isEmpty, "View ▸ Show Done Today off leaves the fold out")
@@ -153,6 +165,15 @@ check(today.drawnIDs(groups: groups, foldOpen: true, allDone: false) == drawnGro
       "and the open fold after them")
 check(today.late == [late.id], "Task ▸ Move Late Tasks to Today moves the late ones")
 
+check(NXRowChips.due(late, now: now)?.label == late.when.label(now: now), "a past plan names its day")
+late.deadline = now
+let chips = NXRowChips.chips(for: late, options: NXRowOptions(), library: library(), workbench: workbench)
+check(NXRowChips.capped(chips, to: 1).first?.id == "deadline", "a deadline survives a narrow row")
+workbench.openDatePanel([late.id], anchor: NXDatePanelAnchor.deadline(late.id), hangsFromRow: false, deadline: true)
+check(workbench.datePanel?.picksDeadline == true, "the deadline chip edits Deadline")
+workbench.closeDatePanel()
+late.deadline = nil
+
 // MARK: - The flag
 
 workbench.star([dueToday.id])
@@ -169,6 +190,25 @@ check(model(flaggedOnly: true).lines.map(\.task.displayTitle) == ["Planned"], "F
 // MARK: - A move and its Undo
 
 let timed = task("Timed", due: calendar.date(bySettingHour: 11, minute: 30, second: 0, of: now)!, timed: true)
+check(model().runIDs == [late.id, timed.id, dueToday.id, planned.id, evening.id], "a time precedes untimed tasks")
+workbench.groupsTodayByList = true
+check(model().runIDs == [late.id, dueToday.id, planned.id, timed.id, evening.id], "grouping restores outline order")
+workbench.groupsTodayByList = false
+let outlineRows = library().taskRowsInOutlineOrder(blocks: store.blocks(inList: home.id))
+let withNext = NXTodayModel.make(outline: outlineRows, workbench: workbench, now: now, hidesDone: false, flaggedOnly: false,
+                                 next: timed.id)
+check(!withNext.runIDs.contains(timed.id) && withNext.progress == model().progress,
+      "Up next stays out of the run but still counts")
+check(withNext.drawnIDs(foldOpen: false, allDone: false) == [timed.id] + withNext.runIDs,
+      "J/K, X and ⌘A reach Up next first, once")
+let afterNext = NXTodayModel.make(outline: outlineRows, workbench: workbench, now: now, hidesDone: false, flaggedOnly: false,
+                                  next: late.id, leaving: timed.id)
+check(afterNext.runIDs.contains(timed.id), "a task Up next showed before returns to the run unless it's finishing")
+workbench.complete([timed.id])
+check(!NXTodayModel.make(outline: outlineRows, workbench: workbench, now: now, hidesDone: false, flaggedOnly: false,
+                         next: late.id, leaving: timed.id).runIDs.contains(timed.id),
+      "finishing Up next doesn't flash it into the run through its dwell")
+workbench.cancelClosing([timed.id])
 let tomorrow = day(1, from: now)
 // Each a step of its own, as each event is in the app.
 workbench.separateUndoStep()

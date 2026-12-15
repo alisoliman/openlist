@@ -380,8 +380,8 @@ let undated = NXAgentWords.when(wordsLog.change(for: unscheduled.id)!, task: uns
 check(undated.before != nil && undated.after == nil, "a move to no day strikes the old day and names no new one")
 check(NXAgentWords.label(nil, now: .now) == nil && NXAgentWords.label(.someday, now: .now) == "Someday",
       "no day says nothing; Someday says Someday")
-check(NextInboxScreen.countText(3) == "3 captures to file" && NextInboxScreen.countText(0, meetings: 1) == "1 meeting to file"
-      && NextInboxScreen.countText(1, meetings: 2) == "1 capture and 2 meetings to file" && NextInboxScreen.countText(0) == "Nothing to file",
+check(NextInboxScreen.countText(3) == "3 to file" && NextInboxScreen.countText(0, meetings: 1) == "1 to file"
+      && NextInboxScreen.countText(1, meetings: 2) == "3 to file" && NextInboxScreen.countText(0) == "Nothing to file",
       "the Inbox counts its meetings beside its captures")
 check(NXAgentBanner.ago(Date.now.addingTimeInterval(-125), now: .now) == "2 min ago"
       && NXAgentBanner.ago(Date.now, now: .now) == "just now", "and when it happened")
@@ -409,6 +409,9 @@ offer.suggest = { title, _ in
     return ["Book flights", "Find a place in Alfama", "Pack"]
 }
 let trip = task("Lisbon trip")
+check(offer.offersSteps(for: trip) && !offer.offersSteps(for: trip, now: trip.createdAt.addingTimeInterval(600)),
+      "only a project less than ten minutes old gets an automatic offer")
+check(!offer.offersSteps(for: task("Buy milk")), "a simple task opens without suggestions")
 offer.ask(.task(trip.id), title: "Lisbon tr", after: 0.05)
 offer.ask(.task(trip.id), title: "Lisbon trip", after: 0.05)
 spin(0.5)
@@ -430,6 +433,11 @@ offer.dismissAll()
 offer.ask(.task(trip.id), title: "Lisbon trip", after: 0.05)
 spin(0.3)
 check(!offer.shows(.task(trip.id)), "Dismiss doesn't offer the same title again")
+check(!offer.offersSteps(for: trip), "a settled task does not ask automatically again")
+offer.requestSteps(for: trip)
+spin(0.3)
+check(offer.shows(.task(trip.id)), "asking explicitly works after dismissal")
+offer.dismissAll()
 offer.ask(.list(home.id), title: "Garden", after: 0.05)
 offer.cancel(.list(home.id))
 spin(0.3)
@@ -488,12 +496,12 @@ check(store.fileMeeting(second, under: nil) && second.isPinned && second.section
 
 // MARK: - ⌘K's Record meeting
 
-let named = NXCommandPanel.sections(hits: [], query: "record", picksList: false, selectedCount: 0, lists: [], currentListIDs: [],
-                                    commands: [.recordMeeting])
+let named = NXCommandPanel.sections(hits: [], query: "record", picksList: false, state: NXCommandState(), lists: [], currentListIDs: [])
 check(named.map(\.title) == ["Commands"] && named.first?.items == [.command(.recordMeeting)], "⌘K finds Record meeting by name")
-check(NXCommandPanel.sections(hits: [], query: "", picksList: false, selectedCount: 0, lists: [], currentListIDs: [],
-                              commands: [.recordMeeting]).isEmpty, "and lists it only when it's asked for")
-check(NXAppCommand.stopRecording.title == "Stop recording meeting", "while one records, it stops it")
+var recording = NXCommandState()
+recording.recordsMeeting = true
+check(NXAppCommand.recordMeeting.title(recording) == "Stop recording meeting"
+      && NXAppCommand.recordMeeting.menuTitle(recording) == "Stop Recording Meeting", "while one records, it stops it")
 
 // MARK: - Overlaps
 
@@ -1221,10 +1229,12 @@ workbench.selection = [returned.id]
 workbench.scheduleTonight([returned.id])
 check(workbench.selection == [returned.id], "Tonight that moves nothing leaves the selection")
 workbench.selection = []
-let dueTodayCommand = NXCommand(id: "today", icon: "calendar", label: "Due Today", needsTarget: true, schedules: true) {}
-check(!NXPalette.offers(dueTodayCommand, hasTarget: true, canSchedule: workbench.canSchedule([returned]), query: "")
-      && NXPalette.offers(dueTodayCommand, hasTarget: true, canSchedule: workbench.canSchedule([cleaning]), query: ""),
-      "⌘K offers a done task no date to change, and an open one its dates")
+var doneCommandState = NXCommandState(targets: [returned])
+doneCommandState.canSchedule = workbench.canSchedule([returned])
+var openCommandState = NXCommandState(targets: [cleaning])
+openCommandState.canSchedule = workbench.canSchedule([cleaning])
+check(!NXCommandAction.today.isEnabled(doneCommandState) && NXCommandAction.today.isEnabled(openCommandState),
+      "⌘K and the Task menu offer a done task no date to change, and an open one its dates")
 
 // MARK: - Quitting
 
@@ -1269,9 +1279,6 @@ check(workbench.selection == [lamp.id, tickets.id] && NXSelectionBar.selected(wo
 workbench.click(oldMonitor.id, command: false, shift: true)
 check(NXSelectionBar.selected(workbench) == picked && workbench.targetIDs == picked && workbench.focusID == lamp.id,
       "⇧-click extends to the run, the focus staying where it began")
-workbench.navigator.isCommandPaletteOpen = true
-check(!NXSelectionBar.shows(workbench, navigator: workbench.navigator), "the actions palette over it puts the bar away")
-workbench.navigator.isCommandPaletteOpen = false
 // L and the bar's Move: ⌘K, straight into Move to list….
 workbench.pickListToMove()
 check(workbench.navigator.isSearchOpen && workbench.commandOpensMove && workbench.selection.count == 3,
@@ -1346,22 +1353,16 @@ let paletteEnv = AppEnvironment(context: container.mainContext, sync: ICloudSync
 let paletteLibrary = NextLibrary(lists: store.allLists(), sections: store.allSections(), labels: store.allLabels(),
                                  tasks: [returned, cleaning])
 paletteEnv.workbench.focusID = returned.id
-let doneCommands = Set(NXPalette.commands(env: paletteEnv, library: paletteLibrary).map(\.id))
-check(doneCommands.contains("done") && doneCommands.isDisjoint(with: ["today", "tomorrow", "date"]),
-      "⌘K's commands leave a done task's dates out")
-paletteEnv.workbench.focusID = cleaning.id
-check(Set(NXPalette.commands(env: paletteEnv, library: paletteLibrary).map(\.id)).isSuperset(of: ["today", "tomorrow", "date"]),
-      "and give an open one its dates")
-// The / panel's, as it builds them from the page.
+// ⌘K, as it builds its rows from the page.
 let overlays = NXOverlayState()
-paletteEnv.workbench.focusID = returned.id
 let doneActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
-check(doneActions.contains(.action(.moveToList)) && !doneActions.contains(.action(.changeDate))
-      && !doneActions.contains(.action(.planToday)), "the / panel offers a done task a list, no date or plan")
+check(doneActions.contains(.action(.done)) && doneActions.contains(.action(.moveToList))
+      && [.today, .tomorrow, .changeDate, .deadline, .planToday].allSatisfy { !doneActions.contains(.action($0)) },
+      "⌘K offers a done task a list, no date or plan")
 paletteEnv.workbench.focusID = cleaning.id
 let openActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
-check(openActions.contains(.action(.changeDate)) && openActions.contains(.action(.planToday))
-      && openActions.contains(.action(.moveToList)), "and an open one all three")
+check([.today, .tomorrow, .someday, .changeDate, .deadline, .planToday, .moveToList].allSatisfy { openActions.contains(.action($0)) },
+      "and an open one its dates, plan and lists")
 
 // A list page's document undoes into the workbench's, whatever window is key.
 let pageEditor = OutlineEditor.forPage(document: DocumentContext(listID: home.id), sorting: .manual, env: paletteEnv)
@@ -1476,25 +1477,27 @@ check(ringAlpha(menuRing, 7.5, 13) > 0.5 && ringAlpha(menuRing, 9, 7.5) > 0.5 &&
 check(ringAlpha(NXMenuBarItem.ringImage(fraction: 0), 9, 7.5) < 0.1 && ringAlpha(NXMenuBarItem.ringImage(fraction: 1), 6, 7.5) > 0.5,
       "empty at the day's start, full once Today is done")
 
+// Keep the panel's clock and rows together. The reminder checks above
+// leave an open 10:00 task, which could otherwise win Up next before 10.
+let panelNow = todayAt(13)
 let soon = task("Draft the excellence proposal")
-soon.dueDate = Date.now.addingTimeInterval(3_600)
-soon.includesTime = day.isDate(soon.dueDate!, inSameDayAs: .now)
+soon.dueDate = todayAt(14)
+soon.includesTime = true
 soon.schedulingEstimateMinutes = 90
+var panelTasks = [soon]
 for title in ["Book Lisbon flights", "Reply to Manar about the documents", "Ship OpenRay 0.9 notes", "Pair hallway Zigbee sensor",
               "Water the plants", "Pay the electricity bill", "Order a new kettle"] {
     let row = task(title)
-    row.dueDate = day.startOfDay(for: .now)
+    row.dueDate = day.startOfDay(for: panelNow)
+    panelTasks.append(row)
 }
 store.save()
-let allTasks = (try? store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil && $0.kindRaw == "task" }))) ?? []
-let emptySchedule = TodaySchedule(blocks: [], busy: [], now: .now, calendar: day, title: { _ in "" }, isDone: { _ in false })
-let panel = NXMenuBarContent.make(tasks: allTasks, lists: store.allLists(), sections: store.allSections(), schedule: emptySchedule,
-                                  workbench: workbench, now: .now)
-if soon.includesTime {
-    check(panel.upNext?.taskID == soon.id && panel.upNext?.minutes == 90 && panel.upNext?.eyebrow.hasPrefix("Next · ") == true,
-          "Up next is the next task with a time today, with how long it takes")
-    check(!panel.rows.contains { $0.id == soon.id }, "and isn't listed again among the rows")
-}
+let emptySchedule = TodaySchedule(blocks: [], busy: [], now: panelNow, calendar: day, title: { _ in "" }, isDone: { _ in false })
+let panel = NXMenuBarContent.make(tasks: panelTasks, lists: store.allLists(), sections: store.allSections(), schedule: emptySchedule,
+                                  workbench: workbench, now: panelNow)
+check(panel.upNext?.taskID == soon.id && panel.upNext?.minutes == 90 && panel.upNext?.eyebrow.hasPrefix("Next · ") == true,
+      "Up next is the next task with a time today, with how long it takes")
+check(!panel.rows.contains { $0.id == soon.id }, "and isn't listed again among the rows")
 check(panel.rows.count == NXMenuBarPanel.rowLimit && panel.more > 0 && panel.rows.allSatisfy { !$0.isCompleted },
       "the panel lists Today's open rows up to its limit and counts the rest")
 check(panel.fraction >= 0 && panel.fraction < 1, "its ring is Today's progress")

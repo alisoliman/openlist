@@ -163,7 +163,7 @@ private struct HistoryNode: Identifiable {
         case .moved: (symbol, tint, text) = ("arrow.right", OL.muted, "Moved")
         case .deleted: (symbol, tint, text) = ("trash", OL.muted, "Moved to Trash")
         case .labeled: (symbol, tint, text) = ("number", OL.muted, "Labels changed")
-        case .starred: (symbol, tint, text) = ("star.fill", OL.starText, "Starred")
+        case .starred: (symbol, tint, text) = ("flag.fill", OL.ink, "Flagged")
         case .listCreated: (symbol, tint, text) = ("folder", OL.muted, "List created")
         case .listDeleted: (symbol, tint, text) = ("folder.badge.minus", OL.muted, "List moved to Trash")
         case .noteAdded: (symbol, tint, text) = ("text.alignleft", OL.muted, "Note added")

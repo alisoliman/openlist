@@ -358,14 +358,10 @@ struct NXPlaceColor {
         text: NX.textSecondary,
         wash: NX.tile)
 
-    /// Inbox.
-    static let copper = neutral
-    /// Work.
+    /// Durations, as the capture chips wear them.
     static let amber = neutral
-    /// Today and Activity.
+    /// Days and times.
     static let gold = neutral
-    /// Lists and Tasks.
-    static let olive = neutral
 }
 
 // MARK: - A person's colour

@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 // (PLAN.md, `Pad`): rows drag onto the sidebar's lists to move there, onto
 // Today to plan them for today, and onto a day of Calendar to date them, a
 // page's selection travelling together; the arrow keys move a well from
-// row to row, which Space completes, Return opens and ⌘⌫ moves to Trash.
+// row to row, which E completes, F flags, Return opens and ⌫ moves to Trash.
 
 // MARK: - Dragging rows
 
@@ -299,7 +299,7 @@ struct PadRowEntry: Hashable {
 }
 
 /// Where the hardware keyboard is on the page on show (`Pad`): the row the
-/// arrow keys put their well on, which Space completes, Return opens and ⌘⌫
+/// arrow keys put their well on, which E completes, F flags, Return opens and ⌫
 /// moves to Trash. The keys go top to bottom through the page's rows: as a
 /// lazy page orders them from its data (`padRowOrder`), else as the rows
 /// drawn report where they are (`padTaskRow`). When the row they're on goes
@@ -420,7 +420,10 @@ struct PadTaskKeys {
     /// The keys are on a row.
     let hasRow: Bool
     let move: (Int) -> Void
+    let newTask: () -> Void
     let complete: () -> Void
+    let flag: () -> Void
+    let flagTitle: String
     let open: () -> Void
     let trash: () -> Void
     let changeDate: (() -> Void)?
@@ -435,7 +438,7 @@ struct PadTaskKeys {
 /// running or a field is typing; and a row's keys only on a row.
 struct PadKeyGate: Equatable {
     enum Key: Hashable, CaseIterable {
-        case down, up, complete, open, changeDate, trash, clear
+        case down, up, newTask, complete, flag, open, changeDate, trash, clear
     }
 
     /// No navigator sheet, cover or Select's bar (`isAvailable(...)`).
@@ -455,9 +458,9 @@ struct PadKeyGate: Equatable {
 
     var keys: [Key] {
         guard isInCharge else { return [] }
-        var keys: [Key] = [.down, .up]
+        var keys: [Key] = [.down, .up, .newTask]
         guard hasRow else { return keys }
-        keys += [.complete, .open, .trash, .clear]
+        keys += [.complete, .flag, .open, .trash, .clear]
         if canChangeDate { keys.append(.changeDate) }
         return keys
     }
@@ -561,7 +564,10 @@ struct PadKeysHost: ViewModifier {
             isAvailable: available,
             hasRow: keys.focusedRow != nil,
             move: { if free { keys.move($0) } },
+            newTask: { if free { navigator.open(.capture(navigator.captureRequest)) } },
             complete: { complete() },
+            flag: { if free, let task { env.actions.setFlagged(!task.isFlagged, for: [task]) } },
+            flagTitle: task?.isFlagged == true ? "Unflag" : "Flag",
             open: { if free, let task { navigator.open(.taskDetail(task.id)) } },
             trash: { trash() },
             changeDate: nil,
@@ -598,13 +604,13 @@ struct PadKeysHost: ViewModifier {
         keys.focusedRow.flatMap { env.store.block(id: $0) }
     }
 
-    /// Space: ticks the row, or takes its tick back while it dwells.
+    /// E: ticks the row, or takes its tick back while it dwells.
     private func complete() {
         guard free, let task else { return }
         env.actions.toggle(task)
     }
 
-    /// ⌘⌫: the row to Trash, with Undo; the keys go on to the row in its place.
+    /// ⌫: the row to Trash, with Undo; the keys go on to the row in its place.
     private func trash() {
         guard free, let task else { return }
         if env.actions.trash([task]) { env.haptics.play(.warning) }
@@ -753,15 +759,20 @@ final class PadKeyCatcherView: UIView {
         }
         return gate.keys.flatMap { key -> [UIKeyCommand] in
             switch key {
-            case .down: [command(key, UIKeyCommand.inputDownArrow, [], "Next Task", #selector(moveDown))]
-            case .up: [command(key, UIKeyCommand.inputUpArrow, [], "Previous Task", #selector(moveUp))]
-            case .complete: [command(key, " ", [], "Complete", #selector(complete))]
+            case .down: [command(key, UIKeyCommand.inputDownArrow, [], "Next task", #selector(moveDown))]
+            case .up: [command(key, UIKeyCommand.inputUpArrow, [], "Previous task", #selector(moveUp))]
+            case .newTask: [command(key, " ", [], "New task", #selector(newTask))]
+            case .complete: [command(key, "e", [], "Complete", #selector(complete))]
+            case .flag: [command(key, "f", [], commands?.flagTitle ?? "Flag", #selector(flag))]
             case .open: [command(key, "\r", [], "Open", #selector(openRow))]
-            case .changeDate: [command(key, "d", [], "Change Date…", #selector(changeDate))]
-            case .trash: [command(key, UIKeyCommand.inputDelete, .command, "Move to Trash", #selector(trash)),
-                          // ⌫ arrives as backspace or as delete, by keyboard.
-                          hidden(command(key, "\u{8}", .command, "Move to Trash", #selector(trash))),
-                          hidden(command(key, "\u{7F}", .command, "Move to Trash", #selector(trash)))]
+            case .changeDate: [command(key, "d", [], "Change date…", #selector(changeDate))]
+            case .trash:
+                // Keep ⌘⌫ as an alias. Keyboards send either backspace or delete.
+                [UIKeyCommand.inputDelete, "\u{8}", "\u{7F}"].flatMap { input in
+                    let plain = command(key, input, [], "Move to Trash", #selector(trash))
+                    return [input == UIKeyCommand.inputDelete ? plain : hidden(plain),
+                            hidden(command(key, input, .command, "Move to Trash", #selector(trash)))]
+                }
             case .clear: [command(key, UIKeyCommand.inputEscape, [], "Deselect", #selector(clear))]
             }
         }
@@ -769,6 +780,8 @@ final class PadKeyCatcherView: UIView {
 
     @objc private func moveDown() { commands?.move(1) }
     @objc private func moveUp() { commands?.move(-1) }
+    @objc private func newTask() { commands?.newTask() }
+    @objc private func flag() { commands?.flag() }
     @objc private func complete() { commands?.complete() }
     @objc private func openRow() { commands?.open() }
     @objc private func changeDate() { commands?.changeDate?() }

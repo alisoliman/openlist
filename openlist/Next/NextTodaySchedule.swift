@@ -237,7 +237,7 @@ private struct NXTodaySchedule: View {
             .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.07), radius: 6,
                                             padding: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3),
                                             foreground: NX.ink(0.45), hoverForeground: NX.ink))
-            .help("Open Calendar (⌘5)")
+            .help("Open Calendar (\(AppRoute.calendar.keysHelp))")
             .accessibilityLabel("Open Calendar")
         }
         .padding(.vertical, 6)
@@ -413,8 +413,8 @@ private struct NXScheduleSummary: View {
                 .buttonStyle(NXHoverButtonStyle(hover: style.accentHover, rest: style.accent, radius: 12,
                                                 padding: EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 6),
                                                 foreground: style.onAccent, hoverForeground: style.onAccent))
-                .help("Start Working")
-                .accessibilityLabel("Start working on \(item.title)")
+                .help("Start Focus")
+                .accessibilityLabel("Start Focus on \(item.title)")
                 .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
             }
         }

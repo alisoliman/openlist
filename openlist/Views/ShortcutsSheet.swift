@@ -29,13 +29,13 @@ struct ShortcutsSheet: View {
     /// document's line keys (OutlineEditor), and the menus.
     private var groups: [Group] { [
         Group(title: "Everywhere", shortcuts: [
-            Shortcut(keys: "⌘N  N", action: "New task: a row where you are, or Quick add where there's none"),
-            Shortcut(keys: "⌘K  /  ⌘F", action: "Search, or ask Openlist"),
-            Shortcut(keys: "↑ ↓  ↩", action: "In search, choose a result and open it, or ask"),
-            Shortcut(keys: "G then I T W C A L H", action: "Go to Inbox, Today, Work, Calendar, Tasks, Lists, Activity"),
-            Shortcut(keys: "⇧⌘K", action: "Actions: every action and place"),
+            Shortcut(keys: "⌘N  N", action: "New task: a row where you are, or Quick capture where there's none"),
+            Shortcut(keys: "⌘K  /  ⌘F", action: "Search, run a command or go somewhere, or ask Openlist"),
+            Shortcut(keys: "↑ ↓  ↩", action: "In ⌘K, choose a row and run it"),
+            Shortcut(keys: "G then " + AppRoute.goKeys.map { $0.key.uppercased() }.joined(separator: " "),
+                     action: "Go to " + Self.places(AppRoute.goKeys.map(\.route))),
             Shortcut(keys: "⌘Z  ⇧⌘Z", action: "Undo, redo the latest change"),
-            Shortcut(keys: "⌘1–⌘7", action: "Today, Inbox, Lists, Work, Calendar, Tasks, Activity"),
+            Shortcut(keys: "⌘1–⌘\(AppRoute.numbered.count)", action: Self.places(AppRoute.numbered)),
             Shortcut(keys: "⌥⌘S", action: "Show or hide Today's schedule"),
             Shortcut(keys: "⌘[  ⌘]", action: "Back, forward"),
             Shortcut(keys: "⌘\\", action: "Hide or show the sidebar"),
@@ -52,12 +52,13 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "⌘A", action: "Select every visible row"),
             Shortcut(keys: "↩", action: "Open details; again, write in the task"),
             Shortcut(keys: "⇧↩", action: "Write the task's note in its details"),
-            Shortcut(keys: "E", action: "Mark as done"),
-            Shortcut(keys: "T  M", action: "Due today, tomorrow"),
-            Shortcut(keys: "P", action: "Plan for today, or unplan"),
+            Shortcut(keys: "E", action: NXCommandAction.done.title()),
+            Shortcut(keys: "T  M", action: "Set for today, tomorrow"),
+            Shortcut(keys: "P", action: "\(NXCommandAction.planToday.title()): find it a time today, or unplan"),
             Shortcut(keys: "F  !", action: "Flag or unflag"),
             Shortcut(keys: "L", action: "Move the rows to a list"),
-            Shortcut(keys: "1–9", action: "In the Inbox, move the rows to a list"),
+            Shortcut(keys: "↩", action: "In the Inbox, file as suggested"),
+            Shortcut(keys: "1–9", action: "In the Inbox, file into a numbered list"),
             Shortcut(keys: "S  ⇧S", action: "In the Inbox, snooze the selected rows until tomorrow, next week"),
             Shortcut(keys: "D", action: "Change the date: type, or 1–7 for the next days, arrows and ↩, ⌫ clears, D or Esc closes"),
             Shortcut(keys: "⌫", action: "Move to Trash"),
@@ -94,13 +95,13 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "~15m", action: "Estimate"),
         ]),
         Group(title: "Today and lists, from the menus", shortcuts: [
-            Shortcut(keys: "View menu", action: "Show completed tasks; on Today, group by list, only flagged, done today"),
-            Shortcut(keys: "Task menu", action: "Fit Today into Calendar, move late tasks to today"),
+            Shortcut(keys: "View menu", action: "Show completed tasks; group Today by list, show only flagged, show done today"),
+            Shortcut(keys: "Task menu", action: "Fit Today into Calendar, move late tasks to today, deadline, Focus"),
             Shortcut(keys: "List menu", action: "Share, sort, completed tasks, icon & colour, description, cover"),
         ]),
-        // Quick add's card and the window's voice capture read the same words
+        // Quick capture's card and the window's voice capture read the same words
         // as the new task row.
-        Group(title: "Quick add and voice", shortcuts: [
+        Group(title: "Quick capture and voice", shortcuts: [
             Shortcut(keys: "↩", action: "Add"),
             Shortcut(keys: "⇧↩", action: "Add, and open the task"),
             Shortcut(keys: "⇥ ⇧⇥", action: "Change destination"),
@@ -108,10 +109,14 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "⌥↩", action: "Write a note, and back to the title"),
             Shortcut(keys: "⌘V", action: "Paste lines as a task each"),
             Shortcut(keys: "⇧⌘V", action: "Paste lines as one"),
-            Shortcut(keys: "⌥", action: "In Quick add, attach the browser's page, or take it off"),
+            Shortcut(keys: "⌥", action: "In Quick capture, attach the browser's page, or take it off"),
             Shortcut(keys: "⌘Z", action: "Undo what was just added"),
             Shortcut(keys: "Esc", action: "Close capture; the draft waits for the next"),
-            Shortcut(keys: "⌃Space", action: "Quick add from anywhere"),
+            Shortcut(keys: "⌃Space", action: QuickCaptureHotKey.capturesFromAnyApp(env.settings) ? "Quick capture from anywhere"
+                     : env.settings.quickCaptureHotKeyEnabled
+                        ? (QuickCaptureHotKey.shared.failure == .taken ? "Quick capture from anywhere (taken by another app; see Settings)"
+                                                                        : "Quick capture from anywhere (unavailable; see Settings)")
+                     : "Quick capture from anywhere (off in Settings)"),
             Shortcut(keys: "⌥⌘R", action: "Say tasks, or stop listening"),
             Shortcut(keys: env.settings.voiceCaptureShortcut.display,
                      action: "Say tasks from anywhere (opt-in in Settings)"),
@@ -153,9 +158,9 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "⌘D", action: "Mark as done, or reopen"),
             Shortcut(keys: "⌘↩", action: "Open details; on the task they show, mark as done or reopen"),
             Shortcut(keys: "⇧⌘↩", action: "Open the task in a window of its own"),
-            Shortcut(keys: "⇧⌘T  ⇧⌘M", action: "Due today, tomorrow"),
-            Shortcut(keys: "⇧⌘D", action: "Add due date"),
-            Shortcut(keys: "⌥⇧⌘D", action: "Clear due date"),
+            Shortcut(keys: "⇧⌘T  ⇧⌘M", action: "Set for today, tomorrow"),
+            Shortcut(keys: "⇧⌘D", action: NXCommandAction.changeDate.title()),
+            Shortcut(keys: "⌥⇧⌘D", action: NXCommandAction.clearDate.title()),
             Shortcut(keys: "⇧⌘L", action: "Add label"),
             Shortcut(keys: "⌥⇧⌘L", action: "Clear labels"),
         ]),
@@ -174,6 +179,11 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "⇧⌘E", action: "Export list as Markdown"),
         ]),
     ] }
+
+    /// "Today, Calendar, Inbox, Lists", as the sidebar names the places.
+    private static func places(_ routes: [AppRoute]) -> String {
+        routes.map(NXPlaces.title).joined(separator: ", ")
+    }
 
     var body: some View {
         let style = env.workbench.style

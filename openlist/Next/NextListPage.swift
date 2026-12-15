@@ -3,8 +3,8 @@
 //  openlist
 //
 //  A list as the 2030 artboard MacList draws it: its ring and 40pt title
-//  with the + (⌘N) at its right (MacNewTask; share, copy link and ⋯ are
-//  the List menu's), the summary under them; rows of 40pt with the open
+//  with the + (⌘N) at its right (MacNewTask), then share, copy link and
+//  ⋯, the list's menu; the summary under them; rows of 40pt with the open
 //  ring and a secondary day at their end, Change date, Flag and More under the
 //  pointer; the open task as a raised white card with its day and red
 //  deadline chips, note and steps; archived lists folded at the end and
@@ -69,11 +69,9 @@ struct NXListPageHeader: View {
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityAction(named: "Rename") { if !list.isSystemInbox { renaming = true } }
             }
-            // New task (⌘N), on the title's line at the right (MacNewTask).
-            if !list.isEffectivelyArchived {
-                Spacer(minLength: 12)
-                NXNewTaskButton()
-            }
+            Spacer(minLength: 12)
+            // New task (⌘N), then MacList's share, link and ⋯, in one capsule.
+            NXListPageControls(list: list, addsTasks: !list.isEffectivelyArchived)
         }
         .padding(.bottom, NextInboxScreen.titleOffset)
     }
@@ -83,6 +81,62 @@ struct NXListPageHeader: View {
         renaming = false
         let name = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty, name != list.title { env.workbench.renameList(list.id, to: name) }
+    }
+}
+
+/// A list page's controls in one glass capsule, as MacList floats them: New
+/// task (⌘N) first, then Share, Copy Link and the list's ⋯, its own menu
+/// (`NXListMenu`), which leaves out what a list like the Inbox can't do. The
+/// + joined the capsule rather than sit beside it as a second style (owner,
+/// 2026-12-14).
+struct NXListPageControls: View {
+    @Environment(AppEnvironment.self) private var env
+    let list: TaskList
+    var addsTasks = false
+
+    var body: some View {
+        // With a task's details open beside the page, the column is too
+        // narrow for all three: the title would wrap. Share and Copy Link
+        // stay in the ⋯, so only it remains.
+        let roomy = !list.isSystemInbox && env.navigator.openTaskID == nil
+        HStack(spacing: 2) {
+            if addsTasks {
+                Button { env.workbench.newTask() } label: {
+                    Image(systemName: "plus").font(.system(size: NXGlyph.row, weight: .medium))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
+                .help("New task  ⌘N")
+                .accessibilityLabel("New task")
+                .accessibilityHint("Opens a new task row where you are. Command-N, or Space.")
+            }
+            if roomy {
+                Button { NXListShare.share(list, store: env.store) } label: {
+                    Image(systemName: "square.and.arrow.up").font(.system(size: NXGlyph.row, weight: .medium))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
+                .help("Share…")
+                .accessibilityLabel("Share")
+                Button { env.copyLink(to: .list(list.id)) } label: {
+                    Image(systemName: "link").font(.system(size: NXGlyph.row, weight: .medium))
+                }
+                .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
+                .help("Copy Link")
+                .accessibilityLabel("Copy link")
+            }
+            Menu {
+                NXListMenu(list: list, surface: .page)
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: NXGlyph.row, weight: .medium))
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
+            .fixedSize()
+            .help("List options")
+            .accessibilityLabel("List options")
+        }
+        .padding(3)
+        .nxGlass(radius: 13)
     }
 }
 
@@ -229,9 +283,6 @@ enum NXListRowMetrics {
     static var line: CGFloat { NXEditor.lineHeight(for: .task) }
     /// How far a row whose details are open is set in (MacTask's 28pt).
     static let openInset: CGFloat = 28
-    /// The open card's deadline chip, which the date panel hangs from.
-    static func deadlineAnchor(_ id: UUID) -> String { "deadline:\(id)" }
-
     /// How far right of a plain row of the same depth a card row starts.
     static func shift(_ role: NXListRowRole) -> CGFloat {
         switch role {
@@ -285,6 +336,8 @@ struct NXListTaskRow<Title: View>: View {
                     workbench.toggle(id)
                 }
                 .help(task.isCompleted || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
+                // E's key on the ring's corner, inside the row.
+                .nxToolKey("E", shown: tools && !task.isCompleted, x: 6)
                 .padding(.top, max(0, (line - ring) / 2))
                 title()
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -319,6 +372,7 @@ struct NXListTaskRow<Title: View>: View {
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? .isSelected : [])
+        .modifier(NXTaskRowActions(task: task))
     }
 
     /// The card's note, in the strong secondary ink, under the title.
@@ -349,33 +403,9 @@ struct NXListTaskRow<Title: View>: View {
             if case .head = role {
                 // A done task's date stays as it was done, as its deadline does.
                 if !task.isCompleted { NXListDateChip(task: task, now: now) }
-                if let deadline = task.deadline, !task.isCompleted {
-                    let anchor = NXListRowMetrics.deadlineAnchor(task.id)
-                    let open = workbench.datePanel?.anchor == anchor
-                    // The date panel, its Deadline row on, from the chip.
-                    Button {
-                        workbench.openDatePanel([task.id], anchor: anchor)
-                        workbench.datePanel?.picksDeadline = true
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
-                            Text(TaskDeadline.label(deadline, now: now))
-                        }
-                        .font(.system(size: NXType.body))
-                        .foregroundStyle(open ? NX.onPrimary : NX.deadline)
-                        .padding(.horizontal, 10)
-                        .frame(height: 28)
-                        .background(open ? NX.ink : NX.deadlineWash, in: Capsule())
-                        .contentShape(Capsule())
-                    }
-                    .buttonStyle(NXPressable(open ? .lift : .dim))
-                    .fixedSize()
-                    .modifier(NXDatePanelAnchorReport(anchor: anchor))
-                    .help("Change the deadline")
-                    .accessibilityLabel(TaskDeadline.label(deadline, now: now))
-                    .accessibilityHint("Changes the deadline")
-                }
+                NXRowDeadline(task: task, now: now, pill: true)
             } else if tools {
+                NXRowDeadline(task: task, now: now)
                 // As Today's: a done task's date stays as it was done.
                 if !task.isCompleted {
                     Button { workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id)) } label: {
@@ -384,6 +414,7 @@ struct NXListTaskRow<Title: View>: View {
                     .buttonStyle(NXIconButtonStyle(size: 28, radius: 9))
                     .help("Change date  D")
                     .accessibilityLabel("Change date")
+                        .nxToolKey("D")
                 }
                 Button { workbench.star([task.id]) } label: {
                     Image(systemName: task.isFlagged ? "flag.fill" : "flag").font(.system(size: NXGlyph.row))
@@ -394,6 +425,7 @@ struct NXListTaskRow<Title: View>: View {
                 .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: task.isFlagged ? NX.ink : NX.icon))
                 .help(task.isFlagged ? "Unflag  F" : "Flag  F")
                 .accessibilityLabel(task.isFlagged ? "Unflag" : "Flag")
+                    .nxToolKey("F")
                 Menu {
                     NXTaskMenu(ids: workbench.selection.contains(task.id) ? Array(workbench.selection) : [task.id])
                 } label: {
@@ -416,14 +448,7 @@ struct NXListTaskRow<Title: View>: View {
     /// At rest: a red deadline, the day in the secondary ink, the flag.
     @ViewBuilder private var meta: some View {
         if !task.isCompleted {
-            if let deadline = task.deadline {
-                HStack(spacing: 4) {
-                    Image(systemName: "flag").font(.system(size: NXGlyph.chip, weight: .medium))
-                    Text(TaskDeadline.label(deadline, now: now))
-                }
-                .font(.system(size: NXType.body))
-                .foregroundStyle(NX.deadline)
-            }
+            NXRowDeadline(task: task, now: now)
             let when = task.when
             if when.hasDay || when.isSomeday {
                 Text(when.label(now: now))

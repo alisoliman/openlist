@@ -111,6 +111,7 @@ struct OLDayTimeline: View {
     /// Where the now-line goes: today's time, nil on another day.
     var now: Date?
     var hourHeight: CGFloat = 44
+    let scale: OLTimelineScale
     var calendar: Calendar = .current
     /// The day drawn, so a block running to midnight ends at 24:00.
     var day: Date?
@@ -140,7 +141,7 @@ struct OLDayTimeline: View {
     private var leading: CGFloat { gutter + 6 }
 
     var body: some View {
-        let height = CGFloat(hours.count - 1) * hourHeight
+        let height = scale.position(CGFloat(hours.count - 1) * hourHeight)
         GeometryReader { proxy in
             canvas(width: max(0, proxy.size.width - leading - OLTimeline.trailing))
         }
@@ -151,7 +152,7 @@ struct OLDayTimeline: View {
     private func canvas(width: CGFloat) -> some View {
         let frames = OLTimeline.frames(items, top: offset(of:), minimum: OLTimeline.minimumHeight)
         return ZStack(alignment: .topLeading) {
-            OLTimelineGrid(hours: hours, hourHeight: hourHeight, gutter: gutter)
+            OLTimelineGrid(hours: hours, hourHeight: hourHeight, scale: scale, gutter: gutter)
             if let now, let y = nowOffset(now) {
                 OLNowLine(now: now, gutter: gutter).offset(y: y - 1)
             }
@@ -237,9 +238,12 @@ struct OLDayTimeline: View {
         }
     }
 
-    /// Wall-clock hours down the grid; with `day`, anything before it at
-    /// 00:00 and anything after it at 24:00.
     private func offset(of date: Date) -> CGFloat {
+        scale.position(Self.offset(of: date, day: day, calendar: calendar, hours: hours, hourHeight: hourHeight))
+    }
+
+    /// Wall-clock hours down the grid, before making room for short blocks.
+    static func offset(of date: Date, day: Date?, calendar: Calendar, hours: ClosedRange<Int>, hourHeight: CGFloat) -> CGFloat {
         let hour: Double
         if let day, date <= day {
             hour = 0
@@ -254,14 +258,14 @@ struct OLDayTimeline: View {
 
     private func nowOffset(_ now: Date) -> CGFloat? {
         let y = offset(of: now)
-        return y >= 0 && y <= CGFloat(hours.count - 1) * hourHeight ? y : nil
+        return y >= 0 && y <= scale.position(CGFloat(hours.count - 1) * hourHeight) ? y : nil
     }
 }
 
 // MARK: - Day block
 
 /// A block on the day's timeline. A meeting is fixed time from a calendar: a
-/// teal-tinted block with a solid bar down its leading edge, no checkbox, its
+/// neutral block with a solid bar down its leading edge, no checkbox, its
 /// title heavier while it's on and quieter once it's over. A task's block is
 /// `OLTimelineBlock`'s card with its round checkbox. Bar against checkbox
 /// tells them apart without colour.
@@ -307,7 +311,7 @@ struct OLDayBlock: View {
         // Solid, so the grid's lines and the now-line pass under it.
         .background(OL.surface, in: shape)
         .overlay(alignment: .leading) {
-            Rectangle().fill(OL.info.opacity(over ? 0.45 : 1)).frame(width: 3)
+            Rectangle().fill(item.calendarColor.opacity(over ? 0.45 : 1)).frame(width: 3)
         }
         .clipShape(shape)
     }
@@ -327,7 +331,7 @@ struct OLDayBlock: View {
 /// hour grid's blocks can't hold their words: a row for each block in the
 /// day's order, its time over its title and both wrapping, and the now-line
 /// between what's over and what's on. A task's row keeps the grid's
-/// checkbox in its list's colour, a meeting's the bar down its edge, so the
+/// neutral checkbox, a meeting's the bar down its edge, so the
 /// two still read apart by shape. A row opens what the block would, and
 /// carries the same menu and VoiceOver actions; the card around it is the
 /// caller's.
@@ -441,17 +445,17 @@ struct OLDayAgenda: View {
         }
     }
 
-    /// A task's checkbox in its list's colour, ticked green once done, its
+    /// A task's neutral checkbox, filled once done, its
     /// 44 pt target the row's leading edge; a meeting's bar.
     @ViewBuilder private func marker(_ item: OLTimelineItem, tick: (() -> Void)?) -> some View {
         if item.kind == .event {
             Capsule(style: .continuous)
-                .fill(OL.info.opacity(item.isPast && item.emphasis != .now ? 0.45 : 1))
+                .fill(item.calendarColor.opacity(item.isPast && item.emphasis != .now ? 0.45 : 1))
                 .frame(width: 4)
                 .frame(maxHeight: .infinity)
                 .frame(width: 22)
         } else {
-            let look = OLSessionLook(kind: item.kind == .working ? .planned : item.kind, listColor: item.listColor)
+            let look = OLSessionLook(kind: item.kind == .working ? .planned : item.kind)
             let circle = ZStack {
                 if item.kind == .done {
                     Circle().fill(OL.success)
@@ -478,8 +482,7 @@ struct OLDayAgenda: View {
     /// The time, or what the block is doing now, over its title; a meeting's
     /// place under that.
     private func words(_ item: OLTimelineItem) -> some View {
-        let missed = item.kind == .missed
-        return VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(when(item))
                 .font(OLFont.meta.weight(.semibold))
                 .monospacedDigit()
@@ -499,7 +502,7 @@ struct OLDayAgenda: View {
     private func when(_ item: OLTimelineItem) -> String {
         let range = OLFormat.range(item.start, item.end, calendar: calendar)
         switch item.kind {
-        case .due: return "Due \(CompactText.clock(item.start, calendar: calendar))"
+        case .timed: return CompactText.clock(item.start, calendar: calendar)
         case .working: return [range, item.detail].compactMap(\.self).joined(separator: " · ")
         case .missed: return "\(range) · carried forward"
         case .planned: return [range, item.detail].compactMap(\.self).joined(separator: " · ")

@@ -423,6 +423,14 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
                 // As a reminder's click lands: on its list's page, in its details.
                 env.reminderNavigation.receive(id)
             },
+            openDeadline: { [weak self, env] id in
+                self?.closePanel()
+                self?.bringMainWindow(env)
+                env.reminderNavigation.receive(id) { [weak env] id in
+                    env?.workbench.openDatePanel([id], anchor: NXDatePanelAnchor.details(id, "deadline"),
+                                                 hangsFromRow: false, deadline: true)
+                }
+            },
             openToday: { [weak self] in
                 self?.closePanel()
                 self?.bringMainWindow(env)
@@ -489,6 +497,7 @@ struct NXMenuBarActions {
     var close: () -> Void
     var openApp: () -> Void
     var openTask: (UUID) -> Void
+    var openDeadline: (UUID) -> Void
     var openToday: () -> Void
     var openActivity: () -> Void
     var startFocus: (UUID) -> Void
@@ -563,14 +572,14 @@ struct NXMenuBarPanel: View {
         return VStack(alignment: .leading, spacing: 0) {
             NXMenuBarHeader(fraction: fraction, actions: actions)
             if let upNext {
-                NXMenuBarUpNext(item: upNext, actions: actions)
+                NXMenuBarUpNext(item: upNext, now: now, actions: actions)
                     .padding(EdgeInsets(top: 12, leading: 4, bottom: 6, trailing: 4))
             } else {
                 Color.clear.frame(height: 8)
             }
             VStack(spacing: 0) {
                 ForEach(shown) { task in
-                    NXMenuBarRow(task: task, actions: actions)
+                    NXMenuBarRow(task: task, now: now, actions: actions)
                         .transition(NXMotion.row(style))
                 }
                 if content.more > 0 {
@@ -675,18 +684,18 @@ private struct NXMenuBarHeader: View {
 }
 
 /// Up next: "Next · 14:00 · 90 min", its title, and the ink ▶ that starts
-/// Focus; work under way reads "Now · until 15:30" with Pause, and its title
+/// Focus; work under way reads "Now · 50 min left" with Pause, and its title
 /// opens Focus while Focus is on it.
 private struct NXMenuBarUpNext: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     let item: NXUpNext
+    let now: Date
     let actions: NXMenuBarActions
 
     var body: some View {
         let workbench = env.workbench
-        let eyebrow = [item.eyebrow, item.minutes.flatMap { $0 > 0 ? NXUpNext.duration($0) : nil }].compactMap { $0 }
-            .joined(separator: " · ")
+        let eyebrow = item.eyebrow
         let task = item.taskID.flatMap { env.store.block(id: $0) }
         let startable = !item.working && task.flatMap { env.calendar.validWorkTask(WorkTaskReference($0)) } != nil
         HStack(spacing: 10) {
@@ -711,6 +720,7 @@ private struct NXMenuBarUpNext: View {
             }
             .buttonStyle(NXPressable())
             .accessibilityLabel("Up next, \(item.title), \(eyebrow)")
+            if let task { NXMenuBarDeadline(task: task, now: now, actions: actions) }
             if item.working {
                 let running = env.calendar.activeSession != nil
                 Button { workbench.toggleWorkPause() } label: {
@@ -768,6 +778,7 @@ private struct NXMenuBarPlayStyle: ButtonStyle {
 private struct NXMenuBarRow: View {
     @Environment(AppEnvironment.self) private var env
     let task: Block
+    let now: Date
     let actions: NXMenuBarActions
 
     var body: some View {
@@ -808,10 +819,31 @@ private struct NXMenuBarRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(NXMenuBarPanel.openLabel(task))
+            NXMenuBarDeadline(task: task, now: now, actions: actions)
         }
         .padding(.horizontal, 8)
         .background {
             NXMenuBarRowHover(reviewLit: workbench.isReviewHovered(task.id))
+        }
+    }
+}
+
+/// The date panel belongs to the task's details in the main window.
+private struct NXMenuBarDeadline: View {
+    let task: Block
+    let now: Date
+    let actions: NXMenuBarActions
+
+    var body: some View {
+        if let day = task.deadline, !task.isCompleted {
+            Button { actions.openDeadline(task.id) } label: {
+                Text(TaskDeadline.label(day, now: now))
+                    .font(.system(size: NXType.callout))
+                    .foregroundStyle(NX.deadline)
+                    .fixedSize()
+            }
+            .buttonStyle(NXPressable(.dim))
+            .help("Change the deadline")
         }
     }
 }
@@ -890,14 +922,7 @@ private struct NXMenuBarNewTask: View {
         .animation(NXMotion.state(style), value: draft.failure)
     }
 
-    /// ⌃Space opens Quick capture from any app. A review session never
-    /// takes the real shortcut, so there the setting stands for it.
-    private var capturesFromAnyApp: Bool {
-        #if DEBUG
-        if ReviewSession.identifier != nil { return env.settings.quickCaptureHotKeyEnabled }
-        #endif
-        return QuickCaptureHotKey.shared.isRegistered
-    }
+    private var capturesFromAnyApp: Bool { QuickCaptureHotKey.capturesFromAnyApp(env.settings) }
 }
 
 /// What the panel's New task types into, kept while the panel is closed:

@@ -15,7 +15,7 @@ ones, so a Summary left on a desktop reads as unavailable until it's removed.
 |---|---|---|---|---|
 | Today | `OpenlistToday` | S · M · L | S · M · L · circular | The day's ring, "Next · 14:00" and the next thing; M adds the day's open tasks, L is Today with Tonight and done today |
 | Up next | `OpenlistUpNext` | S · M | S · M · rectangular · inline | The ring and Next with ▶ (Start, then Pause or Resume), beside the day's open tasks |
-| Quick add | `OpenlistQuickAdd` | S · M | S · M | A + well (New task) and an ink mic (New task listening); M adds "3 to file" and the newest captures |
+| Quick capture | `OpenlistQuickAdd` | S · M | S · M | A + well (New task) and an ink mic (New task listening); M adds "3 to file" and the newest captures |
 | Activity | `OpenlistActivity` | S · M | S · M | The last 30 days (M: 70) in the ink's five strengths, and the streak |
 | List | `OpenlistLists` | S · M · L | S · M · L | A chosen list's ring and name over its tasks (configurable, optionally with done ones) |
 | Agenda | `OpenlistAgenda` | L · XL | L | Today's meetings (in their calendar's colour) and planned tasks with the now line, and "No time yet"; XL is the week |
@@ -47,7 +47,7 @@ Control Center, the menu bar, the Lock Screen and the Action button.
   repeat. In medium and large widgets, tapping a row's title opens the task.
 - **Work.** Start, Pause, Resume and Done drive the same session as Today's Up
   next, Focus and the menu bar, through the same actions as their buttons. The clock ticks by itself
-  through the system's live stopwatch text. Start never opens the Work panel, and
+  through the system's live stopwatch text. Start opens nothing in the app, and
   records whatever the plan says, as Start in the app does; one that fails to save
   says so in the app's tray. A widget never switches what you are recording: a
   Start while other work runs is ignored. Every work button names the session it

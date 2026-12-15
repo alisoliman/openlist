@@ -31,8 +31,8 @@ func checkWorkPresencePolicy() throws {
     check(asked == [session.id], "a relaunch asks the policy about this device's open session")
     check(relaunched.activeSession?.id == session.id && relaunched.resumeTaskID == nil && relaunched.notice == nil,
           "an adopted session keeps running instead of pausing at its last heartbeat")
-    check(relaunched.trackedMinutes(for: work, now: date(14, 11)) == 60 && relaunched.workSelection == WorkTaskReference(work),
-          "an adopted session counts from its start and is the Work panel's task")
+    check(relaunched.trackedMinutes(for: work, now: date(14, 11)) == 60,
+          "an adopted session counts from its start")
     relaunched.pause(now: date(14, 11, 5))
     check(session.endedAt == date(14, 11, 5) && relaunched.resumeTaskID == work.id, "Pause after adoption records up to the tap")
 

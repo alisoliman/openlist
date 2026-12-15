@@ -430,6 +430,8 @@ struct DatePanel: View {
 
     // MARK: Two weeks
 
+    @ScaledMetric(relativeTo: .caption) private var dayWidth: CGFloat = 44
+
     private var grid: some View {
         let today = calendar.startOfDay(for: now)
         let days = (0..<14).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
@@ -438,17 +440,21 @@ struct DatePanel: View {
             guard let when, let offset = when.dayOffset(now: now, calendar: calendar) else { return nil }
             return offset == 0 && when.isEvening ? nil : offset
         }()
-        let columns = Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7)
+        let large = dynamicTypeSize.isAccessibilitySize
+        let columns = large ? [GridItem(.adaptive(minimum: max(44, dayWidth)), spacing: 8)]
+            : Array(repeating: GridItem(.flexible(minimum: 0), spacing: 0), count: 7)
         return VStack(spacing: 0) {
-            LazyVGrid(columns: columns, spacing: 0) {
-                ForEach(days.prefix(7), id: \.self) { day in
-                    Text(day.formatted(Date.FormatStyle(calendar: calendar).weekday(.narrow)))
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(OL.lineStrong)
-                        .accessibilityHidden(true)
+            if !large {
+                LazyVGrid(columns: columns, spacing: 0) {
+                    ForEach(days.prefix(7), id: \.self) { day in
+                        Text(day.formatted(Date.FormatStyle(calendar: calendar).weekday(.narrow)))
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(OL.lineStrong)
+                            .accessibilityHidden(true)
+                    }
                 }
+                .padding(.bottom, 6)
             }
-            .padding(.bottom, 6)
             LazyVGrid(columns: columns, spacing: 4) {
                 ForEach(Array(days.enumerated()), id: \.offset) { offset, day in
                     dayButton(day, offset: offset, count: busy.indices.contains(offset) ? busy[offset] : 0,
@@ -464,7 +470,8 @@ struct DatePanel: View {
         let key = "day\(offset)"
         let lit = lights(key, chosen: on)
         let dots = BusyDays.dots(for: count)
-        let name = day.formatted(Date.FormatStyle(calendar: calendar).day().month(.wide))
+        let large = dynamicTypeSize.isAccessibilitySize
+        let name = day.formatted(Date.FormatStyle(calendar: calendar).weekday(.wide).day().month(.wide))
         return Button {
             // The deadline's day while its row is on; a tap on the chosen
             // day picks it again.
@@ -473,6 +480,13 @@ struct DatePanel: View {
             }
         } label: {
             VStack(spacing: 4) {
+                if large {
+                    Text(day.formatted(Date.FormatStyle(calendar: calendar).weekday(.abbreviated)))
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(lit ? OL.onAccent : OL.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
                 Text(day.formatted(Date.FormatStyle(calendar: calendar).day()))
                     .font(.body.weight(lit ? .semibold : .regular).monospacedDigit())
                     .minimumScaleFactor(0.6)
@@ -485,13 +499,14 @@ struct DatePanel: View {
                 .frame(height: 4)
             }
             .foregroundStyle(lit ? OL.onAccent : OL.ink)
-            .frame(maxWidth: 52, minHeight: 52)
+            .padding(.vertical, large ? 10 : 0)
+            .frame(maxWidth: large ? .infinity : 52, minHeight: 52)
             .background { if lit { Capsule(style: .continuous).fill(OL.accent) } }
             .frame(maxWidth: .infinity)
             .contentShape(.rect)
         }
         .buttonStyle(OLPressStyle())
-        .accessibilityLabel(count > 0 ? "\(name), \(count) \(count == 1 ? "task" : "tasks")" : name)
+        .accessibilityLabel(count > 0 ? "\(name), \(count) scheduled" : name)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("dateSheet.day.\(offset)")
     }
@@ -515,10 +530,6 @@ struct DatePanel: View {
                 showsDeadline = !picking
             } label: {
                 HStack(alignment: large ? .firstTextBaseline : .center, spacing: 12) {
-                    Image(systemName: deadline == nil ? "flag" : "flag.fill")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(OL.danger)
-                        .frame(width: 20)
                     if large {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Deadline").foregroundStyle(OL.ink)

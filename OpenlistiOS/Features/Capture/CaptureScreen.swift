@@ -460,8 +460,9 @@ struct CaptureScreen: View {
     /// What it understood, in the secondary grey, cross-fading as it
     /// changes; where it read a day from the words, a tap offers to keep
     /// them as text instead ("sun" in "buy sun cream").
-    @ViewBuilder private func understoodLine(_ line: String, parse: CaptureParse) -> some View {
+    @ViewBuilder private func understoodLine(_ line: AttributedString, parse: CaptureParse) -> some View {
         let typed = dueDate == .automatic ? parse.marks.filter { [.date, .time, .repeatRule].contains($0.kind) } : []
+        let spoken = String(line.characters)
         let text = Text(line)
             .font(.footnote.monospacedDigit())
             .foregroundStyle(OL.muted)
@@ -469,7 +470,7 @@ struct CaptureScreen: View {
             .animation(style.fading(OLStyle.press), value: line)
         if typed.isEmpty {
             text
-                .accessibilityLabel("Saves as \(line)")
+                .accessibilityLabel("Saves as \(spoken)")
                 .accessibilityIdentifier("capture.understood")
         } else {
             Menu {
@@ -484,7 +485,7 @@ struct CaptureScreen: View {
             }
             .buttonStyle(OLRowPressStyle())
             .padding(.vertical, -4)
-            .accessibilityLabel("Saves as \(line)")
+            .accessibilityLabel("Saves as \(spoken)")
             .accessibilityHint("Keeps the words read as a date as text")
             .accessibilityIdentifier("capture.understood")
         }
@@ -516,16 +517,22 @@ struct CaptureScreen: View {
 
     /// What Add will save, in words: "Monday 7 December, 09:00", a
     /// deadline, and the list when it isn't typed or the Inbox.
-    private func understood(_ snapshot: CaptureSnapshot, parse: CaptureParse) -> String? {
+    private func understood(_ snapshot: CaptureSnapshot, parse: CaptureParse) -> AttributedString? {
         let now = env.now
         let calendar = env.settings.calendar
         let when = TaskWhen(date: snapshot.date, includesTime: snapshot.includesTime, isEvening: snapshot.isEvening,
                             isSomeday: snapshot.isSomeday)
-        var parts: [String] = []
-        if when.hasDay || when.isSomeday { parts.append(when.description(now: now, calendar: calendar)) }
-        if let deadline { parts.append(TaskDeadline.label(deadline, now: now, calendar: calendar)) }
-        if parse.listID == nil, let list = destination, !list.isSystemInbox { parts.append("in \(list.displayTitle)") }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        var line = AttributedString()
+        func append(_ words: String, tint: Color? = nil) {
+            if !line.characters.isEmpty { line += AttributedString(" · ") }
+            var part = AttributedString(words)
+            part.foregroundColor = tint
+            line += part
+        }
+        if when.hasDay || when.isSomeday { append(when.description(now: now, calendar: calendar)) }
+        if let deadline { append(TaskDeadline.label(deadline, now: now, calendar: calendar), tint: OL.danger) }
+        if parse.listID == nil, let list = destination, !list.isSystemInbox { append("in \(list.displayTitle)") }
+        return line.characters.isEmpty ? nil : line
     }
 
     /// The tasks heard, each with what it saves and its list when that isn't
@@ -576,7 +583,7 @@ struct CaptureScreen: View {
         }
         if let rule = snapshot.recurrence { chips.append(CaptureToken.repeatRule(rule.displayText)) }
         if snapshot.estimateMinutes > 0 { chips.append(CaptureToken.estimate(CompactText.estimate(snapshot.estimateMinutes))) }
-        if snapshot.priority != .none { chips.append(CaptureToken.priority(snapshot.priority)) }
+        if snapshot.priority != .none { chips.append(CaptureToken.flag) }
         chips += snapshot.labels.map { labelChip($0).chip }
         return chips
     }
@@ -703,12 +710,12 @@ struct CaptureScreen: View {
             text = typed.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
             add(self.parse(text), keepsOpen: true)
         }
-        .accessibilityHint("A day, @list, #label or !priority in the words is read as you type.")
+        .accessibilityHint("Type a day, @list, #label or ! to flag the task.")
         .accessibilityIdentifier("capture.field")
     }
 
     /// The empty field's line: what can be typed, shown rather than said. A
-    /// real task with a day, a priority and one of the person's own lists
+    /// real task with a day and one of the person's own lists
     /// (the shortest name, so the line stays short), all in the prompt's
     /// grey, as the Mac's Quick Add draws it: tinted tokens would read as
     /// words already typed. Typed, the tokens take their colours.
@@ -1000,11 +1007,7 @@ struct CaptureScreen: View {
     }
 }
 
-/// What a token was read as, in its palette colours: the day and its repeat
-/// on Today's gold, an estimate on Work's amber, a priority in its status's
-/// colour (high on the danger's soft chip, medium's mark amber, low in the
-/// highlight's words), a list with its own glyph. Each also says what it is
-/// in words and a glyph.
+/// Each parsed token names its meaning with words and a glyph.
 enum CaptureToken {
     static func date(_ label: String) -> OLTokenChip {
         OLTokenChip(label, symbol: "calendar", fill: OL.collection[3].fill)
@@ -1019,9 +1022,7 @@ enum CaptureToken {
     }
 
     /// A priority token, saved as the one flag whatever its level.
-    static func priority(_ priority: TaskPriority) -> OLTokenChip {
-        OLTokenChip("Flagged", symbol: "flag.fill")
-    }
+    static var flag: OLTokenChip { OLTokenChip("Flagged", symbol: "flag.fill") }
 
     static func list(_ list: TaskList) -> OLTokenChip {
         list.isSystemInbox ? OLTokenChip(list.displayTitle, symbol: "tray")

@@ -8,7 +8,7 @@ import SwiftUI
 
 /// Find (mockup 13), pushed from Lists: words and filters in one field, the
 /// Mac's task query language. A word it knows (a #label, a list, today,
-/// overdue, starred, done…) becomes a chip in the field once typed; tapping
+/// overdue, flagged, done…) becomes a chip in the field once typed; tapping
 /// one takes it out. The chips under the field toggle the common filters.
 /// Results are open tasks, done ones too with "done", late first, then by
 /// when they're due, each with its list.
@@ -27,7 +27,7 @@ struct FindScreen: View {
     /// its own every open task, the iPad's way to all of them as Search's
     /// Open is the phone's. Open and Done each turn the other off
     /// (`setting`).
-    static let filters = ["today", "overdue", "starred", "done"]
+    static let filters = ["today", "overdue", "flagged", "done"]
 
     /// The chips, and what's typed, after one is set on or off: Open and
     /// Done can't both be on, so turning one on turns the other off, however
@@ -68,7 +68,7 @@ struct FindScreen: View {
         var kept: [String] = []
         var moved = false
         for word in typed[..<lastSpace].split(whereSeparator: \.isWhitespace).map(String.init) {
-            let lower = word.lowercased()
+            let lower = word.lowercased() == "starred" ? "flagged" : word.lowercased()
             if Self.filters.contains(lower) {
                 // A common filter typed lights its chip.
                 (filters, onlyOpen, _) = setting(.filter(lower), on: true, filters: filters, onlyOpen: onlyOpen)
@@ -128,7 +128,7 @@ struct FindScreen: View {
                     : "\(tasks) \(done == 1 ? "matches" : "match").")
     }
 
-    /// A filter's chip: "Today", "Overdue", "Starred", "Done".
+    /// A filter's chip: "Today", "Overdue", "Flagged", "Done".
     static func filterTitle(_ word: String) -> String { word.prefix(1).uppercased() + word.dropFirst() }
 
     var body: some View {
@@ -389,7 +389,9 @@ private struct FindPage: View {
     private func rows(_ tasks: [Block], words: [String], namesList: Bool) -> some View {
         OLCardRows(tasks, lazy: true) { task, separator in
             PhoneTaskRow(task: task, context: .list, subtitle: namesList ? library.list(task.listID)?.displayTitle : nil,
-                         separator: separator, highlight: words)
+                         highlight: words)
+                .padding(.horizontal, 16)
+                .overlay(alignment: .top) { OLSeparatorLine(separator: separator) }
         }
     }
 

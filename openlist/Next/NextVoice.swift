@@ -355,11 +355,11 @@ private struct NXVoiceChipView: View {
         case .day:
             Image(systemName: "calendar").font(.system(size: NXType.callout, weight: .medium))
         case .deadline:
-            Image(systemName: "flag").font(.system(size: NXType.callout, weight: .medium))
+            EmptyView()
         case .label:
             Image(systemName: "number").font(.system(size: NXType.caption, weight: .semibold)).foregroundStyle(NX.textSecondary)
         case .flag:
-            Image(systemName: "flag.fill").font(.system(size: NXType.callout, weight: .medium)).foregroundStyle(NX.deadline)
+            Image(systemName: "flag.fill").font(.system(size: NXType.callout, weight: .medium)).foregroundStyle(NX.ink)
         }
     }
 

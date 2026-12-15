@@ -35,9 +35,6 @@ struct NextShell: View {
                 .padding(.vertical, NXShellMetrics.inset)
                 .padding(.leading, NXShellMetrics.inset)
                 .padding(.trailing, NXShellMetrics.gap)
-                // Dimmed with the rest of the window under an overlay, so it
-                // doesn't look ready for a click; a click there closes it.
-                .overlay { NXSidebarScrim() }
                 .frame(width: showsSidebar ? nil : 0, alignment: .trailing)
                 .clipped()
                 .disabled(!showsSidebar)
@@ -68,6 +65,7 @@ struct NextShell: View {
         .onChange(of: showsSidebar && (env.workbench.focus?.shrunk ?? true), initial: true) { _, shows in
             chrome.placement = shows ? .sidebar : .bar
         }
+        .background { NXCommandHold(scope: .main) }
         .background { NextKeyMonitorHost(library: library, overlays: overlays) }
         .background { NXWindowChromeHost(chrome: chrome) }
         // The window's name, which VoiceOver, the Window menu and Mission
@@ -173,38 +171,12 @@ struct NextShell: View {
     }
 }
 
-/// The sidebar's share of an overlay's dimming: the same scrim as the main
-/// pane's, fading with it, where a click closes the overlay as one on the
-/// main pane's does.
-private struct NXSidebarScrim: View {
-    @Environment(AppEnvironment.self) private var env
-
-    var body: some View {
-        let navigator = env.navigator
-        // ⌘K's panel dims the whole window itself (`NXCommandLayer`).
-        let open = navigator.isCommandPaletteOpen
-        ZStack {
-            if open {
-                NX.scrim
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        navigator.isCommandPaletteOpen = false
-                    }
-                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
-                    .accessibilityHidden(true)
-            }
-        }
-        .animation(NX.ease(140), value: open)
-    }
-}
-
 /// Everything right of the sidebar: the page, and the details card beside
 /// it (MacTask), which slides in from the trailing edge on a spring and out
 /// the way it came, or fades with Reduce Motion.
 private struct NextMain: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    @Environment(\.nextLibrary) private var library
     /// The window's notices' height, which over Today moves them clear of the top.
     @State private var noticesHeight: CGFloat = 0
 
@@ -212,25 +184,20 @@ private struct NextMain: View {
 
     var body: some View {
         let inspected = workbench.inspectedTaskID.flatMap { env.store.block(id: $0) }.flatMap { $0.isTask && $0.trashID == nil ? $0 : nil }
-        // Today, the Calendar, Activity, the Inbox and the lists (a meeting's
-        // notes among them) draw their own title and +, from the window's top.
-        let route = env.navigator.route
-        let bare = route == .today || route == .calendar || route == .activity
-            || (route == .inbox && !env.navigator.documentOwnsEditorCommands)
-            || { if case .list = route { true } else { false } }()
         HStack(spacing: 0) {
             VStack(spacing: 0) {
-                // Over Today it takes no room, and keeps only Show Sidebar.
-                NextToolbar(crumb: NXCrumb.text(for: env.navigator.route, library: library), bare: bare)
-                    .frame(height: bare ? 0 : nil, alignment: .top)
+                // Every page draws its own title and +, from the window's
+                // top: the bar takes no room, and keeps only Show Sidebar.
+                NextToolbar()
+                    .frame(height: 0, alignment: .top)
                 ZStack {
                     VStack(spacing: 0) {
-                        // Over Today, whose bar takes no room, a notice keeps
-                        // clear of the window's top, and of the traffic lights
+                        // The bar takes no room, so a notice keeps clear of
+                        // the window's top, and of the traffic lights
                         // while the sidebar is hidden.
                         NextNotices()
                             .onGeometryChange(for: CGFloat.self, of: \.size.height) { noticesHeight = $0 }
-                            .padding(.top, bare && noticesHeight > 0
+                            .padding(.top, noticesHeight > 0
                                      ? (workbench.showsSidebar ? NXShellMetrics.inset : NXWindowChrome.barHeight) : 0)
                         NextRoutedScreen()
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -264,7 +231,7 @@ private struct NextMain: View {
     }
 }
 
-/// Where the window is, in words: the toolbar's crumb and the window's name.
+/// Where the window is, in words: the window's name.
 enum NXCrumb {
     /// The page on show, after the section and the lists it's nested in.
     @MainActor
@@ -298,10 +265,11 @@ enum NXCrumb {
         case let .label(id): library.label(id).map { "#\($0.name)" }
         case .inbox: "Inbox"
         case .today: "Today"
-        case .work: "Work"
         case .calendar: "Calendar"
-        case .tasks: "Tasks"
         case .lists: "Lists"
+        case .someday: "Someday"
+        case .done: "Done"
+        case let .query(text): NXTaskSearch(text, library: library).title
         case .activity: "Activity"
         case .trash: "Trash"
         case .settings: "Settings"
@@ -361,11 +329,12 @@ private struct NextRoutedScreen: View {
                     NextInboxScreen()
                 }
             case .today: NextTodayScreen()
-            case .work: NextWorkScreen()
             case .calendar: NextCalendarScreen()
-            case .tasks: NextTasksScreen()
             case .activity: NextActivityScreen()
             case .lists: NextListsGallery()
+            case .someday: NextResultsScreen(kind: .someday)
+            case .done: NextResultsScreen(kind: .done)
+            case let .query(text): NextResultsScreen(kind: .query(text))
             case .trash: NextTrashScreen()
             case .settings: NextSettingsScreen()
             case let .list(id):
@@ -473,15 +442,9 @@ struct NXPageScroll<Content: View>: View {
     /// count Today's rows.
     private var isShown: Bool { pageRoute == nil || pageRoute == env.navigator.route }
 
-    /// How far the page scrolls before its large title has gone under the
-    /// toolbar: 64 for a title 26pt down and 44pt tall; Today's, lower,
-    /// gives its own.
-    let titleDepth: CGFloat
-
-    init(rowIDs: [UUID] = [], yields: Bool = false, titleDepth: CGFloat = 64, @ViewBuilder content: () -> Content) {
+    init(rowIDs: [UUID] = [], yields: Bool = false, @ViewBuilder content: () -> Content) {
         self.rowIDs = rowIDs
         self.yields = yields
-        self.titleDepth = titleDepth
         self.content = content()
     }
 
@@ -504,10 +467,6 @@ struct NXPageScroll<Content: View>: View {
             .scrollIndicators(.automatic)
             .scrollDisabled(yields && !scrolling)
             .onScrollPhaseChange { _, phase in scrolling = phase.isScrolling }
-            // Past the page's header, its title moves up into the toolbar.
-            .onScrollGeometryChange(for: Bool.self) { [titleDepth] in $0.contentOffset.y + $0.contentInsets.top > titleDepth } action: { _, away in
-                if workbench.pageTitleScrolledAway != away { workbench.pageTitleScrolledAway = away }
-            }
             .modifier(NXScrollRestoration(revealing: readyRevealID != nil))
             .background { NXPageBackground() }
             .onChange(of: workbench.focusID) { _, id in
@@ -585,7 +544,6 @@ struct NXPageBackground: View {
     private func clear() {
         let workbench = env.workbench
         workbench.focusID = nil
-        workbench.tasksQueryFocused = false
         if workbench.inspectedTaskID != nil { env.navigator.closeTask() }
         NSApp.keyWindow?.makeFirstResponder(nil)
     }

@@ -6,8 +6,7 @@
 import Testing
 @testable import OpenlistiOS
 
-/// The app shell's colours: the selection wash the dock and the iPad sidebar
-/// draw (`OL.Pair.selection`), and the Live Activity's Done.
+/// The dock's glyphs and the Live Activity's Done.
 @MainActor
 struct ShellTests {
     private static func values(_ pair: OLColorPair) -> [(name: String, value: UInt32, increased: Bool)] {
@@ -15,33 +14,16 @@ struct ShellTests {
          ("increased light", pair.increasedLight, true), ("increased dark", pair.increasedDark, true)]
     }
 
-    /// The dock's tab on show is its glyph in the ink on the selection well,
-    /// and the others' glyphs in the bars' icon grey on the dock's glass:
-    /// 4.5:1, 7:1 with Increase Contrast.
     @Test func placeGlyphsReadOnTheDock() {
-        let checks: [(words: OLColorPair, on: OLColorPair, name: String)] = [
-            (OL.Pair.ink, OL.Pair.selection, "ink on the selection"),
-            (OL.Pair.accentText, OL.Pair.selection, "the accent's words on the selection"),
-            (OL.Pair.icon, OL.Pair.dock, "icons on the dock"),
-        ] + OL.Pair.items.map { ($0.text, OL.Pair.selection, "a place's words on the selection") }
-        for (pair, background, name) in checks {
-            for (word, washed) in zip(Self.values(pair), Self.values(background)) {
-                let ratio = OLColorMath.contrast(word.value, washed.value)
-                #expect(ratio >= (word.increased ? 7 : 4.5), "\(name), \(word.name): \(ratio)")
-            }
+        for (icon, dock) in zip(Self.values(OL.Pair.icon), Self.values(OL.Pair.dock)) {
+            let ratio = OLColorMath.contrast(icon.value, dock.value)
+            #expect(ratio >= (icon.increased ? 7 : 4.5), "Icons on the dock, \(icon.name): \(ratio)")
         }
     }
 
-    /// Mixing goes channel by channel, and the selection wash is a neutral
-    /// step off the dock.
-    @Test func mixingAndTheSelectionWash() {
+    @Test func mixingGoesChannelByChannel() {
         #expect(OLColorPair.mix(0x000000, 0xFFFFFF, 0.4) == 0x666666)
         #expect(OLColorPair.mix(0xFCFBF7, 0xFCFBF7, 0.2) == 0xFCFBF7)
-        // The shell's selection is the canvas's tab well over the dock's
-        // glass, as derive_tokens.py sets it: a neutral step off the dock.
-        #expect(OL.Pair.selection.light == OL.Tint.tabSelected.over(OL.Pair.dock).light)
-        #expect(OL.Pair.selection.dark == OL.Tint.tabSelected.over(OL.Pair.dock).dark)
-        #expect(OLColorMath.luminance(OL.Pair.selection.light) < OLColorMath.luminance(OL.Pair.dock.light))
     }
 
     /// A back link names where it goes, cut at a word with an ellipsis when

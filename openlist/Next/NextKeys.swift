@@ -166,13 +166,14 @@ final class NextKeyHandler {
             return handled
         }
 
-        if flags == [.command, .shift] && chars == "k" && navigator.isCommandPaletteOpen {
-            navigator.isCommandPaletteOpen = false
+        // ⇧⌘K, the Actions palette's key before ⌘K took its commands, opens
+        // ⌘K too, and closes it.
+        if flags == [.command, .shift] && chars == "k" {
+            navigator.isSearchOpen.toggle()
             return true
         }
         // ⌘F, Search's key before ⌘K took it, still finds.
         if flags == .command && chars == "f" && !isEditingText {
-            navigator.isCommandPaletteOpen = false
             navigator.isSearchOpen = true
             return true
         }
@@ -180,8 +181,7 @@ final class NextKeyHandler {
         // A G chord only waits for a plain key; anything else lets it go,
         // and Esc lets it go before it closes anything else.
         if workbench.gPressedAt != nil {
-            if !(flags.isEmpty || flags == .shift) || isEditingText
-                || navigator.isCommandPaletteOpen || navigator.isSearchOpen {
+            if !(flags.isEmpty || flags == .shift) || isEditingText || navigator.isSearchOpen {
                 workbench.endGoChord()
             } else if key == Key.escape {
                 let pending = workbench.awaitsGoKey
@@ -190,20 +190,11 @@ final class NextKeyHandler {
             }
         }
 
-        // The Settings window, wherever focus is and over search or the
-        // palette.
+        // The Settings window, wherever focus is and over ⌘K.
         if flags == .command && chars == "," {
             overlays.willNavigate()
-            if workbench.tasksQueryFocused { blurQuery(window) }
             workbench.go(.settings)
             return true
-        }
-
-        if navigator.isCommandPaletteOpen {
-            guard !isComposing else { return false }
-            return handleList(key, index: \.paletteIndex, items: { NXPalette.commands(env: env, library: library) },
-                              run: { NXPalette.run($0, env: env, overlays: overlays) },
-                              close: { navigator.isCommandPaletteOpen = false })
         }
 
         if navigator.isSearchOpen {
@@ -217,37 +208,7 @@ final class NextKeyHandler {
                 }
                 if isEnter { return true }
             }
-            // Return before the results are in opens the first once they are.
-            if isEnter, !workbench.commandPicksList, NXSearch.waitsForAnswer(overlays.search, workbench: workbench) {
-                overlays.pendingSearchOpen = NXSearch.options(workbench)
-                return true
-            }
-            return handleList(key, index: \.searchIndex,
-                              items: { NXCommandPanel.items(env: env, library: library, overlays: overlays) },
-                              run: { NXCommandPanel.run($0, env: env, library: library, overlays: overlays) },
-                              close: { navigator.isSearchOpen = false })
-        }
-
-        // Only the Tasks screen has the query; the flag alone can outlive it.
-        if workbench.tasksQueryFocused && isEditingText && navigator.route == .tasks {
-            guard !isComposing, flags.isEmpty || flags == .shift else { return false }
-            switch key {
-            // Tab takes the completion, if there is one; otherwise Tab and ⇧Tab
-            // leave the field, as they leave any other.
-            case Key.tab:
-                let ghost = TaskQuery(library: library).parse(workbench.tasksQuery).ghost
-                guard flags.isEmpty, !ghost.isEmpty else { return false }
-                workbench.tasksQuery += ghost + " "
-                return true
-            case Key.escape:
-                if workbench.tasksQuery.isEmpty { blurQuery(window) } else { workbench.tasksQuery = "" }
-                return true
-            case Key.enter, Key.keypadEnter:
-                blurQuery(window)
-                return true
-            default:
-                return false
-            }
+            return handleCommand(key)
         }
 
         // Undo while a list document line is being written: once the line's
@@ -278,6 +239,13 @@ final class NextKeyHandler {
 
         if flags == .command {
             switch chars {
+            // The View menu may still have the history from before ⌘K opened a page.
+            case "[":
+                navigator.goBack()
+                return true
+            case "]":
+                navigator.goForward()
+                return true
             case "z":
                 workbench.undoLast()
                 return true
@@ -379,25 +347,27 @@ final class NextKeyHandler {
         (window.firstResponder as? NXTaskTextView)?.role == .note
     }
 
-    /// ↑/↓ move `index`, Return runs the current item, Escape closes, and Tab
-    /// stays in the overlay rather than moving focus behind it. `items` is only
-    /// built for keys that use it, not for typing.
-    private func handleList<Item>(_ key: UInt16, index: ReferenceWritableKeyPath<Workbench, Int>,
-                                  items: () -> [Item], run: (Item) -> Void, close: () -> Void) -> Bool {
+    private func handleCommand(_ key: UInt16) -> Bool {
         let workbench = env.workbench
+        overlays.pendingSearchOpen = nil
         switch key {
-        case Key.down, Key.up:
-            let items = items()
-            guard !items.isEmpty else { return true }
-            let current = min(workbench[keyPath: index], items.count - 1)
-            workbench[keyPath: index] = max(0, min(items.count - 1, current + (key == Key.down ? 1 : -1)))
-            return true
-        case Key.enter, Key.keypadEnter:
-            let items = items()
-            if !items.isEmpty { run(items[min(workbench[keyPath: index], items.count - 1)]) }
+        case Key.down, Key.up, Key.enter, Key.keypadEnter:
+            let items = NXCommandPanel.items(env: env, library: library, overlays: overlays)
+            let current = NXCommandPanel.highlighted(in: items, choice: workbench.searchChoice)
+            if key == Key.down || key == Key.up {
+                guard !items.isEmpty else { return true }
+                let index = current.flatMap { items.firstIndex(of: $0) } ?? -1
+                let next = max(0, min(items.count - 1, index + (key == Key.down ? 1 : -1)))
+                workbench.searchChoice = items[next].id
+            } else if workbench.searchChoice == nil, !workbench.commandPicksList,
+                      NXSearch.isAnswering(overlays.search, workbench: workbench) {
+                overlays.pendingSearchOpen = NXSearch.options(workbench)
+            } else if let current {
+                NXCommandPanel.run(current, env: env, library: library, overlays: overlays)
+            }
             return true
         case Key.escape:
-            close()
+            env.navigator.isSearchOpen = false
             return true
         case Key.tab:
             return true
@@ -430,11 +400,6 @@ final class NextKeyHandler {
             // line or note that now has the keyboard.
             for key in keys where !self.handle(key) { window.sendEvent(key) }
         }
-    }
-
-    private func blurQuery(_ window: NSWindow) {
-        env.workbench.tasksQueryFocused = false
-        window.makeFirstResponder(nil)
     }
 
     /// A view other than the shell's hosting view (or the window) has the keys.
@@ -482,7 +447,7 @@ final class NextKeyHandler {
             if pending && chars == "g" { return true }
             workbench.endGoChord()
             if pending {
-                if let route = Self.goRoutes[chars] { workbench.go(route) }
+                if let route = AppRoute.route(goKey: chars) { workbench.go(route) }
                 return true
             }
         }
@@ -492,7 +457,8 @@ final class NextKeyHandler {
         // changes its date, S snoozes it and ⌫ trashes it. Shift doesn't
         // stop them. The Inbox shown as its document has none.
         if navigator.route == .inbox, !navigator.documentOwnsEditorCommands,
-           workbench.selection.isEmpty || workbench.isFilingAllCaptures,
+           workbench.selection.isEmpty || workbench.isFilingAllCaptures || Int(chars) != nil
+               || (!shift && (key == Key.enter || key == Key.keypadEnter)),
            let handled = handleInboxKey(key: key, chars: chars, shift: shift) {
             return handled
         }
@@ -600,14 +566,6 @@ final class NextKeyHandler {
         // how to focus one.
         let ids = workbench.targetIDs
         let isTrash = key == Key.delete || key == Key.forwardDelete
-        // On the Inbox, 1–9 file the focused or selected rows into the lists
-        // the triage card numbers, as they file the card.
-        if navigator.route == .inbox, let digit = Int(chars), (1...9).contains(digit) {
-            let destinations = library.destinations
-            if ids.isEmpty { hintFocus() }
-            else if digit <= destinations.count { workbench.move(ids, to: destinations[digit - 1].id) }
-            return true
-        }
         if ids.isEmpty, isTrash || Self.rowActions.contains(chars) {
             hintFocus()
             return true
@@ -687,12 +645,15 @@ final class NextKeyHandler {
             announceFocus()
             return true
         case (Key.enter, _), (Key.keypadEnter, _):
-            guard let open else {
+            guard let open = open ?? captures.first(where: { workbench.selection.contains($0.id) }) else {
                 if let first = captures.first { workbench.focusID = first.id }
                 return true
             }
+            // With a selection, each selected capture goes where it's
+            // suggested, whatever the open card suggests.
+            guard workbench.canFileAsSuggested(open.id, library: library) else { return true }
             workbench.pressInboxKey("↵")
-            workbench.fileCaptureAsSuggested(open.id, library: library)
+            workbench.fileAsSuggested(open.id, library: library)
             return true
         case (_, "s"):
             guard let open else { return true }
@@ -712,13 +673,7 @@ final class NextKeyHandler {
             break
         }
         if let digit = Int(chars), (1...9).contains(digit) {
-            guard let open else { return true }
-            let suggested = library.inboxSuggestion(for: open)?.listID
-            let others = library.destinations.filter { $0.id != suggested }
-            workbench.pressInboxKey(chars)
-            if others.indices.contains(digit - 1) {
-                workbench.fileCapture(open.id, into: others[digit - 1].id, when: nil, library: library)
-            }
+            workbench.fileNumberedCapture(digit, library: library)
             return true
         }
         return nil
@@ -813,10 +768,6 @@ final class NextKeyHandler {
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
             userInfo: [.announcement: message, .priority: NSAccessibilityPriorityLevel.high.rawValue])
     }
-
-    private static let goRoutes: [String: AppRoute] = [
-        "i": .inbox, "t": .today, "w": .work, "c": .calendar, "a": .tasks, "l": .lists, "h": .activity,
-    ]
 
     /// The design's letter keys besides J/K: x, the row actions, N and G.
     private static let actionKeys: Set<String> = ["x", "e", "t", "m", "f", "!", "p", "d", "s", "n", "g", "r", "l"]

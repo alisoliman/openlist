@@ -57,6 +57,15 @@ struct TaskSwipeTests {
         #expect(TaskSwipePreferences(defaults: defaults).left == .date)
     }
 
+    @Test func swipeInstructionsFollowSwapsAndReplacements() {
+        let preferences = TaskSwipePreferences(defaults: TestDefaults.make())
+        preferences.set(.select, for: .right)
+        #expect(preferences.instructions == "Swipe right on a task to select it. Swipe left on a task to change its date.")
+        preferences.set(.trash, for: .left)
+        preferences.set(.star, for: .right)
+        #expect(preferences.instructions == "Swipe right on a task to flag or unflag it. Swipe left on a task to move it to Trash.")
+    }
+
     @Test func unknownAndDuplicateSavedChoicesHaveUsableDefaults() {
         let defaults = TestDefaults.make()
         defaults.set("removed-action", forKey: "phone.swipe.right")

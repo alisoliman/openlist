@@ -136,8 +136,9 @@ store.setPlacement(for: archivedTask, start: date(16, 13), end: date(16, 14), is
 archivedList.isArchived = true
 store.save()
 let freeTask = task("Free despite archived pin")
-check(recovered.isWithinAvailability(WorkTaskReference(freeTask), now: date(16, 13)), "archived task's retained pin cannot turn a visually free slot into busy time")
 check(recovered.start(task: freeTask, now: date(16, 13)), "archived pin fixture starts")
+check(recovered.plan.blocks.contains { $0.taskID == freeTask.id && $0.isActive },
+      "an archived task's retained pin cannot block the working slot")
 recovered.pause(now: date(16, 13, 1))
 let gapTask = task("Missed notification across lunch")
 check(recovered.start(task: gapTask, now: date(16, 11)), "gap across break fixture starts")
@@ -957,7 +958,6 @@ func checkSchedulingNudges() throws {
         fixtureStore.toggleCompletion(picked, now: date(14, 11, 1))
         planner.storeDidChange(now: date(14, 11, 1))
         check(carried(date(14, 11, 1)) && placed.selectedForDay == nil, "a material replan keeps it in the plan, still unpicked")
-        check(planner.suggestedWork(now: date(14, 11, 1))?.id == placed.id, "the Work panel suggests it once nothing comes before it")
     }
 }
 try checkSchedulingNudges()

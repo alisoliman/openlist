@@ -94,11 +94,16 @@ extension Workbench {
     /// Opens Focus on `id`: work starts on it, if it isn't already under way,
     /// and Focus shows its round where the recorded time has it. The page
     /// grows from where the click was.
-    func openFocus(on id: UUID, now: Date = .now) {
+    func openFocus(on id: UUID, resumes: Bool = true, now: Date = .now) {
         guard let task = store.block(id: id), task.isTask, !task.isCompleted, task.trashID == nil else { return }
-        // Already Focus's task: it comes back to the window as it is.
-        if focus?.taskID == id { return expandFocus() }
-        if calendar.activeSession?.taskID != id {
+        // Already Focus's task: it comes back to the window, its work going
+        // on again if it was paused, unless the caller only shows it (the
+        // Calendar's Focus, beside its own Resume).
+        if let current = focus, current.taskID == id {
+            if resumes, calendar.activeSession?.taskID != id, resumeFocusWork(current, now: now) { syncFocusWithWork(now: now) }
+            return expandFocus()
+        }
+        if calendar.activeSession?.taskID != id, resumes {
             startWork(id)
             // Work that couldn't start says why in the window's notices, and
             // Focus doesn't open without it.

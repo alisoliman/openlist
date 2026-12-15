@@ -116,15 +116,11 @@ struct RootView: View {
             env.reminderNavigation.windowReady(false)
             env.localLinks.windowReady(false)
             env.widgetLinks.windowReady(false)
-            // The Work panel goes with the window, and so does a Show Work
-            // asked for while it was open.
-            env.calendar.isWorkPanelPresented = false
-            env.showsWorkPanelOnOpen = false
         }
         .onChange(of: env.navigator.route) { _, route in
             focusClearedFor = nil
             clearInitialFocus(for: route)
-            // Screens that aren't documents (Today, Tasks, …) have no editor to
+            // Screens that aren't documents (Today, Lists, …) have no editor to
             // claim menu commands, so hand them to the fallback below.
             if !env.navigator.documentOwnsEditorCommands { env.activeDocument = nil }
         }
@@ -226,7 +222,7 @@ struct RootView: View {
     /// or open task, and this route not already settled.
     private func mayClearFocus(on route: AppRoute) -> Bool {
         focusClearedFor != route
-            && !env.navigator.isSearchOpen && !env.navigator.isCommandPaletteOpen
+            && !env.navigator.isSearchOpen
             && env.navigator.openTaskID == nil
     }
 
@@ -385,13 +381,14 @@ struct MissingContentView: View {
     var body: some View {
         let workbench = env.workbench
         let way = destination
-        NXPage {
+        NXPageScroll {
             VStack(spacing: 12) {
                 NXDashedEmpty(text: way.route == .trash ? "This list is in Trash." : message)
                 Button(way.label) { workbench.go(way.route) }
                     .buttonStyle(NXPanelButtonStyle(kind: .secondary))
             }
             .padding(.top, 8)
+            .nxBarePage()
         }
     }
 
@@ -402,7 +399,7 @@ struct MissingContentView: View {
             let lists = (try? env.store.context.fetch(FetchDescriptor<TaskList>(predicate: #Predicate { $0.id == id }))) ?? []
             return lists.contains { $0.trashID != nil } ? ("Open Trash", .trash) : ("Open Lists", .lists)
         default:
-            return ("Open Tasks", .tasks)
+            return ("Open Today", .today)
         }
     }
 }

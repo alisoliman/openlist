@@ -113,6 +113,37 @@ struct NavigationTests {
         #expect(navigator.visibleRoute == .calendar)
     }
 
+    @Test func numberedKeysKeepEachPlace() {
+        let navigator = PhoneNavigator()
+        navigator.openTimeline(on: TestClock.mockupNow)
+        navigator.selectPlace(.lists)
+        navigator.open(.list(Self.id))
+        navigator.open(.taskDetail(Self.id))
+        navigator.selectPlace(.today)
+        navigator.selectPlace(.today)
+        #expect(navigator.scrollToTopRequests(for: .today) == 1)
+        navigator.selectPlace(.calendar)
+        #expect(navigator.visibleRoute == .timeline && navigator.timelineDay == TestClock.mockupNow)
+        navigator.selectPlace(.lists)
+        #expect(navigator.listsPath == [.list(Self.id), .taskDetail(Self.id)])
+        navigator.selectPlace(.inbox)
+        navigator.selectPlace(.today)
+        navigator.selectPlace(.inbox)
+        #expect(navigator.visibleRoute == .inbox)
+        // The task open on the list's page closes under the Inbox.
+        #expect(navigator.listsPath == [.list(Self.id), .inbox])
+        // Narrow, a task open over the Inbox closes, bringing the Inbox back.
+        navigator.open(.taskDetail(Self.id))
+        navigator.selectPlace(.inbox)
+        #expect(navigator.listsPath == [.list(Self.id), .inbox])
+        // Wide, the task in the column beside the Inbox stays.
+        navigator.taskColumnChanged(fits: true)
+        navigator.open(.taskDetail(Self.id))
+        navigator.selectPlace(.inbox)
+        #expect(navigator.listsPath == [.list(Self.id), .inbox, .taskDetail(Self.id)])
+        #expect(navigator.mainPath(for: .lists).last == .inbox)
+    }
+
     @Test func pushesGoOnTheStackInFront() {
         let navigator = PhoneNavigator()
         navigator.open(.activity)

@@ -59,6 +59,7 @@ struct FilingScreen: View {
         let reviewed = session.reviewed(queue: queue)
         let total = reviewed + queue.count
         let card = queue.first
+        let offersBatch = mode == .inbox && Self.canFileAll(queue, draft: draft, library: library)
         OLScreen(identifier: PhoneRoute.triage(mode).screenIdentifier, escape: close) {
             VStack(alignment: .leading, spacing: 0) {
                 OLPageBar {
@@ -71,7 +72,7 @@ struct FilingScreen: View {
                                   identifier: "triage.close", action: close)
                         .keyboardShortcut(.cancelAction)
                 } trailing: {
-                    if mode == .inbox, card != nil {
+                    if offersBatch {
                         Button { fileAll(queue) } label: {
                             OLRoundGlyph(symbol: "sparkle")
                                 .symbolEffect(.bounce, value: filingAll)
@@ -80,6 +81,7 @@ struct FilingScreen: View {
                         .disabled(filingAll)
                         .accessibilityLabel("File all as suggested")
                         .accessibilityIdentifier("triage.fileAll")
+                        .transition(.opacity)
                     }
                 }
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -97,6 +99,7 @@ struct FilingScreen: View {
             ZStack(alignment: .top) {
                 if let card {
                     stack(card, mode: mode)
+                        .disabled(filingAll)
                         .id(card.id)
                         .transition(cardTransition)
                 } else {
@@ -107,6 +110,7 @@ struct FilingScreen: View {
             .padding(.top, 22)
         }
         .animation(style.fading(OLStyle.smooth), value: card?.id)
+        .animation(style.fading(OLStyle.snappy), value: offersBatch)
         .onChange(of: card?.id, initial: true) { _, _ in
             draft = TriageDraft()
             drag = 0
@@ -142,7 +146,11 @@ struct FilingScreen: View {
     /// The card on the two still to come.
     private func stack(_ card: Block, mode: TriageMode) -> some View {
         let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
-        return FilingCard(task: card, mode: mode, draft: draft, now: env.now, picksDate: $picksDate,
+        let (list, when) = filing(card, mode: mode)
+        let changesDay = when.map { PhoneActions.changesDay($0, of: card) } ?? false
+        let canFile = (mode == .inbox && list != nil) || changesDay
+        return FilingCard(task: card, mode: mode, draft: draft, now: env.now,
+                          list: list, when: when, canFile: canFile, picksDate: $picksDate,
                           picksList: $picksList, snooze: { snooze(card, mode: mode) }, file: { file(card, mode: mode) })
             .offset(x: drag)
             .rotationEffect(.degrees(style.reduceMotion ? 0 : Double(drag / 24)), anchor: .bottom)
@@ -155,7 +163,7 @@ struct FilingScreen: View {
                     }
                     .onEnded { value in
                         let width = value.translation.width
-                        if width > Self.threshold, canFile(card, mode: mode) {
+                        if width > Self.threshold, canFile {
                             file(card, mode: mode)
                         } else if width < -Self.threshold {
                             snooze(card, mode: mode)
@@ -180,7 +188,9 @@ struct FilingScreen: View {
             }
             .padding(.horizontal, OLMetrics.contentInset - 4)
             .padding(.bottom, 24)
-            .accessibilityAction(named: "File") { if canFile(card, mode: mode) { file(card, mode: mode) } }
+            .accessibilityActions {
+                if canFile { Button("File") { file(card, mode: mode) } }
+            }
             .accessibilityAction(named: "Snooze until tomorrow") { snooze(card, mode: mode) }
     }
 
@@ -193,8 +203,8 @@ struct FilingScreen: View {
         switch mode {
         case .inbox:
             let suggestion = library.inboxSuggestion(for: card, now: env.now, calendar: calendar)
-            let list = (draft.listID ?? suggestion?.listID).flatMap { env.store.list(id: $0) }
-            return (list, draft.when ?? suggestion?.when)
+            let list = library.destinations.first { $0.id == (draft.listID ?? suggestion?.listID) }
+            return (list, draft.when ?? suggestion?.when ?? (card.when.hasDay || card.when.isSomeday ? card.when : nil))
         case .undated:
             return (library.list(card.listID), draft.when ?? NextLibrary.saidWhen(for: card, now: env.now, calendar: calendar))
         }
@@ -203,16 +213,6 @@ struct FilingScreen: View {
     /// A day, or Someday: somewhere for the card to be filed for.
     static func dates(_ when: TaskWhen?) -> Bool {
         when.map { $0.hasDay || $0.isSomeday } ?? false
-    }
-
-    private func canFile(_ card: Block, mode: TriageMode) -> Bool {
-        let (list, when) = filing(card, mode: mode)
-        // A day, Someday, or ("none" typed) a day to take off.
-        let changes = when.map { PhoneActions.changesDay($0, of: card) } ?? false
-        switch mode {
-        case .inbox: return list != nil || changes
-        case .undated: return changes
-        }
     }
 
     private func file(_ card: Block, mode: TriageMode) {
@@ -254,11 +254,17 @@ struct FilingScreen: View {
         }
     }
 
+    /// Inbox suggestions always fall back to the most used destination.
+    static func canFileAll(_ queue: [Block], draft: TriageDraft, library: NextLibrary) -> Bool {
+        draft.isEmpty && !queue.isEmpty && !library.destinations.isEmpty
+    }
+
     /// Files every capture with a suggestion as it suggests, one after
     /// another, as one step: "Filed 3 as suggested", with Undo (the tray's,
     /// shake or ⌘Z), which puts back only those. Leaving the screen stops it
     /// where it got to.
     private func fileAll(_ queue: [Block]) {
+        guard !filingAll, Self.canFileAll(queue, draft: draft, library: library) else { return }
         let calendar = env.settings.calendar
         let plans = queue.compactMap { task in
             library.inboxSuggestion(for: task, now: env.now, calendar: calendar).map { (task.id, $0) }
@@ -271,46 +277,64 @@ struct FilingScreen: View {
         filingAllTask?.cancel()
         filingAllTask = Task { @MainActor in
             let changes = PhoneActions.partsUndoManager()
-            let filed = await Self.file(plans, env: env, changes: changes) { part in
-                withAnimation(style.fading(OLStyle.smooth), part)
+            let result = await Self.file(plans, env: env, changes: changes, animation: style.fading(OLStyle.smooth)) {
                 env.haptics.play(.selection)
                 try? await Task.sleep(for: .milliseconds(style.reduceMotion ? 120 : 380))
             }
             filingAll = false
-            guard !filed.isEmpty else { return }
-            env.haptics.play(.success)
+            guard !result.filed.isEmpty || result.skipped > 0 else { return }
             let session = env.triage
-            env.actions.reportParts(filed.count == 1 ? "Filed 1 as suggested" : "Filed \(filed.count) as suggested",
-                                    icon: "sparkle", tone: .accent, changes: changes) {
-                session.undeal(filed)
+            if env.actions.reportParts(result.message, icon: "sparkle", tone: .accent, changes: changes, undone: {
+                session.undeal(result.filed)
+            }) {
+                env.haptics.play(result.skipped > 0 ? .warning : .success)
             }
         }
     }
 
-    /// Files each of `plans` into its suggested list, and on its suggested
-    /// day once it has moved, each a part of one step on `changes`, `pace`
-    /// running each part and waiting before the next; stops when cancelled.
-    /// Returns those filed.
-    static func file(_ plans: [(id: UUID, suggestion: InboxSuggestion)], env: PhoneEnvironment, changes: UndoManager,
-                     pace: (_ part: () -> Void) async -> Void) async -> [UUID] {
-        let store = env.store
+    struct BatchResult {
         var filed: [UUID] = []
+        var skipped = 0
+
+        var message: String {
+            if skipped == 0 { return "Filed \(filed.count) as suggested" }
+            if filed.isEmpty { return skipped == 1 ? "Couldn’t file 1 task" : "Couldn’t file \(skipped) tasks" }
+            return "Filed \(filed.count), skipped \(skipped)"
+        }
+    }
+
+    /// One undo step for the batch. Only a card that moved gets a beat
+    /// before the next one. Cancellation leaves unattempted cards out.
+    static func file(_ plans: [(id: UUID, suggestion: InboxSuggestion)], env: PhoneEnvironment, changes: UndoManager,
+                     animation: Animation? = nil, didFile: () async -> Void = {}) async -> BatchResult {
+        let store = env.store
+        let hadUndo = changes.canUndo
+        var result = BatchResult()
         for (id, suggestion) in plans {
             if Task.isCancelled { break }
-            guard let task = store.block(id: id), task.trashID == nil, !task.isCompleted else { continue }
-            await pace {
+            let filed = withAnimation(animation) {
+                guard let task = store.block(id: id), task.trashID == nil, !task.isCompleted,
+                      store.list(id: task.listID)?.isSystemInbox == true else { return false }
                 changes.beginUndoGrouping()
                 defer { changes.endUndoGrouping() }
-                let moved = (try? store.moveSelection([id], to: suggestion.listID, undoManager: changes)) ?? []
-                guard !moved.isEmpty else { return }
+                guard let moved = try? store.moveSelection([id], to: suggestion.listID, undoManager: changes),
+                      moved.contains(id) else { return false }
                 if let when = suggestion.when, when.hasDay, let task = store.block(id: id) {
                     store.setWhen(when, for: [task], now: env.now, calendar: env.settings.calendar, undoManager: changes)
                 }
-                filed.append(id)
                 env.triage.finish(id)
+                return true
+            }
+            if filed {
+                result.filed.append(id)
+                await didFile()
+            } else {
+                result.skipped += 1
             }
         }
-        return filed
+        // Even an empty group can make Undo available after a failed move.
+        if !hadUndo && result.filed.isEmpty && result.skipped > 0 { changes.removeAllActions() }
+        return result
     }
 
     // MARK: Finished
@@ -391,6 +415,9 @@ private struct FilingCard: View {
     let mode: TriageMode
     let draft: TriageDraft
     let now: Date
+    let list: TaskList?
+    let when: TaskWhen?
+    let canFile: Bool
     @Binding var picksDate: Bool
     @Binding var picksList: Bool
     let snooze: () -> Void
@@ -401,14 +428,7 @@ private struct FilingCard: View {
 
     var body: some View {
         let calendar = env.settings.calendar
-        let suggestion = mode == .inbox ? library.inboxSuggestion(for: task, now: now, calendar: calendar) : nil
-        let listID = mode == .inbox ? draft.listID ?? suggestion?.listID : task.listID
-        let list = listID.flatMap { env.store.list(id: $0) }
-        let when: TaskWhen? = draft.when
-            ?? (mode == .inbox ? suggestion?.when : NextLibrary.saidWhen(for: task, now: now, calendar: calendar))
         let changed = !draft.isEmpty
-        let changes = when.map { PhoneActions.changesDay($0, of: task) } ?? false
-        let canFile = mode == .inbox ? (list != nil || changes) : changes
         VStack(alignment: .leading, spacing: 0) {
             Text(eyebrow(calendar: calendar))
                 .font(OLFont.meta)
@@ -439,17 +459,25 @@ private struct FilingCard: View {
             }
             Spacer(minLength: 24)
             HStack(spacing: 6) {
-                Image(systemName: "sparkle")
-                    .font(.system(size: 11, weight: .bold))
-                    .symbolEffect(.bounce, value: changed)
-                Text(changed ? "Changed" : mode == .inbox ? "Suggested" : "Its day")
-                    .contentTransition(.opacity)
+                if mode == .inbox && list != nil && !changed {
+                    Image(systemName: "sparkle")
+                        .font(.system(size: 11, weight: .bold))
+                        .transition(.opacity)
+                }
+                if changed || (mode == .inbox && list != nil) || FilingScreen.dates(when) {
+                    Text(changed ? "Changed" : mode == .inbox && list != nil ? "Suggested" : "Its day")
+                        .contentTransition(.opacity)
+                }
             }
             .font(.caption.weight(.semibold))
             .foregroundStyle(OL.ink)
             .accessibilityHidden(true)
             OLFlowLayout {
-                if mode == .inbox {
+                if mode == .inbox, library.destinations.isEmpty {
+                    Button { picksList = true } label: { OLWellChip("New list", symbol: "plus") }
+                        .buttonStyle(OLPressStyle())
+                        .accessibilityIdentifier("triage.newList")
+                } else if mode == .inbox {
                     Button { picksList = true } label: { listChip(list) }
                         .buttonStyle(OLPressStyle())
                         .accessibilityLabel("List, \(list?.displayTitle ?? "none")")

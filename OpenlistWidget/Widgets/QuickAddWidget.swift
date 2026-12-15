@@ -21,7 +21,7 @@ struct QuickAddWidget: Widget {
             // Widgets can't hold a text field: anywhere else opens New task.
             .widgetURL(WidgetLink.capture(listID: nil).url)
         }
-        .configurationDisplayName("Quick add")
+        .configurationDisplayName("Quick capture")
         .description("Add a task, or say it. Shows what’s waiting in Inbox.")
         .supportedFamilies([.systemSmall, .systemMedium])
         .contentMarginsDisabled()

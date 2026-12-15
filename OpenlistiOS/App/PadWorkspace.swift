@@ -69,7 +69,7 @@ struct PadWorkspace: View {
         // One ground under the sidebar and the pages: theirs draw its lights
         // where the window's are, so the two read as one surface.
         .environment(\.olGroundWindow, window == .zero ? nil : window)
-        // The arrow keys, Space, Return and ⌘⌫ on the page's rows.
+        // Space for New task and the page's row keys.
         .modifier(PadKeysHost(keys: keys))
         // The detail's width decides whether a task's page fits in a
         // column beside the page it came from, and how wide.
@@ -159,7 +159,7 @@ private struct PadTrayHost: View {
     var body: some View {
         let navigator = env.navigator
         let column = navigator.showsTaskColumn
-        let selectBar = env.selection.isActive && !isKeyboardUp
+        let selectBar = env.selection.isActive
         let screenBar = !column && navigator.showsScreenBar && !isKeyboardUp
         let place = PadLayout.trayPlace(selectBar: selectBar, screenBar: screenBar ? screenBars.trayLift : nil,
                                         column: column ? navigator.taskColumnWidth : nil)
@@ -183,12 +183,10 @@ private struct PadTrayHost: View {
 /// A page's select bar (`PhoneSelect`) in the +'s place: over the main
 /// column, beside a task column the page the task came from, level with
 /// where the + sits. It rises from below as the + shrinks away, or with
-/// Reduce Motion the two cross-fade. Out of sight under the keyboard (its
-/// list picker's search), but kept, so the picker it shows stays up.
+/// Reduce Motion the two cross-fade. The keyboard's safe area lifts it.
 private struct PadSelectBarHost: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
-    @State private var isKeyboardUp = false
 
     var body: some View {
         let navigator = env.navigator
@@ -197,9 +195,6 @@ private struct PadSelectBarHost: View {
             if selecting {
                 PhoneSelectBar()
                     .frame(maxWidth: PadLayout.selectBarWidth)
-                    .opacity(isKeyboardUp ? 0 : 1)
-                    .allowsHitTesting(!isKeyboardUp)
-                    .accessibilityHidden(isKeyboardUp)
                     .transition(style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -208,12 +203,6 @@ private struct PadSelectBarHost: View {
         .padding(.bottom, PadLayout.selectBarBottom)
         .ignoresSafeArea(.container, edges: .bottom)
         .animation(style.fading(OLStyle.smooth), value: selecting)
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-            isKeyboardUp = true
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            isKeyboardUp = false
-        }
     }
 }
 

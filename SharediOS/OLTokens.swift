@@ -214,12 +214,8 @@ nonisolated enum OL {
         static let onAccent = OLColorPair(light: 0xFFFFFF, dark: 0x111214)
         /// The ink: links and the tab on show
         static let accentText = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
-        /// The ink: selected symbols and progress
-        static let star = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
         /// A switch's track under its white knob
-        static let controlTint = OLColorPair(light: 0x111214, dark: 0x949494, increasedLight: 0x111214, increasedDark: 0x757575)
-        /// The ink: the flag's words
-        static let starText = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
+        static let controlTint = OLColorPair(light: 0x111214, dark: 0x949494, increasedLight: 0x111214, increasedDark: 0x38383C)
         /// A badge: the ink
         static let highlight = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
         /// On a badge
@@ -280,8 +276,6 @@ nonisolated enum OL {
         static let item5 = OLColorPair(light: 0xE0DEDB, dark: 0x252629)
         /// Collection label
         static let item5Text = OLColorPair(light: 0x111214, dark: 0xF4F4F6, increasedLight: 0x000000, increasedDark: 0xFFFFFF)
-        /// The tab on show, a selected row (opaque, over the dock)
-        static let selection = OLColorPair(light: 0xDCDCDB, dark: 0x434345)
         // END GENERATED PAIRS
 
         /// The app's own sets, palest first: each one's fill (under ink) and
@@ -327,9 +321,7 @@ nonisolated enum OL {
     /// A quiet button's well.
     static let accentSoft = Tint.well.color
     static let controlTint = Pair.controlTint.color
-    static let star = Pair.star.color
-    static let starText = Pair.starText.color
-    static let accentRing = Pair.star.color
+    static let accentRing = Pair.ink.color
 
     // Neutral, no colour of their own
     static let highlight = Pair.highlight.color
@@ -449,7 +441,6 @@ nonisolated struct OLPalette: Sendable {
     var onAccent: Color { color(OL.Pair.onAccent) }
     var accentText: Color { color(OL.Pair.accentText) }
     var accentSoft: Color { color(OL.Pair.accentSoft) }
-    var star: Color { color(OL.Pair.star) }
     var highlight: Color { color(OL.Pair.highlight) }
     var onHighlight: Color { color(OL.Pair.onHighlight) }
     var info: Color { color(OL.Pair.info) }

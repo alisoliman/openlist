@@ -204,14 +204,14 @@ struct ScreenLogicTests {
         let late = try #require(phone.task("Close out Q2 retro actions")?.dueDate)
         #expect(try trailing("Close out Q2 retro actions", .today)
                 == due(CompactText.day(late, now: now, calendar: calendar), tone: .late))
-        // A due time wears the clock, as the Mac's chip does.
+        // A timed plan wears the clock, as the Mac's chip does.
         #expect(try trailing("Pay the ryokan deposit", .today) == due("18:00", tone: .due, hasTime: true))
-        // Due today with no time: Today says only that it repeats.
+        // Planned for today with no time: Today says only that it repeats.
         #expect(try trailing("Ask Mika to water the planters", .today)?.symbol == "repeat")
         #expect(try trailing("Ask Mika to water the planters", .today)?.text == nil)
         #expect(try trailing("Ask Mika to water the planters", .list)?.text == "Today")
         // A deadline is the value, ahead of the flag, which the row marks itself.
-        #expect(try trailing("Book the ryokan", .list)?.symbol == "flag")
+        #expect(try trailing("Book the ryokan", .list)?.symbol == nil)
         // Red whatever its day: every deadline is (MacList's "Due Mon").
         #expect(try trailing("Book the ryokan", .list)?.tone == .deadline)
         #expect(try trailing("Renew passports", .list)?.text == "Sat")
@@ -243,6 +243,10 @@ struct ScreenLogicTests {
     @Test func theTimelineDrawsTheMockupsDay() throws {
         let phone = try TestPhone(seeded: true)
         let now = phone.env.now
+        var meetings = PhoneFixture.meetings(now: now)
+        let sync = try #require(meetings.firstIndex { $0.title == "Design sync" })
+        meetings[sync].colorHex = 0x3A86F0
+        phone.env.calendar.externalCalendars.editFixture(meetings)
         let schedule = TimelineSchedule(env: phone.env, library: try library(phone),
                                         day: phone.env.settings.calendar.startOfDay(for: now), now: now)
         let drawn = Dictionary(schedule.items.map { ($0.title, $0) }, uniquingKeysWith: { first, _ in first })
@@ -250,16 +254,18 @@ struct ScreenLogicTests {
         #expect(drawn["Draft Q3 OKRs"]?.kind == .working)
         #expect(drawn["Draft Q3 OKRs"]?.detail == "Now · 50 min left")
         #expect(drawn["Draft Q3 OKRs"]?.emphasis == .now)
-        // What comes next is a step heavier; the rest are plain cards in their lists' colours.
+        // What comes next is a step heavier; the rest are plain cards.
         #expect(drawn["Write interview feedback for Priya"]?.kind == .planned)
         #expect(drawn["Write interview feedback for Priya"]?.emphasis == .next)
-        #expect(drawn["Write interview feedback for Priya"]?.listColor == ListAccent.pink.color)
         #expect(drawn["Update the design role scorecard"]?.emphasis == OLTimelineItem.Emphasis.none)
         #expect(drawn["Order new water filters"]?.movable == true)
         #expect(drawn["Design sync"]?.kind == .event)
+        #expect(drawn["Design sync"]?.calendarColor == OLColorPair.color(0x3A86F0))
         #expect(drawn["Design sync"]?.location == "Studio, 3rd floor" && drawn["Design sync"]?.isPast == false)
         #expect(drawn["Team standup"]?.kind == .event && drawn["Team standup"]?.isPast == true)
-        #expect(drawn["Pay the ryokan deposit"]?.kind == .due)
+        let timed = try #require(drawn["Pay the ryokan deposit"])
+        #expect(timed.kind == .timed)
+        #expect(OLTimeline.spoken(timed, calendar: TestClock.calendar) == "Pay the ryokan deposit, 18:00")
         #expect(OLTimeline.spoken(try #require(drawn["Write interview feedback for Priya"]), calendar: TestClock.calendar)
                 == "Write interview feedback for Priya, 11:30 to 11:50, next")
         #expect(OLTimeline.spoken(try #require(drawn["Design sync"]), calendar: TestClock.calendar)
@@ -329,7 +335,7 @@ struct ScreenLogicTests {
         session.schedule(books.id, due: try #require(books.dueDate))
         #expect(books.listID == phone.store.inboxList()?.id)
         #expect(CompactText.dayOffset(from: phone.env.now, to: try #require(books.dueDate)) == 1)
-        #expect(phone.env.tray.message?.text == "“Return the library books” due tomorrow")
+        #expect(phone.env.tray.message?.text == "“Return the library books” planned for tomorrow")
         queue = try library(phone).inboxQueue(triage: session, closing: [], now: phone.env.now)
         #expect(session.reviewed(queue: queue) == 2)
         // Its Undo puts the card back on the queue, and out of the count.
@@ -379,7 +385,7 @@ struct ScreenLogicTests {
         let filed = try #require(phone.task("Look into a standing desk for the study"))
         #expect(filed.listID == home.id)
         #expect(filed.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow) } == true)
-        #expect(phone.env.tray.message?.text == "Moved “Look into a standing desk for the study” to Home, due tomorrow")
+        #expect(phone.env.tray.message?.text == "Moved “Look into a standing desk for the study” to Home, for tomorrow")
         phone.env.tray.performAction()
         let back = try #require(phone.task("Look into a standing desk for the study"))
         #expect(back.listID == inbox && back.dueDate == due)
@@ -393,7 +399,7 @@ struct ScreenLogicTests {
         let friday = TestClock.mockupNow.addingTimeInterval(2 * 86_400)
         #expect(phone.env.actions.file(task, to: nil, when: .day(friday, calendar: TestClock.calendar)))
         #expect(task.listID == inbox && task.dueDate != nil)
-        #expect(phone.env.tray.message?.text == "“Return the library books” due Fri")
+        #expect(phone.env.tray.message?.text == "“Return the library books” for Fri")
         #expect(!phone.env.actions.file(task, to: nil, when: nil), "Nothing picked, nothing filed")
     }
 
@@ -427,7 +433,7 @@ struct ScreenLogicTests {
         let tomorrow = TaskWhen.tomorrow(now: phone.env.now, calendar: phone.env.settings.calendar).date!
         #expect(phone.env.actions.file(overstory, to: nil, when: .day(tomorrow, calendar: phone.env.settings.calendar)))
         session.finish(overstory.id)
-        #expect(phone.env.tray.message?.text == "“Finish The Overstory” due tomorrow")
+        #expect(phone.env.tray.message?.text == "“Finish The Overstory” for tomorrow")
         #expect(overstory.listID == reading && overstory.dueDate.map { CompactText.dayOffset(from: phone.env.now, to: $0) } == 1)
         #expect(try queue().first?.displayTitle == "Start Piranesi")
         #expect(session.reviewed(queue: try queue()) == 1)
@@ -655,20 +661,19 @@ struct ScreenLogicTests {
         let now = phone.env.now, calendar = phone.env.settings.calendar
         let tour = try #require(phone.task("Reserve the Nishiki market tour"))
         let due = try #require(PhoneTaskRow.trailing(for: tour, context: .today, now: now, calendar: calendar))
-        #expect(due.symbol == "flag" && due.tone == .deadline && due.text == "Today")
-        #expect(due.accessibilityLabel == "Deadline Today")
+        #expect(due.symbol == nil && due.tone == .deadline && due.text == "Due today")
         tour.deadline = calendar.date(byAdding: .day, value: 3, to: calendar.startOfDay(for: now))
         let ahead = try #require(PhoneTaskRow.trailing(for: tour, context: .list, now: now, calendar: calendar))
-        #expect(ahead.symbol == "flag" && ahead.tone == .deadline, "Red before its day too")
+        #expect(ahead.symbol == nil && ahead.tone == .deadline && ahead.text == "Due Sat", "Red before its day too")
         // Ticked, it's no longer a deadline to meet.
-        #expect(PhoneTaskRow.trailing(for: tour, closing: true, context: .list, now: now, calendar: calendar)?.symbol != "flag")
+        #expect(PhoneTaskRow.trailing(for: tour, closing: true, context: .list, now: now, calendar: calendar)?.tone != .deadline)
 
         let task = try #require(phone.task("Start Piranesi"))
         phone.env.actions.setFlagged(true, for: [task])
-        #expect(OLTaskChipRow<EmptyView>.showsFlag(state: .open, starred: task.isFlagged, priority: .none, trailing: nil))
-        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .done, starred: task.isFlagged, priority: .none, trailing: nil))
+        #expect(OLTaskChipRow<EmptyView>.showsFlag(state: .open, flagged: task.isFlagged))
+        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .done, flagged: task.isFlagged))
         phone.env.actions.setFlagged(false, for: [task])
-        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .open, starred: task.isFlagged, priority: .none, trailing: nil))
+        #expect(!OLTaskChipRow<EmptyView>.showsFlag(state: .open, flagged: task.isFlagged))
     }
 
     /// A tick dwells for the undo window, drawn done where it was, its
@@ -945,6 +950,22 @@ struct ScreenLogicTests {
         #expect(frames["c"]?.index == 0 && frames["c"]?.count == 2, "C takes A's column once A has ended")
         #expect(frames["d"]?.index == 0 && frames["d"]?.count == 1)
         #expect(frames["b"]?.height == 66)
+
+        let short = OLTimelineItem(id: "short", kind: .event, title: "Standup", start: at(16.75), end: at(17))
+        func clock(_ date: Date) -> CGFloat { date.timeIntervalSince(base) / 3600 * 44 }
+        let pair = [short, items[3]]
+        let scale = OLTimelineScale(pair, top: clock)
+        let touching = OLTimeline.frames(pair, top: { scale.position(clock($0)) }, minimum: OLTimeline.minimumHeight)
+        let meeting = try #require(touching["short"])
+        let task = try #require(touching["d"])
+        #expect(meeting.height == 28 && meeting.count == 1 && task.count == 1)
+        #expect(meeting.top + meeting.height <= task.top, "Both targets are clear at 16:45 and 17:00")
+        #expect(scale.clock(task.top) == clock(at(17)))
+        #expect(scale.clock(meeting.top + 14) == 16.875 * 44, "Drops follow the stretched grid")
+        #expect(TimelinePlanning.start(atContentY: task.top + OLTimeline.inset, day: base, minutes: 15,
+                                       now: TestClock.mockupNow, hourHeight: 44, calendar: TestClock.calendar,
+                                       scale: scale) == at(17))
+        #expect(scale.position(18 * 44) - task.top == 44, "The next hour keeps its usual scale")
     }
 
     /// Dropping a planned task moves its slot there, pinned, for its

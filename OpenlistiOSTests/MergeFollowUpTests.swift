@@ -275,19 +275,6 @@ struct MergeFollowUpTests {
         #expect(piranesi.trashID != nil)
     }
 
-    /// Beside the iPad's sidebar a deadline reads as the Mac's does, "Due
-    /// today"; the phone's row says "Today" by its flag.
-    @Test func theIPadSpellsADeadline() throws {
-        let phone = try TestPhone(seeded: true)
-        let now = phone.env.now, calendar = phone.env.settings.calendar
-        let tour = try #require(phone.task("Reserve the Nishiki market tour"))
-        let pad = try #require(PhoneTaskRow.trailing(for: tour, context: .today, spellsDeadline: true, now: now, calendar: calendar))
-        #expect(pad.symbol == "flag" && pad.tone == .deadline && pad.text == "Due today")
-        #expect(pad.accessibilityLabel == "Due today")
-        let phoneRow = try #require(PhoneTaskRow.trailing(for: tour, context: .today, now: now, calendar: calendar))
-        #expect(phoneRow.text == "Today" && phoneRow.accessibilityLabel == "Deadline Today")
-    }
-
     /// The + says only what it does: the iPad's listens but doesn't drag.
     @Test func thePlusHintSaysWhatItDoes() {
         #expect(!OLCaptureButton.hint(says: true, drags: false).contains("drag"))
@@ -490,10 +477,10 @@ struct MergeFollowUpTests {
         #expect(!state.onlyOpen && state.filters == ["today", "done"], "Done turns Open off")
         state = FindScreen.setting(.filter("today"), on: false, filters: ["today"], onlyOpen: true)
         #expect(state.onlyOpen && state.filters.isEmpty, "Another chip leaves Open alone")
-        state = FindScreen.setting(.filter("starred"), on: true, filters: [], onlyOpen: true)
-        #expect(state.onlyOpen && state.filters == ["starred"])
-        state = FindScreen.setting(.open, on: false, filters: ["starred"], onlyOpen: true)
-        #expect(!state.onlyOpen && state.filters == ["starred"])
+        state = FindScreen.setting(.filter("flagged"), on: true, filters: [], onlyOpen: true)
+        #expect(state.onlyOpen && state.filters == ["flagged"])
+        state = FindScreen.setting(.open, on: false, filters: ["flagged"], onlyOpen: true)
+        #expect(!state.onlyOpen && state.filters == ["flagged"])
         #expect(FindScreen.showsArchivedLists(tokens: [], filters: ["done"], text: ""))
         #expect(!FindScreen.showsArchivedLists(tokens: [], filters: ["done"], text: "tap"))
         #expect(!FindScreen.showsArchivedLists(tokens: ["#travel"], filters: ["done"], text: ""))

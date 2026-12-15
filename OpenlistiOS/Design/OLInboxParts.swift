@@ -24,20 +24,16 @@ struct OLTokenChip: View {
     var dot: Color?
     var fill: Color
     var foreground: Color
-    /// The glyph's own colour, when not the words': medium priority's amber
-    /// mark on a neutral chip.
-    var symbolTint: Color?
     @ScaledMetric(relativeTo: .footnote) private var scale: CGFloat = 1
 
     init(_ label: String, symbol: String? = nil, glyph: String? = nil, dot: Color? = nil,
-         fill: Color = OL.sunken, foreground: Color = OL.ink, symbolTint: Color? = nil) {
+         fill: Color = OL.sunken, foreground: Color = OL.ink) {
         self.label = label
         self.symbol = symbol
         self.glyph = glyph
         self.dot = dot
         self.fill = fill
         self.foreground = foreground
-        self.symbolTint = symbolTint
     }
 
     static let height: CGFloat = 30
@@ -51,7 +47,6 @@ struct OLTokenChip: View {
             if let symbol {
                 Image(systemName: symbol)
                     .font(.system(size: 12 * scale, weight: .bold))
-                    .foregroundStyle(symbolTint ?? foreground)
             }
             if !label.isEmpty { Text(label) }
         }

@@ -155,19 +155,23 @@ struct NextSidebar: View {
 
     // MARK: Nav
 
+    /// A place's ⌘-number, shown while Command is held.
+    @ViewBuilder private func placeKey(_ route: AppRoute) -> some View {
+        if route.commandNumber != nil { NXToolKey(route.commandKey) }
+    }
+
     struct NavItem {
         var route: AppRoute
         var icon: String
         var label: String
         /// Its View menu key and G chord, which the row names under the pointer.
-        var keys: String
+        var keys: String { route.keysHelp }
 
         /// Today and Calendar: the 2030 sidebar's places. Lists are below,
-        /// the Inbox first; Work, Tasks and Activity stay on the View menu,
-        /// their keys and the palette.
+        /// the Inbox first; Activity stays on the View menu, its keys and ⌘K.
         static let all: [NavItem] = [
-            NavItem(route: .today, icon: "", label: "Today", keys: "⌘1 or G then T"),
-            NavItem(route: .calendar, icon: "calendar", label: "Calendar", keys: "⌘5 or G then C"),
+            NavItem(route: .today, icon: "", label: "Today"),
+            NavItem(route: .calendar, icon: "calendar", label: "Calendar"),
         ]
     }
 
@@ -203,7 +207,7 @@ struct NextSidebar: View {
                         .contentShape(Circle())
                         .highPriorityGesture(TapGesture().onEnded { workbench.go(.activity) })
                         .padding(-6)
-                        .help("Activity  ⌘7")
+                        .help("Activity · \(AppRoute.activity.keysHelp)")
                 } else {
                     Image(systemName: item.icon).font(.system(size: NXGlyph.row))
                         .foregroundStyle(NX.textSecondary)
@@ -214,6 +218,7 @@ struct NextSidebar: View {
                 .font(.system(size: NXType.body, weight: on ? .semibold : .regular))
                 .foregroundStyle(NX.ink)
             Spacer(minLength: 4)
+            placeKey(item.route)
         } action: {
             workbench.go(item.route)
         }
@@ -231,13 +236,24 @@ struct NextSidebar: View {
     /// colour, section by section. Sections after the first keep a quiet
     /// header of their own, which renames, folds and takes dropped lists.
     private var listsBlock: some View {
-        VStack(alignment: .leading, spacing: 1) {
+        // Someday and Done are the Lists page's own, so Lists stays current on
+        // them, as Today does on Activity.
+        let listsCurrent = [AppRoute.lists, .someday, .done].contains(route)
+        return VStack(alignment: .leading, spacing: 1) {
             HStack {
-                Text("Lists")
-                    .font(.system(size: NXType.callout, weight: .semibold))
-                    .foregroundStyle(NX.textSecondary)
-                    .accessibilityAddTraits(.isHeader)
+                // Opens the Lists page, where every list is, the unpinned too.
+                Button { workbench.go(.lists) } label: {
+                    Text("Lists")
+                        .font(.system(size: NXType.callout, weight: .semibold))
+                        .contentShape(Rectangle())
+                }
+                // The word goes to the ink under the pointer, and on the page.
+                .buttonStyle(NXHoverButtonStyle(hover: .clear, padding: EdgeInsets(),
+                                                foreground: listsCurrent ? NX.ink : NX.textSecondary, hoverForeground: NX.ink))
+                .help("Lists · \(AppRoute.lists.keysHelp)")
+                .accessibilityAddTraits(listsCurrent ? [.isHeader, .isSelected] : .isHeader)
                 Spacer()
+                placeKey(.lists)
                 Button { workbench.createList() } label: {
                     Image(systemName: "plus").font(.system(size: NXGlyph.chip, weight: .semibold))
                 }
@@ -278,7 +294,7 @@ struct NextSidebar: View {
         // Meetings' notes waiting to be filed count with the captures.
         let count = library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count
         let row = NXSidebarRow(on: on, pulsing: pulsing, target: inbox.map { isDropTarget($0.id) } ?? false,
-                               title: "Inbox", help: "Inbox · ⌘2 or G then I",
+                               title: "Inbox", help: "Inbox · \(AppRoute.inbox.keysHelp)",
                                value: count > 0 ? "\(count) to file" : "") {
             Image(systemName: "tray").font(.system(size: NXGlyph.row))
                 .foregroundStyle(NX.textSecondary)
@@ -288,6 +304,7 @@ struct NextSidebar: View {
                 .foregroundStyle(NX.ink)
             Spacer(minLength: 4)
             if count > 0 { countText(count, pulsing: pulsing) }
+            placeKey(.inbox)
         } action: {
             workbench.go(.inbox)
         }

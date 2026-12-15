@@ -259,7 +259,7 @@ struct CaptureShortcut: Codable, Equatable {
             switch self {
             case .needsModifiers: "Use at least two modifiers: Control, Option, Shift or Command."
             case .unsupportedKey: "Choose a letter, number, punctuation key, Space or a function key."
-            case .quickAddCollision: "⌃Space is reserved for typed Quick Add. Choose a different combination."
+            case .quickAddCollision: "⌃Space is reserved for typed Quick capture. Choose a different combination."
             case .inAppVoiceCollision: "⌥⌘R is reserved for voice capture inside Openlist. Choose a different combination."
             case .systemCollision: "This combination is an enabled macOS system shortcut. Choose a different combination."
             case .menuCollision: "This combination is used by an Openlist menu command. Choose a different combination."
@@ -276,7 +276,7 @@ struct CaptureShortcut: Codable, Equatable {
     static let typedQuickAdd = Self(keyCode: 49, modifiers: [.control])
 
     var validationFailure: ValidationFailure? {
-        // Typed Quick Add's ⌃Space says so, rather than asking for a second modifier.
+        // Typed Quick Capture's ⌃Space says so, rather than asking for a second modifier.
         if keyCode == Self.typedQuickAdd.keyCode, modifiers == Self.typedQuickAdd.modifiers { return .quickAddCollision }
         guard modifiers.subtracting(.supported).isEmpty, modifiers.rawValue.nonzeroBitCount >= 2 else { return .needsModifiers }
         guard Self.keyNames[keyCode] != nil else { return .unsupportedKey }

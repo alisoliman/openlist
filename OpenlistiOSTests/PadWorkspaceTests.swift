@@ -116,7 +116,7 @@ struct PadWorkspaceTests {
         }
         let free = PadKeyGate(isAvailable: true, hasRow: true)
         #expect(free.isInCharge)
-        #expect(free.keys == [Key.down, .up, .complete, .open, .trash, .clear], "No D until it opens something")
+        #expect(free.keys == [Key.down, .up, .newTask, .complete, .flag, .open, .trash, .clear], "No D until it opens something")
         var others: [PadKeyGate] = []
         for path in [\PadKeyGate.isPresenting, \.isMenuOpen, \.isFocusing, \.isVoiceOverRunning, \.isTyping] {
             var gate = free
@@ -128,7 +128,7 @@ struct PadWorkspaceTests {
             #expect(!gate.isInCharge)
             #expect(gate.keys.isEmpty, "\(gate) takes no key")
         }
-        #expect(PadKeyGate(isAvailable: true).keys == [Key.down, .up], "No row: only the arrows")
+        #expect(PadKeyGate(isAvailable: true).keys == [Key.down, .up, .newTask], "New task works even without a row")
         #expect(PadKeyGate(isAvailable: true, hasRow: true, canChangeDate: true).keys.contains(.changeDate))
         #expect(Key.allCases.filter(PadKeyGate.wantsPriority) == [.down, .up])
     }

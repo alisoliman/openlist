@@ -52,6 +52,13 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app)
     }
 
+    func test55_row_deadline() {
+        let app = open(nil, screen: "screen.today")
+        app.buttons["task.due.Reserve the Nishiki market tour"].tap()
+        expect(app.buttons["dateSheet.day.0"], "The two weeks")
+        snap(app, settle: 1)
+    }
+
     /// A tick, dwelling on its row with the undo countdown (`PhoneComplete`).
     func test02_today_undo_tray() {
         let app = open(nil, screen: "screen.today")
@@ -381,7 +388,12 @@ final class CaptureGalleryUITests: XCTestCase {
         let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
         app.buttons["detail.when"].tap()
         expect(app.screen("dateSheet"), "The date sheet")
-        revealDeadline(in: app)
+        // Keep the start of the grid in view when the days wrap.
+        let first = app.buttons["dateSheet.day.0"]
+        let sheet = app.screen("dateSheet")
+        if first.frame.minY > app.windows.firstMatch.frame.height * 0.6 {
+            sheet.swipeUp(velocity: .slow)
+        }
         snap(app, settle: 1)
     }
 

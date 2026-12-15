@@ -51,8 +51,8 @@ check(navigator.route == .list(listID) && navigator.documentOwnsEditorCommands &
       "Back restores the list document")
 navigator.goForward()
 check(navigator.route == .inbox && navigator.documentListID == inboxID, "Forward restores Inbox document commands")
-navigator.go(to: .tasks)
-check(!navigator.documentOwnsEditorCommands && navigator.documentListID == nil, "Tasks does not inherit Inbox document ownership")
+navigator.go(to: .lists)
+check(!navigator.documentOwnsEditorCommands && navigator.documentListID == nil, "Lists does not inherit Inbox document ownership")
 
 // The widget's Triage link shows the Inbox as triage for that visit, whatever this Mac shows it as.
 let triageSuite = "openlist-triage-visit-checks-\(UUID().uuidString)"
@@ -136,7 +136,7 @@ navigator.reconcileSelection(scope: outlineScope, visible: [c, b])
 check(navigator.selection.isEmpty, "Filtered Inbox visibility prunes a hidden line")
 navigator.selectForEditing(c, scope: outlineScope, visible: [c, a])
 check(navigator.selection == [c], "Editing another line selects it alone")
-navigator.go(to: .tasks)
+navigator.go(to: .lists)
 check(navigator.selection.isEmpty && navigator.rowSelection.scopeID == nil, "Navigation clears the selection and its scope together")
 
 let listScope = UUID()
@@ -157,38 +157,38 @@ check(navigator.scrollOffset(for: .calendar) == nil, "New pages use the native t
 navigator.go(to: .today)
 navigator.rememberScrollOffset(-52, for: .today)
 check(navigator.scrollOffset(for: .today) == -52, "The real top retains the toolbar's negative content coordinate")
-navigator.go(to: .tasks)
-navigator.rememberScrollOffset(188, for: .tasks)
-check(navigator.scrollOffset(for: .tasks) == 188, "A middle position retains its exact native coordinate")
+navigator.go(to: .lists)
+navigator.rememberScrollOffset(188, for: .lists)
+check(navigator.scrollOffset(for: .lists) == 188, "A middle position retains its exact native coordinate")
 navigator.goBack()
 check(navigator.scrollOffset(for: .today) == -52 && navigator.takeScrollRestoration(for: .today) == -52,
       "Back cannot accumulate a toolbar-height offset")
 navigator.goForward()
-check(navigator.scrollOffset(for: .tasks) == 188 && navigator.scrollOffset(for: .today) == -52,
+check(navigator.scrollOffset(for: .lists) == 188 && navigator.scrollOffset(for: .today) == -52,
       "Routes retain independent native reading positions")
-navigator.rememberScrollOffset(.infinity, for: .tasks)
-check(navigator.scrollOffset(for: .tasks) == 188, "Invalid scroll geometry cannot replace a saved position")
-navigator.rememberScrollOffset(0, for: .tasks)
-check(navigator.scrollOffset(for: .tasks) == 0, "A saved raw zero remains distinct from an unvisited page")
+navigator.rememberScrollOffset(.infinity, for: .lists)
+check(navigator.scrollOffset(for: .lists) == 188, "Invalid scroll geometry cannot replace a saved position")
+navigator.rememberScrollOffset(0, for: .lists)
+check(navigator.scrollOffset(for: .lists) == 0, "A saved raw zero remains distinct from an unvisited page")
 
 // Back and Forward return each page to where it was left; a new visit starts at the top.
 let scrolling = Navigator()
 scrolling.rememberScrollOffset(420, for: .today)
-scrolling.go(to: .tasks)
-check(scrolling.scrollOffset(for: .tasks) == nil && scrolling.takeScrollRestoration(for: .tasks) == nil,
+scrolling.go(to: .lists)
+check(scrolling.scrollOffset(for: .lists) == nil && scrolling.takeScrollRestoration(for: .lists) == nil,
       "A new visit starts at the top")
-scrolling.rememberScrollOffset(90, for: .tasks)
+scrolling.rememberScrollOffset(90, for: .lists)
 scrolling.go(to: .today)
 check(scrolling.takeScrollRestoration(for: .today) == nil, "Going to a page again starts it at the top, wherever it was before")
 scrolling.rememberScrollOffset(30, for: .today)
 scrolling.goBack()
-check(scrolling.takeScrollRestoration(for: .today) == nil && scrolling.takeScrollRestoration(for: .tasks) == 90,
+check(scrolling.takeScrollRestoration(for: .today) == nil && scrolling.takeScrollRestoration(for: .lists) == 90,
       "Back returns the page it goes to to where it was left")
-check(scrolling.takeScrollRestoration(for: .tasks) == nil, "Only the page Back returned to scrolls back, once")
+check(scrolling.takeScrollRestoration(for: .lists) == nil, "Only the page Back returned to scrolls back, once")
 scrolling.goBack()
 check(scrolling.takeScrollRestoration(for: .today) == 420, "Each visit in the history keeps its own place")
 scrolling.goForward()
-check(scrolling.takeScrollRestoration(for: .tasks) == 90, "Forward returns a page to where it was left too")
+check(scrolling.takeScrollRestoration(for: .lists) == 90, "Forward returns a page to where it was left too")
 scrolling.goForward()
 check(scrolling.takeScrollRestoration(for: .today) == 30, "Forward to a later visit of a page returns to that visit's place")
 scrolling.goBack()
@@ -354,11 +354,17 @@ check(labelled.launchPlace(list: { $0 }, label: { $0 }, isTask: { _ in true }).r
       "A label's page opens again, and an inspector closed stays closed")
 check(labelled.launchPlace(list: { $0 }, label: { _ in nil }, isTask: { _ in true }).route == .today,
       "A label merged or deleted since opens Today, not a page saying it's gone")
-for route in [AppRoute.inbox, .today, .calendar, .activity, .tasks, .lists, .trash, .list(UUID()), .label(UUID())] {
+for route in [AppRoute.inbox, .today, .calendar, .activity, .lists, .someday, .done, .trash, .list(UUID()), .label(UUID())] {
     check(route.savedValue.flatMap(AppRoute.init(savedValue:)) == route, "\(route) reads back as itself")
 }
 check(AppRoute.settings.savedValue == nil && AppRoute(savedValue: "settings") == nil && AppRoute(savedValue: "list:nonsense") == nil,
       "Settings, and anything unreadable, is never a place to open on")
+// The retired Work and Tasks pages, saved by an earlier version, open Today.
+for retired in ["work", "tasks"] {
+    placeDefaults.set(retired, forKey: "route")
+    check(Navigator(defaults: placeDefaults).launchPlace(list: { $0 }, label: { $0 }, isTask: { _ in true }).route == .today,
+          "A window left on \(retired) opens on Today")
+}
 
 // Delete everything takes the pages it took away out of the history, so
 // Back never lands on one, and Back names where it goes.

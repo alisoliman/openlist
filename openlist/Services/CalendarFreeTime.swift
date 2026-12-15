@@ -157,7 +157,10 @@ enum CalendarFreeTime {
     /// items' times, for those starting within `pillHeight` of one another.
     /// A focused item that would be hidden trades places with what it
     /// overlaps in a column in view, and nothing else moves.
-    static func day(_ items: [DayItem], width: CGFloat) -> DayLayout {
+    /// With `strip` false the pills are drawn elsewhere (the Mac's day
+    /// head): the columns take the whole width, and the pills are only the
+    /// hidden items they stand for.
+    static func day(_ items: [DayItem], width: CGFloat, strip pills: Bool = true) -> DayLayout {
         var layout = DayLayout()
         let inner = max(0, width - 6)
         let fits = max(1, Int((inner + columnGap) / (minimumColumn + columnGap)))
@@ -186,7 +189,7 @@ enum CalendarFreeTime {
             }
             let count = columns.count
             let strip: CGFloat
-            if count <= fits {
+            if count <= fits || !pills {
                 strip = 0
             } else if fits >= 2 {
                 strip = pillStrip

@@ -64,7 +64,6 @@ MAC_SHOTS=(
     "01-today|today|"
     "02-inbox|inbox|"
     "03-calendar|calendar|"
-    "04-tasks|tasks|"
     "05-lists|lists|"
     "06-list-document|list:Weekend in Kyoto|"
     "07-task-details|task:Write interview feedback for Priya|"
@@ -75,7 +74,7 @@ MAC_SHOTS=(
     "12-quick-add|quick-add|front"
     "13-settings|settings|front"
     "14-trash|trash|"
-    "15-work|work|"
+    "16-someday|someday|"
 )
 RUNS_IPHONE=false RUNS_IPAD=false RUNS_MAC=false
 case "$WHAT" in
@@ -344,8 +343,13 @@ capture_mac() {
             file=$OUT/$variant/$name.png
             open -n -F --env "OpenlistOpenRoute=$route" --env "OpenlistFixtureNow=$FIXTURE_NOW" "$MAC_COPY" --args -settings.appearance "$appearance" \
                 -ApplePersistenceIgnoreState YES "-NSWindow Frame main" "120 120 1280 800 0 0 1920 1050"
-            # The first launch seeds the library.
-            sleep $(( first ? 6 : 3 ))
+            # ReviewScript starts typing at 1.8 s, then takes 80 ms per
+            # character. Let the last token and its chip settle.
+            if [[ "$route" == new-task:* ]]; then
+                sleep 8
+            else
+                sleep $(( first ? 6 : 3 ))
+            fi
             first=0
             for _ in 1 2 3; do
                 if OPENLIST_APP="$MAC_COPY" OPENLIST_WINDOW="$window" ./Tools/screenshot.sh "$file" > "$WORK/mac-shot.log" 2>&1 \

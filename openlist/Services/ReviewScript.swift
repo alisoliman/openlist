@@ -9,8 +9,9 @@
 //
 //  Steps, separated by ";": "wait 1.5", "key d" (a character, or esc,
 //  return, delete, space, up, down, left, right, with cmd+, opt+, shift+ or ctrl+
-//  before it), "move 640,300" and
-//  "click 640,300" (points from the window's top-left), "hold 640,300" (a
+//  before it), "command down" or "command up", "move 640,300",
+//  "click 640,300" and "cmdclick 640,300" (points from the window's
+//  top-left; the last with Command held, as a ⌘-click), "hold 640,300" (a
 //  click held a third of a second), "type <words>" (a key
 //  at a time, into the main window), "hover <title>" (the pointer over the
 //  task's row), "toggle <title>"
@@ -68,16 +69,22 @@ enum ReviewScript {
                     try? await Task.sleep(for: .seconds(Double(argument) ?? 0.5))
                 case "key":
                     key(argument)
+                case "command":
+                    key(argument == "down" ? "cmd+command" : "command")
                 case "type":
                     // Words typed a key at a time into the key window, the Quick Add panel included.
                     for character in argument {
                         key(String(character))
                         try? await Task.sleep(for: .milliseconds(70))
                     }
-                case "move", "click":
+                case "move", "click", "cmdclick":
                     let xy = argument.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
                     guard xy.count == 2 else { continue }
-                    pointer(CGPoint(x: xy[0], y: xy[1]), click: parts[0] == "click")
+                    if parts[0] == "cmdclick" {
+                        pointer(CGPoint(x: xy[0], y: xy[1]), types: [.mouseMoved, .leftMouseDown, .leftMouseUp], flags: .command)
+                    } else {
+                        pointer(CGPoint(x: xy[0], y: xy[1]), click: parts[0] == "click")
+                    }
                 case "hold":
                     // A click held a third of a second, so its press shows.
                     let xy = argument.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
@@ -361,11 +368,12 @@ enum ReviewScript {
             }
         }
         let codes: [String: (UInt16, String)] = [
-            "esc": (53, "\u{1B}"), "return": (36, "\r"), "delete": (51, "\u{7F}"), "space": (49, " "),
+            "command": (55, ""), "esc": (53, "\u{1B}"), "return": (36, "\r"), "delete": (51, "\u{7F}"), "space": (49, " "),
             "left": (123, "\u{F702}"), "right": (124, "\u{F703}"), "down": (125, "\u{F701}"), "up": (126, "\u{F700}"),
         ]
         let (code, characters) = codes[name] ?? (keyCode(for: name), name)
-        for type in [NSEvent.EventType.keyDown, .keyUp] {
+        let types: [NSEvent.EventType] = name == "command" ? [.flagsChanged] : [.keyDown, .keyUp]
+        for type in types {
             guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
                                                windowNumber: window.windowNumber, context: nil, characters: characters,
                                                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)
@@ -378,7 +386,7 @@ enum ReviewScript {
         let map: [String: UInt16] = ["a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11,
                                      "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21,
                                      "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35,
-                                     "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, " ": 49, "\\": 42,
+                                     "]": 30, "[": 33, "l": 37, "j": 38, "k": 40, "n": 45, "m": 46, " ": 49, "\\": 42,
                                      "=": 24, "+": 24, "-": 27]
         return map[character.lowercased()] ?? 0
     }
@@ -388,7 +396,7 @@ enum ReviewScript {
         pointer(point, types: click ? [.mouseMoved, .leftMouseDown, .leftMouseUp] : [.mouseMoved])
     }
 
-    private static func pointer(_ point: CGPoint, types: [NSEvent.EventType]) {
+    private static func pointer(_ point: CGPoint, types: [NSEvent.EventType], flags: NSEvent.ModifierFlags = []) {
         guard let window = targetWindow ?? NSApp.windows.first(where: \.isKeyWindow) ?? window,
               let content = window.contentView else { return }
         let location = NSPoint(x: point.x, y: content.frame.height - point.y)
@@ -397,7 +405,7 @@ enum ReviewScript {
             CGWarpMouseCursorPosition(CGPoint(x: screen.x, y: main.frame.height - screen.y))
         }
         for type in types {
-            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: flags,
                                                  timestamp: ProcessInfo.processInfo.systemUptime,
                                                  windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                                                  clickCount: type == .mouseMoved ? 0 : 1, pressure: type == .leftMouseDown ? 1 : 0)

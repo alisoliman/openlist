@@ -3,7 +3,7 @@
 //  openlist
 //
 //  Settings (MacSettings): its own window, a sidebar of panes beside the
-//  pane's title and rows. General has the design's six rows; the other
+//  pane's title and rows. General has the everyday switches; the other
 //  panes keep everything else this Mac keeps, in the same language.
 //
 
@@ -207,15 +207,12 @@ private struct NXSettingsGroups: View {
     let tabs: [NXSettingsTab]
     /// The row whose details are open beneath it.
     @State private var expanded: NXSettingsDetail?
+    @AppStorage(NXTodayView.showsEventsKey, store: ReviewSession.defaults) private var showsTodayEvents = true
 
     var body: some View {
         @Bindable var settings = env.settings
         VStack(alignment: .leading, spacing: 0) {
             if tabs.contains(.general) {
-                // The design's General, as MacSettings draws it, and nothing
-                // more: the Dock badge is in Notifications, Show Completed
-                // Tasks in the View menu and Read Dates as You Type in Edit;
-                // the rest keep their defaults.
                 NXSettingsGroup(title: tabs.count > 1 ? "General" : "") {
                     NXSettingRow(label: "Appearance", hint: "") {
                         NXAppearanceSegments(selection: $settings.appearance)
@@ -227,6 +224,7 @@ private struct NXSettingsGroups: View {
                                     isOn: Binding(get: { settings.afterVoiceCapture == .saveAutomatically },
                                                   set: { settings.afterVoiceCapture = $0 ? .saveAutomatically : .reviewBeforeSaving }))
                         .accessibilityIdentifier("settings.afterVoiceCapture")
+                    NXSettingToggle(label: "Events on Today", hint: "", isOn: $showsTodayEvents)
                     NXSettingToggle(label: "Show in menu bar", hint: "", isOn: $settings.showsMenuBarExtra)
                     NXSettingToggle(label: "Show tasks in Spotlight and Siri",
                                     hint: "Indexed on this Mac only. Turn off to keep tasks out of system search",
@@ -730,13 +728,54 @@ struct NXSettingToggle: View {
         // The system's switch, in the ink (PLAN.md: Toggles).
         NXSettingRow(label: label, hint: hint, hintColor: isError ? NX.redText : NX.textSecondary) {
             Toggle(label, isOn: $isOn)
-                .toggleStyle(.switch)
-                .tint(NX.ink)
+                .toggleStyle(NXSwitchStyle())
                 .labelsHidden()
         }
         .opacity(isEnabled ? 1 : 0.45)
         .accessibilityElement(children: .ignore)
         .accessibilityRepresentation { Toggle(label, isOn: $isOn).accessibilityHint(hint) }
+    }
+}
+
+/// The switch, in the ink (PLAN.md: Toggles), drawn so on and off differ
+/// in every appearance and window state: on, an ink track with a knob in the
+/// ink's opposite; off, a faint track with a white knob. The system's switch
+/// greys its on track in an inactive window, where the two read alike, and
+/// in dark mode its white knob vanishes on an ink track. The knob slides on
+/// the state curve; with Reduce Motion the switch only cross-fades.
+struct NXSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        SwitchBody(configuration: configuration)
+    }
+
+    private struct SwitchBody: View {
+        @Environment(\.nextStyle) private var style
+        @Environment(\.isEnabled) private var isEnabled
+        let configuration: Configuration
+        static let size = CGSize(width: 40, height: 24)
+
+        var body: some View {
+            let on = configuration.isOn
+            Button { configuration.isOn.toggle() } label: {
+                ZStack(alignment: on ? .trailing : .leading) {
+                    Capsule().fill(on ? NX.ink : NX.ink(0.14))
+                    Capsule()
+                        .fill(on ? NX.onPrimary : Color.white)
+                        .shadow(color: .black.opacity(on ? 0 : 0.18), radius: 1, y: 0.5)
+                        .frame(width: 22, height: 20)
+                        .padding(2)
+                }
+                .frame(width: Self.size.width, height: Self.size.height)
+                // With Reduce Motion the knob doesn't travel: it's at its end at once.
+                .animation(style.slides ? NXMotion.state(style) : nil, value: on)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .opacity(isEnabled ? 1 : 0.45)
+            .accessibilityRepresentation {
+                Toggle(isOn: configuration.$isOn) { configuration.label }
+            }
+        }
     }
 }
 

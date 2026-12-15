@@ -46,7 +46,6 @@ final class ReminderNavigation {
             unavailableMessage = nil
             prepare()
             navigator.isSearchOpen = false
-            navigator.isCommandPaletteOpen = false
             navigator.reveal(request)
             // Once the task's page is on screen.
             if let then { DispatchQueue.main.async { then(id) } }

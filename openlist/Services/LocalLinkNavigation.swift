@@ -57,7 +57,6 @@ final class LocalLinkNavigation {
                 error = nil
                 prepare()
                 navigator.isSearchOpen = false
-                navigator.isCommandPaletteOpen = false
                 navigator.reveal(reveal)
             } catch {
                 self.error = error as? LocalLinkError ?? .targetUnavailable

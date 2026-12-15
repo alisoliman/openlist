@@ -30,20 +30,6 @@ enum NXFormat {
         dayOffset(Store.nextWeekDay(from: now, calendar: calendar), now: now)
     }
 
-    /// A late due day as the phone and the widgets say it, "3d late"
-    /// (`CompactText.due`), so overdue reads the same on both; nil for today
-    /// or later.
-    static func late(_ date: Date, now: Date = .now) -> String? {
-        let offset = dayOffset(date, now: now)
-        return offset < 0 ? "\(-offset)d late" : nil
-    }
-
-    /// A late day in words, for VoiceOver: "3 days late", "1 day late".
-    static func spokenLate(_ date: Date, now: Date = .now) -> String? {
-        let days = -dayOffset(date, now: now)
-        return days > 0 ? (days == 1 ? "1 day late" : "\(days) days late") : nil
-    }
-
     /// "Today", "Tomorrow", "Yesterday", "Fri 25" within the week, else "3 Oct".
     static func dueLabel(_ date: Date?, now: Date = .now) -> String {
         guard let date else { return "No date" }
@@ -77,16 +63,16 @@ enum NXFormat {
 
     /// A reminder macOS holds, as the Reminder tab says it: "Reminds you today
     /// 09:00", or for a timed task with no reminder of its own, "Reminds you
-    /// at the due time, Fri 25 18:00".
+    /// at the time, Fri 25 18:00": the time it's planned for, not a deadline.
     static func reminds(at date: Date, atDueTime: Bool, now: Date = .now) -> String {
         let when = dueAndClock(date, inSentence: true, now: now)
-        return atDueTime ? "Reminds you at the due time, \(when)" : "Reminds you \(when)"
+        return atDueTime ? "Reminds you at the time, \(when)" : "Reminds you \(when)"
     }
 
     /// The Reminder tab's header for a timed task with no reminder of its
-    /// own, which reminds you at its due time: "At the due time · Fri 25 18:00".
+    /// own, which reminds you at its time: "At the time · Fri 25 18:00".
     static func atDueTime(_ due: Date, now: Date = .now) -> String {
-        "At the due time · \(dueAndClock(due, now: now))"
+        "At the time · \(dueAndClock(due, now: now))"
     }
 
     /// A new due date as the tray and Changes name it: its day, and its time

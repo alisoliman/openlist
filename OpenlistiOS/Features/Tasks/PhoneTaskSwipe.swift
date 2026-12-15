@@ -121,7 +121,7 @@ struct PhoneTaskSwipe: ViewModifier {
     private func settle() {
         armed = false
         guard offset != 0 else { return }
-        withAnimation(style.fading(OLStyle.snappy)) { offset = 0 }
+        withAnimation(style.reduceMotion ? nil : OLStyle.snappy) { offset = 0 }
     }
 }
 

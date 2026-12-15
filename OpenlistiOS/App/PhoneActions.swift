@@ -921,7 +921,7 @@ final class PhoneActions {
         return true
     }
 
-    /// Moves tasks to a day, or clears their date: "“X” due tomorrow" with Undo.
+    /// Moves tasks to a day, or clears their date: "“X” planned for tomorrow" with Undo.
     /// A timed task keeps its clock when only the day is given.
     func schedule(_ tasks: [Block], on date: Date?, includesTime: Bool? = nil, label: String? = nil) {
         let open = tasks.filter { $0.isTask && !$0.isCompleted }
@@ -934,7 +934,7 @@ final class PhoneActions {
         }
         let calendar = settings.calendar
         let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
-        let text = label ?? date.map { "\(what) due \(CompactText.day($0, now: now, calendar: calendar).lowercasedDay)" }
+        let text = label ?? date.map { "\(what) planned for \(CompactText.day($0, now: now, calendar: calendar).lowercasedDay)" }
             ?? "Cleared the date of \(what)"
         edit(open, text, icon: "calendar") { task in setDue(date, includesTime: includesTime, for: task) }
         if store.persistenceError == nil { requestReminderPermissionIfNeeded(for: open) }
@@ -999,7 +999,7 @@ final class PhoneActions {
             return false
         }
         let text = day.map { TaskDeadline.label($0, now: clock.now, calendar: settings.calendar) } ?? "Deadline cleared"
-        tray.show(text, icon: "flag", tone: .accent, seconds: Self.dateToastSeconds) { [weak self] in
+        tray.show(text, tone: .accent, seconds: Self.dateToastSeconds) { [weak self] in
             self?.undo(changes)
         }
         offerToScene(text) { [weak self] in self?.undo(changes) }
@@ -1077,7 +1077,7 @@ final class PhoneActions {
     /// Files a task as Filing's card has it, as one step with one Undo: into
     /// `list`, and on `when` as it is (a day, at its time, an evening, at
     /// its time, or Someday), or with `.unscheduled` its day taken off; nil
-    /// leaves its day as it is. "Moved “X” to Home, due tomorrow", "… for
+    /// leaves its day as it is. "Moved “X” to Home, for tomorrow", "… for
     /// tonight", "… for tomorrow evening", "… for someday", "… with no date".
     @discardableResult
     func file(_ task: Block, to list: TaskList?, when: TaskWhen?) -> Bool {
@@ -1140,13 +1140,13 @@ final class PhoneActions {
         when.hasDay || when.isSomeday || task.dueDate != nil || task.isSomeday || task.selectedForDay != nil
     }
 
-    /// Filing's words for `when`: "due tomorrow", "for tonight" (this
+    /// Filing's words for `when`: "for tomorrow", "for tonight" (this
     /// evening, no time), "for tomorrow evening", "for tonight, 20:00", "for
     /// someday", "with no date".
     static func filedWords(_ when: TaskWhen, now: Date, calendar: Calendar) -> String? {
         if when.isSomeday { return "for someday" }
         guard let date = when.date else { return "with no date" }
-        guard when.isEvening else { return "due \(CompactText.day(date, now: now, calendar: calendar).lowercasedDay)" }
+        guard when.isEvening else { return "for \(CompactText.day(date, now: now, calendar: calendar).lowercasedDay)" }
         if !when.includesTime, calendar.isDate(date, inSameDayAs: now) { return "for tonight" }
         let words = when.description(now: now, calendar: calendar)
         let relative = ["Tonight", "Tomorrow", "Today", "Yesterday"].contains { words.hasPrefix($0) }

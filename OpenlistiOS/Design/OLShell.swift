@@ -7,23 +7,14 @@ import SwiftUI
 
 // MARK: - Selection wash
 
-/// The app shell's selection: the place on show (the dock's tab, the iPad
-/// sidebar's row) sits in one honey wash, whichever place it is, as a
-/// system tab bar or sidebar keeps one selection colour; the place's own
-/// colour stays in its glyph and words, so a screen is still known by its
-/// colour as Health's domains are (ios-taste, Apple Design DNA §16). A
-/// person's list keeps its own colour's wash (`listWash`): their colour,
-/// not the app's.
-///
-/// It's derived, not picked (`docs/design/ios-taste/derive_tokens.py`,
-/// `OL.Pair.selection`): this file's own wash of the collection's gold
-/// (Today's, the brand's neighbour at a ring's end). Measured on it: the
-/// accent's words, every place's colour's words (collection 1–5) and
-/// `muted` at 4.7–4.8:1 in light and dark, 7.2–8.1:1 with Increase Contrast;
-/// ink at 13:1 (light) and 10:1 (dark).
 extension OL {
-    /// The tab or sidebar row on show's background (`OL.Pair.selection`).
-    static let selectionWash = Pair.selection.color
+    /// An opaque well keeps the same contrast over a card and the ground.
+    static let selectionWash = Pair.sunken.color
+    static let selectedDeadline = OLColorPair(light: Pair.danger.increasedLight, dark: Pair.danger.dark).color
+}
+
+extension EnvironmentValues {
+    @Entry var olRowSelected = false
 }
 
 /// Mixing a colour into another, as the list appearance sheet's shades do.

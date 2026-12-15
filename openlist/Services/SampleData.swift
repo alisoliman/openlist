@@ -169,7 +169,7 @@ enum SampleData {
 
             // Hiring loop: 3 open.
             hiring.summary = "Senior product designer. Panel interviews the week of \(day(5).formatted(.dateTime.day().month(.wide)))."
-            task("Write interview feedback for Priya", in: hiring, due: at(11, 30), timed: true, estimate: 20)
+            task("Write interview feedback for Priya", in: hiring, due: at(11, 30), timed: true, estimate: 20, created: day(-1))
             task("Update the design role scorecard", in: hiring, due: at(13), timed: true, estimate: 30)
             task("Schedule the panel for Tomás", in: hiring, due: day(5))
         }

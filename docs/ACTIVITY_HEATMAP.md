@@ -1,7 +1,7 @@
 # Activity heatmap
 
 Open **Activity** from Today's ring in the sidebar (or its menu's **Show
-Activity**), press **⌘7**, or choose it in the View menu or command palette to
+Activity**), press **G** then **H**, or choose it in the View menu or ⌘K to
 see the current calendar week and the previous 11 weeks (`MacActivity`). The
 grid follows the first-weekday preference and this Mac's current time zone. Each
 day is an accessibility button whose description carries its date, its numeric

@@ -76,8 +76,9 @@ final class NXOverlayState {
     }
 }
 
-/// Search and the command palette. Only one shows at a time; the key
-/// monitor drives their arrows, Return, Tab and Escape.
+/// ⌘K's bookkeeping, for the one palette: what it opens on, and the
+/// responder it hands back. The key monitor drives its arrows, Return, Tab
+/// and Escape.
 struct NextOverlays: View {
     @Environment(AppEnvironment.self) private var env
     let overlays: NXOverlayState
@@ -85,71 +86,23 @@ struct NextOverlays: View {
     var body: some View {
         let workbench = env.workbench
         let navigator = env.navigator
-        ZStack(alignment: .top) {
-            if navigator.isCommandPaletteOpen {
-                NXOverlayBackdrop(top: 84, close: { navigator.isCommandPaletteOpen = false }) {
-                    NXPaletteCard(overlays: overlays)
+        Color.clear
+            .frame(width: 0, height: 0)
+            .accessibilityHidden(true)
+            .onChange(of: navigator.isSearchOpen) { _, isOpen in
+                if !isOpen {
+                    overlays.restoreFocus()
+                    return
                 }
+                overlays.rememberFocus()
+                if workbench.gPressedAt != nil { workbench.endGoChord() }
+                workbench.searchQuery = ""
+                workbench.searchChoice = nil
+                // ⌘K finds done tasks too, after the open ones.
+                workbench.searchIncludesCompleted = true
+                workbench.commandPicksList = workbench.commandOpensMove
+                workbench.commandOpensMove = false
             }
-        }
-        // The design's fadeIn and popIn play at their own speeds whatever the
-        // Motion setting, which paces only rows, screens and the details.
-        .animation(NX.ease(140), value: navigator.isSearchOpen)
-        .animation(NX.ease(140), value: navigator.isCommandPaletteOpen)
-        // Switching straight from one overlay to another keeps the first
-        // remembered responder: the flags only all drop on the final close.
-        .onChange(of: navigator.isSearchOpen || navigator.isCommandPaletteOpen) { wasOpen, isOpen in
-            if isOpen && !wasOpen { overlays.rememberFocus() }
-            if wasOpen && !isOpen { overlays.restoreFocus() }
-        }
-        .onChange(of: navigator.isCommandPaletteOpen) { _, isOpen in
-            guard isOpen else { return }
-            if workbench.gPressedAt != nil { workbench.endGoChord() }
-            workbench.paletteQuery = ""
-            workbench.paletteIndex = 0
-            navigator.isSearchOpen = false
-        }
-        .onChange(of: navigator.isSearchOpen) { _, isOpen in
-            guard isOpen else { return }
-            if workbench.gPressedAt != nil { workbench.endGoChord() }
-            workbench.searchQuery = ""
-            workbench.searchIndex = 0
-            // ⌘K finds done tasks too, after the open ones.
-            workbench.searchIncludesCompleted = true
-            workbench.commandPicksList = workbench.commandOpensMove
-            workbench.commandOpensMove = false
-            navigator.isCommandPaletteOpen = false
-        }
-    }
-}
-
-/// The dim backdrop (click closes) and the popping card.
-private struct NXOverlayBackdrop<Card: View>: View {
-    @Environment(\.nextStyle) private var style
-    let top: CGFloat
-    let close: () -> Void
-    @ViewBuilder var card: () -> Card
-    @State private var shown = false
-
-    var body: some View {
-        // The design's popIn; with Reduce Motion the card only fades.
-        let settled = shown || !style.slides
-        ZStack(alignment: .top) {
-            NX.scrim
-                .contentShape(Rectangle())
-                .onTapGesture(perform: close)
-            card()
-                .nxOverlayCard()
-                .padding(.horizontal, 20)
-                .padding(.top, top)
-                .scaleEffect(settled ? 1 : 0.97, anchor: .top)
-                .offset(y: settled ? 0 : -4)
-                .opacity(shown ? 1 : 0)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        // The design's fadeIn as it opens; closed, it goes at once, card and all.
-        .transition(.asymmetric(insertion: .opacity, removal: .identity))
-        .onAppear { withAnimation(NX.ease(180)) { shown = true } }
     }
 }
 
@@ -501,7 +454,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
             }
             .accessibilityElement(children: .combine)
             if snapshot.isFlagged || snapshot.priority != .none {
-                Image(systemName: "flag.fill").font(.system(size: NXType.callout)).foregroundStyle(NX.deadline)
+                Image(systemName: "flag.fill").font(.system(size: NXType.callout)).foregroundStyle(NX.ink)
                     .accessibilityLabel("Flagged")
             }
             ForEach(snapshot.labels, id: \.self) { Text("#\($0)") }
@@ -525,7 +478,7 @@ struct NXCaptureCard<Draft: NXCaptureDraft>: View {
                 }
                 HStack(spacing: 6) {
                     NXCap("⇧↵", height: 20)
-                    Text("add and open")
+                    Text("add, open")
                 }
             }
         }
@@ -842,9 +795,6 @@ struct NXTokenRenderer: TextRenderer {
 /// The app's search (tasks, notes, headings, list titles and summaries,
 /// archived lists, diacritic-insensitive) in the Next overlay.
 enum NXSearch {
-    /// Results listed at once, as the design's; typing more narrows them.
-    static let shownLimit = 12
-
     @MainActor
     static func options(_ workbench: Workbench) -> SearchOptions {
         var options = SearchOptions()
@@ -853,29 +803,19 @@ enum NXSearch {
         return options
     }
 
-    /// The listed results. The last answer stays listed while the query typed
-    /// since is searched, so the list narrows rather than blanking; an empty
-    /// field lists nothing, even before the session hears of it.
+    /// Never attach the previous query's hits or count to the new Show all row.
     @MainActor
     static func hits(_ session: SearchSession, workbench: Workbench) -> [SearchHit] {
-        guard !options(workbench).needle.isEmpty else { return [] }
-        return Array(session.hits.prefix(shownLimit))
+        let typed = options(workbench)
+        guard !typed.needle.isEmpty, typed == session.hitsOptions else { return [] }
+        return session.hits
     }
 
-    /// Whether the results for the query typed now are still to come; the
-    /// listed ones answer an older query.
+    /// Whether the results for the query typed now are still to come.
     @MainActor
     static func isAnswering(_ session: SearchSession, workbench: Workbench) -> Bool {
         let options = options(workbench)
         return !options.needle.isEmpty && (session.isSearching || session.hitsOptions != options)
-    }
-
-    /// Whether Return waits for the answer to open its first result. Typing
-    /// puts the choice back on the first row, so a choice further down was
-    /// made among the listed rows, and it opens as they are.
-    @MainActor
-    static func waitsForAnswer(_ session: SearchSession, workbench: Workbench) -> Bool {
-        workbench.searchIndex == 0 && isAnswering(session, workbench: workbench)
     }
 
     /// Tasks open in their details on their Next screen and lists on theirs.
@@ -928,389 +868,12 @@ struct NXSearchCorpus: View {
     }
 }
 
-struct NXSearchRow: View {
-    @Environment(\.nextStyle) private var style
-    let hit: SearchHit
-    let needle: String
-    let isOn: Bool
-
-    var body: some View {
-        HStack(spacing: 11) {
-            Image(systemName: hit.symbol)
-                .font(.system(size: NXType.body))
-                .foregroundStyle(isOn ? NX.ink(0.6) : NX.ink(0.4))
-                .frame(width: 16)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(highlighted(hit.title))
-                    .font(.system(size: NXType.body, weight: .medium))
-                    .foregroundStyle(NX.ink)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if !hit.snippet.isEmpty {
-                    Text(highlighted(hit.snippet))
-                        .font(.system(size: NXType.callout))
-                        .foregroundStyle(NX.textSecondary)
-                        .lineLimit(2)
-                }
-                context
-                    .font(.system(size: NXType.caption, weight: .medium))
-                    .foregroundStyle(NX.textTertiary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(.vertical, 9)
-        .padding(.horizontal, 10)
-        .background(isOn ? style.selectedFill : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .contentShape(Rectangle())
-        // One result, which Return opens while it's highlighted.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Self.spoken(hit))
-        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
-    }
-
-    /// The title, the matched passage and where it is, as VoiceOver reads them.
+extension NXSearch {
     static func spoken(_ hit: SearchHit) -> String {
-        let context = hit.context + (hit.dueDate.map { ", " + NXFormat.dueLabel($0) } ?? "")
-            + (hit.field == .note ? ", matched in note" : "")
-        return [hit.title, hit.snippet, context].filter { !$0.isEmpty }.joined(separator: ", ")
-    }
-
-    /// Where the hit is, after its list's icon, as the design's `emoji + " " + name`,
-    /// then its due day, and "matched in note" when only its note matched.
-    private var context: Text {
-        let text = hit.context + (hit.dueDate.map { " · " + NXFormat.dueLabel($0) } ?? "")
-            + (hit.field == .note ? " · matched in note" : "")
-        guard let icon = hit.listIcon else { return Text(verbatim: text) }
-        return Text("\(NXListGlyph.text(icon, size: 11)) \(text)")
-    }
-
-    /// Tints the match with the same folding the search used.
-    private func highlighted(_ text: String) -> AttributedString {
-        var value = AttributedString(text)
-        if !needle.isEmpty,
-           let range = value.range(of: needle, options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive]) {
-            // The ink on the match's honey, which stands off the card and
-            // the row on show alike, in either appearance.
-            value[range].backgroundColor = NX.matchWash
-            value[range].foregroundColor = NX.ink
-        }
-        return value
-    }
-}
-
-/// Up to ten whole rows, scrolling only when they overflow, the last one
-/// fading into the card's edge while more wait below it rather than cut
-/// through the middle.
-private struct NXOverlayList<Content: View>: View {
-    @ViewBuilder var content: () -> Content
-    /// Rows wait below the last one on show.
-    @State private var moreBelow = false
-
-    /// Ten 34 pt rows, the 1 pt between them and the list's 6 pt above.
-    private static var maxHeight: CGFloat { 6 + 10 * 34 + 9 }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 1) {
-                content()
-            }
-            .padding(6)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .onScrollGeometryChange(for: Bool.self) { geometry in
-            geometry.contentOffset.y + geometry.containerSize.height < geometry.contentSize.height - 2
-        } action: { _, more in moreBelow = more }
-        .mask {
-            VStack(spacing: 0) {
-                Color.black
-                LinearGradient(colors: [.black, .black.opacity(moreBelow ? 0.15 : 1)], startPoint: .top, endPoint: .bottom)
-                    .frame(height: 22)
-            }
-        }
-        .frame(maxHeight: Self.maxHeight)
-        .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-// MARK: - Palette
-
-struct NXCommand: Identifiable {
-    var id: String
-    var icon: String
-    var label: String
-    var key = ""
-    var tone: Color?
-    var needsTarget = false
-    /// Changes a date, so it's offered only while a target can have one
-    /// (`Workbench.canSchedule`): not for done tasks alone.
-    var schedules = false
-    /// Leaves the current screen or task, so focus isn't handed back to it.
-    var navigates = false
-    var run: @MainActor () -> Void
-}
-
-enum NXPalette {
-    /// Whether ⌘K lists `command`: one acting on tasks only with a target,
-    /// one changing a date only while a target can have one, and only those
-    /// whose words hold the query.
-    static func offers(_ command: NXCommand, hasTarget: Bool, canSchedule: Bool, query: String) -> Bool {
-        (!command.needsTarget || hasTarget) && (!command.schedules || canSchedule)
-            && (query.isEmpty || command.label.lowercased().contains(query))
-    }
-
-    /// The commands the query matches, those that act on tasks only while
-    /// one is focused or selected, unless `anyTarget` asks what would match
-    /// with one.
-    @MainActor
-    static func commands(env: AppEnvironment, library: NextLibrary, anyTarget: Bool = false) -> [NXCommand] {
-        let workbench = env.workbench
-        let hasTarget = anyTarget || !workbench.targetTasks.isEmpty
-        let canSchedule = anyTarget || workbench.canSchedule(workbench.targetTasks)
-        let query = workbench.paletteQuery.trimmingCharacters(in: .whitespaces).lowercased()
-        func act(_ body: @escaping @MainActor ([UUID]) -> Void) -> @MainActor () -> Void {
-            {
-                let ids = workbench.targetTasks.map(\.id)
-                if !ids.isEmpty { body(ids) }
-            }
-        }
-        let nav: [(AppRoute, String, String, String)] = [
-            (.today, "sun.max", "Go to Today", "G T"),
-            (.inbox, "tray", "Go to Inbox", "G I"),
-            (.lists, "square.2.layers.3d", "Go to Lists", "G L"),
-            (.work, "timer", "Go to Work", "G W"),
-            (.calendar, "calendar", "Go to Calendar", "G C"),
-            (.tasks, "checklist", "Go to Tasks", "G A"),
-            (.activity, "square.grid.2x2", "Go to Activity", "G H"),
-            (.trash, "trash", "Go to Trash", ""),
-            (.settings, "gearshape", "Open Settings", "⌘,"),
-        ]
-        // Commands, so titled as the menu bar titles the same ones, word for
-        // word where it has them (Writing › Build language patterns).
-        var all: [NXCommand] = [
-            NXCommand(id: "done", icon: "checkmark.circle", label: "Mark as Done", key: "E", needsTarget: true,
-                      run: act { workbench.complete($0) }),
-            NXCommand(id: "today", icon: "calendar", label: "Due Today", key: "T", needsTarget: true, schedules: true,
-                      run: act { workbench.schedule($0, offset: 0) }),
-            NXCommand(id: "tomorrow", icon: "sun.horizon", label: "Due Tomorrow", key: "M", needsTarget: true,
-                      schedules: true, run: act { workbench.schedule($0, offset: 1) }),
-            NXCommand(id: "plan", icon: "calendar.badge.clock", label: "Plan for Today", key: "P", needsTarget: true,
-                      run: act { workbench.plan($0) }),
-            NXCommand(id: "fit", icon: "sparkles", label: "Find a Slot", needsTarget: true,
-                      run: act { workbench.fit($0) }),
-            NXCommand(id: "work", icon: "play.fill", label: "Start Working", needsTarget: true,
-                      run: act { workbench.startWork($0[0]) }),
-            NXCommand(id: "star", icon: "flag", label: "Flag", key: "F", needsTarget: true,
-                      run: act { workbench.star($0) }),
-        ]
-        // Snooze is the Inbox's: elsewhere a task's day or plan says when it's for.
-        if env.navigator.route == .inbox {
-            all += [
-                NXCommand(id: "snooze", icon: "moon.zzz", label: "Snooze Until Tomorrow", key: "S", needsTarget: true,
-                          run: act { workbench.snooze($0, until: Workbench.snoozeDays()[0].day) }),
-                NXCommand(id: "snooze-week", icon: "moon.zzz", label: "Snooze Until Next Week", key: "⇧S", needsTarget: true,
-                          run: act { workbench.snooze($0, until: Workbench.snoozeDays()[2].day) }),
-            ]
-        }
-        all += library.lists.map { list in
-            NXCommand(id: "move-\(list.id)", icon: "arrow.turn.down.right", label: "Move to \(list.displayTitle)", needsTarget: true,
-                      run: act { workbench.move($0, to: list.id) })
-        }
-        all += [
-            NXCommand(id: "details", icon: "sidebar.right", label: "Open Details", key: "↩", needsTarget: true, navigates: true,
-                      run: act { workbench.inspect($0[0]) }),
-            NXCommand(id: "window", icon: "macwindow", label: "Open in New Window", key: "⇧⌘↩",
-                      needsTarget: true, navigates: true, run: act { workbench.openInWindow($0[0]) }),
-            NXCommand(id: "date", icon: "calendar", label: "Change Date…", key: "D", needsTarget: true, schedules: true,
-                      run: act { ids in
-                          let anchor = workbench.focusID.flatMap { ids.contains($0) ? $0 : nil } ?? ids[0]
-                          workbench.openDatePanel(ids, anchor: NXDatePanelAnchor.row(anchor), byKey: true)
-                      }),
-            NXCommand(id: "trash", icon: "trash", label: "Move to Trash", key: "⌫", tone: NX.redText, needsTarget: true,
-                      navigates: true, run: act { workbench.trash($0) }),
-            NXCommand(id: "new", icon: "plus.circle", label: "New Task…", key: "N") { workbench.newTask() },
-            NXCommand(id: "search", icon: "magnifyingglass", label: "Search", key: "/") { env.navigator.isSearchOpen = true },
-            NXCommand(id: "undo", icon: "arrow.uturn.backward", label: "Undo Last Change", key: "⌘Z") { workbench.undoLast() },
-            // A window of its own beside this one, so focus stays where it was.
-            NXCommand(id: "shortcuts", icon: "keyboard", label: "Show Keyboard Shortcuts", key: "⌘/") {
-                env.showShortcuts()
-            },
-        ]
-        all += nav.map { route, icon, label, key in
-            NXCommand(id: "go-\(label)", icon: icon, label: label, key: key, navigates: true) { workbench.go(route) }
-        }
-        all += library.destinations.map { list in
-            NXCommand(id: "open-\(list.id)", icon: "square.2.layers.3d", label: "Open \(list.displayTitle)", navigates: true) {
-                workbench.go(.list(list.id))
-            }
-        }
-        // And each label's page, as each list's.
-        all += library.labels.map { label in
-            NXCommand(id: "open-label-\(label.id)", icon: "tag", label: "Open #\(label.name)", navigates: true) {
-                workbench.go(.label(label.id))
-            }
-        }
-        // A section's name and its removal, which the sidebar offers only on a right-click.
-        for section in library.sections {
-            let name = NXFormat.quoted(section.displayTitle)
-            all.append(NXCommand(id: "rename-section-\(section.id)", icon: "pencil", label: "Rename Section \(name)…",
-                                 navigates: true) { workbench.renameSectionInSidebar(section.id) })
-            if !section.isDefault {
-                all.append(NXCommand(id: "delete-section-\(section.id)", icon: "folder.badge.minus", label: "Delete Section \(name)",
-                                     tone: NX.redText) { workbench.deleteSection(section) })
-            }
-        }
-        let filtered = all.enumerated().filter { _, command in
-            offers(command, hasTarget: hasTarget, canSchedule: canSchedule, query: query)
-        }
-        guard !query.isEmpty else { return filtered.map(\.element) }
-        return filtered.sorted { a, b in
-            let x = a.element.label.lowercased().range(of: query).map { a.element.label.lowercased().distance(from: a.element.label.lowercased().startIndex, to: $0.lowerBound) } ?? 0
-            let y = b.element.label.lowercased().range(of: query).map { b.element.label.lowercased().distance(from: b.element.label.lowercased().startIndex, to: $0.lowerBound) } ?? 0
-            return x == y ? a.offset < b.offset : x < y
-        }.map(\.element)
-    }
-
-    /// Closes the palette, then runs the command once the card is gone.
-    @MainActor
-    static func run(_ command: NXCommand, env: AppEnvironment, overlays: NXOverlayState) {
-        if command.navigates { overlays.willNavigate() }
-        env.navigator.isCommandPaletteOpen = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { command.run() }
-    }
-}
-
-private struct NXPaletteCard: View {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextLibrary) private var library
-    let overlays: NXOverlayState
-    /// The command the pointer just moved the highlight to.
-    @State private var pointedID: String?
-
-    var body: some View {
-        @Bindable var workbench = env.workbench
-        let commands = NXPalette.commands(env: env, library: library)
-        let index = min(workbench.paletteIndex, max(0, commands.count - 1))
-        let targets = workbench.targetTasks
-        VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Image(systemName: "bolt").font(.system(size: NXType.headline)).foregroundStyle(NX.ink(0.4))
-                TextField("Type an action or a place…", text: $workbench.paletteQuery)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: NXType.headline))
-                    .foregroundStyle(NX.ink)
-                    .modifier(NXAutofocus())
-                    .onChange(of: workbench.paletteQuery) { _, _ in workbench.paletteIndex = 0 }
-                Text(targets.isEmpty ? "No task focused"
-                     : targets.count == 1 ? NXFormat.short(targets[0].displayTitle) : "\(targets.count) selected")
-                    .font(.system(size: NXType.caption, weight: .semibold))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .foregroundStyle(NX.textTertiary)
-                    .padding(.vertical, 5)
-                    .padding(.horizontal, 8)
-                    .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                    .frame(maxWidth: 200, alignment: .trailing)
-                    .fixedSize()
-            }
-            .padding(.vertical, 14)
-            .padding(.horizontal, 16)
-            .overlay(alignment: .bottom) { NXHairline(NX.border) }
-
-            NXOverlayList {
-                ForEach(Array(commands.enumerated()), id: \.element.id) { offset, command in
-                    NXPaletteRow(command: command, isOn: offset == index)
-                        .onHover { inside in
-                            guard inside, offset != index else { return }
-                            pointedID = command.id
-                            workbench.paletteIndex = offset
-                        }
-                        .onTapGesture { NXPalette.run(command, env: env, overlays: overlays) }
-                        .accessibilityAction { NXPalette.run(command, env: env, overlays: overlays) }
-                }
-                if commands.isEmpty {
-                    // Task actions only list with a task to act on: when one
-                    // of them is what the query names, say so rather than
-                    // show an empty card.
-                    let needsTask = targets.isEmpty && !NXPalette.commands(env: env, library: library, anyTarget: true).isEmpty
-                    Text(needsTask ? "“\(NXFormat.short(workbench.paletteQuery))” acts on a task. Focus or select one first."
-                         : "No actions match “\(NXFormat.short(workbench.paletteQuery))”.")
-                        .font(.system(size: NXType.body))
-                        .foregroundStyle(NX.textTertiary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                }
-            }
-            .modifier(NXScrollToIndex(ids: commands.map(\.id), index: index))
-        }
-        .frame(maxWidth: 560)
-        .modifier(NXAnnounceHighlight(id: commands.indices.contains(index) ? commands[index].id : nil,
-                                      spoken: commands.indices.contains(index) ? commands[index].label : nil,
-                                      pointed: $pointedID))
-    }
-}
-
-/// Tells VoiceOver which row Return now runs, from the field: after ↑ or ↓,
-/// or when typing brings a new row to the top. A row the pointer highlighted
-/// isn't read out, as the pointer following VoiceOver's cursor would have it
-/// spoken twice.
-private struct NXAnnounceHighlight<ID: Hashable>: ViewModifier {
-    let id: ID?
-    let spoken: String?
-    @Binding var pointed: ID?
-
-    func body(content: Content) -> some View {
-        content.onChange(of: id) { _, id in
-            let byPointer = id != nil && id == pointed
-            pointed = nil
-            guard !byPointer, id != nil, let spoken else { return }
-            AccessibilityNotification.Announcement(spoken).post()
-        }
-    }
-}
-
-/// Keeps the chosen row visible as arrows move through the palette or results.
-private struct NXScrollToIndex<ID: Hashable>: ViewModifier {
-    let ids: [ID]
-    let index: Int
-
-    func body(content: Content) -> some View {
-        ScrollViewReader { proxy in
-            content.onChange(of: index) { _, index in
-                guard ids.indices.contains(index) else { return }
-                proxy.scrollTo(ids[index])
-            }
-        }
-    }
-}
-
-private struct NXPaletteRow: View {
-    @Environment(\.nextStyle) private var style
-    let command: NXCommand
-    let isOn: Bool
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: command.icon)
-                .font(.system(size: NXType.body))
-                .foregroundStyle(command.tone ?? NX.ink(0.5))
-                .frame(width: 16)
-            Text(command.label).font(.system(size: NXType.body, weight: .medium)).lineLimit(1)
-            Spacer(minLength: 8)
-            // As a menu's shortcut: keycaps in the secondary ink, readable at a glance.
-            if !command.key.isEmpty { NXKeycap(command.key) }
-        }
-        .frame(minHeight: 16)
-        .foregroundStyle(NX.ink)
-        .padding(.vertical, 9)
-        .padding(.horizontal, 10)
-        .background(isOn ? style.selectedFill : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .contentShape(Rectangle())
-        // One command, which Return runs while it's highlighted.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(command.label)
-        .accessibilityAddTraits(isOn ? [.isButton, .isSelected] : .isButton)
-        .id(command.id)
+        let deadline = hit.deadline.map { TaskDeadline.label($0) }
+        let when = hit.dueDate.map { NXFormat.dueLabel($0) }
+        let note = hit.field == .note ? "matched in note" : nil
+        return [hit.title, hit.snippet, hit.context, deadline, when, note]
+            .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

@@ -201,6 +201,7 @@ private struct NXDocumentLines: View {
         hooks.commandTargets = { workbench.targetIDs }
         hooks.nameEdit = { Self.name(of: $0, store: store) }
         hooks.didRecordEdit = { edit, name in workbench.logEdit(name, ids: Self.ids(of: edit)) }
+        hooks.didPasteLines = { workbench.hints.record(.paste) }
         // What a line saved as it was written, the new task before it had
         // text, its title as typed, and the line itself if it went, is the
         // one entry the design logs for it, or none.
@@ -1151,7 +1152,6 @@ enum NXDocumentEditing {
     @MainActor
     static func leaveFields(_ workbench: Workbench) {
         workbench.focusID = nil
-        workbench.tasksQueryFocused = false
         NSApp.keyWindow?.makeFirstResponder(nil)
     }
 }

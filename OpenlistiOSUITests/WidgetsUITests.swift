@@ -171,7 +171,7 @@ final class WidgetsUITests: XCTestCase {
                         drawn: ["done today"]),
             GalleryKind(name: "Up next", words: "What’s next today, with ▶ to start focus, and the day’s tasks to tick.",
                         drawn: day, unlike: ["done today"]),
-            GalleryKind(name: "Quick add", words: "Add a task, or say it. Shows what’s waiting in Inbox.",
+            GalleryKind(name: "Quick capture", words: "Add a task, or say it. Shows what’s waiting in Inbox.",
                         drawn: ["3 to file", "Send Jun the photos"]),
             GalleryKind(name: "Activity", words: "What you’ve finished, day by day, and your streak.", drawn: ["6-day streak"]),
             GalleryKind(name: "List", words: "A list you pick: its ring and its tasks to tick.", drawn: ["Side projects"],

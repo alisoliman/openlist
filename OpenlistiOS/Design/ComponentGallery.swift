@@ -93,7 +93,7 @@ struct ComponentGallery: View {
         ("sunken", OL.sunken), ("raised", OL.raised), ("line", OL.line), ("lineStrong", OL.lineStrong),
         ("ink", OL.ink), ("muted", OL.muted),
         ("accent", OL.accent), ("accentText", OL.accentText), ("accentSoft", OL.accentSoft),
-        ("accentRing", OL.accentRing), ("highlight", OL.highlight), ("info", OL.info), ("star", OL.star),
+        ("accentRing", OL.accentRing), ("highlight", OL.highlight), ("info", OL.info),
         ("danger", OL.danger), ("dangerSoft", OL.dangerSoft), ("success", OL.success), ("successText", OL.successText),
         ("successSoft", OL.successSoft), ("amber", OL.amber), ("tray", OL.tray),
     ]
@@ -108,12 +108,12 @@ struct ComponentGallery: View {
                           separator: .task(nested: false))
                 OLTaskRow(title: "Ask Mika to water the planters", trailing: .repeats("Repeats every Wednesday"),
                           separator: .task(nested: false))
-                OLTaskRow(title: "Book the ryokan", trailing: .star, separator: .task(nested: false))
+                OLTaskRow(title: "Book the ryokan", trailing: .deadline("Due Mon"), separator: .task(nested: false))
                 OLTaskRow(title: "Compare Gion vs Arashiyama", state: .done, depth: 1, separator: .task(nested: true))
                 OLTaskRow(title: "Renew passports", state: .selected, trailing: .text("Sat"), separator: .task(nested: true),
                           isHighlighted: true)
-                OLTaskRow(title: "Reserve the Nishiki market tour", state: .priority(.high), subtitle: "Weekend in Kyoto",
-                          trailing: .text("2d late", tone: .late), separator: .task(nested: false))
+                OLTaskRow(title: "Reserve the Nishiki market tour", subtitle: "Weekend in Kyoto",
+                          trailing: .deadline("Due today"), separator: .task(nested: false))
             }
             .olCard()
             OLFold("done", count: 1, isExpanded: $foldOpen) {
@@ -344,16 +344,14 @@ struct ComponentGallery: View {
             OLGroupHeader("Schedule") { OLGroupAction("3 to plan") {} }
             OLTimeline(items: [
                 .init(id: "s", kind: .event, title: "Team standup", start: at(9), end: at(9, 15), isPast: true),
-                .init(id: "m", kind: .missed, title: "Close out Q2 retro actions", start: at(8, 30), end: at(9),
-                      listColor: ListAccent.blue.color),
+                .init(id: "m", kind: .missed, title: "Close out Q2 retro actions", start: at(8, 30), end: at(9)),
                 .init(id: "a", kind: .done, title: "Standup notes", start: at(9, 15), end: at(9, 45)),
                 .init(id: "b", kind: .working, title: "Draft Q3 OKRs", start: at(10), end: at(11, 30), detail: "Now · 50 min left"),
                 .init(id: "c", kind: .planned, title: "Write interview feedback for Priya", start: at(11, 31), end: at(11, 50),
-                      emphasis: .next, listColor: ListAccent.pink.color),
+                      emphasis: .next),
                 .init(id: "d", kind: .event, title: "Design sync", start: at(14), end: at(15), location: "Studio, 3rd floor",
                       calendarTitle: "Work"),
-                .init(id: "e", kind: .due, title: "Pay the ryokan deposit", start: at(18), end: at(18),
-                      listColor: ListAccent.violet.color),
+                .init(id: "e", kind: .timed, title: "Pay the ryokan deposit", start: at(18), end: at(18)),
             ], hours: 8...19, now: at(10, 40), calendar: calendar)
             .olCard()
         }

@@ -24,42 +24,15 @@ struct AppCommands: Commands {
         let targets = taskTargetIDs
         let single = singleTask(among: targets)
         let tasks = targets.count == 1 ? (single.map { [$0] } ?? []) : fetchTasks(targets)
-        let reopens = !tasks.isEmpty && tasks.allSatisfy(env.workbench.isDoneOrClosing)
-        let unstars = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
-        let plans = env.workbench.canPlan(tasks)
-        // A done task has no date to change: the date items are off when
-        // every target is done, as the date panel refuses them.
-        let schedules = env.workbench.canSchedule(tasks)
-        // What acts on the window stands down under a sheet, New Task… and
-        // Actions… with it, so nothing changes behind the question the sheet
-        // asks.
+        // The words, keys and enabled states the Task and View items share
+        // with ⌘K (`NXCommandAction`, `NXAppCommand`). A done task has no
+        // date to change: the date items are off when every target is done,
+        // as the date panel refuses them.
+        let state = NXCommandState(env: env, targets: tasks)
+        // What acts on the window stands down under a sheet, New Task… with
+        // it, so nothing changes behind the question the sheet asks.
         let waits = env.mainWindowHasSheet
 
-        CommandMenu("Work") {
-            // With the window closed, its toolbar shows the panel once it's up.
-            Button("Show Work") { inMainWindow { env.calendar.showWork(); env.showsWorkPanelOnOpen = true } }
-                .disabled(waits)
-            // As Task ▸ Start Focus, the palette's and the row menu's: Focus
-            // and the menu bar show the work, and a failure the tray.
-            Button("Start Selected Task") { act { env.workbench.startWork($0[0]) } }
-                .disabled(workTask(single) == nil)
-            Divider()
-            // As the Work panel's ✕ and ✓: the Stopped tray, or the dwell and the
-            // done tray with Undo, and the panel goes with them.
-            Button("Stop Current Session") {
-                env.calendar.isWorkPanelPresented = false
-                env.workbench.stopWork()
-            }
-                .disabled(waits || env.workbench.workTask == nil)
-            // As Focus's ⏸ and ▶: in place, a failure in the tray.
-            Button(env.workbench.isWorkPaused ? "Resume Task" : "Pause Task") { env.workbench.toggleWorkPause() }
-                .disabled(waits || env.workbench.workTask == nil)
-            Button("Complete Current Task") {
-                env.calendar.isWorkPanelPresented = false
-                env.workbench.finishWork()
-            }
-                .disabled(waits || env.workbench.workTask == nil)
-        }
         // Openlist ▸ Settings… opens the Settings window.
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { showSettings() }
@@ -68,8 +41,7 @@ struct AppCommands: Commands {
         }
         // File ▸ replaces the template "New Window" with task and list creation.
         CommandGroup(replacing: .newItem) {
-            Button("New Task…") { inMainWindow { env.presentTaskCapture() } }
-                .keyboardShortcut("n", modifiers: .command)
+            command(.newTask, state, inWindow: true)
                 .disabled(env.mainWindowHasSheet)
 
             // Open capture takes ⌥⌘R itself, to stop listening. Not ⌥⌘V, the
@@ -79,13 +51,9 @@ struct AppCommands: Commands {
                 .disabled(env.mainWindowHasSheet)
 
             // A meeting recorded on this Mac, made into notes in the Inbox (MacMeeting).
-            Button(env.workbench.meeting.isActive ? "Stop Recording Meeting" : "Record Meeting") {
-                let meeting = env.workbench.meeting
-                if meeting.isActive { meeting.stop() } else { meeting.start() }
-            }
+            command(.recordMeeting, state)
 
-            Button("New List") { inMainWindow(newList) }
-                .keyboardShortcut("n", modifiers: [.command, .shift])
+            command(.newList, state, inWindow: true)
                 .disabled(waits)
 
             Button("New Section") { inMainWindow { env.workbench.createSection() } }
@@ -96,8 +64,8 @@ struct AppCommands: Commands {
 
             // Held by another app, ⌃Space opens that app's feature even over
             // Openlist, so the menu doesn't promise it, as the menu bar's key
-            // cap doesn't. Off, it still opens Quick Add from here.
-            Button("Quick Add…") { QuickCapturePanel.shared.show() }
+            // cap doesn't. Off, it still opens Quick Capture from here.
+            Button("Quick Capture…") { QuickCapturePanel.shared.show() }
                 .keyboardShortcut(QuickCaptureHotKey.shared.failure == .taken
                     ? nil : KeyboardShortcut(.space, modifiers: [.control]))
         }
@@ -119,18 +87,14 @@ struct AppCommands: Commands {
         // Edit ▸ find.
         CommandGroup(after: .textEditing) {
             Divider()
-            // ⌘K, as the sidebar's Search field says; ⌘F still finds too.
+            // ⌘K, as the sidebar's Search field says: search and every
+            // command. ⌘F still finds too, and ⇧⌘K opens it as well.
             Button("Search") { inMainWindow { env.navigator.isSearchOpen = true } }
                 .keyboardShortcut("k", modifiers: .command)
                 .disabled(waits)
             // Settings › General no longer has it (MacSettings): beside the
             // text system's own Substitutions, as it changes what's typed.
             Toggle("Read Dates as You Type", isOn: Bindable(env.settings).parsesNaturalLanguageDates)
-
-            // The palette, named as the toolbar names it.
-            Button("Actions…") { inMainWindow { env.navigator.isCommandPaletteOpen = true } }
-                .keyboardShortcut("k", modifiers: [.command, .shift])
-                .disabled(env.mainWindowHasSheet)
         }
 
         // Format ▸ inline styling. These actions travel the responder chain to
@@ -174,25 +138,22 @@ struct AppCommands: Commands {
                 .disabled(!hasDocumentContext || !hasBlockSelection)
         }
 
-        // Task ▸ everything that acts on the current targets, named as the
-        // palette and the row menu name it. Items that open one task's
-        // details need exactly one; the rest take every target. The design's
-        // single keys (E, T, M, P, F, D) stay off the menu, since a menu key
-        // equivalent would fire while typing; ⌘/ lists them. The keys here
-        // carry ⌘ for the same reason: AppKit matches them before the text
-        // view, and ⌃T, ⌃D or ⌃L would take its transpose, delete forward
-        // and centre-the-line keys from the line being written.
+        // Task ▸ everything that acts on the current targets, named as ⌘K
+        // and the row menu name it. Items that open one task's details need
+        // exactly one; the rest take every target. The design's single keys
+        // (E, T, M, P, F, D) stay off the menu, since a menu key equivalent
+        // would fire while typing; ⌘K and ⌘/ show them. The keys here carry
+        // ⌘ for the same reason: AppKit matches them before the text view,
+        // and ⌃T, ⌃D or ⌃L would take its transpose, delete forward and
+        // centre-the-line keys from the line being written.
         CommandMenu("Task") {
-            Button(reopens ? "Reopen" : "Mark as Done") { env.send(.toggleCompletion) }
-                .keyboardShortcut("d", modifiers: .command)
-                .disabled(targets.isEmpty)
+            taskItem(.done, state) { env.send(.toggleCompletion) }
             // ⌘↩ finishes a note being written in the list document or the
             // details, as the design's does. A disabled item leaves the key
             // to the note, where an enabled one would take it first. On the
             // task the details card shows, ⌘↩ completes it (`NextKeyHandler`).
-            Button("Open Details") { env.send(.openDetails) }
-                .keyboardShortcut(.return, modifiers: .command)
-                .disabled(single == nil || env.workbench.isWritingDetailsNote)
+            taskItem(.openDetails, state) { env.send(.openDetails) }
+                .disabled(env.workbench.isWritingDetailsNote)
             // The note is written in the details: ⇧↩ from a row or a line
             // being written, which can't be a key here, as a menu would take
             // it from every text field.
@@ -201,43 +162,49 @@ struct AppCommands: Commands {
             }
                 .disabled(single == nil || env.workbench.isWritingDetailsNote)
             // The task the details show, or the one target, in a window of its own.
-            Button("Open in New Window") {
+            Button(NXCommandAction.openInWindow.menuTitle(state)) {
                 if let id = env.workbench.inspectedTaskID ?? single?.id { env.workbench.openInWindow(id) }
             }
-                .keyboardShortcut(.return, modifiers: [.command, .shift])
+                .keyboardShortcut(NXCommandAction.openInWindow.menuShortcut)
                 .disabled(!env.isMainWindowKey || (env.workbench.inspectedTaskID == nil && single == nil))
 
             Divider()
 
-            Button("Due Today") { env.send(.setDueToday) }
-                .keyboardShortcut("t", modifiers: [.command, .shift])
-                .disabled(!schedules)
-            Button("Due Tonight") { act { env.workbench.scheduleTonight($0) } }
-                .disabled(!schedules)
-            Button("Due Tomorrow") { act { env.workbench.schedule($0, offset: 1) } }
-                .keyboardShortcut("m", modifiers: [.command, .shift])
-                .disabled(!schedules)
-            Button("Add Due Date…") { env.send(.pickDueDate) }
-                .keyboardShortcut("d", modifiers: [.command, .shift])
-                .disabled(single == nil || !schedules)
-            Button("Clear Due Date") { env.send(.clearDueDate) }
-                .keyboardShortcut("d", modifiers: [.command, .option, .shift])
-                .disabled(!schedules)
+            // When it's for, then the deadline: "Due" is only ever a deadline.
+            taskItem(.today, state) { env.send(.setDueToday) }
+            taskItem(.tonight, state) { act { env.workbench.scheduleTonight($0) } }
+            taskItem(.tomorrow, state) { act { env.workbench.schedule($0, offset: 1) } }
+            taskItem(.someday, state) { act { NXCommandPanel.perform(.someday, on: $0, env: env) } }
+            taskItem(.changeDate, state) { env.send(.pickDueDate) }
+            taskItem(.clearDate, state) { env.send(.clearDueDate) }
+            taskItem(.deadline, state) { act { NXCommandPanel.perform(.deadline, on: $0, env: env) } }
 
             Divider()
 
             // Both skip completed tasks, so they're off when every target is done.
-            Button("Plan for Today") { act { env.workbench.plan($0) } }
-                .disabled(!plans)
-            Button("Find a Slot") { act { env.workbench.fit($0) } }
-                .disabled(!plans)
+            taskItem(.planToday, state) { act { env.workbench.plan($0) } }
+            taskItem(.findSlot, state) { act { env.workbench.fit($0) } }
             // Today's own, as its toolbar's ⋯ had them: every task Today holds.
             Button("Fit Today into Calendar") { inMainWindow { env.workbench.fitToday() } }
                 .disabled(waits)
             Button("Move Late Tasks to Today") { inMainWindow { env.workbench.moveLateToToday() } }
                 .disabled(waits)
-            Button("Start Focus") { act { env.workbench.openFocus(on: $0[0]) } }
-                .disabled(workTask(single) == nil)
+
+            Divider()
+
+            // The work under way, as Focus and the menu bar's panel do it:
+            // Start Focus starts the target (switching from any other), and
+            // the rest act on the work in hand, a failure in the tray.
+            taskItem(.startFocus, state) { act { env.workbench.openFocus(on: $0[0]) } }
+            Button(env.workbench.isWorkPaused ? "Resume" : "Pause") { env.workbench.toggleWorkPause() }
+                .disabled(waits || env.workbench.workTask == nil)
+            Button("Stop") { env.workbench.stopWork() }
+                .disabled(waits || env.workbench.workTask == nil)
+            Button("Complete Current Task") { env.workbench.finishWork() }
+                .disabled(waits || env.workbench.workTask == nil)
+
+            Divider()
+
             // As the row menu's, for the inspected task too, whose row may be
             // on no screen: the keyboard's way to them with no pointer.
             Button("Copy Link") { act { env.copyLink(to: .task($0[0])) } }
@@ -257,8 +224,7 @@ struct AppCommands: Commands {
                 .disabled(targets.isEmpty)
             // F flags a row, the one flag; there is no menu key, as ⇧⌘S is
             // the system's Save As (Keyboards › Standard keyboard shortcuts).
-            Button(unstars ? "Unflag" : "Flag") { env.send(.toggleStar) }
-                .disabled(targets.isEmpty)
+            taskItem(.flag, state) { env.send(.toggleStar) }
             Menu("Move To") {
                 // The lists the window last drew, only while there is something to move.
                 if !targets.isEmpty {
@@ -281,8 +247,8 @@ struct AppCommands: Commands {
             // Deliberately no key equivalent: AppKit matches menu shortcuts
             // before the text view sees the event, so ⌘⌫ here would delete the
             // task instead of the line the user was editing.
-            Button("Move to Trash", role: .destructive) { env.send(.deleteSelection) }
-                .disabled(targets.isEmpty)
+            Button(NXCommandAction.trash.menuTitle(state), role: .destructive) { env.send(.deleteSelection) }
+                .disabled(!NXCommandAction.trash.isEnabled(state))
         }
 
         // List ▸ the list on show's own commands, the same and in the same
@@ -303,49 +269,34 @@ struct AppCommands: Commands {
             }
         }
 
-        // View ▸ navigation, in sidebar order.
+        // View ▸ what's shown, then the places, in sidebar order: ⌘1–⌘4
+        // as the routes number them (`AppRoute.numbered`).
         CommandGroup(before: .sidebar) {
             // Lists and Today show what's done in place, or not; Settings ›
             // General no longer has it (MacSettings).
-            Toggle("Show Completed Tasks", isOn: Bindable(env.settings).showsCompletedTasks)
+            toggle(.showCompleted, state)
             Divider()
-            // Today's view, as its toolbar had it, while Today is on show.
-            let onToday = !waits && env.navigator.route == .today
-            Toggle("Group Today by List", isOn: Bindable(env.workbench).groupsTodayByList)
-                .disabled(!onToday)
-            Toggle("Show Only Flagged on Today", isOn: Bindable(env.workbench).todayFlaggedOnly)
-                .disabled(!onToday)
-            Toggle("Show Done Today", isOn: Binding(get: { !env.workbench.todayHidesDone },
-                                                    set: { env.workbench.todayHidesDone = !$0 }))
-                .disabled(!onToday)
+            // Today's view, as its toolbar had it: off Today, they go there
+            // to show what they changed, as ⌘K's do.
+            toggle(.groupTodayByList, state)
+                .disabled(waits)
+            toggle(.showOnlyFlagged, state)
+                .disabled(waits)
+            toggle(.showDoneToday, state)
+                .disabled(waits)
             Divider()
-            Button("Today") { inMainWindow { env.workbench.go(.today) } }
-                .keyboardShortcut("1", modifiers: .command)
-                .disabled(waits)
-            Button("Inbox") { inMainWindow { env.workbench.go(.inbox) } }
-                .keyboardShortcut("2", modifiers: .command)
-                .disabled(waits)
-            Button("Lists") { inMainWindow { env.workbench.go(.lists) } }
-                .keyboardShortcut("3", modifiers: .command)
-                .disabled(waits)
-            Button("Work") { inMainWindow { env.workbench.go(.work) } }
-                .keyboardShortcut("4", modifiers: .command)
-                .disabled(waits)
-            Button("Calendar") { inMainWindow { env.workbench.go(.calendar) } }
-                .keyboardShortcut("5", modifiers: .command)
-                .disabled(waits)
-            Button("Tasks") { inMainWindow { env.workbench.go(.tasks) } }
-                .keyboardShortcut("6", modifiers: .command)
-                .disabled(waits)
+            ForEach(AppRoute.numbered, id: \.self) { route in
+                Button(NXPlaces.title(route)) { inMainWindow { env.workbench.go(route) } }
+                    .keyboardShortcut(KeyEquivalent(Character(String(route.commandNumber ?? 0))), modifiers: .command)
+                    .disabled(waits)
+            }
             Button("Activity") { inMainWindow { env.workbench.go(.activity) } }
-                .keyboardShortcut("7", modifiers: .command)
                 .disabled(waits)
             // Every change saved, which Activity's page no longer draws.
-            Button("Changes") { inMainWindow { env.workbench.showsChanges = true } }
+            command(.changes, state, inWindow: true)
                 .disabled(waits)
             Button("Trash") { inMainWindow { env.workbench.go(.trash) } }
                 .disabled(waits)
-
             Divider()
 
             Button("Back") { inMainWindow { env.navigator.goBack() } }
@@ -360,15 +311,9 @@ struct AppCommands: Commands {
             Button(env.workbench.showsSidebar ? "Hide Sidebar" : "Show Sidebar") { inMainWindow { env.workbench.toggleSidebar() } }
                 .keyboardShortcut("\\", modifiers: .command)
                 .disabled(waits)
-            // Today's schedule slides in from the right, and out again.
-            Button(env.workbench.showsTodaySchedule ? "Hide Schedule" : "Show Schedule") {
-                inMainWindow {
-                    if env.navigator.route != .today { env.workbench.go(.today) }
-                    // Today's page slides its rail in on its own spring.
-                    env.workbench.showsTodaySchedule.toggle()
-                }
-            }
-                .keyboardShortcut("s", modifiers: [.option, .command])
+            // Today's schedule slides in from the right on its own spring,
+            // and out again.
+            command(.schedule, state, inWindow: true)
                 .disabled(waits)
             // The details card beside the screen, on the key the system gives
             // an inspector (Keyboards › Standard keyboard shortcuts). Closed,
@@ -411,10 +356,10 @@ struct AppCommands: Commands {
 
         // A reference to keep beside the window, which ⌘/ shows and hides.
         CommandGroup(replacing: .help) {
-            Button(env.isShowingShortcuts ? "Hide Keyboard Shortcuts" : "Show Keyboard Shortcuts") {
+            Button(NXAppCommand.shortcuts.menuTitle(state)) {
                 if env.isShowingShortcuts { dismissWindow(id: WindowID.shortcuts) } else { openWindow(id: WindowID.shortcuts) }
             }
-            .keyboardShortcut("/", modifiers: .command)
+            .keyboardShortcut(NXAppCommand.shortcuts.menuShortcut)
         }
     }
 
@@ -432,8 +377,7 @@ struct AppCommands: Commands {
     /// `RootView.handleGlobalCommand` does; a list document on its own, the
     /// line being written first.
     private var taskTargetIDs: [UUID] {
-        guard env.isMainWindowKey, !env.navigator.isCommandPaletteOpen,
-              !env.navigator.isSearchOpen, !env.mainWindowHasSheet else { return [] }
+        guard env.isMainWindowKey, !env.navigator.isSearchOpen, !env.mainWindowHasSheet else { return [] }
         guard let active = env.activeDocument else { return env.workbench.targetIDs }
         // Only the document that claimed them runs the commands.
         guard let document = env.workbench.document, document.document == active else { return [] }
@@ -446,9 +390,27 @@ struct AppCommands: Commands {
         return task
     }
 
-    /// The task, when it can start a Work session.
-    private func workTask(_ task: Block?) -> Block? {
-        task.flatMap { env.calendar.validWorkTask(WorkTaskReference($0)) }
+    /// A task's action, as ⌘K names, keys and enables it.
+    private func taskItem(_ action: NXCommandAction, _ state: NXCommandState, run: @escaping () -> Void) -> some View {
+        Button(action.menuTitle(state), action: run)
+            .keyboardShortcut(action.menuShortcut)
+            .disabled(!action.isEnabled(state))
+            .help(action.help ?? "")
+    }
+
+    /// An app command, as ⌘K names and keys it; `inWindow` runs it in the
+    /// main window, opening it again if it was closed.
+    private func command(_ command: NXAppCommand, _ state: NXCommandState, inWindow: Bool = false) -> some View {
+        Button(command.menuTitle(state)) {
+            if inWindow { inMainWindow { command.run(env: env) } } else { command.run(env: env) }
+        }
+        .keyboardShortcut(command.menuShortcut)
+    }
+
+    /// One of ⌘K's toggles, ticked while on.
+    private func toggle(_ command: NXAppCommand, _ state: NXCommandState) -> some View {
+        Toggle(command.menuTitle(state), isOn: Binding(get: { command.isOn(state) ?? false },
+                                                       set: { _ in inMainWindow { command.run(env: env) } }))
     }
 
     /// The target tasks in one fetch.
@@ -469,7 +431,7 @@ struct AppCommands: Commands {
     }
 
     private var hasBlockSelection: Bool {
-        guard !env.navigator.isCommandPaletteOpen else { return false }
+        guard !env.navigator.isSearchOpen else { return false }
         if env.navigator.selection.count == 1, env.navigator.selection.contains(where: { env.store.block(id: $0) != nil }) {
             return true
         }
@@ -516,11 +478,6 @@ struct AppCommands: Commands {
         openWindow(id: WindowID.main)
         body()
         NSApp.activate(ignoringOtherApps: true)
-    }
-
-    /// The same list the sidebar's New list makes, with its tray and undo.
-    private func newList() {
-        env.workbench.createList()
     }
 
     /// The list on show: a list's page, or the Inbox as triage or as its

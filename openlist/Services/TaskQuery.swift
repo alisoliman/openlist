@@ -5,8 +5,8 @@
 
 import Foundation
 
-/// The task filter's word language, the Mac's Tasks field and the phone's
-/// Find: dates, flags, list keys and `#labels` combine, and anything else
+/// The task filter's word language, the Mac's ⌘K and the phone's Find:
+/// dates, flags, list keys and `#labels` combine, and anything else
 /// matches the title. UI-free: segments name their list or label, and each
 /// screen colours them its own way.
 struct TaskQuery {
@@ -38,8 +38,7 @@ struct TaskQuery {
 
     static let dateWords = ["overdue", "today", "tomorrow", "week", "later", "undated", "someday"]
     static let flagWords = ["starred", "flagged", "planned", "high"]
-    /// The phone's Find chip for done tasks. The Mac's Tasks screen filters
-    /// status on its own, so it never reserves the word.
+    /// Find's chip for done tasks, and ⌘K's word for them.
     static let statusWords = ["done"]
 
     let vocab: [Word]
@@ -199,7 +198,11 @@ struct TaskQuery {
                 && (filter.lists.isEmpty || task.listID.map(filter.lists.contains) == true)
                 && (filter.due.isEmpty || {
                     let offset = offset()
-                    return filter.due.contains { $0 == "someday" ? task.isSomeday : dueMatches($0, offset) }
+                    return filter.due.contains { word in
+                        if word == "someday" { return task.isSomeday }
+                        if word == "overdue", let deadline = task.deadline { return deadline < today }
+                        return dueMatches(word, offset)
+                    }
                 }())
                 && (filter.labels.isEmpty || filter.labels.contains { task.labelIDs.contains($0) })
                 && filter.flags.allSatisfy { flag in

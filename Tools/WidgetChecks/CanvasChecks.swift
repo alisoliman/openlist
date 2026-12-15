@@ -20,23 +20,25 @@ func canvasChecks() {
     let progress = state.dayProgress
     check(progress == (5, 11) && abs(state.dayFraction - 5.0 / 11) < 0.0001, "the ring is done today out of all Today holds")
     let flights = canvas.todayPlan[1]
-    check(state.rowTrailing(for: flights).map { $0.text == "Today" && $0.isDeadline } == true,
-          "a deadline today ends its row in red: \"Today\"")
+    check(state.rowTrailing(for: flights).map { $0.text == "Due today" && $0.isDeadline } == true,
+          "a deadline today ends its row in red: \"Due today\"")
     var dueMonday = canvas.todayPlan[2]
     dueMonday.deadline = calendar.date(byAdding: .day, value: 5, to: day)
-    check(state.rowTrailing(for: dueMonday).map { $0.isDeadline && $0.text != "Today" } == true,
+    check(state.rowTrailing(for: dueMonday).map { $0.isDeadline && $0.text != "Due today" } == true,
           "a deadline days off is red too, as every row draws one")
     // The canvas's day is Saturday 5 Dec 2026.
-    func deadline(_ days: Int) -> String? {
+    func deadline(_ days: Int, compact: Bool = false) -> String? {
         var item = canvas.todayPlan[2]
         item.deadline = calendar.date(byAdding: .day, value: days, to: day)
-        return state.rowTrailing(for: item).flatMap { $0.isDeadline ? $0.text : nil }
+        return state.rowTrailing(for: item, compact: compact).flatMap { $0.isDeadline ? $0.text : nil }
     }
-    check(deadline(-1) == "Yesterday" && deadline(1) == "Tomorrow", "a deadline a day either side says so")
-    check(deadline(-6) == "Sun 29" && deadline(6) == "Fri 11", "within six days a deadline names its weekday")
-    check(deadline(-7) == "28 Nov" && deadline(7) == "12 Dec" && deadline(20) == "25 Dec",
+    check(deadline(-1) == "Due yesterday" && deadline(1) == "Due tomorrow", "a deadline a day either side says so")
+    check(deadline(-1, compact: true) == "Due 4 Dec" && deadline(0, compact: true) == "Due Sat"
+            && deadline(1, compact: true) == "Due Sun", "the medium column keeps Due and shortens the date")
+    check(deadline(-6) == "Due 29 Nov" && deadline(6) == "Due Fri", "only upcoming deadlines within six days name their weekday")
+    check(deadline(-7) == "Due 28 Nov" && deadline(7) == "Due 12 Dec" && deadline(20) == "Due 25 Dec",
           "a deadline a week or more off names its month, so it can't pass for next week's")
-    check(deadline(40) == "14 Jan 2027" && deadline(-340) == "30 Dec 2025",
+    check(deadline(40) == "Due 14 Jan 2027" && deadline(-340) == "Due 30 Dec 2025",
           "a deadline in another year names it, so last year's can't pass for this year's")
     dueMonday.isCompleted = true
     check(state.rowTrailing(for: dueMonday).map(\.isDeadline) != true, "a done task's deadline isn't drawn")
