@@ -30,6 +30,7 @@ private struct SessionCloseState {
 extension Store {
     func selectForToday(_ block: Block, now: Date = .now) {
         guard block.isTask, !block.isCompleted else { return }
+        block.somedayChosen = false
         block.selectedForDay = Calendar.current.startOfDay(for: now)
         block.deferredUntil = nil
         block.touch()
@@ -48,6 +49,7 @@ extension Store {
         let day = Calendar.current.startOfDay(for: day)
         pauseWorkSessions(for: block, reason: "Deferred")
         block.deferredUntil = day
+        block.somedayChosen = false
         block.selectedForDay = day
         for placement in placements(taskID: block.id) where placement.occurrenceID == block.occurrenceID {
             context.delete(placement)
@@ -183,6 +185,7 @@ extension Store {
             $0.deviceID == deviceID || ($0.taskID == block.id && $0.occurrenceID == block.occurrenceID)
         }
         let previousSessions = closing.map(SessionCloseState.init)
+        let previousSomeday = block.somedayChosen
         let previousSelection = block.selectedForDay
         let previousDeferral = block.deferredUntil
         for session in closing {
@@ -195,6 +198,7 @@ extension Store {
             $0.taskID == block.id && $0.occurrenceID == block.occurrenceID && !$0.isCompleted
         }.map { CompletionCalendarInterval(start: $0.start, end: $0.end) }
         context.insert(session)
+        block.somedayChosen = false
         block.selectedForDay = Calendar.current.startOfDay(for: now)
         block.deferredUntil = nil
         do {
@@ -205,6 +209,7 @@ extension Store {
             // discard unrelated editor drafts that are still waiting to save.
             context.delete(session)
             for previous in previousSessions { previous.restore() }
+            block.somedayChosen = previousSomeday
             block.selectedForDay = previousSelection
             block.deferredUntil = previousDeferral
             context.processPendingChanges()

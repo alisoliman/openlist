@@ -86,8 +86,11 @@ final class ListsTasksUITests: XCTestCase {
         app.waitForScreen("screen.upcoming")
         app.buttons["upcoming.period.someday"].tap()
         XCTAssertTrue(app.buttons["upcoming.period.someday"].isSelected)
-        XCTAssertTrue(app.buttons["Write the interviewers' onboarding guide"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Fix the dripping bathroom tap"].exists, "Only what's set aside for someday")
+        XCTAssertTrue(app.buttons["Send Jun the photos from Nara"].waitForExistence(timeout: 5), "Undated Inbox task")
+        XCTAssertTrue(app.buttons["Finish The Overstory"].exists, "Undated task in a list")
+        XCTAssertTrue(app.buttons["Write the interviewers' onboarding guide"].exists, "Explicit Someday choice")
+        XCTAssertFalse(app.buttons["Fix the dripping bathroom tap"].exists, "A dated task stays out of Someday")
+        XCTAssertFalse(app.buttons["Draft Q3 OKRs"].exists, "So does a task already placed on the calendar")
         app.dock("lists").tap()
         app.waitForScreen("screen.lists")
 

@@ -1119,11 +1119,11 @@ extension View {
     /// A page that takes new tasks ends in the quiet hint line, the rows
     /// scrolled under it fading into the ground; `leading` and `trailing`
     /// are the page's margins.
-    func nxNewTaskHints(leading: CGFloat, trailing: CGFloat, shows: Bool = true, fadesRows: Bool = true) -> some View {
+    func nxNewTaskHints(leading: CGFloat, trailing: CGFloat, shows: Bool = true) -> some View {
         overlay(alignment: .bottom) {
             if shows {
                 ZStack(alignment: .bottom) {
-                    if fadesRows { NXNewTaskHintsFade() }
+                    NXNewTaskHintsFade()
                     NXNewTaskHints()
                         .nxTaskPageWidth()
                         .padding(.leading, leading)

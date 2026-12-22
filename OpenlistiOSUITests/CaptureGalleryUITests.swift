@@ -205,7 +205,7 @@ final class CaptureGalleryUITests: XCTestCase {
     // MARK: Triage states
 
     /// A pass through the Inbox filed: snoozed, filed as suggested, and
-    /// the rest filed all at once, then Everything's filed.
+    /// the rest filed all at once, then the clear state.
     func test23_triage_finished() {
         let app = open("triage", screen: "screen.triage")
         let position = app.descendants(matching: .any)["triage.position"]
@@ -219,7 +219,7 @@ final class CaptureGalleryUITests: XCTestCase {
         app.buttons["triage.next"].tap()
         card(3)
         app.buttons["triage.fileAll"].tap()
-        require(app.staticTexts["Everything’s filed"].waitForExistence(timeout: 15), "Filing didn't finish")
+        require(app.staticTexts["All clear!"].waitForExistence(timeout: 15), "Filing didn't finish")
         if app.trays.allElementsBoundByIndex.contains(where: \.isHittable) {
             app.dismissTray()
         }

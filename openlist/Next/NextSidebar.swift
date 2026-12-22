@@ -162,17 +162,17 @@ struct NextSidebar: View {
 
     struct NavItem {
         var route: AppRoute
-        var icon: String
-        var label: String
+        var icon: String { NXPlaces.symbol(route) }
+        var label: String { NXPlaces.title(route) }
         /// Its View menu key and G chord, which the row names under the pointer.
         var keys: String { route.keysHelp }
 
         /// The main places, above the user’s lists.
         static let all: [NavItem] = [
-            NavItem(route: .today, icon: "", label: "Today"),
-            NavItem(route: .inbox, icon: "tray", label: "Inbox"),
-            NavItem(route: .thisWeek, icon: "calendar.badge.clock", label: "Upcoming"),
-            NavItem(route: .calendar, icon: "calendar", label: "Calendar"),
+            NavItem(route: .today),
+            NavItem(route: .inbox),
+            NavItem(route: .thisWeek),
+            NavItem(route: .calendar),
         ]
     }
 

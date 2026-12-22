@@ -11,6 +11,8 @@ Click the Today ring in the menu bar to add a task, check off work or start Focu
 
 The ring tracks today's progress and appears by default. Hide it in **Settings › General › Show in menu bar**. Shrinking Focus to the menu bar keeps it visible anyway. The timer counts down the round or break and holds when paused.
 
+The Dock icon fills as you finish tasks, even if you hide the menu bar ring. Turn it off in **Settings › General › Show Today’s progress in the Dock**. On iPhone and iPad, the [Today widget](WIDGETS.md) shows this progress. The app icon badge is off by default.
+
 ## For contributors
 
 `NXMenuBarItem` refreshes on saves and every minute, or every second during a running Focus clock. Closing the panel releases its views and keeps `NXMenuBarDraft`.

@@ -120,10 +120,11 @@ do {
         AskableTask(title: "Pair the motion sensor", list: "Home", when: day(5, 18), includesTime: true),
         AskableTask(title: "Pack for Vienna", list: "Travel", when: day(5), isEvening: true),
         AskableTask(title: "Reply to Robin", list: "Work", when: day(4)),
-        AskableTask(title: "Renew gym card", list: "Home", deadline: day(3)),
+        AskableTask(title: "Renew gym card", list: "Home", deadline: day(3), inSomeday: true),
         AskableTask(title: "Call the bakery", list: "Home", when: day(7)),
         AskableTask(title: "Pick two test groups", list: "Work", when: day(14)),
-        AskableTask(title: "Learn German", list: "Learning", isSomeday: true),
+        AskableTask(title: "Learn German", list: "Learning", inSomeday: true),
+        AskableTask(title: "Already scheduled", list: "Home"),
         AskableTask(title: "Groceries for the weekend", list: "Home", when: day(5), completedAt: day(5, 9)),
         AskableTask(title: "Fix image export crash", list: "Side projects", completedAt: day(1, 11), note: "Lantern"),
         // Finished on Tuesday, though its deadline is today.
@@ -144,7 +145,8 @@ do {
           "tonight is today's evening tasks and today's from 18:00, as Today's Tonight: \(find(nil, .open, .tonight))")
     check(find(nil, .open, .overdue) == ["Renew gym card"], "overdue is a passed deadline, not an earlier plan")
     check(find(nil, .open, .nextWeek) == ["Call the bakery"], "next week starts on Monday 7: \(find(nil, .open, .nextWeek))")
-    check(find(nil, .open, .someday) == ["Learn German"], "someday")
+    check(find(nil, .open, .someday) == ["Renew gym card", "Learn German"],
+          "Someday includes unscheduled tasks with deadlines and skips tasks with a calendar slot")
     check(find(nil, .done, .today) == ["Groceries for the weekend"],
           "done today is what was finished today, not a finished task whose deadline is today: \(find(nil, .done, .today))")
     check(find(nil, .done, .thisWeek) == ["Groceries for the weekend", "Fix image export crash", "Send the invoice"],

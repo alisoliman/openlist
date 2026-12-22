@@ -443,7 +443,7 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(moved.firstMatch.waitForExistence(timeout: 5))
         expect(title, label: "Look into a standing desk for the study")
         app.buttons["triage.fileAll"].tap()
-        XCTAssertTrue(app.staticTexts["Everything’s filed"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["All clear!"].waitForExistence(timeout: 15))
         let filed = app.screen("tray").staticTexts.matching(NSPredicate(format: "label ENDSWITH %@", "as suggested"))
         XCTAssertTrue(filed.firstMatch.waitForExistence(timeout: 5))
         snap(app, "triage-done")
@@ -513,7 +513,7 @@ final class ScreensUITests: XCTestCase {
             XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 5), .completed, "Card \(index) of 6")
             app.buttons["triage.snooze"].tap()
         }
-        XCTAssertTrue(app.staticTexts["Everything’s filed"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["All clear!"].waitForExistence(timeout: 5))
         app.buttons["triage.finished"].tap()
         app.waitForScreen("screen.inbox")
         XCTAssertFalse(app.buttons["inbox.triage"].exists)

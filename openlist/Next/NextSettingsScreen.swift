@@ -227,6 +227,8 @@ private struct NXSettingsGroups: View {
                         .accessibilityIdentifier("settings.afterVoiceCapture")
                     NXSettingToggle(label: "Events on Today", hint: "Show upcoming meetings above your tasks",
                                     isOn: $showsTodayEvents)
+                    NXSettingToggle(label: "Show Today’s progress in the Dock", hint: "Fill the icon as you finish tasks",
+                                    isOn: $settings.showsDockProgress)
                     NXSettingToggle(label: "Show in menu bar", hint: "", isOn: $settings.showsMenuBarExtra)
                     NXSettingToggle(label: "Show tasks in Spotlight and Siri",
                                     hint: "Indexed on this Mac only. Turn off to keep tasks out of system search",

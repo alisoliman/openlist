@@ -197,7 +197,7 @@ enum NXType {
     static let subhead: CGFloat = 14
     /// A Today row's title.
     static let row: CGFloat = 15
-    /// A list's summary and the Inbox's "Everything's filed".
+    /// A list's summary.
     static let lead: CGFloat = 16
     /// The ⌘K and Quick capture fields.
     static let field: CGFloat = 20

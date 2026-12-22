@@ -70,8 +70,8 @@ final class AppSettings {
     var voiceHoldsFn: Bool {
         didSet { defaults.set(voiceHoldsFn, forKey: Key.voiceHoldsFn) }
     }
-    var showsDockBadge: Bool {
-        didSet { defaults.set(showsDockBadge, forKey: Key.dockBadge) }
+    var showsDockProgress: Bool {
+        didSet { defaults.set(showsDockProgress, forKey: Key.dockProgress) }
     }
     /// Open tasks in Spotlight and Siri's suggestions, indexed on this Mac only.
     var indexesTasksInSpotlight: Bool {
@@ -147,7 +147,7 @@ final class AppSettings {
             Key.naturalLanguage: true,
             Key.menuBarExtra: true,
             Key.quickCaptureHotKey: defaultQuickCaptureHotKey,
-            Key.dockBadge: true,
+            Key.dockProgress: true,
             Key.spotlight: true,
             Key.firstWeekday: 0,
             Key.mcpEnabled: false,
@@ -169,7 +169,7 @@ final class AppSettings {
         voiceCaptureShortcut = defaults.data(forKey: Key.voiceCaptureShortcut)
             .flatMap { try? JSONDecoder().decode(CaptureShortcut.self, from: $0) } ?? .defaultVoice
         voiceHoldsFn = defaults.bool(forKey: Key.voiceHoldsFn)
-        showsDockBadge = defaults.bool(forKey: Key.dockBadge)
+        showsDockProgress = defaults.bool(forKey: Key.dockProgress)
         indexesTasksInSpotlight = defaults.bool(forKey: Key.spotlight)
         firstWeekday = defaults.integer(forKey: Key.firstWeekday)
         hasSeededSampleData = defaults.bool(forKey: Key.seeded)
@@ -234,7 +234,8 @@ final class AppSettings {
         static let voiceCaptureHotKey = "settings.voiceCaptureHotKey"
         static let voiceCaptureShortcut = "settings.voiceCaptureShortcut"
         static let voiceHoldsFn = "settings.voiceHoldsFn"
-        static let dockBadge = "settings.dockBadge"
+        // Keep an existing opt-out when replacing the number with the Today ring.
+        static let dockProgress = "settings.dockBadge"
         static let spotlight = "settings.spotlight"
         static let firstWeekday = "settings.firstWeekday"
         static let seeded = "settings.hasSeededSampleData"

@@ -180,7 +180,8 @@ struct TaskPagesTests {
             #expect(suggestion.listID != capture.listID, "It files into a list, not back into the Inbox")
         }
         #expect(PhoneBadge.count(.inbox, env: phone.env, library: library) == queue.count)
-        #expect(PhoneBadge.count(.none, env: phone.env, library: library) == 0)
+        #expect(PhoneBadge.defaultKind == .none)
+        #expect(PhoneBadge.count(PhoneBadge.defaultKind, env: phone.env, library: library) == 0)
     }
 
     // MARK: Suggested steps (PhoneDraft)

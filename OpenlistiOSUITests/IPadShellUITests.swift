@@ -47,7 +47,7 @@ final class IPadShellUITests: XCTestCase {
         upcoming.tap()
         app.waitForScreen("screen.upcoming")
         XCTAssertTrue(app.buttons["upcoming.period.someday"].isSelected)
-        let task = app.buttons["Write the interviewers' onboarding guide"]
+        let task = app.buttons["Send Jun the photos from Nara"]
         XCTAssertTrue(task.waitForExistence(timeout: 5))
         task.tap()
         app.waitForScreen("screen.taskDetail")

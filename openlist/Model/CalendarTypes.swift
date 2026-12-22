@@ -172,6 +172,13 @@ struct PlannedBlock: Identifiable, Sendable {
     var durationMinutes: Double { max(0, end.timeIntervalSince(start) / 60) }
 }
 
+extension Array where Element == PlannedBlock {
+    /// Match the current occurrence so a repeat's history never schedules its next task.
+    var scheduledOccurrenceIDs: Set<UUID> {
+        Set(lazy.filter { !$0.isCompleted && $0.end > $0.start }.map(\.occurrenceID))
+    }
+}
+
 enum TaskScheduleStatus: String, Codable, Sendable {
     case scheduled
     case cannotFitBeforeDeadline

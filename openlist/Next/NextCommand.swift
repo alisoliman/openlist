@@ -418,7 +418,7 @@ enum NXPlaces {
         case .activity: "square.grid.2x2"
         case .trash: "trash"
         case .settings: "gearshape"
-        case .thisWeek: "calendar.badge.clock"
+        case .thisWeek: "arrow.forward.circle"
         case .thisMonth: "calendar"
         case .someday: "moon"
         case .done: "checkmark"
@@ -447,8 +447,10 @@ struct NXTaskSearch {
     let query: TaskQuery
     let filter: TaskQuery.Filter
     let title: String
+    let slots: [PlannedBlock]
 
-    init(_ text: String, library: NextLibrary) {
+    init(_ text: String, library: NextLibrary, slots: [PlannedBlock] = []) {
+        self.slots = slots
         self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         query = TaskQuery(lists: library.lists, labels: library.labels, readsStatus: true)
         let parsed = query.parse(self.text)
@@ -482,7 +484,7 @@ struct NXTaskSearch {
         guard !allowsLiteral || !filter.lists.isEmpty else { return [] }
         // Find includes completed tasks with "done". Here it asks for only those tasks.
         let pool = filter.status.isEmpty ? tasks : tasks.filter(\.isCompleted)
-        return query.apply(text, to: pool, now: now)
+        return query.apply(text, to: pool, now: now, slots: slots)
     }
 
     func hits(_ literal: [SearchHit], library: NextLibrary) -> [SearchHit] {
@@ -531,7 +533,7 @@ enum NXCommandPanel {
             filing = library.lists.filter { !$0.isSystemInbox && $0.id != id && !$0.waitsInInbox }.map { ($0.id, $0.displayTitle) }
         }
         let labels = library.labels.map { (route: AppRoute.label($0.id), title: "#\($0.name)") }
-        let search = NXTaskSearch(workbench.searchQuery, library: library)
+        let search = NXTaskSearch(workbench.searchQuery, library: library, slots: env.calendar.visibleBlocks)
         let hits = search.hits(NXSearch.hits(overlays.search, workbench: workbench), library: library)
         return sections(hits: hits,
                         query: workbench.searchQuery, picksList: workbench.commandPicksList, state: state,
@@ -737,7 +739,7 @@ enum NXCommandPanel {
             }
         case let .ask(question):
             // The answer takes the results' place, under the field.
-            workbench.ask.ask(question, tasks: NXAsk.askable(library))
+            workbench.ask.ask(question, tasks: NXAsk.askable(library, slots: env.calendar.visibleBlocks))
         }
     }
 

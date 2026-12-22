@@ -33,7 +33,7 @@ On the Mac, press **⌥⌘S** or use the calendar button beside **+** to show th
 
 ## Upcoming
 
-Upcoming shows the tasks for this week or month, and those you set aside for **Someday**. Choose it in the sidebar or dock, press **⌘5**, or press **G** then **U** on the Mac. You can also click or tap the date at the top of **Today**.
+Upcoming shows the tasks for this week or month, and unscheduled tasks in **Someday**. Choose it in the sidebar or dock, press **⌘5**, or press **G** then **U** on the Mac. You can also click or tap the date at the top of **Today**.
 
 - **This week** starts on your chosen weekday. **This month** is the calendar month. Open the sliders button to browse later weeks and months with the arrows. The return arrow brings you back.
 - A task appears once, under its earliest day in view with a plan, a calendar slot or a deadline. **Carried over** collects older open work, including missed deadlines.
@@ -41,7 +41,7 @@ Upcoming shows the tasks for this week or month, and those you set aside for **S
 - To move to a date, use the short marks in the left margin on the Mac or a wide iPad. On iPhone or a narrow iPad window, use **Jump to date** at the top. These appear when there are at least two groups.
 - Fold a heading to put that group away.
 - The sliders also hold filters for list, label, flagged tasks and deadlines, and a menu for one day or week. A summary stays in view while filters are on. The × clears them and keeps the period.
-- **Someday** groups by list the tasks you chose to set aside. A task that simply has no date isn't there.
+- **Someday** groups open tasks without a planned day or calendar slot by list, including Inbox. A deadline alone keeps a task here and also shows it on its deadline.
 
 Upcoming never changes your schedule. Set the first weekday in **Settings › Hours › Week starts on** on the Mac, or **Settings › Week starts on** on iPhone and iPad. It follows your region until you change it.
 

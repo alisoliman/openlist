@@ -22,7 +22,7 @@ struct SettingsScreen: View {
     @Environment(\.showsWorkspaceToolbar) private var showsWorkspaceToolbar
     @Query(filter: #Predicate<Block> { $0.trashID != nil }) private var trashedBlocks: [Block]
     @Query(filter: #Predicate<TaskList> { $0.trashID != nil }) private var trashedLists: [TaskList]
-    @AppStorage(PhoneBadge.settingKey, store: ReviewSession.defaults) private var badge = PhoneBadge.Kind.inbox
+    @AppStorage(PhoneBadge.settingKey, store: ReviewSession.defaults) private var badge = PhoneBadge.defaultKind
     @AppStorage(TodayEvents.showsKey, store: ReviewSession.defaults) private var showsTodayEvents = true
     @State private var exporting: ShareItem?
 
