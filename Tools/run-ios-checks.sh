@@ -110,14 +110,26 @@ done
 
 # On the three-core CI runners a simulator boot during compilation slowed
 # builds from two minutes to sixteen. Only create a device after the build.
+bounded_simctl() {
+    # The hosted Xcode image does not always include a timeout utility.
+    python3 - "$@" <<'PY'
+import subprocess, sys
+try:
+    result = subprocess.run(['xcrun', 'simctl', *sys.argv[2:]], timeout=int(sys.argv[1]))
+except subprocess.TimeoutExpired:
+    print(f'simctl {sys.argv[2]} timed out after {sys.argv[1]} seconds', file=sys.stderr)
+    sys.exit(124)
+sys.exit(result.returncode)
+PY
+}
 discard_simulator() {
     [[ -n "$UDID" ]] || return 0
-    timeout -k 5 30 xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
-    timeout -k 5 30 xcrun simctl delete "$UDID" >/dev/null 2>&1 || true
+    bounded_simctl 30 shutdown "$UDID" >/dev/null 2>&1 || true
+    bounded_simctl 30 delete "$UDID" >/dev/null 2>&1 || true
 }
 boot_simulator() {
-    UDID=$(timeout -k 5 60 xcrun simctl create "Openlist iOS Checks $$" "$DEVICE_TYPE" "$RUNTIME") || return 1
-    timeout -k 10 300 xcrun simctl bootstatus "$UDID" -b >> "$OUT/boot.log" 2>&1
+    UDID=$(bounded_simctl 60 create "Openlist iOS Checks $$" "$DEVICE_TYPE" "$RUNTIME") || return 1
+    bounded_simctl 300 bootstatus "$UDID" -b >> "$OUT/boot.log" 2>&1
 }
 REPLACED=0
 replace_simulator() {

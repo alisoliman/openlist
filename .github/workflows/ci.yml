@@ -148,13 +148,6 @@ jobs:
           xcrun simctl list runtimes
           echo "$(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
           ls /Library/Developer/CoreSimulator/Caches/dyld 2>/dev/null || echo "No simulator dyld caches yet"
-      - name: iOS 27 simulator runtime
-        run: xcrun simctl list runtimes | grep -q 'iOS-27-0' || xcodebuild -downloadPlatform iOS
-      - name: Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/Library/Caches/org.swift.swiftpm
-          key: swiftpm-${{ hashFiles('Package.resolved', 'openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
       # Image 20261216.0451 runs out of memory once a simulator boots, and the tests
       # time out: https://github.com/actions/runner-images/issues/15553. On that image
       # one job builds the app and its tests instead. Any later image runs them again.
@@ -168,6 +161,15 @@ jobs:
             echo "simulator=no" >> "$GITHUB_OUTPUT"
             echo "::warning title=iPhone and iPad tests did not run::GitHub's current machine image can't run a simulator (actions/runner-images#15553). Run ./Tools/run-ios-checks.sh on a Mac instead."
           fi
+      - name: iOS 27 simulator runtime
+        if: steps.machine.outputs.simulator != 'no'
+        run: xcrun simctl list runtimes | grep -q 'iOS-27-0' || xcodebuild -downloadPlatform iOS
+      - name: Swift packages
+        if: steps.machine.outputs.simulator != 'no' || strategy.job-index == 0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: swiftpm-${{ hashFiles('Package.resolved', 'openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
       - name: iOS build only
         if: steps.machine.outputs.simulator == 'no' && strategy.job-index == 0
         run: |

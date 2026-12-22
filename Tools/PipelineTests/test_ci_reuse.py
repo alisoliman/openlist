@@ -78,6 +78,12 @@ class ReuseTests(unittest.TestCase):
         self.jobs[0]['conclusion'] = 'failure'
         self.assertFalse(self.jobs_passed())
 
+    def test_build_only_image_is_never_evidence_of_simulator_tests(self):
+        for ios in self.jobs[2:]:
+            ios['steps'][0]['conclusion'] = 'skipped'
+        self.jobs[2]['steps'].append(dict(name='iOS build only', conclusion='success'))
+        self.assertEqual(self.jobs_passed(), {'check'})
+
     def test_main_waits_for_active_pr_then_uses_the_finished_checks(self):
         self.mac.update(status='in_progress', conclusion=None)
         def finish(_seconds):

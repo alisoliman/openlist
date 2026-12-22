@@ -74,7 +74,9 @@ fi
 mkdir -p build/ios/DerivedData/Build/Products
 touch "build/ios/DerivedData/Build/Products/${4}_iphonesimulator27.2-arm64.xctestrun"
 ''')
-        for name in ('xcrun', 'xcodebuild'):
+        # Reproduce the hosted Xcode runner even on hosts with coreutils.
+        (root / 'timeout').write_text('#!/bin/sh\nexit 127\n')
+        for name in ('xcrun', 'xcodebuild', 'timeout'):
             (root / name).chmod(0o755)
         env = dict(os.environ, GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='workflow_dispatch',
                    OPENLIST_IOS_TEST=selector, OPENLIST_IOS_PART=part, OPENLIST_IOS_UDID=udid,
