@@ -396,8 +396,8 @@ check(undated.before != nil && undated.after == nil, "a move to no day strikes t
 check(NXAgentWords.label(nil, now: .now) == nil && NXAgentWords.label(.someday, now: .now) == "Someday",
       "no day says nothing; Someday says Someday")
 check(NextInboxScreen.countText(3) == "3 to file" && NextInboxScreen.countText(0, meetings: 1) == "1 to file"
-      && NextInboxScreen.countText(1, meetings: 2) == "3 to file" && NextInboxScreen.countText(0) == "Nothing to file",
-      "the Inbox counts its meetings beside its captures")
+      && NextInboxScreen.countText(1, meetings: 2) == "3 to file" && NextInboxScreen.countText(0) == nil,
+      "the Inbox counts meetings and captures, hiding the count when clear")
 check(NXAgentBanner.ago(Date.now.addingTimeInterval(-125), now: .now) == "2 min ago"
       && NXAgentBanner.ago(Date.now, now: .now) == "just now", "and when it happened")
 check(log.undo(log.change(for: flights.id)!.id) && flights.dueDate == todayStart, "Undo this puts the day back")
@@ -1544,7 +1544,11 @@ check(NXMenuBarPanel.openLabel(timedRow) == "Open Pay the ryokan deposit, 18:00"
       "VoiceOver hears a row's time with its title")
 
 let menuBar = NXMenuBarItem.shared
+let dockTile = NSApplication.shared.dockTile
+dockTile.badgeLabel = "5"
 menuBar.install(env: paletteEnv, container: container)
+check(dockTile.badgeLabel == nil && dockTile.contentView is NXDockProgress,
+      "The Dock shows today's progress by default and clears the numeric badge")
 paletteEnv.settings.showsMenuBarExtra = true
 for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
 check(menuBar.isShown, "Show in menu bar puts the Today ring there")
@@ -1569,6 +1573,28 @@ paletteEnv.workbench.focus = nil
 // A loaded runner can take a moment to deliver the change.
 for _ in 0..<10 where menuBar.isShown { spin(0.1) }
 check(!menuBar.isShown, "until Focus ends")
+
+// The Dock is independent of both the main window and the menu bar.
+let dockTask = task("Test today's progress")
+dockTask.dueDate = .now
+paletteEnv.store.save()
+func currentProgress() -> Double {
+    let progress = NXTodayProgress.of(TodayTasks(tasks: paletteEnv.store.tasksInOutlineOrder()))
+    return progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
+}
+let beforeTick = currentProgress()
+menuBar.refreshProgress(animated: false)
+check((dockTile.contentView as? NXDockProgress)?.fraction == beforeTick, "The Dock agrees with Today")
+dockTask.isCompleted = true
+dockTask.completedAt = .now
+paletteEnv.store.save()
+for _ in 0..<15 where (dockTile.contentView as? NXDockProgress)?.fraction == beforeTick { spin(0.1) }
+check(currentProgress() > beforeTick && (dockTile.contentView as? NXDockProgress)?.fraction == currentProgress(),
+      "A saved completion fills the Dock ring while the menu bar is hidden")
+paletteEnv.settings.showsDockProgress = false
+for _ in 0..<10 where dockTile.contentView != nil { spin(0.1) }
+check(dockTile.contentView == nil && dockTile.badgeLabel == nil && !AppSettings(defaults: defaults).showsDockProgress,
+      "Turning Dock progress off restores the normal icon without a badge and persists")
 
 // A typed token's wash in the new-task row and Quick capture: the flag's `!`
 // in the ink's fainter well like a label's, never the deadline's red.

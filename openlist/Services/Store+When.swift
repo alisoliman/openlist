@@ -176,7 +176,8 @@ extension Store {
 
     /// Open Someday tasks in the lists' outline order.
     func somedayTasks() -> [Block] {
-        TodayTasks.someday(in: tasksInOutlineOrder())
+        let scheduled = Set(placements().lazy.filter { $0.end > $0.start }.map(\.occurrenceID))
+        return TodayTasks.someday(in: tasksInOutlineOrder(), scheduled: scheduled)
     }
 
     /// How busy each of the next `days` days is, today first: open tasks

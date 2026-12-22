@@ -9,15 +9,15 @@ import SwiftUI
 /// The Inbox as the page (MacInbox): its tray, "3 to file"
 /// and "✦ File all as suggested"; the captures, the selected one opened
 /// into a white card with where it's suggested and the other lists keyed
-/// 1–9, snooze and trash; the Inbox's notes as text; and the key legend.
+/// 1–9, snooze and trash, with the keyboard reference in the header.
 struct NextInboxScreen: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
     @Environment(\.nextStyle) private var style
 
-    static func countText(_ count: Int, meetings: Int = 0) -> String {
+    static func countText(_ count: Int, meetings: Int = 0) -> String? {
         let total = count + meetings
-        return total == 0 ? "Nothing to file" : "\(total) to file"
+        return total == 0 ? nil : "\(total) to file"
     }
 
     var body: some View {
@@ -32,19 +32,15 @@ struct NextInboxScreen: View {
         let captures = workbench.inboxCaptures(library)
         let ids = captures.map(\.id)
         let staying = ids.filter { workbench.inboxLeaving[$0] == nil }
-        let open = captures.first { $0.id == workbench.focusID && workbench.inboxLeaving[$0.id] == nil }
-        let selecting = NXSelectionBar.shows(workbench, navigator: env.navigator)
-        let legend = NXInboxLegend(suggested: workbench.canFileAsSuggested(open?.id, library: library),
-                                   numbered: open.map { workbench.numberedDestinations(for: $0, library: library).count } ?? 0)
         let canFile = captures.contains { workbench.inboxLeaving[$0.id] == nil && library.inboxSuggestion(for: $0) != nil }
-        // Meetings' notes waiting to be filed count, and keep "Everything's filed" away.
+        // Meeting notes awaiting filing also keep the Inbox open.
         let meetings = env.store.meetingsWaitingInInbox().count
-        return NXPageScroll(rowIDs: staying, footerRoom: 0) {
+        return NXPageScroll(rowIDs: staying) {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 NXInboxHeader(count: staying.count, canFile: canFile, meetings: meetings)
                 ZStack(alignment: .topLeading) {
-                    if captures.isEmpty && meetings == 0 {
+                    if captures.isEmpty && meetings == 0 && workbench.shownNewTask == nil {
                         NXInboxEmpty()
                             .padding(.top, 30)
                             .transition(.opacity.animation(NXMotion.fade.delay(0.08)))
@@ -60,41 +56,13 @@ struct NextInboxScreen: View {
                 // Meetings' notes waiting to be filed (MacMeeting).
                 NXMeetingInboxCards()
                 if let inbox = library.inbox { NXInboxNotes(inboxID: inbox.id) }
-                if !selecting { legend.padding(.top, 28) }
             }
             .nxPartsForNewTask(workbench, style: style)
-            .nxTaskPageWidth()
-            .padding(.leading, NXShellMetrics.pageSide)
-            .padding(.trailing, NXShellMetrics.inset + NXShellMetrics.pageSide)
-            .padding(.bottom, selecting ? 16 : 120)
+            .nxBarePage()
         }
-        // Keep both key lines above the selection bar, clear of the scrolling rows.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if selecting {
-                legend
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .nxTaskPageWidth()
-                    .padding(.leading, NXShellMetrics.pageSide)
-                    .padding(.trailing, NXShellMetrics.inset + NXShellMetrics.pageSide)
-                    .padding(.top, 12)
-                    .padding(.bottom, NXNewTaskHints.height + NXNewTaskHints.selectRise + 14)
-                    // Fade the scrolling rows above the pinned shortcuts,
-                    // keeping both lines of text at full contrast.
-                    .background {
-                        VStack(spacing: 0) {
-                            LinearGradient(colors: [NX.ground.opacity(0), NX.ground], startPoint: .top, endPoint: .bottom)
-                                .frame(height: 16)
-                            NX.ground
-                        }
-                        .padding(.top, -16)
-                    }
-                    .transition(.opacity)
-            }
-        }
-        .animation(NXMotion.state(style), value: selecting)
         .modifier(NXPageEntrance())
         .nxNewTaskHints(leading: NXShellMetrics.pageSide, trailing: NXShellMetrics.inset + NXShellMetrics.pageSide,
-                        fadesRows: !selecting)
+                        shows: workbench.hints.revealed == .main || NXSelectionBar.shows(workbench, navigator: env.navigator))
         // The first capture is open, as the page opens and as captures arrive
         // with none selected.
         .onAppear {
@@ -157,23 +125,28 @@ private struct NXInboxHeader: View {
                     .kerning(-NXType.pageTitle * 0.025)
                     .foregroundStyle(NX.ink)
                     .accessibilityAddTraits(.isHeader)
-                Spacer(minLength: 12)
+                Spacer(minLength: 0)
                 if canFile && !narrow { fileAll }
-                // New task and the ⋯ with what the Inbox can do (`NXListMenu`),
-                // in one capsule as a list's page has them.
-                if let inbox = library.inbox { NXListPageControls(list: inbox, addsTasks: true) } else { NXNewTaskButton() }
+                if let inbox = library.inbox {
+                    NXListPageControls(list: inbox, addsTasks: true, showsInboxShortcuts: true)
+                } else {
+                    NXNewTaskButton()
+                    NXInboxShortcutsButton()
+                }
             }
             .animation(NXMotion.state(style), value: canFile)
-            Text(NextInboxScreen.countText(count, meetings: meetings))
-                .font(.system(size: NXType.row))
-                .foregroundStyle(NX.textSecondary)
-                .monospacedDigit()
-                .contentTransition(NXMotion.number(style))
-                .animation(NXMotion.state(style), value: count + meetings)
-                .padding(.top, 8)
-                .padding(.bottom, -NXShellMetrics.titleOffset)
+            if let summary = NextInboxScreen.countText(count, meetings: meetings) {
+                Text(summary)
+                    .font(.system(size: NXType.row))
+                    .foregroundStyle(NX.textSecondary)
+                    .monospacedDigit()
+                    .contentTransition(NXMotion.number(style))
+                    .padding(.top, 8)
+                    .padding(.bottom, -NXShellMetrics.titleOffset)
+            }
             if canFile && narrow { fileAll.padding(.top, 12) }
         }
+        .animation(NXMotion.state(style), value: count + meetings)
     }
 
     private var fileAll: some View {
@@ -437,25 +410,22 @@ extension NX {
     static let inkShadow = dynamicAlpha(light: (0x111214, 0.18), dark: (0x000000, 0.5))
 }
 
-/// "Everything’s filed": the ink tick on a quiet card, fading in as the
-/// last capture leaves.
+/// A single acknowledgement as the last capture leaves.
 private struct NXInboxEmpty: View {
     var body: some View {
-        HStack(spacing: 14) {
+        VStack(spacing: 14) {
             Image(systemName: "checkmark")
-                .font(.system(size: NXGlyph.bar, weight: .bold))
+                .font(.system(size: NXGlyph.well, weight: .bold))
                 .foregroundStyle(NX.onPrimary)
-                .frame(width: 36, height: 36)
+                .frame(width: 44, height: 44)
                 .background(NX.ink, in: Circle())
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Everything’s filed").font(.system(size: NXType.lead, weight: .semibold)).foregroundStyle(NX.ink)
-                Text("New captures land here.").font(.system(size: NXType.body)).foregroundStyle(NX.textSecondary)
-            }
+            Text("All clear!")
+                .font(.system(size: NXType.headline, weight: .semibold))
+                .foregroundStyle(NX.ink)
         }
-        .padding(28)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(NX.sidebar, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(.vertical, 28)
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 }
@@ -505,69 +475,38 @@ private struct NXInboxNotes: View {
     }
 }
 
-/// ↑ ↓ move, ↵ file as suggested, 1–9 file into, D date, S snooze: each
-/// cap presses as its key is used.
-private struct NXInboxLegend: View {
-    let suggested: Bool
-    let numbered: Int
+/// Keep the full reference available even before the first capture arrives.
+struct NXInboxShortcutsButton: View {
+    @State private var showing = false
 
     var body: some View {
-        NXFlow(spacing: 12, alignment: .center) {
-            item(["↑", "↓"], "move")
-            if suggested { item(["↵"], "file as suggested") }
-            if numbered > 0 {
-                HStack(spacing: 2) {
-                    NXInboxLegendCap(cap: "1", group: "digit")
-                    if numbered > 1 {
-                        Text("–")
-                        NXInboxLegendCap(cap: String(numbered), group: "digit")
+        Button { showing.toggle() } label: {
+            Image(systemName: "keyboard").font(.system(size: NXGlyph.row, weight: .medium))
+        }
+        .buttonStyle(NXIconButtonStyle(size: 30, radius: 10))
+        .help("Inbox shortcuts")
+        .accessibilityLabel("Inbox shortcuts")
+        .popover(isPresented: $showing, arrowEdge: .bottom) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Inbox shortcuts")
+                    .font(.system(size: NXType.body, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.bottom, 4)
+                ForEach(ShortcutsSheet.inboxShortcuts) { shortcut in
+                    HStack(spacing: 16) {
+                        Text(shortcut.action)
+                            .font(.system(size: NXType.body))
+                            .foregroundStyle(NX.textSecondary)
+                        Spacer(minLength: 0)
+                        NXCap(shortcut.keys)
                     }
-                    Text("file into").padding(.leading, 4)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(shortcut.spoken)
                 }
             }
-            item(["D"], "date")
-            item(["S"], "snooze")
+            .frame(width: 222)
+            .padding(16)
         }
-        .font(.system(size: NXType.callout))
-        .foregroundStyle(NX.textSecondary)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spoken)
-    }
-
-    private var spoken: String {
-        var parts = ["Arrow keys move"]
-        if suggested { parts.append("Return files as suggested") }
-        if numbered > 0 { parts.append(numbered == 1 ? "1 files into a list" : "1 to \(numbered) file into a list") }
-        return (parts + ["D changes the date", "S snoozes"]).joined(separator: ", ")
-    }
-
-    private func item(_ caps: [String], _ words: String) -> some View {
-        HStack(spacing: 4) {
-            ForEach(caps, id: \.self) { NXInboxLegendCap(cap: $0, group: $0) }
-            Text(words)
-        }
-    }
-}
-
-/// A legend cap that presses when the Inbox takes its key.
-private struct NXInboxLegendCap: View {
-    @Environment(AppEnvironment.self) private var env
-    let cap: String
-    /// The key it answers to: "digit" for any of 1–9.
-    let group: String
-    @State private var pressed = false
-
-    var body: some View {
-        NXCap(cap, pressed: pressed)
-            .animation(NXMotion.press, value: pressed)
-            .onChange(of: env.workbench.inboxKeyPress) { _, press in
-                guard let press, press.cap == group || (group == "digit" && Int(press.cap) != nil) else { return }
-                pressed = true
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(140))
-                    pressed = false
-                }
-            }
     }
 }
 

@@ -1202,11 +1202,18 @@ do {
 
     check(titles(store.leftoverTasks(now: now)) == titles([late, lateTimed, lateEvening]),
           "Left from yesterday: open tasks on earlier days, not already picked for today")
-    check(titles(store.somedayTasks()) == titles([someday, somedaySelected]), "Someday's tasks")
+    let unplanned = task("No day yet")
+    let placed = task("On the calendar")
+    store.setPlacement(for: placed, start: at(1, 9), end: at(1, 10))
+    check(titles(store.somedayTasks()) == titles([someday, somedaySelected, unplanned]),
+          "Someday includes undated tasks and leaves out day picks and calendar placements")
     let words = TaskQuery(lists: [home], labels: [])
-    check(titles(words.apply("someday", to: [late, someday, tomorrow, somedaySelected], now: now)) == titles([someday, somedaySelected])
-          && titles(words.apply("undated", to: [late, someday, selected], now: now)) == titles([someday, selected]),
-          "The find word someday keeps Someday's tasks; undated still means no day")
+    let pool = [late, someday, tomorrow, somedaySelected, unplanned, selected, placed]
+    let slot = PlannedBlock(id: "placed", taskID: placed.id, occurrenceID: placed.occurrenceID, start: at(1, 9),
+                            end: at(1, 10), isPinned: true, conflicts: [])
+    check(titles(words.apply("someday", to: pool, now: now, slots: [slot])) == titles(store.somedayTasks())
+          && titles(words.apply("undated", to: pool, now: now, slots: [slot])) == titles([someday, somedaySelected, unplanned, selected, placed]),
+          "Find matches Someday while undated still finds picked and placed tasks without a date")
 
     let undo = UndoManager()
     undo.groupsByEvent = false
@@ -1611,8 +1618,20 @@ do {
           && september.slices.last?.label == "Monday, September 30" && month.slices.last?.label == "This week",
           "Single-day edge weeks name their day, and the current week has a short label")
     check(plan(.month, UpcomingFilters(slice: date(25))).count == 5, "Picking a week narrows the month")
-    check(plan(.someday).ids == [passport.id, later.id] && plan(.someday, UpcomingFilters(deadlines: true)).ids == [passport.id],
-          "Someday groups deliberate deferrals by list and includes their deadlines")
+    check(plan(.someday).ids == [passport.id, undated.id, deadline.id, later.id]
+          && plan(.someday, UpcomingFilters(deadlines: true)).ids == [passport.id, deadline.id],
+          "Someday groups unscheduled tasks by list. Deadlines alone don't schedule work, picks and slots do")
+    check(plan(.someday, UpcomingFilters(listID: work.id)).ids == [passport.id, undated.id]
+          && !undated.isSomeday, "Someday includes a plain undated task without changing its filing choice")
+    func placedLater(_ period: PlanningPeriod, _ placement: PlannedBlock) -> UpcomingTasks {
+        UpcomingTasks(period: period, filters: UpcomingFilters(), library: library, tasks: [later],
+                      slots: [placement], closing: [], now: now, calendar: cal)
+    }
+    var placement = slot(later, date(30, 13))
+    check(placedLater(.someday, placement).ids.isEmpty && placedLater(.week, placement).ids == [later.id],
+          "A calendar placement schedules even a task previously set aside")
+    placement.completionID = UUID()
+    check(placedLater(.someday, placement).ids == [later.id], "A completed slot is history")
     var filters = UpcomingFilters(listID: work.id, labelID: label.id, flagged: true, deadlines: true, slice: date(25))
     check(plan(.month, filters).ids == [split.id], "List, label, flag, deadline and week filters intersect")
     check(filters.captureDay(period: .month, now: now, calendar: cal) == date(29), "A new task in the current week defaults to today")

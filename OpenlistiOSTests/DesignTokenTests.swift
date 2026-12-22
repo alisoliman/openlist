@@ -413,7 +413,9 @@ struct DesignTokenTests {
     @Test func screensDrawInTheInk() {
         for tab in PhoneTab.allCases {
             #expect(tab.identity.textPair == OL.Pair.ink, "\(tab)")
+            #expect(UIImage(systemName: tab.symbol) != nil, "\(tab.symbol)")
         }
+        #expect(!PhoneTab.upcoming.symbol.hasPrefix(PhoneTab.calendar.symbol))
     }
 
     // MARK: Helpers

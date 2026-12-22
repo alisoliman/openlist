@@ -644,7 +644,6 @@ final class NextKeyHandler {
             let ids = captures.map(\.id)
             let index = open.flatMap { ids.firstIndex(of: $0.id) }
             let next = index.map { min(max($0 + (down ? 1 : -1), 0), ids.count - 1) } ?? (down ? 0 : ids.count - 1)
-            workbench.pressInboxKey(down ? "↓" : "↑")
             workbench.focusID = ids[next]
             if env.navigator.openTaskID != nil { env.navigator.openTask(ids[next]) }
             announceFocus()
@@ -657,17 +656,14 @@ final class NextKeyHandler {
             // With a selection, each selected capture goes where it's
             // suggested, whatever the open card suggests.
             guard workbench.canFileAsSuggested(open.id, library: library) else { return true }
-            workbench.pressInboxKey("↵")
             workbench.fileAsSuggested(open.id, library: library)
             return true
         case (_, "s"):
             guard let open else { return true }
-            workbench.pressInboxKey("S")
             workbench.snoozeCapture(open.id, library: library, untilNextWeek: shift)
             return true
         case (_, "d"):
             guard let open else { return true }
-            workbench.pressInboxKey("D")
             workbench.openDatePanel([open.id], anchor: NXDatePanelAnchor.row(open.id), byKey: true, hangsFromRow: false)
             return true
         case (Key.delete, _), (Key.forwardDelete, _):

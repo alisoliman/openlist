@@ -615,7 +615,14 @@ if phase == "prepare" {
     check(proposal.isSomeday && proposal.dueDate == nil && !proposal.isEvening && proposal.deadline == nil && !proposal.isFlagged,
           "Someday clears the day and evening; null clears the deadline; priority 0 clears the flag")
     let somedayTasks = try call(.listTasks, ["view": "someday"])["tasks"]!.arrayValue!
-    check(somedayTasks.map { $0.objectValue?["id"] } == [uuid(proposalID)], "list_tasks lists Someday's tasks")
+    check(somedayTasks.contains { $0.objectValue?["id"] == uuid(proposalID) && $0.objectValue?["someday"] == true }
+          && somedayTasks.contains { $0.objectValue?["id"] == uuid(aliasedCaptureID) && $0.objectValue?["someday"] == false }
+          && !somedayTasks.contains { $0.objectValue?["id"] == uuid(planID) },
+          "Someday includes ordinary undated captures without changing the explicit choice")
+    _ = try call(.scheduleTask, ["task_id": uuid(proposalID), "start": .string(MCPDates.timestamp(slotStart))])
+    check(try call(.listTasks, ["view": "someday", "query": "excellence proposal"])["tasks"]!.arrayValue!.isEmpty,
+          "A calendar slot schedules even a task explicitly set aside")
+    _ = try call(.unscheduleTask, ["task_id": uuid(proposalID)])
     try rejects(.updateTask, ["task_id": uuid(proposalID), "someday": true, "due_date": "2030-04-02"])
     try rejects(.updateTask, ["task_id": uuid(proposalID), "flagged": true, "priority": 0])
     _ = try call(.updateTask, ["task_id": uuid(proposalID), "priority": 2])

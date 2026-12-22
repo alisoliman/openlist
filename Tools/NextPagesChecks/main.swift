@@ -320,6 +320,16 @@ finished.isCompleted = true
 let late = task("Late", in: home)
 late.deadline = Calendar.current.date(byAdding: .day, value: -1, to: .now)
 let searchLibrary = library()
+let slotted = flaggedTasks[0]
+let placement = PlannedBlock(id: "placed", taskID: slotted.id, occurrenceID: slotted.occurrenceID, start: .now,
+                             end: Date.now.addingTimeInterval(1800), isPinned: true, conflicts: [])
+let somedaySearch = NXTaskSearch("someday", library: searchLibrary, slots: [placement])
+let somedayIDs = Set(somedaySearch.hits([], library: searchLibrary).map(\.id))
+check(somedayIDs.contains(.block(late.id)) && !somedayIDs.contains(.block(slotted.id)) && !somedayIDs.contains(.block(finished.id)),
+      "Someday in the palette includes deadline-only tasks and excludes scheduled or done ones")
+let somedayAnswers = NXAsk.askable(searchLibrary, slots: [placement]).filter(\.inSomeday).map(\.title)
+check(somedayAnswers.contains(late.displayTitle) && !somedayAnswers.contains(slotted.displayTitle),
+      "Ask Openlist reads the same schedule for Someday")
 let flagged = NXTaskSearch("flagged", library: searchLibrary)
 let matches = flagged.hits([hit("Not flagged", "circle")], library: searchLibrary)
 let preview = NXCommandPanel.sections(hits: matches, query: "flagged", picksList: false, state: selected(0), lists: lists, currentListIDs: [])
@@ -373,6 +383,9 @@ check(empty[1].items.map(\.id) == ["go:today", "go:inbox", "go:week", "go:calend
       "the places in the sidebar's order, with the keys that follow it")
 check(NXGoHint.stops.map { $0.title } == ["Today", "Inbox", "Upcoming", "Calendar", "Lists", "Activity"]
       && AppRoute.route(goKey: "u") == .thisWeek, "G shows all the real destinations in sidebar order")
+check(!NXPlaces.symbol(.thisWeek).hasPrefix(NXPlaces.symbol(.calendar))
+      && NSImage(systemSymbolName: NXPlaces.symbol(.thisWeek), accessibilityDescription: nil) != nil,
+      "Upcoming has a visible symbol distinct from calendar variants in the sidebar and command palette")
 for period in [PlanningPeriod.week, .month] {
     let result = NXCommandPanel.sections(hits: [], query: period.title, picksList: false, state: selected(0),
                                          lists: lists, currentListIDs: [])

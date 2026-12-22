@@ -230,7 +230,7 @@ enum PhoneFixture {
                  created: at(17, 42, dayOffset: -2))
             task("Update the design role scorecard", in: hiring, due: at(13), timed: true, estimate: 30)
             task("Schedule the panel for Tomás", in: hiring, due: day(5))
-            // Set aside explicitly so it appears in Upcoming’s Someday view.
+            // A deliberate Someday choice alongside the other undated tasks.
             task("Write the interviewers' onboarding guide", in: hiring).somedayChosen = true
 
             seeded = Seeded(kyoto: kyoto, home: home, reading: reading, q3: q3, hiring: hiring, draftOKRs: okrs)

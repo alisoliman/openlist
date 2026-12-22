@@ -168,6 +168,8 @@ final class MCPStoreAdapter {
             if let labelID = args.uuid("label_id") { _ = try snapshot.label(labelID) }
             let visible = args.bool("include_archived") == true
                 ? Set(snapshot.lists.map(\.id)) : ActiveTaskPolicy(lists: snapshot.lists).activeListIDs
+            let view = args.string("view") ?? "all"
+            let scheduled = view == "someday" ? Set(try snapshot.slots().map(\.occurrenceID)) : []
             let tasks = snapshot.blocks.filter { task in
                 guard task.isTask, let owningID = task.listID, visible.contains(owningID),
                       listID == nil || owningID == listID,
@@ -178,7 +180,7 @@ final class MCPStoreAdapter {
                 case "completed" where !task.isCompleted: return false
                 default: break
                 }
-                switch args.string("view") ?? "all" {
+                switch view {
                 case "today":
                     // The app's Today: planned for today or earlier (not Someday), or picked for today.
                     let calendar = Calendar.current
@@ -189,7 +191,7 @@ final class MCPStoreAdapter {
                     if let deadline = task.deadline { return deadline < Calendar.current.startOfDay(for: .now) }
                     return task.isOverdue
                 case "starred", "flagged": return task.isFlagged
-                case "someday": return task.isSomeday
+                case "someday": return task.belongsInSomeday(hasSlot: scheduled.contains(task.occurrenceID))
                 default: return true
                 }
             }
@@ -461,8 +463,7 @@ final class MCPStoreAdapter {
 }
 
 private extension Block {
-    /// Planned for a day that has come, as the app's Today and its Dock badge
-    /// count a task.
+    /// Planned for a day that has come, as Today counts it.
     var isPlannedForToday: Bool {
         let calendar = Calendar.current
         return selectedForDay.map { calendar.startOfDay(for: $0) <= calendar.startOfDay(for: .now) } ?? false

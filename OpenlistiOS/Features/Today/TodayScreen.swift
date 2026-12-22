@@ -490,7 +490,7 @@ private struct TodayPage: View {
                 .accessibilityIdentifier("today.select")
             }
             Section {
-                Button("Upcoming", systemImage: "calendar.badge.clock") { navigator.openUpcoming(.week) }
+                Button("Upcoming", systemImage: PhoneTab.upcoming.symbol) { navigator.openUpcoming(.week) }
                     .accessibilityIdentifier("today.upcoming")
                 Button("Activity", systemImage: "chart.bar") { navigator.open(.activity) }
                 Button("Settings", systemImage: "gearshape") { navigator.open(.settings) }

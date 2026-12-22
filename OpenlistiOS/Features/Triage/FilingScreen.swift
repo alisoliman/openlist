@@ -15,7 +15,7 @@ import SwiftUI
 /// chips, which a tap changes; at its foot ‹ Snooze, "Tap to change" and
 /// File ›. The card follows a swipe: right files it, left snoozes it until
 /// tomorrow. The filed card leaves toward its list and the next comes up
-/// from the stack; once the last has gone, "Everything's filed" fades in.
+/// from the stack. Once the last has gone, "All clear!" fades in.
 ///
 /// The suggestion is the Mac Inbox's (`NextLibrary.inboxSuggestion`): the
 /// list its words point to, else the one captures are most often filed
@@ -346,14 +346,17 @@ struct FilingScreen: View {
                 .foregroundStyle(OL.ink)
                 .frame(width: 64, height: 64)
                 .background(OL.sunken, in: .circle)
-            Text(mode == .inbox ? "Everything’s filed" : "Every task has a day")
+                .accessibilityHidden(true)
+            Text(mode == .inbox ? "All clear!" : "Every task has a day")
                 .font(.title3.weight(.bold))
                 .foregroundStyle(OL.ink)
-            Text(reviewed == 0 ? (mode == .inbox ? "Nothing is waiting in the Inbox." : "Every open task in your lists has a day.")
-                 : "You went through \(reviewed == 1 ? "1 task" : "\(reviewed) tasks").")
-                .font(.subheadline)
-                .foregroundStyle(OL.muted)
-                .multilineTextAlignment(.center)
+            if mode == .undated {
+                Text(reviewed == 0 ? "Every open task in your lists has a day."
+                     : "You went through \(reviewed == 1 ? "1 task" : "\(reviewed) tasks").")
+                    .font(.subheadline)
+                    .foregroundStyle(OL.muted)
+                    .multilineTextAlignment(.center)
+            }
             Button(mode == .inbox ? "Back to Inbox" : "Done", action: close)
                 .buttonStyle(.olPill(.ink))
                 .padding(.top, 8)

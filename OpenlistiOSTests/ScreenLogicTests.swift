@@ -713,8 +713,12 @@ struct ScreenLogicTests {
         let now = phone.env.now, calendar = phone.env.settings.calendar
         let someday = FindScreen.results(for: "someday", language: lib.findQuery, library: lib,
                                          blocks: try blocks(phone), now: now, calendar: calendar)
-        #expect(someday.map(\.displayTitle) == ["Write the interviewers' onboarding guide"])
-        #expect(someday.allSatisfy { $0.isSomeday })
+        let titles = someday.map(\.displayTitle)
+        #expect(titles.contains("Write the interviewers' onboarding guide"))
+        #expect(titles.contains("Send Jun the photos from Nara"))
+        #expect(titles.contains("Finish The Overstory"))
+        #expect(!titles.contains("Draft Q3 OKRs"))
+        #expect(someday.allSatisfy { !$0.isCompleted && $0.dueDate == nil })
         let done = FindScreen.results(for: "done", language: lib.findQuery, library: lib, blocks: try blocks(phone),
                                       now: now, calendar: calendar)
         #expect(!done.isEmpty && done.allSatisfy { $0.isCompleted })

@@ -11,13 +11,27 @@ import SwiftUI
 struct ShortcutsSheet: View {
     @Environment(AppEnvironment.self) private var env
 
-    private struct Shortcut: Identifiable {
+    struct Shortcut: Identifiable {
         var id: String { keys + action }
         var keys: String
         var action: String
         /// Read only while Settings reads dates from typed text.
         var readsDates = false
+        var spokenKeys: String?
+        var spoken: String { "\(action), \(spokenKeys ?? keys)" }
     }
+
+    /// Also shown in the Inbox header, including when there are no captures.
+    static let inboxShortcuts = [
+        Shortcut(keys: "⌘N", action: "New task", spokenKeys: "Command N"),
+        Shortcut(keys: "↑  ↓", action: "Move between captures", spokenKeys: "up and down arrows"),
+        Shortcut(keys: "↩", action: "File as suggested", spokenKeys: "Return"),
+        Shortcut(keys: "1–9", action: "File into a numbered list", spokenKeys: "1 through 9"),
+        Shortcut(keys: "D", action: "Change the date"),
+        Shortcut(keys: "S", action: "Snooze until tomorrow"),
+        Shortcut(keys: "⇧S", action: "Snooze until next week", spokenKeys: "Shift S"),
+        Shortcut(keys: "⌫", action: "Move to Trash", spokenKeys: "Delete"),
+    ]
 
     private struct Group: Identifiable {
         var id: String { title }
@@ -66,14 +80,7 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "←  →", action: "Fold or unfold a task's subtasks, in a list"),
             Shortcut(keys: "Esc", action: "Collapse or close details, clear selection or focus, leave Settings"),
         ]),
-        Group(title: "Inbox", shortcuts: [
-            Shortcut(keys: "↑  ↓", action: "Move between captures"),
-            Shortcut(keys: "↩", action: "File as suggested"),
-            Shortcut(keys: "1–9", action: "File into the list keyed"),
-            Shortcut(keys: "D", action: "Change the date"),
-            Shortcut(keys: "S  ⇧S", action: "Snooze until tomorrow, next week"),
-            Shortcut(keys: "⌫", action: "Move to Trash"),
-        ]),
+        Group(title: "Inbox", shortcuts: Self.inboxShortcuts),
         Group(title: "Calendar and Focus", shortcuts: [
             Shortcut(keys: "⌘+  ⌘−  pinch", action: "Zoom the Calendar's hours in or out"),
             Shortcut(keys: "Space", action: "In Focus, pause or go on"),
@@ -228,7 +235,7 @@ struct ShortcutsSheet: View {
                                 }
                                 .padding(.vertical, 2)
                                 .accessibilityElement(children: .ignore)
-                                .accessibilityLabel("\(shortcut.action), \(shortcut.keys)")
+                                .accessibilityLabel(shortcut.spoken)
                             }
                         }
                         .accessibilityElement(children: .contain)

@@ -116,8 +116,8 @@ private struct InboxColumn: View {
                     Text("Open Openlist to see your Inbox")
                         .widgetFont(13)
                         .foregroundStyle(style.sub)
-                } else if snapshot.inboxItems.isEmpty {
-                    Text("Everything’s filed")
+                } else if snapshot.inboxCount == 0 {
+                    Text("All clear!")
                         .widgetFont(13)
                         .foregroundStyle(style.sub)
                 } else {
@@ -140,7 +140,8 @@ private struct InboxColumn: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel("Inbox, \(count(snapshot.inboxCount))")
+        .accessibilityLabel(entry.isPlaceholder ? "Open Openlist to see your Inbox"
+                            : snapshot.inboxCount == 0 ? "Inbox, all clear" : "Inbox, \(count(snapshot.inboxCount))")
     }
 
     private func count(_ value: Int) -> String {

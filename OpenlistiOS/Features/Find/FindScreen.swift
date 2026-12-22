@@ -198,13 +198,13 @@ struct FindScreen: View {
     /// for, every one. A "done" in the query wins over it, as typing it
     /// turns the chip off.
     static func results(for query: String, language: TaskQuery, pool: [Block], now: Date, calendar: Calendar,
-                        onlyOpen: Bool = false) -> [Block] {
+                        onlyOpen: Bool = false, slots: [PlannedBlock] = []) -> [Block] {
         let asks = language.parse(query).filter
         let onlyOpen = onlyOpen && asks.status.isEmpty
         let asksNothing = query.trimmingCharacters(in: .whitespaces).isEmpty
         let found = asksNothing && onlyOpen
             ? pool.filter { $0.isTask && !$0.isCompleted && $0.trashID == nil }
-            : language.apply(query, to: pool, now: now, calendar: calendar, searchesNotes: true)
+            : language.apply(query, to: pool, now: now, calendar: calendar, searchesNotes: true, slots: slots)
                 .filter { !onlyOpen || !$0.isCompleted }
         let asksOnlyDone = !asks.status.isEmpty && asks.lists.isEmpty && asks.due.isEmpty && asks.labels.isEmpty
             && asks.flags.isEmpty && asks.text.isEmpty
@@ -269,7 +269,8 @@ private struct FindPage: View {
         let full = (tokens + filters + [text]).joined(separator: " ")
         let isEmpty = full.trimmingCharacters(in: .whitespaces).isEmpty && !onlyOpen
         let results = isEmpty ? [] : FindScreen.results(for: full, language: language, pool: pool,
-                                                       now: env.now, calendar: env.settings.calendar, onlyOpen: onlyOpen)
+                                                       now: env.now, calendar: env.settings.calendar, onlyOpen: onlyOpen,
+                                                       slots: env.calendar.visibleBlocks)
         // The words typed, not the chips: what's lit in each title, and what
         // a list's name can hold.
         let words = isEmpty ? [] : language.parse(full).filter.text

@@ -234,7 +234,8 @@ struct NextResultsScreen: View {
     private func page(now: Date) -> some View {
         let workbench = env.workbench
         let tasks = library.tasksInOutlineOrder(blocks: blocks)
-        let groups = Self.groups(kind, tasks: tasks, closing: { workbench.closing[$0.id] != nil }, now: now, library: library)
+        let groups = Self.groups(kind, tasks: tasks, closing: { workbench.closing[$0.id] != nil }, now: now,
+                                 library: library, slots: env.calendar.visibleBlocks)
         let title: String = switch kind {
         case .done: "Done"
         case let .query(text): NXTaskSearch(text, library: library).title
@@ -256,9 +257,10 @@ struct NextResultsScreen: View {
 
     /// Done by completion date, keeping Earlier folded.
     static func groups(_ kind: Kind, tasks: [Block], closing: (Block) -> Bool, now: Date,
-                       calendar: Calendar = NXFormat.calendar, library: NextLibrary) -> [NXGroup] {
+                       calendar: Calendar = NXFormat.calendar, library: NextLibrary, slots: [PlannedBlock] = []) -> [NXGroup] {
         switch kind {
-        case let .query(text): return NXTaskSearch(text, library: library).groups(tasks: tasks, library: library, now: now)
+        case let .query(text):
+            return NXTaskSearch(text, library: library, slots: slots).groups(tasks: tasks, library: library, now: now)
         case .done:
             let done = tasks.filter { $0.isCompleted && !closing($0) }.sorted(by: Block.byCompletionDate)
             guard !done.isEmpty else { return [NXGroup(id: "done", rows: [], showHead: false, emptyText: "Nothing done yet.")] }

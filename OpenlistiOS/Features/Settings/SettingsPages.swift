@@ -223,6 +223,7 @@ enum PhoneBadge {
     }
 
     static let settingKey = "settings.appIconBadge"
+    static let defaultKind = Kind.none
 
     /// The number the badge shows for `kind`.
     @MainActor
@@ -292,7 +293,7 @@ final class PhoneBadgeWriter {
 struct PhoneBadgeKeeper: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
-    @AppStorage(PhoneBadge.settingKey, store: ReviewSession.defaults) private var kind = PhoneBadge.Kind.inbox
+    @AppStorage(PhoneBadge.settingKey, store: ReviewSession.defaults) private var kind = PhoneBadge.defaultKind
     /// Bumped at a new day or a change of clock, which the library doesn't see.
     @State private var dayChanges = 0
 
@@ -313,7 +314,7 @@ struct PhoneBadgeKeeper: View {
 }
 
 private struct BadgePage: View {
-    @AppStorage(PhoneBadge.settingKey, store: ReviewSession.defaults) private var kind = PhoneBadge.Kind.inbox
+    @AppStorage(PhoneBadge.settingKey, store: ReviewSession.defaults) private var kind = PhoneBadge.defaultKind
     @Environment(\.olStyle) private var style
 
     var body: some View {
@@ -327,7 +328,7 @@ private struct BadgePage: View {
                 }
             }
             .olHaptic(.selection, trigger: kind)
-            SettingsNote("The number on Openlist’s icon. It shows once notifications are allowed.")
+            SettingsNote("Badges show a number when notifications are allowed. For a progress ring, add the Today widget to your Home Screen.")
         }
         .padding(.top, 14)
     }

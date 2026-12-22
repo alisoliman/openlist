@@ -160,8 +160,9 @@ struct TaskQuery {
     /// words must all be in the title, or with `searchesNotes` in the title
     /// or note, ignoring case, accents and width.
     func apply(_ query: String, to pool: [Block], now: Date = .now, calendar: Calendar = .current,
-               searchesNotes: Bool = false, isPlanned: ((Block) -> Bool)? = nil) -> [Block] {
+               searchesNotes: Bool = false, slots: [PlannedBlock] = [], isPlanned: ((Block) -> Bool)? = nil) -> [Block] {
         let filter = parse(query).filter
+        let scheduled = filter.due.contains("someday") ? slots.scheduledOccurrenceIDs : []
         let isPlanned = isPlanned ?? { $0.isPlanned(on: now, calendar: calendar) }
         let today = calendar.startOfDay(for: now)
         // By day, as the design and the row chips: overdue is earlier days, so a
@@ -199,7 +200,7 @@ struct TaskQuery {
                 && (filter.due.isEmpty || {
                     let offset = offset()
                     return filter.due.contains { word in
-                        if word == "someday" { return task.isSomeday }
+                        if word == "someday" { return task.belongsInSomeday(hasSlot: scheduled.contains(task.occurrenceID)) }
                         if word == "overdue", let deadline = task.deadline { return deadline < today }
                         return dueMatches(word, offset)
                     }

@@ -216,8 +216,6 @@ final class Workbench {
     var showsChanges = false
     /// "File all as suggested" is filing them, one after another.
     var isFilingAllCaptures = false
-    /// The Inbox's last key, which its legend presses.
-    var inboxKeyPress: NXInboxKeyPress?
     /// The captures the latest Inbox action took away, which its Undo
     /// brings back: the Inbox selects one again as it returns, on show.
     var inboxReturning: Set<UUID> = []

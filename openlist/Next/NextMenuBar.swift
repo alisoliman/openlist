@@ -25,6 +25,7 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     private weak var env: AppEnvironment?
     private var container: ModelContainer?
     private var item: NSStatusItem?
+    private var dockIcon: NXDockProgress?
     private var panel: NXMenuBarWindow?
     /// What the panel's content reads to grow in and shrink away.
     let presentation = NXMenuBarPresentation()
@@ -49,6 +50,7 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     func install(env: AppEnvironment, container: ModelContainer) {
         self.env = env
         self.container = container
+        NSApplication.shared.dockTile.badgeLabel = nil
         observe()
     }
 
@@ -61,21 +63,44 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
 
     private func observe() {
         guard let env else { return }
-        let (shows, focus) = withObservationTracking {
-            (env.settings.showsMenuBarExtra, env.workbench.focus)
+        let (shows, dock, focus) = withObservationTracking {
+            (env.settings.showsMenuBarExtra, env.settings.showsDockProgress, env.workbench.focus)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
         // Shrink to menu bar needs the item, whatever the setting says.
+        let hadItem = item != nil
         update(visible: shows || focus?.shrunk == true, focus: focus)
+        let dockChanged = dock != (dockIcon != nil)
+        if dockChanged {
+            let tile = NSApp.dockTile
+            dockIcon = dock ? NXDockProgress(frame: NSRect(origin: .zero, size: tile.size)) : nil
+            tile.contentView = dockIcon
+            tile.display()
+        }
+        // The same clock and save hook serve both rings, including when
+        // the main window is closed or only one ring is switched on.
+        if item == nil && dockIcon == nil {
+            minuteTimer?.invalidate()
+            minuteTimer = nil
+            pendingRefresh?.cancel()
+        } else {
+            if minuteTimer == nil {
+                let timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+                    Task { @MainActor in self?.refreshProgress(animated: true) }
+                }
+                timer.tolerance = 10
+                minuteTimer = timer
+            }
+            if (!hadItem && item != nil) || dockChanged { refreshProgress(animated: false) }
+        }
     }
 
     private func update(visible: Bool, focus: NXFocus?) {
         guard visible else {
             closePanel(animated: false)
-            [ticker, minuteTimer, tween].forEach { $0?.invalidate() }
+            [ticker, tween].forEach { $0?.invalidate() }
             ticker = nil
-            minuteTimer = nil
             tween = nil
             if let item { NSStatusBar.system.removeStatusItem(item) }
             item = nil
@@ -89,13 +114,6 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             item.button?.imagePosition = .imageLeading
             item.button?.setAccessibilityHelp("Shows Today")
             self.item = item
-            refreshProgress(animated: false)
-            let minuteTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.refreshProgress(animated: true) }
-            }
-            // The day's turn and others' saves can wait a few seconds.
-            minuteTimer.tolerance = 10
-            self.minuteTimer = minuteTimer
         }
         draw()
         // Each second only while Focus's clock runs: a pause, the one kept
@@ -139,7 +157,7 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     /// Something was saved: the ring reads Today again, once the burst of
     /// saves has settled.
     func storeDidChange() {
-        guard item != nil else { return }
+        guard item != nil || dockIcon != nil else { return }
         pendingRefresh?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.refreshProgress(animated: true) }
         pendingRefresh = work
@@ -148,10 +166,17 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
 
     /// What's done of what Today holds, as the sidebar's ring counts it.
     func refreshProgress(animated: Bool) {
-        guard let env else { return }
+        guard let env, item != nil || dockIcon != nil else { return }
         let progress = NXTodayProgress.of(TodayTasks(tasks: env.store.tasksInOutlineOrder(), now: .now))
         let fraction = progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
-        guard abs(fraction - targetFraction) > 0.0001 || item?.button?.image == nil else { return }
+        if let dockIcon, dockIcon.fraction != fraction {
+            dockIcon.fraction = fraction
+            NSApp.dockTile.display()
+        }
+        guard item != nil else { return }
+        // Reinstalling the item can interrupt a tween. Always settle the
+        // new image, even when the target itself hasn't changed.
+        guard !animated || abs(fraction - targetFraction) > 0.0001 else { return }
         targetFraction = fraction
         tween?.invalidate()
         tween = nil

@@ -23,13 +23,6 @@ enum NXInboxExit: Equatable {
     case gone
 }
 
-/// A key the Inbox took, for its legend to press.
-struct NXInboxKeyPress: Equatable {
-    let id = UUID()
-    /// The legend's cap: "↑", "↓", "↵", "1"…"9", "D", "S".
-    let cap: String
-}
-
 extension Workbench {
     /// How long a capture takes to leave its row before it's filed, and
     /// between captures when they're all filed.
@@ -39,11 +32,6 @@ extension Workbench {
     /// The Inbox's captures in order, as its page lists them.
     func inboxCaptures(_ library: NextLibrary) -> [Block] {
         library.inboxQueue(self)
-    }
-
-    /// Notes a key the Inbox took, so its legend presses it.
-    func pressInboxKey(_ cap: String) {
-        inboxKeyPress = NXInboxKeyPress(cap: cap)
     }
 
     /// A selection has no single suggested destination: number every list.
@@ -62,7 +50,6 @@ extension Workbench {
         let lists = numberedDestinations(for: open, library: library)
         guard lists.indices.contains(digit - 1) else { return }
         let list = lists[digit - 1]
-        pressInboxKey(String(digit))
         if selection.isEmpty {
             fileCapture(open.id, into: list.id, when: nil, library: library)
         } else {

@@ -8,7 +8,7 @@ import SwiftData
 import SwiftUI
 
 /// The main window. `NextShell` draws everything; this view owns the window
-/// wiring: sheets, menu commands and the Dock badge.
+/// wiring: sheets and menu commands.
 struct RootView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.openSettings) private var openSettings
@@ -23,7 +23,6 @@ struct RootView: View {
 
     @Query(filter: #Predicate<Block> { $0.trashID == nil && $0.kindRaw == "task" && !$0.isCompleted })
     private var openTasks: [Block]
-    @Query(filter: TaskList.availablePredicate) private var allLists: [TaskList]
 
     var body: some View {
         @Bindable var sheets = env
@@ -98,15 +97,12 @@ struct RootView: View {
             guard notification.object as? NSWindow === hostWindow.window else { return }
             env.mainWindowHasSheet = false
         }
-        .onChange(of: dockBadgeCount) { _, _ in updateDockBadge() }
-        .onChange(of: env.settings.showsDockBadge) { _, _ in updateDockBadge() }
         .onChange(of: openTasks.map(\.id)) { _, _ in
             // Models can arrive after the first window/layout pass. An empty
             // pre-render pass must not disable protection for their first row.
             clearInitialFocus(for: env.navigator.route)
         }
         .onAppear {
-            updateDockBadge()
             // ⌘L in a list document line asks in this window's link sheet.
             BlockNSTextView.linkPrompter = { env.linkPrompt = $0 }
         }
@@ -181,7 +177,7 @@ struct RootView: View {
         env.performTaskCommand(command, on: env.workbench.targetTasks.map(\.id))
     }
 
-    // MARK: - Initial focus & Dock
+    // MARK: - Initial focus
 
     /// Drops the window's first responder when arriving somewhere that focus
     /// would be destructive.
@@ -239,18 +235,6 @@ struct RootView: View {
             if text is BlockNSTextView, env.workbench.document?.focus.token != 0 { return }
             window.makeFirstResponder(nil)
         }
-    }
-
-    /// Overdue, due-today, starred and planned-for-today work — the number
-    /// worth surfacing on the Dock.
-    private var dockBadgeCount: Int {
-        ActiveTaskPolicy(lists: allLists).tasks(in: openTasks)
-            .filter { $0.isDueOnOrBeforeToday || $0.isStarred || env.workbench.isPlanned($0) }.count
-    }
-
-    private func updateDockBadge() {
-        let count = dockBadgeCount
-        NSApp.dockTile.badgeLabel = (env.settings.showsDockBadge && count > 0) ? "\(count)" : nil
     }
 }
 

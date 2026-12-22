@@ -62,12 +62,14 @@ final class NXAsk {
 
     /// The tasks the model may read: every open one, and those done in the
     /// last four weeks, with their lists, days, deadlines and flags.
-    static func askable(_ library: NextLibrary, now: Date = .now) -> [AskableTask] {
+    static func askable(_ library: NextLibrary, now: Date = .now, slots: [PlannedBlock] = []) -> [AskableTask] {
         let cutoff = now.addingTimeInterval(-28 * 86_400)
+        let scheduled = slots.scheduledOccurrenceIDs
         return library.tasks.filter { !$0.isCompleted || ($0.completedAt ?? .distantPast) > cutoff }.map { task in
             AskableTask(title: task.displayTitle, list: library.list(task.listID)?.displayTitle ?? "Inbox",
                         when: task.dueDate, includesTime: task.includesTime, deadline: task.deadline,
-                        isEvening: task.isEvening, isSomeday: task.isSomeday, isFlagged: task.isFlagged,
+                        isEvening: task.isEvening, inSomeday: task.belongsInSomeday(hasSlot: scheduled.contains(task.occurrenceID)),
+                        isFlagged: task.isFlagged,
                         completedAt: task.isCompleted ? task.completedAt : nil, note: task.note)
         }
     }

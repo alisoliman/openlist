@@ -98,6 +98,7 @@ struct NXListPageControls: View {
     @Environment(AppEnvironment.self) private var env
     let list: TaskList
     var addsTasks = false
+    var showsInboxShortcuts = false
 
     var body: some View {
         // A compact header has its own row for these controls. With
@@ -113,6 +114,7 @@ struct NXListPageControls: View {
                 .accessibilityLabel("New task")
                 .accessibilityHint("Opens a new task row where you are. Command-N, or Space.")
             }
+            if showsInboxShortcuts { NXInboxShortcutsButton() }
             if roomy {
                 Button { NXListShare.share(list, store: env.store) } label: {
                     Image(systemName: "square.and.arrow.up").font(.system(size: NXGlyph.row, weight: .medium))

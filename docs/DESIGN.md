@@ -35,8 +35,8 @@ an error, so it's never red. **Deadline** is the day it's due, shown as red word
 ("Due Mon"). It's the only red in a row.
 
 **Tonight** is the evening of a planned day and has its own section at the end of
-Today. **Someday** means no day on purpose. It clears the planned day, and
-setting a day clears Someday.
+Today. **Someday** shows unscheduled tasks. Choosing **Someday** in the date
+picker clears the planned day and tells Inbox you set the task aside on purpose.
 
 ### Source
 

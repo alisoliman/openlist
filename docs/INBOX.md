@@ -6,7 +6,7 @@ Open **Inbox** in the sidebar or dock, or press ⌘3. Giving a task a date, repe
 
 ## File on Mac
 
-Use ↑ and ↓ to move through captures, oldest first. Each shows its age and, when available, where it came from. The open card suggests a list and sometimes a day. Press ⇧Return to edit its note.
+Click the keyboard button beside **+** for Inbox shortcuts, even when the queue is empty. Use ↑ and ↓ to move through captures, oldest first. Each shows its age and, when available, where it came from. The open card suggests a list and sometimes a day. Press ⇧Return to edit its note.
 
 | Key | Action |
 | --- | --- |

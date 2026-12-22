@@ -40,7 +40,7 @@ enum PhoneTab: String, CaseIterable, Identifiable, Hashable, Codable {
         switch self {
         case .today: "circle.lefthalf.filled"
         case .inbox: "tray"
-        case .upcoming: "calendar.badge.clock"
+        case .upcoming: "arrow.forward.circle"
         case .lists: "list.bullet"
         case .calendar: "calendar"
         }

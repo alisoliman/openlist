@@ -47,7 +47,7 @@ enum OpenlistMCPTool: String, CaseIterable {
             "note": note,
             "due_date": MCPField.text("When the task is planned: YYYY-MM-DD in the Mac's time zone, or RFC 3339 timestamp with a time zone. Null clears it and the reminder. A past one isn't late; use deadline for that.", max: 40, nullable: true),
             "deadline": MCPField.text("YYYY-MM-DD the task must be done by, apart from when it's planned. Null clears it.", max: 10, nullable: true),
-            "someday": MCPField.boolean("True plans the task for Someday, with no day (not with due_date or tonight). False takes it off Someday."),
+            "someday": MCPField.boolean("True explicitly sets the task aside without a day and cannot be combined with due_date or tonight. False clears this choice. Unscheduled tasks still appear in the Someday view."),
             "tonight": MCPField.boolean("True plans the task for the evening of its due_date, or of today when it has none. False keeps the day but not the evening."),
             "flagged": MCPField.boolean("Whether the task is flagged. Openlist has one flag and no priority levels."),
             "reminder_at": MCPField.text("RFC 3339 timestamp with a time zone, or null to clear.", max: 40, nullable: true),
@@ -84,7 +84,7 @@ enum OpenlistMCPTool: String, CaseIterable {
                 "list_id": listID,
                 "query": MCPField.text("Case-insensitive title or task-note search.", max: 1_000),
                 "status": MCPField.choice(["open", "completed", "all"], "Completion filter. Default open."),
-                "view": MCPField.choice(["all", "today", "overdue", "starred", "flagged", "someday"], "Default all. Today is the app's Today: open tasks planned for today or an earlier day (not Someday) or picked for today, and completed-today tasks when status includes completed. Overdue is past its deadline, or planned for an earlier day when it has none. Starred is the same as flagged."),
+                "view": MCPField.choice(["all", "today", "overdue", "starred", "flagged", "someday"], "Default all. Today includes open tasks planned for today or earlier and completed-today tasks when status includes completed. Overdue is past its deadline, or planned for an earlier day when it has none. Starred is the same as flagged. Someday includes tasks without a planned day or calendar slot, even if they have a deadline."),
                 "include_archived": MCPField.boolean("Include tasks in archived lists. Default false."),
                 "label_id": MCPField.uuid("Filter by an existing label ID."),
             ]) { _, new in new }

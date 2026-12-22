@@ -565,10 +565,7 @@ struct UpcomingEmpty: View {
                 action("Clear filters") { filters.clear() }
                     .accessibilityIdentifier("upcoming.empty.clear")
             } else if plan.period == .someday {
-                Text("Choose Someday in a task’s date picker to keep it here.")
-                    .font(PlanStyle.control)
-                    .foregroundStyle(PlanStyle.secondary)
-                action("Add a Someday task", perform: addTask)
+                action("Add a task", perform: addTask)
                     .accessibilityIdentifier("upcoming.empty.add")
             } else {
                 action(plan.period == .week ? "Next week" : "Next month") { filters.browse(plan.filters.offset + 1) }
@@ -600,7 +597,7 @@ struct UpcomingEmpty: View {
         switch plan.period {
         case .week: return "No open tasks this week"
         case .month: return "No open tasks this month"
-        case .someday: return "Nothing saved for later"
+        case .someday: return "Nothing left unscheduled"
         }
     }
 }

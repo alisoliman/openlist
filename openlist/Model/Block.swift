@@ -180,6 +180,12 @@ extension Block {
         }
     }
 
+    /// The Someday view includes every unscheduled task. The explicit
+    /// choice overrides an old day pick, while a calendar slot still counts.
+    func belongsInSomeday(hasSlot: Bool = false) -> Bool {
+        dueDate == nil && (isSomeday || selectedForDay == nil) && !hasSlot
+    }
+
     /// Tonight: the evening of its day. Setting it on a task with no day
     /// plans it for this evening.
     var isEvening: Bool {

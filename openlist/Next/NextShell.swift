@@ -424,8 +424,7 @@ struct NXPageScroll<Content: View>: View {
     let rowIDs: [UUID]
     /// Distance from the top of the page to its first line.
     let topMargin: CGFloat
-    /// Room below the last row. Pages with their own inset (Inbox's
-    /// filing legend, for example) leave this at zero.
+    /// Room below the last row, clear of the page hints and selection bar.
     let footerRoom: CGFloat
     /// The pointer rests on a part of the page that scrolls on its own, so
     /// the page holds still unless it's already scrolling: the part's own
