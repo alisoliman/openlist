@@ -92,7 +92,7 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
                 timer.tolerance = 10
                 minuteTimer = timer
             }
-            if !hadItem && item != nil || dockChanged { refreshProgress(animated: false) }
+            if (!hadItem && item != nil) || dockChanged { refreshProgress(animated: false) }
         }
     }
 
@@ -174,7 +174,9 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             NSApp.dockTile.display()
         }
         guard item != nil else { return }
-        guard abs(fraction - targetFraction) > 0.0001 || item?.button?.image == nil else { return }
+        // Reinstalling the item can interrupt a tween. Always settle the
+        // new image, even when the target itself hasn't changed.
+        guard !animated || abs(fraction - targetFraction) > 0.0001 else { return }
         targetFraction = fraction
         tween?.invalidate()
         tween = nil
