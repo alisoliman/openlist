@@ -176,6 +176,8 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--candidate", help="Prebuild a reviewed local commit SHA before merge")
     mode.add_argument("--check", action="store_true", help="Verify current main and IPA only")
+    mode.add_argument("--ipa-path", action="store_true",
+                      help="Like --check, but print only the validated IPA path for altool")
     args = parser.parse_args()
     if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", args.version) or not re.fullmatch(r"[1-9][0-9]*", args.build):
         parser.error("Expected a release version and positive build number")
@@ -185,7 +187,8 @@ def main():
     commit = git("rev-parse", args.candidate + "^{commit}") if args.candidate else latest_main()
     tree = git("rev-parse", commit + "^{tree}")
     folder = STORE / f"ios-{args.version}-build{args.build}-{tree}"
-    if args.check and not folder.is_dir():
+    check_only = args.check or args.ipa_path
+    if check_only and not folder.is_dir():
         parser.error("No validated IPA for current main. Run preparation first.")
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / ".lock").open("a") as lock:
@@ -193,8 +196,11 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise SystemExit(f"Another process is preparing {folder}")
-        ipa, sha = prepare(folder, dict(version=args.version, build=args.build, tree=tree), commit, args.check,
+        ipa, sha = prepare(folder, dict(version=args.version, build=args.build, tree=tree), commit, check_only,
                            xcode_export=args.xcode_export)
+    if args.ipa_path:
+        print(ipa)
+        return
     if args.candidate:
         print("Candidate only. Run --check against main after merge.")
     elif not args.check and git("rev-parse", latest_main() + "^{tree}") != tree:

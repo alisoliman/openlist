@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Validate a focused UI test on Linux or list failing selectors from xcresulttool."""
+"""Select iOS UI tests, prepare their build scheme and report failing selectors."""
 import json
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +28,21 @@ def device_part(selector):
     return 4 if listed('PART4') else 1
 
 
+def write_ui_scheme(path):
+    # build-for-testing still compiles every testable with -only-testing.
+    # Keep the shared scheme's build dependencies and test environment intact.
+    scheme = ET.parse(ROOT / 'openlist.xcodeproj/xcshareddata/xcschemes/OpenlistiOS.xcscheme')
+    testables = scheme.find('TestAction/Testables')
+    unit = testables.find('TestableReference/BuildableReference[@BlueprintName="OpenlistiOSTests"]/..')
+    ui = testables.find('TestableReference/BuildableReference[@BlueprintName="OpenlistiOSUITests"]')
+    if unit is None or ui is None:
+        raise SystemExit('Expected both iOS test bundles in the shared OpenlistiOS scheme')
+    testables.remove(unit)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('xb') as output:
+        scheme.write(output, encoding='utf-8', xml_declaration=True)
+
+
 def failed_ui_tests(results):
     def failed(node):
         if node.get('nodeType') == 'Test Case' and node.get('result') == 'Failed':
@@ -41,7 +57,9 @@ def failed_ui_tests(results):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[1] == '--failed':
+    if len(sys.argv) == 3 and sys.argv[1] == '--ui-scheme':
+        write_ui_scheme(Path(sys.argv[2]))
+    elif len(sys.argv) == 3 and sys.argv[1] == '--failed':
         for test in failed_ui_tests(json.loads(Path(sys.argv[2]).read_text())):
             print(f'Rerun this UI test with workflow_dispatch input ios_test={test}')
     elif len(sys.argv) == 2:

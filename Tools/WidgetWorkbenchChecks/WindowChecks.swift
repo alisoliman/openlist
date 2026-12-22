@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+@testable import OpenlistWorkbench
 
 // The window's own navigation and focus, through the app's Workbench: the
 // focus moving on to the row beside one that leaves, the details staying

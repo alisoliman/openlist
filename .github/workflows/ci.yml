@@ -3,6 +3,7 @@ name: CI
 # merge. Record the actual checkout so main can verify its parents and tree.
 run-name: >-
   ${{ github.event_name == 'pull_request' && format('PR #{0} · {1}', github.event.number, github.sha)
+      || github.event_name == 'push' && format('main · {0}', github.event.before)
       || (inputs.ios_test && format('Diagnose {0}', inputs.ios_test)) || format('CI · {0}', github.ref_name) }}
 on:
   push:
@@ -33,7 +34,9 @@ jobs:
     # that compile iOS files, a test change only its iOS part, and check only
     # the suites that name a changed file. Manual diagnostics run separately.
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # On an early merge, allow up to 15 minutes for the matching PR to
+    # finish instead of immediately queuing a second set of Mac jobs.
+    timeout-minutes: 20
     outputs:
       check: ${{ steps.scope.outputs.check }}
       suites: ${{ steps.scope.outputs.suites }}
@@ -46,7 +49,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Test pipeline helpers
-        run: python3 -B -m unittest discover -s Tools/PipelineTests
+        run: |
+          python3 -B -m unittest discover -s Tools/PipelineTests
+          ./Tools/run-signing-checks.sh
       - id: scope
         run: |
           if [[ -n "$IOS_TEST" ]]; then
@@ -92,17 +97,21 @@ jobs:
         with:
           path: ~/Library/Caches/org.swift.swiftpm
           key: swiftpm-${{ hashFiles('Package.resolved', 'openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+      - name: Regression checks and verified Mac build
+        if: needs.scope.outputs.release == 'true'
+        run: |
+          # shellcheck disable=SC2086 # one suite name per word
+          ./Tools/check.sh --build 0.1.0 "$GITHUB_RUN_NUMBER" $SUITES
+        env:
+          SUITES: ${{ needs.scope.outputs.suites }}
       - name: Regression checks
-        # The suites the scope chose; every suite when it chose none.
+        if: needs.scope.outputs.release != 'true'
         run: |
           # shellcheck disable=SC2086 # one suite name per word
           ./Tools/check.sh $SUITES
         env:
           SUITES: ${{ needs.scope.outputs.suites }}
           OPENLIST_CHECK_JOBS: '2'
-      - name: Build and verify Apple Silicon app and widget
-        if: needs.scope.outputs.release == 'true'
-        run: ./Tools/build-release.sh 0.1.0 "$GITHUB_RUN_NUMBER"
       - name: Build log
         if: always() && needs.scope.outputs.release == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

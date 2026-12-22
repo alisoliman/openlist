@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftData
+@testable import OpenlistWorkbench
 
 // The Mac's Inbox, ⌘K and Quick capture, through the app's own
 // Workbench: filing a capture as suggested or into another list, snoozing
