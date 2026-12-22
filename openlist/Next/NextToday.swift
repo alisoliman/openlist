@@ -466,12 +466,12 @@ private struct NXTodayInboxRow: View {
     let count: Int
 
     var body: some View {
-        if count > 0 {
+        if let summary = NextInboxScreen.countText(count) {
             Button { env.workbench.go(.inbox) } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "tray").font(.system(size: NXGlyph.row))
                         .foregroundStyle(NX.textSecondary)
-                    Text(NextInboxScreen.countText(count))
+                    Text(summary)
                         .font(.system(size: NXType.subhead))
                         .foregroundStyle(NX.ink)
                         .monospacedDigit()
@@ -488,7 +488,7 @@ private struct NXTodayInboxRow: View {
             }
             .buttonStyle(NXPressable(.dim))
             .help("File what's in the Inbox (G then I)")
-            .accessibilityLabel("Inbox, \(NextInboxScreen.countText(count))")
+            .accessibilityLabel("Inbox, \(summary)")
             .accessibilityHint("Opens the Inbox")
             .padding(.top, 16)
         }
