@@ -502,7 +502,7 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.list")
         let passports = app.buttons["Renew passports"]
         XCTAssertTrue(passports.waitForExistence(timeout: 5))
-        passports.press(forDuration: 1.2, thenDragTo: sidebar("today", in: app))
+        drag(passports, onto: sidebar("today", in: app))
         let today = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "“Renew passports” planned for today")).firstMatch
         XCTAssertTrue(today.waitForExistence(timeout: 8), "Dropped on Today, it's planned for today")
@@ -516,7 +516,7 @@ final class IPadShellUITests: XCTestCase {
         // Today's, far enough up that the held row lifts out of its menu,
         // and clear of the page's foot, where a drag scrolls the page.
         let day = app.descendants(matching: .any).matching(identifier: "calendar.day.0").firstMatch
-        ryokan.press(forDuration: 1.2, thenDragTo: day)
+        drag(ryokan, onto: day)
         let dated = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "“Book the ryokan” planned for today")).firstMatch
         XCTAssertTrue(dated.waitForExistence(timeout: 8), "Dropped on a day, it's dated that day")
@@ -561,11 +561,7 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         let home = listShortcut("Home", in: app)
         XCTAssertTrue(home.wait(for: \.isHittable, toEqual: true, timeout: 5))
-        // Held short of the row's menu, carried slowly and held over Home a
-        // moment, so the drag lifts, rather than the swipe's pan, and lands.
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
-            .press(forDuration: 0.65, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
-                   withVelocity: .slow, thenHoldForDuration: 0.4)
+        drag(row, onto: home)
         // It's Home's now, not only said to be.
         home.tap()
         app.waitForScreen("screen.list")
@@ -783,6 +779,15 @@ final class IPadShellUITests: XCTestCase {
 
     private func requireIPad() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "The sidebar is an iPad layout")
+    }
+
+    /// Holds `row` until its menu opens, carries it out slowly and keeps it over
+    /// `target`. On a busy machine the row lifts late, and a finger that lets go on
+    /// arrival drops it where it was picked up.
+    private func drag(_ row: XCUIElement, onto target: XCUIElement) {
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+            .press(forDuration: 1.2, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
+                   withVelocity: .slow, thenHoldForDuration: 2)
     }
 
     private func sidebar(_ item: String, in app: XCUIApplication) -> XCUIElement {
