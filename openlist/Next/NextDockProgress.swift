@@ -24,7 +24,8 @@ final class NXDockProgress: NSView {
         func color(_ x: Double, _ y: Double) -> NSColor? {
             pixels.colorAt(x: Int(x * Double(pixels.pixelsWide)), y: Int(y * Double(pixels.pixelsHigh)))
         }
-        guard let top = color(0.35, 0.3), let bottom = color(0.65, 0.7),
+        // Sample outside the ring and clear of the Dev icon's label.
+        guard let top = color(0.28, 0.32), let bottom = color(0.72, 0.68),
               let ink = color(0.58, 0.5), let gradient = NSGradient(starting: top, ending: bottom) else { return }
 
         // The Mac mask insets the icon artwork by 10% on each edge.
