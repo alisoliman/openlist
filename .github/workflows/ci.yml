@@ -146,7 +146,30 @@ jobs:
         with:
           path: ~/Library/Caches/org.swift.swiftpm
           key: swiftpm-${{ hashFiles('Package.resolved', 'openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+      # Image 20261216.0451 runs out of memory once a simulator boots, and the tests
+      # time out: https://github.com/actions/runner-images/issues/15553. On that image
+      # one job builds the app and its tests instead. Any later image runs them again.
+      # A single requested test always runs.
+      - name: Check the machine can run a simulator
+        id: machine
+        if: ${{ !inputs.ios_test }}
+        run: |
+          echo "Image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+          if [[ "${ImageVersion:-}" == 20261216.0451* ]]; then
+            echo "simulator=no" >> "$GITHUB_OUTPUT"
+            echo "::warning title=iPhone and iPad tests did not run::GitHub's current machine image can't run a simulator (actions/runner-images#15553). Run ./Tools/run-ios-checks.sh on a Mac instead."
+          fi
+      - name: iOS build only
+        if: steps.machine.outputs.simulator == 'no' && strategy.job-index == 0
+        run: |
+          mkdir -p build/ios
+          xcodebuild -project openlist.xcodeproj -scheme OpenlistiOS -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios/DerivedData \
+            -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
+            "ARCHS=$(uname -m)" CODE_SIGNING_ALLOWED=NO ICLOUD_CONTAINER_ENVIRONMENT= \
+            build-for-testing > build/ios/build.log 2>&1 || { tail -100 build/ios/build.log; exit 1; }
       - name: iOS build, unit and UI tests
+        if: steps.machine.outputs.simulator != 'no'
         run: ./Tools/run-ios-checks.sh
         env:
           OPENLIST_IOS_PART: ${{ matrix.part == 4 && 'ipad' || format('{0}/3', matrix.part) }}

@@ -782,10 +782,11 @@ final class IPadShellUITests: XCTestCase {
     }
 
     /// Holds `row` until its menu opens, carries it out slowly and keeps it over
-    /// `target`. On a busy machine the row lifts late, and a finger that lets go on
-    /// arrival drops it where it was picked up.
+    /// `target`. Held right of its middle, the row opens its menu on that side, clear
+    /// of the sidebar. On a busy machine the row lifts late, and a finger that lets go
+    /// on arrival drops it where it was picked up.
     private func drag(_ row: XCUIElement, onto target: XCUIElement) {
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5))
             .press(forDuration: 1.2, thenDragTo: target.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)),
                    withVelocity: .slow, thenHoldForDuration: 2)
     }
