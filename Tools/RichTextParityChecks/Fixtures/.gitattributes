@@ -1,0 +1,2 @@
+# RTF control words can end with both a delimiter and a literal text space.
+*.rtf whitespace=-blank-at-eol

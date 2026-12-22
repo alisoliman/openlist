@@ -1,0 +1,37 @@
+# Xcode
+build/
+DerivedData/
+.build/
+.swiftpm/
+*.xcuserstate
+xcuserdata/
+*.moved-aside
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# macOS
+.DS_Store
+
+# Release artifacts and private signing material
+dist/
+*.p12
+*.p8
+*.mobileprovision
+*.provisionprofile
+.env
+.env.*
+
+# Local verification and Playwright captures
+output/
+
+# Python
+__pycache__/
+*.pyc
+
+# Local AI tools and their settings
+.agents/
+.claude/
+.mcp.json
+skills-lock.json

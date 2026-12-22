@@ -1,0 +1,27 @@
+name: Suggest an idea
+description: Something Openlist could do, or do better.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Describe the moment it would help, not only the feature. Use invented tasks, as issues are public.
+      placeholder: When I plan my week on Sunday, I want to…
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you manage today?
+      description: In Openlist, another app, or on paper.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What could Openlist do?
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you like to build it?
+      options:
+        - label: I'd like to help with this

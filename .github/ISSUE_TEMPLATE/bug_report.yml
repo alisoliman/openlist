@@ -1,0 +1,50 @@
+name: Report a bug
+description: Something in Openlist doesn't work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time. Issues are public, so please remove personal tasks, names and links from anything you paste.
+        For a security problem, [report it privately](https://github.com/alisoliman/openlist/security/advisories/new) instead.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where did it happen?
+      multiple: true
+      options:
+        - Mac
+        - iPhone
+        - iPad
+        - Widgets
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions
+      description: Openlist's version is in Openlist › About Openlist on the Mac, and at the bottom of Settings on iPhone and iPad.
+      placeholder: Openlist 0.18.0, macOS 27.2, MacBook Air (M3)
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Today
+        2. Press N and type "Call the plumber fri 10am"
+        3. Press Return
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: A screenshot or recording helps. Say if iCloud sync, a connected calendar or an AI client is involved.

@@ -1,0 +1,119 @@
+//
+//  OLTypography.swift
+//  OpenlistiOS
+//
+
+import SwiftUI
+/// Native text roles that follow Dynamic Type and the system weight settings.
+enum OLFont {
+    /// 15/20 semibold: "Wednesday 23 September", "6 to triage".
+    static let eyebrow = Font.subheadline.weight(.semibold)
+    /// 17/22 medium: a back link, Cancel, Done (`.tlink`).
+    static let link = Font.body.weight(.medium)
+    static let linkStrong = Font.body.weight(.semibold)
+    /// 15/20 semibold: "Flagged", "Schedule" (`.gh`).
+    static let groupHeader = Font.subheadline.weight(.semibold)
+    /// 16/22: a row's title (`.tt`).
+    static let rowTitle = Font.callout
+    /// 17/22 bold: a list card's name.
+    static let rowTitleStrong = Font.body.weight(.semibold)
+    /// 13/18: `.lbl`, `.sub`, `.ts`.
+    static let meta = Font.footnote
+    /// 13/18 tabular: a row's trailing value (`.tr`), a time, "10:00–11:30".
+    /// Times, timers, hours and counts are SF with tabular digits, never a
+    /// monospaced face, which is for code alone (`mono`).
+    static let trailing = Font.footnote.monospacedDigit()
+    /// 11/14 bold, tracked and upper-cased: "TRIAGE" (`.caps`).
+    static let caps = Font.caption2.weight(.bold)
+    /// 15/20 medium: a chip.
+    static let chip = Font.subheadline.weight(.medium)
+    /// 13 medium: a small chip.
+    static let chipSmall = Font.footnote.weight(.medium)
+    /// 16/20 semibold: a button.
+    static let button = Font.callout.weight(.semibold)
+    /// 17 semibold: Start working.
+    static let buttonLarge = Font.body.weight(.semibold)
+    /// 15 semibold: the capture sheet's Add, a tray's Undo.
+    static let buttonSmall = Font.subheadline.weight(.semibold)
+    /// A segment's label: bold when it's the one picked, so the choice reads
+    /// in its words as well as its fill; medium otherwise.
+    static func segment(picked: Bool) -> Font { Font.footnote.weight(picked ? .bold : .medium) }
+    /// Code uses the document editor's 14-point face at the default text size.
+    static let mono = Font.footnote.scaled(by: NXEditor.codePointSize / 13).monospaced()
+    /// 11/14 tabular: the timeline's hours, "07:00", in SF.
+    static let hour = Font.caption2.monospacedDigit()
+    /// 20/28: the capture field.
+    static let captureInput = Font.title3
+    /// 15/21: a note, a tray message.
+    static let note = Font.subheadline
+    /// 12/16 semibold: a timeline block.
+    static let timelineBlock = Font.caption.weight(.semibold)
+    /// 11/14 semibold: a week strip's weekday.
+    static let weekday = Font.caption2.weight(.semibold)
+    /// 17/22 semibold: a week strip's date.
+    static let weekDate = Font.body.weight(.semibold)
+
+    // MARK: Figures (hierarchy through scale)
+    //
+    // Numbers that are the screen's subject are SF, medium and tabular,
+    // at a size that dwarfs everything around them; their unit and label
+    // whisper beside and under them (`unit`, `meta` in `muted`). Draw a hero
+    // with `OLHeroMetric` or `.olHeroFont()`, which scale it with Dynamic Type.
+
+    /// The hero's size at the default text size: 60 pt, for the
+    /// one number a dashboard is about.
+    static let heroSize: CGFloat = 60
+    /// As far as Dynamic Type grows a hero: 96 pt. Already larger than any
+    /// text style, it needs less growth to stay legible, and a bigger figure
+    /// would push the screen's other content off it.
+    static let heroMaxSize: CGFloat = 96
+
+    /// A hero figure at `size` (a `@ScaledMetric` of `heroSize`, capped at
+    /// `heroMaxSize` by the caller): medium, tabular.
+    static func hero(size: CGFloat = heroSize) -> Font {
+        .system(size: size, weight: .medium, design: .default).monospacedDigit()
+    }
+
+    /// 34 medium, tabular: a stat card's figure, as Activity's streak
+    /// and count. The large title's text style, so it follows Dynamic Type
+    /// by itself.
+    static let stat = Font.system(.largeTitle, weight: .medium).monospacedDigit()
+
+    /// 22 medium, tabular: a figure inside a small card or a row.
+    static let statSmall = Font.system(.title2, weight: .medium).monospacedDigit()
+
+    /// A figure's unit or label in small capitals ("min", "done today"),
+    /// 13/18 semibold, set in `muted` beside or under its figure.
+    static let unit = Font.footnote.weight(.semibold).smallCaps()
+
+    /// The tracking `.caps` asks for: 0.08 em of 11 pt.
+    static let capsTracking: CGFloat = 0.88
+
+}
+
+extension View {
+    /// `.caps`: 11/14 bold, 0.08 em tracking, upper-cased.
+    func olCaps() -> some View {
+        font(OLFont.caps).tracking(OLFont.capsTracking).textCase(.uppercase)
+    }
+
+    /// The hero figure's font: `OLFont.heroSize` scaled with Dynamic Type
+    /// from the large title, up to `maxSize`.
+    func olHeroFont(size: CGFloat = OLFont.heroSize, maxSize: CGFloat = OLFont.heroMaxSize) -> some View {
+        modifier(OLHeroFont(size: size, maxSize: maxSize))
+    }
+}
+
+private struct OLHeroFont: ViewModifier {
+    let maxSize: CGFloat
+    @ScaledMetric private var size: CGFloat
+
+    init(size: CGFloat, maxSize: CGFloat) {
+        self.maxSize = maxSize
+        _size = ScaledMetric(wrappedValue: size, relativeTo: .largeTitle)
+    }
+
+    func body(content: Content) -> some View {
+        content.font(OLFont.hero(size: min(size, maxSize)))
+    }
+}

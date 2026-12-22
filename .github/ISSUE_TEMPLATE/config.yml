@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Read the guides
+    url: https://github.com/alisoliman/openlist/blob/main/docs/README.md
+    about: How each part of Openlist works.
+  - name: Report a security problem
+    url: https://github.com/alisoliman/openlist/security/advisories/new
+    about: Please report these privately.

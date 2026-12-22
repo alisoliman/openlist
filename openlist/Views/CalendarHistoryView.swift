@@ -1,0 +1,128 @@
+import SwiftData
+import SwiftUI
+
+/// A task's work history, from its details' Planning menu: its work sessions and each
+/// time it was completed.
+struct CalendarHistoryView: View {
+    let taskID: UUID
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: [SortDescriptor(\WorkSession.startedAt, order: .reverse)]) private var allSessions: [WorkSession]
+    @Query(sort: [SortDescriptor(\CompletionRecord.completedAt, order: .reverse)]) private var allCompletions: [CompletionRecord]
+    @State private var tab = 0
+
+    private var sessions: [WorkSession] { allSessions.filter { $0.taskID == taskID } }
+    private var completions: [CompletionRecord] { allCompletions.filter { $0.taskID == taskID } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .center) {
+                NXPanelTitle("Work history")
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+                    .buttonStyle(NXPanelButtonStyle(kind: .primary))
+                    // Esc closes it too, as it does every Next sheet, while
+                    // Done keeps Return.
+                    .background {
+                        Button("Close") { dismiss() }
+                            .keyboardShortcut(.cancelAction)
+                            .opacity(0)
+                            .frame(width: 0, height: 0)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+            }
+            NXSegmented(options: [(0, "Work sessions"), (1, "Completions")], selection: tab) { tab = $0 }
+                .accessibilityRepresentation {
+                    Picker("History", selection: $tab) {
+                        Text("Work sessions").tag(0)
+                        Text("Completions").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+                }
+            if tab == 0 {
+                Text("Only explicitly started work is recorded. Correct a finished session to improve remaining time and future duration suggestions.")
+                    .font(.system(size: NXType.callout)).foregroundStyle(NX.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        if sessions.isEmpty { NXDashedEmpty(text: "No work sessions recorded yet.") }
+                        ForEach(sessions) { session in
+                            CalendarSessionRow(session: session)
+                            hairline
+                        }
+                    }
+                }
+            } else {
+                Text("Every completion is listed on its own, so a repeating task shows each time it was done.")
+                    .font(.system(size: NXType.callout)).foregroundStyle(NX.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        if completions.isEmpty { NXDashedEmpty(text: "No completion history yet.") }
+                        ForEach(completions) { record in
+                            HStack(alignment: .top, spacing: 12) {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: NXType.body))
+                                    .foregroundStyle(NX.green)
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(record.title).font(.system(size: NXType.body, weight: .medium)).foregroundStyle(NX.ink)
+                                    Group {
+                                        Text(NXFormat.moment(record.completedAt))
+                                        if record.wasRecurring {
+                                            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                                Image(systemName: "repeat").font(.system(size: NXType.caption, weight: .medium))
+                                                    .accessibilityHidden(true)
+                                                Text("Repeating task")
+                                            }
+                                        }
+                                    }
+                                    .font(.system(size: NXType.caption)).foregroundStyle(NX.textTertiary)
+                                    if !record.plannedIntervals.isEmpty {
+                                        PlannedIntervalsDisclosure(intervals: record.plannedIntervals)
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                                let recordedSessions = sessions.filter { $0.occurrenceID == record.occurrenceID && $0.endedAt != nil }
+                                let minutes = recordedSessions.reduce(0) { $0 + env.calendar.recordedMinutes(for: $1) }
+                                Text(recordedSessions.isEmpty ? "Time not tracked" : "\(minutes.formatted(.number.precision(.fractionLength(0)))) min worked")
+                                    .font(.system(size: NXType.caption, weight: .medium)).monospacedDigit().foregroundStyle(NX.textTertiary)
+                            }
+                            hairline
+                        }
+                    }
+                }
+            }
+        }
+        .padding(24)
+        .frame(width: 580, height: 560)
+        .presentationBackground(NX.card)
+        .tint(env.workbench.style.controlTint)
+        .environment(\.nextStyle, env.workbench.style)
+    }
+
+    private var hairline: some View {
+        NXHairline(NX.border)
+    }
+}
+
+/// Where a completed occurrence was planned, folded under the quiet chevron
+/// the disclosures use.
+private struct PlannedIntervalsDisclosure: View {
+    let intervals: [CompletionCalendarInterval]
+    @State private var isExpanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            NXDisclosureButton("Originally Planned", isExpanded: $isExpanded)
+            if isExpanded {
+                ForEach(Array(intervals.enumerated()), id: \.offset) { _, interval in
+                    Text("\(NXFormat.moment(interval.start))–\(NXFormat.clock(interval.end))")
+                        .font(.system(size: NXType.caption)).foregroundStyle(NX.textTertiary)
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+}

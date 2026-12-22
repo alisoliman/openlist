@@ -1,0 +1,91 @@
+# Privacy policy
+
+Updated 22 December 2026. This policy covers Openlist for Mac, iPhone and iPad,
+maintained by Ali Soliman.
+
+**In short:** your tasks stay on your devices and in your own iCloud. Openlist has no
+server, no account, no advertising, no analytics and no tracking. The developer can't
+see your library.
+
+## What Openlist stores
+
+Your tasks, lists, notes, labels, attachments, history and work sessions are stored on
+your device, along with your settings. Widgets read a small local copy of your tasks
+and agenda.
+
+- **iCloud:** if sync is available, your library, including Trash and history, syncs
+  through a private database in your Apple Account. Apple runs iCloud under
+  [its own privacy policy](https://www.apple.com/legal/privacy/).
+- **Backups:** on days you use it, the Mac app keeps a copy of your library in its own
+  folder, and keeps the newest 14. You can turn this off in **Settings › Data and sync**.
+  Openlist doesn't encrypt backups.
+- **Spotlight and Siri:** open tasks are indexed on the device so you can search for
+  them. You can turn this off in Settings, which empties the index.
+- **Changes on two devices:** each task records which kind of device last changed its
+  title, day, deadline or note, and when. Until your change has synced, your device keeps
+  a copy of that version, for up to 14 days. If another device's change replaces it
+  first, your version is kept for three days so you can choose. Openlist clears copies
+  past their time when it runs.
+
+Apple may collect crash and diagnostic data, depending on your device's settings.
+Openlist adds no crash reporting of its own.
+
+## Permissions
+
+Openlist asks for a permission when you first use the feature that needs it. You can say
+no, change your mind in your device's settings, and keep using everything else.
+
+| Permission | Why |
+| --- | --- |
+| Microphone | To hear tasks you say and, on the Mac, meetings you choose to record. Speech is turned into text on your device. Openlist doesn't save the audio |
+| Calendars | To show your events and plan around them. Openlist never adds, changes or deletes events |
+| Notifications | For reminders, deadlines and planned work. They can show a task's title on your screen |
+| Browser automation (Mac) | When you open Quick capture over a supported browser, it adds the front page's title and address to the task, so you can find it again. Press **⌥** to leave it out. macOS asks once for each browser |
+| Input Monitoring (Mac) | Only if you turn on **Hold fn to talk**. Openlist watches the fn key and doesn't record other keys |
+
+Text heard by voice capture is kept only as the tasks you add. A recorded meeting's
+transcript is saved with its notes in your library until you delete it. Apple's speech
+models may be downloaded from Apple the first time you use a language.
+
+## AI features
+
+Suggested steps, spoken tasks, answers in Ask Openlist and meeting notes use Apple
+Intelligence on your device. Nothing is sent to an AI service.
+
+On the Mac, you can choose to connect an AI client through Openlist's local server. It's
+off by default. A connected client can read your whole library, including the web
+addresses saved with tasks, and the titles and times of events in calendars you've
+connected. It can change your library only if you allow that. What the client does with
+what it reads, including sending it to its own provider, is covered by that client's
+policy. The tasks it changes are listed on this Mac until you keep or undo them.
+
+## Keeping and deleting
+
+- Deleting a task or list moves it to Trash, where it stays until you erase it.
+- Erasing doesn't remove history that mentions the task's title. On the Mac,
+  **Settings › Data and sync › Clear All Activity History…** clears Activity and each
+  task's history. The calendar's record of finished and timed work keeps titles until you
+  choose **Delete Everything…**.
+- **Delete Everything…**, in the same place, removes your whole library, on your other
+  synced devices too. If iCloud is still downloading, let it finish first. What arrives
+  later isn't removed.
+- Deletions sync, but another device can keep its own copy of a file it showed, and another
+  Mac keeps AI changes waiting for review. Choosing **Delete Everything…** on that Mac, or
+  removing the app from that iPhone or iPad, clears them.
+- Backups are separate, the daily ones on your Mac included. So are files you've exported
+  and the [recovery files](LIBRARY_BACKUP.md#return-to-your-original-library) kept when you
+  restore a backup. Delete them yourself.
+- Removing the app from an iPhone or iPad deletes its data there, but not what's in
+  iCloud. To delete that, use your Apple Account's
+  [iCloud storage settings](https://support.apple.com/en-us/108922).
+
+## Questions
+
+Ask in [GitHub Issues](https://github.com/alisoliman/openlist/issues). Issues are
+public, so leave out personal tasks and files. What you post there is covered by
+[GitHub's privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
+
+To report a security problem, use [the private process](../SECURITY.md). If this policy
+changes, the date at the top changes too, and the
+[file's history](https://github.com/alisoliman/openlist/commits/main/docs/PRIVACY.md)
+shows how.

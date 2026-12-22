@@ -1,0 +1,143 @@
+//
+//  TaskList.swift
+//  openlist
+//
+
+import Foundation
+import SwiftData
+
+/// A list document. A list is not merely a checklist — it is a
+/// rich document that happens to contain tasks, so its content lives in
+/// `Block` rows keyed by `listID`.
+@Model
+final class TaskList {
+    var id: UUID = UUID()
+    var title: String = ""
+    /// Emoji shown in the sidebar and list header.
+    var icon: String = "📋"
+    /// Raw `ListAccent` for the list's tint.
+    var accentRaw: String = ListAccent.graphite.rawValue
+    var summary: String = ""
+
+    /// Inbox is a singleton system list that receives unfiled tasks.
+    var isSystemInbox: Bool = false
+    /// Retained aliases route late-arriving records from another Mac's Inbox.
+    var mergedIntoID: UUID?
+
+    /// Position among all lists.
+    var sortIndex: Double = 0
+    /// Position within its sidebar section.
+    var sidebarIndex: Double = 0
+    /// Section this list is pinned under in the sidebar. `nil` means the list
+    /// is not pinned and is only reachable from the Lists view.
+    var sectionID: UUID?
+    var isPinned: Bool = false
+    var isArchived: Bool = false
+
+    /// Per-list display preferences.
+    var sortingRaw: String = ListSorting.manual.rawValue
+    /// Kept for migration and older app versions. Legacy hidden lists keep
+    /// their override; the historical true default adopts app inheritance.
+    var showsCompleted: Bool = true
+    var completedVisibilityRaw: String?
+    /// The weekly availability inherited by this list's tasks.
+    var availabilityCategoryRaw: String = "work"
+
+    var createdAt: Date = Date.now
+    var updatedAt: Date = Date.now
+    var lastOpenedAt: Date?
+
+    init(
+        title: String = "",
+        icon: String = "📋",
+        accent: ListAccent = .graphite,
+        isSystemInbox: Bool = false
+    ) {
+        self.id = UUID()
+        self.title = title
+        self.icon = icon
+        self.accentRaw = accent.rawValue
+        self.isSystemInbox = isSystemInbox
+        self.completedVisibilityRaw = CompletedVisibility.inherit.rawValue
+        self.createdAt = .now
+        self.updatedAt = .now
+    }
+}
+
+extension TaskList {
+    var isTrashed: Bool { false }
+    enum CompletedVisibility: String, CaseIterable, Identifiable {
+        case inherit, show, hide
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .inherit: "Use app default"
+            case .show: "Show completed"
+            case .hide: "Hide completed"
+            }
+        }
+    }
+
+    var completedVisibility: CompletedVisibility {
+        get {
+            if let raw = completedVisibilityRaw, let value = CompletedVisibility(rawValue: raw) {
+                return value
+            }
+            // Old data cannot distinguish explicitly shown from the historical
+            // true default. Adopt inheritance for true, preserve explicit hide.
+            // Inbox previously always followed the app setting.
+            return isSystemInbox || showsCompleted ? .inherit : .hide
+        }
+        set {
+            completedVisibilityRaw = newValue.rawValue
+            if newValue != .inherit { showsCompleted = newValue == .show }
+        }
+    }
+
+    func showsCompleted(default defaultValue: Bool) -> Bool {
+        switch completedVisibility {
+        case .inherit: defaultValue
+        case .show: true
+        case .hide: false
+        }
+    }
+
+    var accent: ListAccent {
+        get { ListAccent(rawValue: accentRaw) ?? .graphite }
+        set { accentRaw = newValue.rawValue }
+    }
+
+    var sorting: ListSorting {
+        get { ListSorting(rawValue: sortingRaw) ?? .manual }
+        set { sortingRaw = newValue.rawValue }
+    }
+
+    var displayTitle: String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? "Untitled list" : trimmed
+    }
+
+    func touch() { updatedAt = .now }
+}
+
+/// How tasks are ordered in a document's contiguous runs or its task-only queue.
+enum ListSorting: String, Codable, CaseIterable, Sendable {
+    case manual
+    case dueDate
+    case createdAt
+    case alphabetical
+    // The stored value is the older Priority sort's; only the case's name is today's,
+    // which the current BlockTree compiled beside this copy reads.
+    case flaggedFirst = "priority"
+
+    var title: String {
+        switch self {
+        case .manual: "Manual"
+        case .dueDate: "Due date"
+        case .createdAt: "Date created"
+        case .alphabetical: "Alphabetical"
+        case .flaggedFirst: "Flagged first"
+        }
+    }
+
+}

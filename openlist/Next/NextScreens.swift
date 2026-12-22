@@ -1,0 +1,420 @@
+//
+//  NextScreens.swift
+//  openlist
+//
+
+import AppKit
+import SwiftData
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Renders a screen's groups and returns nothing else; screens compose it
+/// under their header.
+struct NXGroupsStack: View {
+    let groups: [NXGroup]
+    var options = NXRowOptions()
+    var topPadding: CGFloat = 6
+
+    var body: some View {
+        // Rows that all come from one list don't each say so.
+        var options = options
+        if options.showList, Set(groups.flatMap(\.rows).compactMap(\.listID)).count <= 1 { options.showList = false }
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(groups) { group in
+                NXGroupView(group: group, options: options)
+            }
+        }
+        .padding(.top, topPadding)
+    }
+
+    /// Row IDs in on-screen order, skipping collapsed groups.
+    @MainActor
+    static func rowIDs(_ groups: [NXGroup], workbench: Workbench) -> [UUID] {
+        groups.flatMap { group -> [UUID] in
+            group.isOpen(in: workbench) ? group.rows.map(\.id) : []
+        }
+    }
+}
+
+// MARK: - Today
+
+struct NextTodayScreen: View {
+    @Environment(\.nextLibrary) private var library
+    /// Every document block, for the order the lists show their tasks in.
+    @Query(filter: #Predicate<Block> { $0.trashID == nil }) private var blocks: [Block]
+
+    var body: some View {
+        // Ordered here, where neither the clock nor the workbench is read, so
+        // they don't walk every outline again.
+        NXTodayView(outline: library.taskRowsInOutlineOrder(blocks: blocks))
+    }
+}
+
+// MARK: - List & label
+
+/// A list: its cover and header, its description and nested lists, then the
+/// list itself as the design's document, then the tasks done at its top
+/// level, which leave the document once settled.
+struct NextListScreen: View {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextLibrary) private var library
+    let list: TaskList
+    /// The Tasks presentation: the same document with only its tasks.
+    var tasksOnly = false
+    /// The document's task rows, which lead the page's J/K order.
+    @State private var documentRowIDs: [UUID] = []
+    @State private var renaming = false
+    /// A list just made is named from an empty field, its placeholder
+    /// standing in for "Untitled list".
+    @State private var naming = false
+    @State private var describing = false
+    /// Icon & Colour, open beneath the list's tile.
+    @State private var appearanceOpen = false
+
+    var body: some View {
+        let workbench = env.workbench
+        let tasks = library.tasks(in: list.id)
+        let groups = Self.completedGroups(tasks, in: list.id, workbench: workbench,
+                                          showsCompleted: list.showsCompleted(default: env.settings.showsCompletedTasks),
+                                          inDocument: Set(documentRowIDs), tasksOnly: tasksOnly)
+        let archivedChildren = library.hierarchy.children(of: list.id).filter { $0.isArchived && $0.trashID == nil }
+        ZStack(alignment: .topTrailing) {
+            NXPageScroll(rowIDs: documentRowIDs + NXGroupsStack.rowIDs(groups, workbench: workbench)) {
+                VStack(alignment: .leading, spacing: 0) {
+                    Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
+                    NXListCover(list: list)
+                    // A nested list's way up, as the details' "Subtask of" leads to the task above.
+                    if let parent = library.hierarchy.parent(of: list.id) {
+                        NXParentListLink(parent: parent)
+                    }
+                    NXListPageHeader(list: list, renaming: $renaming, naming: naming, appearanceOpen: $appearanceOpen)
+                    NXListDescription(list: list, editing: $describing)
+                    // A list just made, named and still empty, gets steps
+                    // suggested from its name on this Mac (PhoneDraft).
+                    let offersSteps = !list.isSystemInbox && !list.title.isEmpty && !renaming
+                        && ((tasks.isEmpty && list.createdAt > .now.addingTimeInterval(-3600)) || workbench.stepOffer.shows(.list(list.id)))
+                    if offersSteps {
+                        NXStepOfferCard(target: .list(list.id), title: list.title) { workbench.addSuggestedStep($0, to: .list(list.id)) }
+                            .frame(maxWidth: 640, alignment: .leading)
+                            .padding(.top, 16)
+                            .padding(.bottom, 8)
+                    }
+                    NXDocumentOutline(list: list, tasksOnly: tasksOnly)
+                        // The steps on offer say what's here, not the empty
+                        // list's words.
+                        .environment(\.nxStepsOffered, offersSteps)
+                        // The Turn into card draws over the Completed group.
+                        .zIndex(1)
+                        .onPreferenceChange(NXDocumentRowsKey.self) { documentRowIDs = $0 }
+                    // The design's 20s clock, so Completed's done-ago chips move on.
+                    TimelineView(.periodic(from: .now, by: 20)) { context in
+                        NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: list.id,
+                                                                            now: context.now))
+                    }
+                    NXOfflineLine()
+                    ForEach(archivedChildren, id: \.id) { NXListArchivedFold(archived: $0) }
+                    NXListChildCards(list: list)
+                }
+                .nxBarePage()
+            }
+            .modifier(NXPageEntrance())
+            .nxNewTaskHints(leading: NXShellMetrics.pageSide, trailing: NXShellMetrics.inset + NXShellMetrics.pageSide,
+                            shows: !list.isEffectivelyArchived)
+        }
+        // List ▸ Icon & Colour… and Add Description, from the menu bar.
+        .onChange(of: workbench.listPageRequest, initial: true) { _, request in
+            guard let request, request.listID == list.id else { return }
+            workbench.listPageRequest = nil
+            switch request {
+            case .appearance: appearanceOpen = true
+            case .describe: describing = true
+            }
+        }
+        .onAppear {
+            env.store.markOpened(list)
+            // A list just made opens ready to be named.
+            if workbench.namingListID == list.id || list.title.isEmpty, !list.isSystemInbox {
+                workbench.namingListID = nil
+                naming = true
+                renaming = true
+            }
+        }
+        .onChange(of: renaming) { _, editing in if !editing { naming = false } }
+    }
+
+    /// The Completed group under a list's document: the tasks done at its top
+    /// level once they've settled. As the design's list branch, done subtasks
+    /// stay struck in place. A done task the document still draws, with a
+    /// task under it still open, isn't listed twice. In the Tasks
+    /// presentation the top level is the tasks', so a done task a heading,
+    /// list item or text line holds, with no task above it, is listed too.
+    @MainActor
+    static func completedGroups(_ tasks: [Block], in listID: UUID, workbench: Workbench, showsCompleted: Bool,
+                                inDocument: Set<UUID> = [], tasksOnly: Bool = false) -> [NXGroup] {
+        let byID = tasksOnly ? Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
+        let done = BlockTree.completedFold(of: tasks, drawn: inDocument, closing: Set(workbench.closing.keys),
+                                           tasksOnly: tasksOnly) { byID[$0] ?? workbench.store.block(id: $0) }
+        guard !done.isEmpty else { return [] }
+        return [NXGroup(id: "ldone", title: "\(done.count) done", icon: "checkmark.circle.fill", color: NX.green, rows: done,
+                        collapsible: true, defaultOpen: showsCompleted, completed: true, listID: listID)]
+    }
+
+    static func groups(open: [Block], done: [Block], showsCompleted: Bool) -> [NXGroup] {
+        var groups = [NXGroup(id: "open", rows: open, showHead: false, emptyText: "No open tasks. Press N to capture one.")]
+        if !done.isEmpty {
+            groups.append(NXGroup(id: "ldone", title: "\(done.count) done", icon: "checkmark.circle.fill", color: NX.green,
+                                  rows: done, collapsible: true, defaultOpen: showsCompleted, completed: true))
+        }
+        return groups
+    }
+}
+
+/// The list's cover above its header, while it has one on show.
+private struct NXListCover: View {
+    @Environment(\.displayScale) private var displayScale
+    let list: TaskList
+    @State private var image: NSImage?
+    /// Counts the cover's bytes arriving for a file already named, as from
+    /// iCloud, so the image is read again.
+    @State private var revision = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            // Always there, so the image loads before there's anything to show.
+            Color.clear.frame(height: 0)
+            if list.coverFilename != nil, list.coverPresentation == .compact, let image {
+                Color.clear
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 140)
+                    .overlay {
+                        Image(nsImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.border))
+                    .padding(.bottom, 22)
+                    .accessibilityElement()
+                    .accessibilityLabel("List cover: \(list.coverMetadata?.displayName ?? list.displayTitle)")
+            }
+        }
+        .task(id: "\(list.coverFilename ?? "")@\(coverPixels)#\(revision)") { await load() }
+        .onChange(of: list.coverData) { _, _ in revision += 1 }
+    }
+
+    /// The longest side the cover is drawn, in pixels: filling the widest the
+    /// page gets, 140pt tall, in the cover's own shape.
+    private var coverPixels: Int {
+        let width = NXPageMeasure.reading
+        guard let metadata = list.coverMetadata, metadata.pixelWidth > 0, metadata.pixelHeight > 0 else {
+            return Int((width * 2 * displayScale).rounded(.up))
+        }
+        let pixelWidth = CGFloat(metadata.pixelWidth), pixelHeight = CGFloat(metadata.pixelHeight)
+        let fill = max(width / pixelWidth, 140 / pixelHeight)
+        return Int((max(pixelWidth, pixelHeight) * fill * displayScale).rounded(.up))
+    }
+
+    /// Decodes the cover at the size it's drawn, off the main thread, as a
+    /// photo of up to 40 megapixels would otherwise hold up opening the list.
+    private func load() async {
+        guard let filename = list.coverFilename else {
+            image = nil
+            return
+        }
+        let pixels = coverPixels
+        if let cached = MediaStore.shared.cachedThumbnail(named: filename, maxPixelSize: pixels) {
+            image = cached
+            return
+        }
+        let data = list.coverData
+        let decoded = await Task.detached(priority: .userInitiated) {
+            MediaStore.shared.thumbnail(named: filename, data: data, maxPixelSize: pixels)
+        }.value
+        guard !Task.isCancelled else { return }
+        image = decoded
+    }
+}
+
+/// The list's description under its header, 13.8, written in
+/// place: a click starts, Return or clicking away commits, Esc cancels.
+private struct NXListDescription: View {
+    @Environment(AppEnvironment.self) private var env
+    let list: TaskList
+    @Binding var editing: Bool
+    @State private var draft = ""
+    @State private var selection: TextSelection?
+    /// The reveal whose description is lit, until it fades.
+    @State private var litRevealID: UUID?
+    @FocusState private var focused: Bool
+
+    private var revealsSummary: Bool { env.navigator.contentReveal?.revealsSummary(for: list.id) == true }
+
+    /// A search hit in the description, once search has stepped aside.
+    private var readyRevealID: UUID? {
+        guard revealsSummary, !env.navigator.isSearchOpen else { return nil }
+        return env.navigator.contentReveal?.id
+    }
+
+    var body: some View {
+        // MacList's summary: 16/1.6, at most 640pt wide.
+        let leading = max(0, NXType.lead * 1.6 - NX.lineHeight(NXType.lead))
+        VStack(alignment: .leading, spacing: 0) {
+            if editing || !list.summary.isEmpty || revealsSummary {
+                Group {
+                    if editing {
+                        TextField("Add a description…", text: $draft, selection: $selection, axis: .vertical)
+                            .textFieldStyle(.plain)
+                            .focused($focused)
+                            .onSubmit(commit)
+                            .onExitCommand { editing = false }
+                            .onAppear {
+                                draft = list.summary
+                                if selection == nil { selection = TextSelection(insertionPoint: draft.endIndex) }
+                                // Once the field is on screen, or the focus can miss it.
+                                DispatchQueue.main.async { focused = true }
+                            }
+                            .onChange(of: focused) { _, now in if !now { commit() } }
+                            .accessibilityLabel("List description")
+                    } else {
+                        Text(list.summary.isEmpty ? "Add a description…" : list.summary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .contentShape(Rectangle())
+                            .onTapGesture { editing = true }
+                            .pointerStyle(.horizontalText)
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityHint("Edits the description")
+                            .accessibilityAction { editing = true }
+                    }
+                }
+                .font(.system(size: NXType.lead))
+                .lineSpacing(leading)
+                .foregroundStyle(list.summary.isEmpty && !editing ? NX.textQuaternary : NX.textStrong)
+                .padding(.vertical, leading / 2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background {
+                    // Where a search hit landed, in the design's fresh tint, as a revealed line has it.
+                    if revealsSummary, litRevealID != nil, litRevealID == env.navigator.contentReveal?.id {
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(NX.highlightFill)
+                            .padding(-5)
+                            .transition(.opacity)
+                    }
+                }
+                .frame(maxWidth: 640, alignment: .leading)
+                .id(ContentReveal.Anchor.listSummary(list.id))
+                .padding(.top, 14)
+            }
+        }
+        .task(id: readyRevealID) {
+            litRevealID = readyRevealID
+            guard readyRevealID != nil else { return }
+            try? await Task.sleep(for: .milliseconds(1200))
+            guard !Task.isCancelled else { return }
+            // The design's row background transition: 700ms ease.
+            withAnimation(NX.ease(700)) { litRevealID = nil }
+        }
+        .task(id: readyRevealID) {
+            guard readyRevealID != nil, let reveal = env.navigator.contentReveal else { return }
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            selection = SearchProjection.range(of: reveal.query, in: list.summary).map { TextSelection(range: $0) }
+            if editing { focused = true } else { editing = true }
+        }
+    }
+
+    private func commit() {
+        guard editing else { return }
+        editing = false
+        let summary = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if summary != list.summary { env.workbench.setListDescription(list.id, to: summary) }
+        selection = nil
+    }
+}
+
+/// The list a nested list sits in, over its header, as the details' "Subtask
+/// of" sits over a subtask's title. A click opens it.
+private struct NXParentListLink: View {
+    @Environment(AppEnvironment.self) private var env
+    let parent: TaskList
+    @State private var hovering = false
+
+    var body: some View {
+        let workbench = env.workbench
+        Button { workbench.go(workbench.route(for: parent)) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: NXType.caption, weight: .medium))
+                    .frame(width: 14, height: 14)
+                Text("In")
+                    .font(.system(size: NXType.caption, weight: .medium))
+                    .fixedSize()
+                Text(parent.displayTitle)
+                    .font(.system(size: NXType.caption, weight: .semibold))
+                    .foregroundStyle(NX.ink)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .foregroundStyle(hovering ? NX.ink : NX.textTertiary)
+            .padding(.top, 5)
+            .padding(.bottom, 5)
+            .padding(.leading, 6)
+            .padding(.trailing, 8)
+            .background(NX.ink(hovering ? 0.07 : 0.04), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(NXPressStyle())
+        // Its hover shows at once, as the design's style-hover.
+        .onHover { hovering = $0 }
+        .accessibilityLabel("In \(parent.displayTitle)")
+        .padding(.bottom, 12)
+    }
+}
+
+struct NextLabelScreen: View {
+    @Environment(\.nextLibrary) private var library
+    /// Every document block, for the order the lists show their tasks in.
+    @Query(filter: #Predicate<Block> { $0.trashID == nil }) private var blocks: [Block]
+    let label: TaskLabel
+
+    var body: some View {
+        // Ordered here, where the workbench isn't read, so it doesn't walk every outline again.
+        NXLabelPage(label: label, tasks: library.tasksInOutlineOrder(blocks: blocks))
+    }
+}
+
+/// A label's tasks, already in outline order, which its open group keeps,
+/// as the design's keeps its tasks' own order.
+private struct NXLabelPage: View {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
+    let label: TaskLabel
+    let tasks: [Block]
+
+    var body: some View {
+        let workbench = env.workbench
+        let mine = tasks.filter { $0.labelIDs.contains(label.id) }
+        let open = mine.filter { !$0.isCompleted || workbench.closing[$0.id] != nil }
+        let done = mine.filter { $0.isCompleted && workbench.closing[$0.id] == nil }.sorted(by: Block.byCompletionDate)
+        let groups = NextListScreen.groups(open: open, done: done, showsCompleted: env.settings.showsCompletedTasks)
+        NXPageScroll(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
+                NXBarePageHeader(title: "#\(label.name)",
+                                 subtitle: "\(open.count) open \(open.count == 1 ? "task" : "tasks") with this label") {
+                    NXNewTaskButton()
+                }
+                // A new task here takes the label, and opens at the top.
+                NXNewTaskSlot(top: 18, card: NXNewTaskCard(ring: 16, gap: 10))
+                // The design's 20s clock, so Completed's done-ago chips move on.
+                TimelineView(.periodic(from: .now, by: 20)) { context in
+                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: context.now))
+                }
+                .padding(.top, 12)
+            }
+            .nxPartsForNewTask(workbench, style: style)
+            .nxBarePage()
+        }
+        .modifier(NXPageEntrance())
+        .nxNewTaskHints(leading: NXShellMetrics.pageSide, trailing: NXShellMetrics.inset + NXShellMetrics.pageSide)
+    }
+}
