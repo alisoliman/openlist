@@ -416,6 +416,7 @@ final class ScreensUITests: XCTestCase {
         let title = app.buttons["triage.title"]
         XCTAssertEqual(position.label, "1 of 6")
         XCTAssertEqual(title.label, "Gift ideas for Mika’s birthday")
+        XCTAssertFalse(app.buttons["triage.trash"].exists)
         XCTAssertTrue(app.staticTexts["triage.source"].label.hasPrefix("From Quick capture"))
         snap(app, "triage")
         app.buttons["triage.snooze"].tap()
@@ -471,7 +472,7 @@ final class ScreensUITests: XCTestCase {
         let title = app.buttons["triage.title"]
         XCTAssertEqual(position.label, "1 of 3")
         XCTAssertEqual(title.label, "Finish The Overstory")
-        XCTAssertFalse(app.buttons["triage.list"].exists, "No date only asks when")
+        XCTAssertFalse(app.buttons["triage.list"].exists, "No date keeps the task in its list")
         XCTAssertFalse(app.buttons["triage.next"].isEnabled, "Nothing to file until it has a day")
         snap(app, "triage-undated")
         // Someday from the date sheet is somewhere to file it too.
@@ -500,6 +501,37 @@ final class ScreensUITests: XCTestCase {
         expect(title, label: "Finish The Overstory")
         app.buttons["triage.close"].tap()
         app.waitForScreen("screen.inbox")
+    }
+
+    /// Trash works without a date, including on the final card. Undo brings
+    /// back just that card and keeps the progress of the earlier decisions.
+    @MainActor
+    func testTrashWhileReviewingUndatedTasks() throws {
+        let app = launch(environment: ["OpenlistOpenRoute": "triage:undated"])
+        app.waitForScreen("screen.triage", timeout: 20)
+        let position = app.descendants(matching: .any)["triage.position"]
+        let title = app.buttons["triage.title"]
+        let trash = app.buttons["triage.trash"]
+        XCTAssertEqual(trash.label, "Move to Trash")
+        XCTAssertFalse(app.buttons["triage.next"].isEnabled)
+        trash.tap()
+        expect(title, label: "Start Piranesi")
+        XCTAssertEqual(position.label, "2 of 3")
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved “Finish The Overstory” to Trash"].waitForExistence(timeout: 5))
+        snap(app, "triage-trashed")
+        app.buttons["triage.snooze"].tap()
+        expect(title, label: "Share the OKR draft with leads")
+        trash.tap()
+        XCTAssertTrue(app.staticTexts["Review complete"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["You went through 3 tasks."].exists)
+        XCTAssertFalse(trash.exists)
+        let undo = try XCTUnwrap(app.buttons.matching(identifier: "tray.action").allElementsBoundByIndex.first(where: \.isHittable))
+        undo.tap()
+        expect(title, label: "Share the OKR draft with leads")
+        XCTAssertEqual(position.label, "3 of 3")
+        app.buttons["triage.close"].tap()
+        app.waitForScreen("screen.inbox")
+        XCTAssertTrue(app.buttons["inbox.reviewUndated"].label.contains("Review 1 undated task"))
     }
 
     /// Finishing a pass by snoozing every capture leaves the Snoozed group.

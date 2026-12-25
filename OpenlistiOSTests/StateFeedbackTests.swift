@@ -143,11 +143,9 @@ struct StateFeedbackTests {
         #expect(actions.haptics.lastPlayed == .error)
     }
 
-    /// Filing's decisions whose save fails aren't made: filing, dating and
-    /// snoozing say so (and Filing springs the card back), and what they
-    /// changed is put back, leaving nothing to save, so the card stays in
-    /// its queue as it was. It's said once, in the tray, with nothing to
-    /// undo or try again; one failure after another too.
+    /// If filing, dating, snoozing or trashing fails to save, the card
+    /// stays in its queue. Each failure shows once in the tray and leaves
+    /// nothing to undo or retry.
     @Test func filingDecisionsWhoseSaveFailsArentMade() throws {
         let failure = SaveFailure()
         let phone = try TestPhone(seeded: true) { context in
@@ -210,6 +208,10 @@ struct StateFeedbackTests {
         try decide("No date snoozed", says: "Couldn’t snooze “Start Piranesi”.") {
             TriageDecider(env: env, mode: .undated).snooze(undated, until: day)
         }
+        try decide("No date trashed", says: "Content could not be moved to Trash.") {
+            TriageDecider(env: env, mode: .undated).trash(undated)
+        }
+        #expect(undated.trashID == nil && store.trashError == nil)
         failure.isOn = false
         #expect(!store.hasUnsavedChanges)
     }

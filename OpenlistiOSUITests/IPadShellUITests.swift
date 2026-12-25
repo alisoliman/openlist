@@ -604,6 +604,30 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.inbox")
     }
 
+    func testCommandDeleteMovesOnlyTheCurrentUndatedCardToTrash() throws {
+        try requireIPad()
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "triage:undated"])
+        app.launch()
+        app.waitForScreen("screen.triage", timeout: 20)
+        XCTAssertTrue(app.buttons["triage.trash"].isHittable)
+        let title = app.buttons["triage.title"]
+        XCTAssertEqual(title.label, "Finish The Overstory")
+        app.buttons["triage.day"].tap()
+        XCTAssertTrue(app.buttons["dateSheet.tomorrow"].waitForExistence(timeout: 5))
+        app.typeKey(.delete, modifierFlags: .command)
+        app.buttons["dateSheet.tomorrow"].tap()
+        XCTAssertTrue(app.screen("dateSheet").waitForNonExistence(timeout: 5))
+        XCTAssertEqual(title.label, "Finish The Overstory", "The picker owns the keyboard")
+        XCTAssertTrue(app.buttons["triage.next"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        app.typeKey(.delete, modifierFlags: .command)
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved “Finish The Overstory” to Trash"].waitForExistence(timeout: 5))
+        XCTAssertTrue(title.wait(for: \.label, toEqual: "Start Piranesi", timeout: 5))
+        XCTAssertEqual(app.descendants(matching: .any)["triage.position"].label, "2 of 3")
+        app.buttons["tray.action"].tap()
+        XCTAssertTrue(title.wait(for: \.label, toEqual: "Finish The Overstory", timeout: 5))
+        XCTAssertFalse(app.buttons["triage.next"].isEnabled, "Trash never applied the draft day")
+    }
+
     /// ⋯ → Select tasks puts the page in selection: the + gives its place
     /// to the select bar, over the main column and not the sidebar, its
     /// foot level with where the + was; Done brings the + back.

@@ -236,7 +236,7 @@ private struct InboxPage: View {
             .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius))
         }
         .buttonStyle(OLRowPressStyle())
-        .accessibilityHint("Choose dates for tasks in your lists.")
+        .accessibilityHint("Choose a day, snooze or move a task to Trash.")
         .accessibilityIdentifier("inbox.reviewUndated")
     }
 
