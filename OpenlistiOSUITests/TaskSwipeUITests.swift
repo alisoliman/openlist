@@ -122,6 +122,9 @@ final class TaskSwipeUITests: XCTestCase {
 
         app.launch()
         app.waitForScreen("screen.settings", timeout: 30)
+        let summary = app.buttons["settings.swipes"].value as? String ?? ""
+        XCTAssertTrue(summary.contains("Swipe right on a task to flag or unflag it"))
+        XCTAssertTrue(summary.contains("Swipe left on a task to move it to Trash"))
         app.openSwipeSettings()
         reveal(app.buttons["settings.swipe.left"], in: app)
         XCTAssertTrue(app.buttons["settings.swipe.right"].label.contains("Flag"), "The choice survives a relaunch")

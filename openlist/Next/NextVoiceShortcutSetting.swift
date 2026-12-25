@@ -9,8 +9,7 @@ struct NXVoiceShortcutSetting: View {
     var body: some View {
         @Bindable var settings = env.settings
         // Voice capture's key cap: on or off, and a new shortcut recorded.
-        NXSettingRow(label: "Voice capture", hint: shortcutHint,
-                     hintColor: registrationFailure != nil ? NX.redText : NX.textSecondary) {
+        NXSettingRow(label: "Voice capture shortcut", hint: shortcutHint, hintColor: NX.redText) {
             Menu {
                 Toggle("On", isOn: $settings.voiceCaptureHotKeyEnabled)
                     .accessibilityIdentifier("settings.voiceShortcutEnabled")
@@ -24,7 +23,7 @@ struct NXVoiceShortcutSetting: View {
             .menuIndicator(.hidden)
             .buttonStyle(NXPressable(.dim))
             .fixedSize()
-            .help("Turn the shortcut on or off, or record a different one")
+            .help("Turn the shortcut on or off, or record a new one.")
             .accessibilityLabel("Voice shortcut")
             .accessibilityValue(isRecording ? "Recording" : settings.voiceCaptureHotKeyEnabled ? settings.voiceCaptureShortcut.display : "Off")
             .accessibilityIdentifier("settings.voiceShortcut")
@@ -34,7 +33,8 @@ struct NXVoiceShortcutSetting: View {
                     .accessibilityHidden(true)
             }
         }
-        .nxHelp(QuickCaptureHotKey.voice.allowsRegistration ? nil : "Global shortcuts stay off in review sessions")
+        .help(QuickCaptureHotKey.voice.allowsRegistration
+              ? "Press once to speak and again to stop." : "Global shortcuts stay off in review sessions.")
         .onChange(of: settings.voiceCaptureHotKeyEnabled) { finishRecording() }
         .onChange(of: settings.voiceCaptureShortcut) {
             if !isRecording { QuickCaptureHotKey.refresh(settings: settings) }
@@ -66,11 +66,10 @@ struct NXVoiceShortcutSetting: View {
     private var shortcutHint: String {
         let key = env.settings.voiceCaptureShortcut.display
         switch registrationFailure {
-        case .taken: return "\(key) is in use by another app. Change it, or free it there and turn this off and on."
-        case .failed: return "\(key) could not be registered. Turn this off and on to retry."
+        case .taken: return "Another app uses \(key). Record a different shortcut."
+        case .failed: return "Couldn’t register \(key). Turn the shortcut off and on to retry."
         case let .invalid(reason): return reason.message
-        // Press to start and again to stop; holding is Hold fn to talk's.
-        case nil: return "Press to speak tasks, and again to stop"
+        case nil: return ""
         }
     }
 
@@ -112,8 +111,7 @@ struct NXVoiceShortcutSetting: View {
 
 /// Hold fn to talk (MacVoice), beside the voice shortcut: off until turned
 /// on, which asks macOS for Input Monitoring, the permission to see a key
-/// held in other apps. Its footnote says why, and when that's denied, the
-/// way to allow it.
+/// held in other apps. Show recovery steps if the permission is denied.
 struct NXFnHoldSetting: View {
     @Environment(AppEnvironment.self) private var env
     private let monitor = FnHoldMonitor.shared
@@ -143,18 +141,18 @@ struct NXFnHoldSetting: View {
     private var hint: String {
         switch env.settings.voiceHoldsFn ? monitor.status : .off {
         case .denied:
-            return "Input Monitoring is off for Openlist, so it can’t tell when fn is held. Allow it in Privacy & Security, then come back."
+            return "Allow Input Monitoring for Openlist in Privacy & Security."
         case .failed:
-            return "Openlist couldn’t watch the fn key. Turn this off and on to try again."
+            return "Can’t detect fn. Turn this off and on to retry."
         case .on, .reviewSession, .off:
-            return "Hold fn in any app to say tasks, and let go to stop."
+            return ""
         }
     }
 
     /// The finer print, under the pointer: what macOS asks, and the globe
     /// key setting that can fight a hold.
-    static let finePrint = "macOS asks to allow Input Monitoring when this is turned on, and Openlist only watches for fn. "
-        + "If Keyboard settings’ “Press 🌐 key to” does something, set it to Do Nothing."
+    static let finePrint = "Hold fn in any app and release to stop. Openlist needs Input Monitoring only to detect fn. "
+        + "If the globe key opens another action, set “Press 🌐 key to” to Do Nothing in Keyboard settings."
 }
 
 struct NXShortcutRecorder: NSViewRepresentable {

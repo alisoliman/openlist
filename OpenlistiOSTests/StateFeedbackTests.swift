@@ -23,6 +23,28 @@ struct StateFeedbackTests {
 
     // MARK: The first import
 
+    @Test func settingsDistinguishAccountAccessFromATransferAndKeepErrorsVisible() {
+        var state = ICloudSyncState()
+        let now = TestClock.mockupNow
+        #expect(SyncWords(state, now: now).short == "Checking…")
+        state.account = .available
+        #expect(SyncWords(state, now: now).short == "On")
+
+        let id = UUID()
+        state.begin(.download, id: id)
+        #expect(SyncWords(state, now: now).short == "Syncing…")
+        state.finish(.download, id: id, at: now, error: nil)
+        let synced = SyncWords(state, now: now)
+        #expect(synced.short == "Synced")
+        #expect(synced.detail.hasPrefix("Last synced"))
+
+        state.finish(.upload, id: UUID(), at: now, error: "Storage full")
+        let failed = SyncWords(state, now: now)
+        #expect(failed.short == "Needs attention")
+        #expect(failed.detail.contains("Storage full"))
+        #expect(failed.detail.contains(synced.detail))
+    }
+
     @Test func theFirstImportIsAwaitedOnlyUntilSomethingComesDown() {
         var state = ICloudSyncState()
         #expect(state.isAwaitingFirstImport, "Checking the account")

@@ -19,7 +19,7 @@ struct SettingsPageScreen: View {
         } content: {
             switch page {
             case .appearance: AppearancePage()
-            case .swipes: TaskSwipeSettingsSection().padding(.top, -6)
+            case .swipes: TaskSwipeSettingsSection()
             case .notifications: NotificationsPage()
             case .badge: BadgePage()
             case .labels: LabelsPage()
@@ -101,6 +101,7 @@ private struct SettingsChoice: View {
                 }
             }
             .padding(.horizontal, 16)
+            .padding(.vertical, 10)
             .frame(minHeight: 48)
             .contentShape(.rect)
             .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
@@ -120,18 +121,16 @@ private struct AppearancePage: View {
 
     var body: some View {
         @Bindable var settings = env.settings
-        VStack(alignment: .leading, spacing: 0) {
-            SettingsCard {
-                ForEach(Array(AppSettings.Appearance.allCases.enumerated()), id: \.element) { index, appearance in
-                    SettingsChoice(title: appearance == .system ? "Auto" : appearance.title, isOn: settings.appearance == appearance,
-                                   first: index == 0, identifier: "settings.appearance.\(appearance.rawValue)") {
-                        withAnimation(style.fading(OLStyle.snappy)) { settings.appearance = appearance }
-                    }
+        SettingsCard {
+            ForEach(Array(AppSettings.Appearance.allCases.enumerated()), id: \.element) { index, appearance in
+                SettingsChoice(title: appearance == .system ? "Auto" : appearance.title, isOn: settings.appearance == appearance,
+                               first: index == 0, identifier: "settings.appearance.\(appearance.rawValue)") {
+                    withAnimation(style.fading(OLStyle.snappy)) { settings.appearance = appearance }
                 }
+                .accessibilityHint(appearance == .system ? "Follows the system appearance." : "")
             }
-            .olHaptic(.selection, trigger: settings.appearance)
-            SettingsNote("Auto follows the iPhone’s appearance, light by day and dark at night if it’s set to.")
         }
+        .olHaptic(.selection, trigger: settings.appearance)
         .padding(.top, 14)
     }
 }
@@ -151,7 +150,7 @@ private struct NotificationsPage: View {
         }.count
         VStack(alignment: .leading, spacing: 0) {
             SettingsCard {
-                SettingsLine("Notifications", symbol: "bell", value: permissionTitle, identifier: "settings.notificationsPermission") {
+                SettingsLine("Alerts", symbol: "bell", value: permissionTitle, identifier: "settings.notificationsPermission") {
                     switch recovery.authorization {
                     case .notDetermined:
                         Task { _ = await NotificationService.shared.requestAuthorization() }
@@ -171,12 +170,12 @@ private struct NotificationsPage: View {
                 .accessibilityHint("Checks and retries future reminders")
             }
             if recovery.authorization == .denied || recovery.authorization == .unavailable, !recovery.isSimulated {
-                SettingsNote("Off in the Settings app, so reminders can’t alert you. Tap Notifications to turn them on.")
+                SettingsNote("Turn on notifications in Settings to get reminders.")
             }
             if recovery.isSimulated || queued > 0 || failed > 0 || recovery.recoveryError != nil
                 || recovery.libraryReadError != nil || recovery.authorizationError != nil {
                 SettingsNote(recovery.authorizationError ?? recovery.libraryReadError ?? recovery.recoveryError
-                    ?? (recovery.isSimulated ? "Review simulation only. No notifications are scheduled."
+                    ?? (recovery.isSimulated ? "No alerts in this preview."
                         : [failed > 0 ? "\(failed) couldn’t be scheduled." : nil,
                            queued > 0 ? "\(queued) waiting for earlier reminders." : nil].compactMap { $0 }.joined(separator: " ")))
             }
@@ -319,17 +318,22 @@ private struct BadgePage: View {
     @Environment(\.olStyle) private var style
 
     var body: some View {
+        let permission = NotificationService.shared.reminders.authorization
         VStack(alignment: .leading, spacing: 0) {
             SettingsCard {
                 ForEach(Array(PhoneBadge.Kind.allCases.enumerated()), id: \.element) { index, option in
-                    SettingsChoice(title: option == .inbox ? "What’s in the Inbox" : option == .today ? "What’s left today" : "None",
+                    SettingsChoice(title: option == .today ? "Remaining today" : option.title,
                                    isOn: kind == option, first: index == 0, identifier: "settings.badge.\(option.rawValue)") {
                         withAnimation(style.fading(OLStyle.snappy)) { kind = option }
                     }
                 }
             }
             .olHaptic(.selection, trigger: kind)
-            SettingsNote("Badges show a number when notifications are allowed. For a progress ring, add the Today widget to your Home Screen.")
+            if kind != .none, permission == .notDetermined || permission == .denied || permission == .unavailable {
+                SettingsNote("Allow notifications to show badges.")
+            } else if kind == .today {
+                SettingsNote("For a progress ring, add the Today widget.")
+            }
         }
         .padding(.top, 14)
     }
@@ -369,11 +373,14 @@ private struct LabelsPage: View {
                         .accessibilityIdentifier("settings.labels.new")
                 }
                 .padding(.horizontal, 16)
+                .padding(.vertical, 10)
                 .frame(minHeight: 48)
                 .overlay(alignment: .top) { if !library.labels.isEmpty { Rectangle().fill(OL.line).frame(height: 1) } }
             }
             .animation(style.fading(OLStyle.snappy), value: library.labels.map(\.id))
-            SettingsNote("Give a task a label from its page. Hold a label here to rename or delete it.")
+            if !library.labels.isEmpty {
+                SettingsNote("Hold a label to rename or delete it.")
+            }
         }
         .padding(.top, 14)
         .alert("Rename label", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
@@ -411,6 +418,7 @@ private struct LabelsPage: View {
                     .accessibilityHidden(true)
             }
             .padding(.horizontal, 16)
+            .padding(.vertical, 10)
             .frame(minHeight: 48)
             .contentShape(.rect)
             .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
@@ -477,7 +485,7 @@ private struct SyncPage: View {
             SettingsCard {
                 HStack(spacing: 12) {
                     SettingsGlyph(symbol: "cloud")
-                    Text("iCloud")
+                    Text("Sync")
                         .font(.callout)
                         .foregroundStyle(OL.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -487,6 +495,7 @@ private struct SyncPage: View {
                         .accessibilityIdentifier("settings.sync.state")
                 }
                 .padding(.horizontal, 16)
+                .padding(.vertical, 10)
                 .frame(minHeight: 48)
                 .accessibilityElement(children: .combine)
                 switch state.account {
@@ -513,7 +522,7 @@ private struct BackupsPage: View {
             SettingsCard {
                 HStack(spacing: 12) {
                     SettingsGlyph(symbol: "icloud")
-                    Text("Kept in iCloud")
+                    Text("iCloud sync")
                         .font(.callout)
                         .foregroundStyle(OL.ink)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -522,12 +531,13 @@ private struct BackupsPage: View {
                         .foregroundStyle(OL.muted)
                 }
                 .padding(.horizontal, 16)
+                .padding(.vertical, 10)
                 .frame(minHeight: 48)
                 .accessibilityElement(children: .combine)
             }
             SettingsNote(synced
-                ? "Your library is kept in iCloud and on each of your devices. Openlist on your Mac also keeps a copy of it each day, the last fourteen."
-                : "With iCloud off, your library is only on this iPhone. Export it as Markdown from Settings to keep a copy.")
+                ? "Openlist on Mac can keep up to 14 daily backups."
+                : "Saved on this device only. Export as Markdown to keep a copy.")
         }
         .padding(.top, 14)
     }

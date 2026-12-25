@@ -10,6 +10,7 @@ import SwiftUI
 
 struct NXAgentSettings: View {
     @Environment(AppEnvironment.self) private var env
+    let title: String
     @State private var format = MCPIntegration.ClientFormat.stdio
     @State private var port = ""
     /// A port typed outside the range, said on its row until it's changed.
@@ -19,13 +20,11 @@ struct NXAgentSettings: View {
     var body: some View {
         let settings = env.settings
         let mcp = env.mcp
-        NXSettingsGroup(title: "AI Agents",
-                        footer: settings.mcpEnabled
-                            ? "Update client configurations after changing the port or token. HTTP clients need custom Authorization headers. Turning MCP off disconnects every agent."
-                            : nil) {
-            NXSettingToggle(label: "Enable MCP server", hint: "Agents on this Mac can read your lists and connected calendars",
+        NXSettingsGroup(title: title, footer: settings.mcpEnabled ? "Update each client if you change the port or token." : nil) {
+            NXSettingToggle(label: "Enable MCP server", hint: "Agents on this Mac can read your tasks, lists and connected calendars.",
                             isOn: Binding(get: { settings.mcpEnabled }, set: { mcp.setEnabled($0) }))
-            NXSettingToggle(label: "Allow changes", hint: "Lets agents edit without asking",
+                .help("Turning off the server disconnects all agents.")
+            NXSettingToggle(label: "Allow changes without asking",
                             isOn: Binding(get: { settings.mcpAllowsWrites }, set: { mcp.setAllowsWrites($0) }))
                 .disabled(!settings.mcpEnabled)
             if case .failed(let error) = mcp.status {
@@ -35,17 +34,14 @@ struct NXAgentSettings: View {
                         Button("Retry") { mcp.restart() }
                     }
                 }
-            } else {
-                NXSettingRow(label: "Status",
-                             hint: settings.mcpEnabled
-                                 ? "Keep Openlist open. Connections stay on this Mac and require a private token."
-                                 : "Agents can connect while the server is on") {
+            } else if settings.mcpEnabled {
+                NXSettingRow(label: "Status", hint: "Keep Openlist open on this Mac.") {
                     NXSettingStatus(text: mcp.statusText)
                 }
             }
 
             if settings.mcpEnabled {
-                NXSettingRow(label: "Endpoint", hint: "Where clients reach Openlist on this Mac") {
+                NXSettingRow(label: "Endpoint") {
                     Text(mcp.url)
                         .font(NX.mono(NXType.caption, weight: .regular))
                         .foregroundStyle(NX.textSecondary)
@@ -55,10 +51,11 @@ struct NXAgentSettings: View {
                         .padding(.horizontal, 9)
                         .background(NX.ink(0.05), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
-                NXSettingMenu(label: "Client configuration", hint: "Merge it into your client’s MCP settings and reconnect",
+                NXSettingMenu(label: "Client", hint: format == .vscode ? "HTTP requires a custom Authorization header." : "",
                               value: format.title,
                               entries: nxChoices(MCPIntegration.ClientFormat.allCases, selection: $format, title: \.title))
-                NXSettingRow(label: "Connection details", hint: "This includes a private token: never share or commit it.") {
+                    .help("Add the configuration to your client’s MCP settings and reconnect.")
+                NXSettingRow(label: "Connection details", hint: "Never share or commit the configuration or token.") {
                     HStack(spacing: 6) {
                         Button("Copy Configuration") {
                             copy("Copied the client configuration") { try mcp.configuration(for: format) }
@@ -69,14 +66,15 @@ struct NXAgentSettings: View {
                     }
                     .disabled(!mcp.isRunning)
                 }
-                NXSettingRow(label: "Port", hint: portError ?? "From 1024 to 65535", hintColor: portError == nil ? NX.textTertiary : NX.redText) {
+                NXSettingRow(label: "Port", hint: portError ?? "", hintColor: NX.redText) {
                     HStack(spacing: 6) {
                         NXSettingField(placeholder: "Port", text: $port, width: 72, monospaced: true, onSubmit: applyPort)
                         Button("Apply", action: applyPort)
                             .disabled(Int(port) == settings.mcpPort)
                     }
                 }
-                NXSettingRow(label: "Access token", hint: "Resetting stops every existing client configuration") {
+                .help("Choose a port from 1024 to 65535.")
+                NXSettingRow(label: "Access token") {
                     Button("Reset Access Token…", role: .destructive) {
                         confirmsTokenReset = true
                     }
@@ -89,7 +87,7 @@ struct NXAgentSettings: View {
         .onChange(of: port) { portError = nil }
         .sheet(isPresented: $confirmsTokenReset) {
             NXConfirmationSheet(title: "Reset the MCP access token?",
-                                message: "Existing client configurations will stop working. Copy a new configuration for every client you still want to allow.",
+                                message: "All clients will lose access. Copy a new configuration for each client you want to reconnect.",
                                 confirm: "Reset Access Token") { mcp.restart(rotatingToken: true) }
         }
     }
