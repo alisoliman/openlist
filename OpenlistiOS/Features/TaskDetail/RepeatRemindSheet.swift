@@ -176,6 +176,7 @@ struct RepeatRemindSheet: View {
                         .frame(width: large ? nil : 36)
                         .frame(minHeight: large ? 44 : 36)
                         .background(isOn ? OL.accent : OL.sunken, in: .capsule)
+                        .contentShape(.hoverEffect, .capsule)
                         .frame(maxWidth: large ? nil : .infinity, minHeight: 44)
                         .contentShape(.rect)
                 }

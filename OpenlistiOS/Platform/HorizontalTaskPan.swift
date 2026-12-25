@@ -13,8 +13,10 @@ struct HorizontalTaskPan: UIGestureRecognizerRepresentable {
     let changed: (UIGestureRecognizer.State, _ translation: CGFloat, _ velocity: CGFloat) -> Void
     /// Off, the row doesn't swipe: a vertical scroll and taps go on as ever.
     var isEnabled = true
+    /// A step's back gesture leaves left swipes to the row's Trash action.
+    var rightOnly = false
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(rightOnly: rightOnly) }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let recognizer = UIPanGestureRecognizer()
@@ -42,9 +44,14 @@ struct HorizontalTaskPan: UIGestureRecognizerRepresentable {
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        let rightOnly: Bool
+
+        init(rightOnly: Bool = false) { self.rightOnly = rightOnly }
+
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
             let velocity = pan.velocity(in: pan.view)
+            if rightOnly && velocity.x <= 0 { return false }
             if let window = pan.view?.window,
                HorizontalTaskPan.startsAtBackEdge(locationX: pan.location(in: window).x - window.bounds.minX,
                                                    translationX: pan.translation(in: window).x, velocityX: velocity.x) {

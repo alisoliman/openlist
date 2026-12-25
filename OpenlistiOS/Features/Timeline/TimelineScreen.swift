@@ -549,6 +549,7 @@ private struct PlanList: View {
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             .contentShape(.rect)
+            .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
         }
         .buttonStyle(OLRowPressStyle())
         .accessibilityLabel("\(task.displayTitle), \(minutes) min")

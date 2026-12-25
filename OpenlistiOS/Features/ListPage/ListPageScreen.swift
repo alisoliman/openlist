@@ -401,7 +401,7 @@ struct ListChildCard: View {
             .padding(.horizontal, 14)
             .frame(minHeight: 52)
             .background(OL.Tint.pill.color, in: .rect(cornerRadius: OLMetrics.noteRadius, style: .continuous))
-            .contentShape(.rect(cornerRadius: OLMetrics.noteRadius, style: .continuous))
+            .contentShape([.interaction, .hoverEffect], .rect(cornerRadius: OLMetrics.noteRadius, style: .continuous))
         }
         .buttonStyle(OLPressStyle())
         .contextMenu { ListMenuItems(list: list) }

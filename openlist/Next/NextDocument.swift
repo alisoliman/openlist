@@ -320,6 +320,8 @@ private struct NXLineContext {
     let tasksOnly: Bool
     /// The open card's lines (MacList), and where each sits in it.
     var roles: [UUID: NXListRowRole] = [:]
+
+    func highlights(_ id: UUID) -> Bool { lightsReveal && reveal?.blockID == id }
 }
 
 /// Decoded line content, kept until its block changes, so a render doesn't
@@ -383,12 +385,15 @@ private struct NXDocumentRow: View {
         let fresh = workbench.fresh.contains(row.id)
         let revealed = context.reveal?.blockID == row.id
         let role = context.roles[row.id] ?? .plain
+        let spacing = lineSpacing
+        let caretTop = block.isTask ? (NXListRowMetrics.row - 16) / 2
+            : spacing.top + (NXEditor.lineHeight(for: block.kind) - 16) / 2 + (block.kind == .code ? 6 : 0)
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if block.isTask {
                     NXDocumentTask(row: row, context: context, role: role)
                 } else {
-                    NXDocumentBlock(row: row, context: context)
+                    NXDocumentBlock(row: row, context: context, spacing: spacing)
                         // In the open card, under its steps' edge.
                         .padding(.leading, role.inCard ? NXListRowMetrics.shift(.step(level: 1, last: false)) : 0)
                         .padding(.trailing, role.inCard ? NXListRowMetrics.cardSide : 0)
@@ -396,14 +401,6 @@ private struct NXDocumentRow: View {
                 }
             }
             .anchorPreference(key: NXListCardKey.self, value: .bounds) { role.inCard ? [$0] : [] }
-            .background {
-                // Where a search hit or link landed, in the design's fresh tint.
-                if revealed, context.lightsReveal {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(NX.highlightFill)
-                        .transition(.opacity)
-                }
-            }
             // A note found on a line that isn't a task, which has no details.
             if revealed, context.reveal?.field == .note, !block.isTask, !block.note.isEmpty {
                 ContentRevealNote(text: block.note, query: context.reveal?.query ?? "", requestID: context.readyRevealID)
@@ -414,20 +411,23 @@ private struct NXDocumentRow: View {
         }
         .overlay(alignment: .topLeading) {
             if hasCaret, role == .plain {
+                // When the open task shifts into its outline, keep the chevron off the border.
+                let outlined = block.isTask && env.navigator.openTaskID == row.id
+                    && context.focus.blockID != row.id && !workbench.selection.contains(row.id)
                 NXDocumentCaret(open: !block.isCollapsed, title: block.displayTitle, keyed: block.isTask) {
                     // The line being written is left first, as the design's input blurs.
                     // The lines show or hide at once; only the chevron turns.
                     NXDocumentEditing.end()
                     context.editor.actions(for: row).onToggleCollapse()
                 }
-                .offset(x: CGFloat(row.depth) * 26 - 10, y: caretTop)
+                .offset(x: CGFloat(row.depth) * 26 + (outlined ? NXListRowMetrics.openInset : 0) - 16, y: caretTop)
             }
         }
         .overlay(alignment: .topLeading) {
             // In the margin, left of the caret's place.
             if role == .plain {
                 NXLineGrip(row: row, context: context, lineHovered: hovering)
-                    .offset(x: CGFloat(row.depth) * 26 - 28, y: caretTop)
+                    .offset(x: CGFloat(row.depth) * 26 - 34, y: caretTop)
             }
         }
         .onHover { inside in
@@ -459,16 +459,14 @@ private struct NXDocumentRow: View {
         return BlockTree.sectionLevel(of: block.kind) != nil && context.sections[row.id]?.isEmpty == false
     }
 
-    /// The chevron and grip centred on the line's first line of text.
-    private var caretTop: CGFloat {
-        // A task's chevron centred on its 40pt row.
-        guard !block.isTask else { return (NXListRowMetrics.row - 16) / 2 }
-        let top = NXDocumentBlock.padding(for: block.kind, first: context.drawnIDs.first == row.id).top
-        switch block.kind {
-        case .heading1: return top + 3
-        case .heading2: return top + 2
-        default: return top + 1
-        }
+    /// The grip and caret follow the text, including the extra gap after a task.
+    private var lineSpacing: (top: CGFloat, bottom: CGFloat) {
+        let spacing = NXDocumentBlock.padding(for: block.kind, first: context.drawnIDs.first == row.id)
+        // Text straight after a task at the list's own level is the list's,
+        // not that task's note, so it stands a section's gap apart from it.
+        guard block.kind == .paragraph, row.depth == 0, let index = context.drawnIDs.firstIndex(of: row.id), index > 0,
+              env.store.block(id: context.drawnIDs[index - 1])?.isTask == true else { return spacing }
+        return (max(spacing.top, 18), spacing.bottom)
     }
 
     private func morph() {
@@ -620,7 +618,8 @@ private struct NXDocumentTask: View {
                 ?? context.contents.usedWidth(of: task, store: env.store, width: titleWidth)
         // The design's 20s clock, so a day's words turn with the time.
         TimelineView(.periodic(from: .now, by: 20)) { clock in
-            NXListTaskRow(task: task, depth: row.depth, role: role, editing: editing, now: clock.now, onClick: {
+            NXListTaskRow(task: task, depth: row.depth, role: role, editing: editing,
+                          revealed: context.highlights(id), now: clock.now, onClick: {
                 // Clicking beside the text leaves any line being written, as a click away does.
                 NXDocumentEditing.end()
                 workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift)
@@ -719,14 +718,16 @@ private struct NXDocumentBlock: View {
     @Environment(AppEnvironment.self) private var env
     let row: BlockRow
     let context: NXLineContext
+    let spacing: (top: CGFloat, bottom: CGFloat)
 
     private var block: Block { row.block }
 
     var body: some View {
         let editing = context.focus.blockID == row.id
         let heading = BlockTree.sectionLevel(of: block.kind) != nil
+        let inset = min(spacing.top, spacing.bottom)
+        let fill = context.highlights(row.id) ? NX.highlightFill : editing && !heading ? NX.ink(0.035) : .clear
         HStack(alignment: .top, spacing: 0) {
-            if row.depth > 0 { Color.clear.frame(width: CGFloat(row.depth) * 26, height: 1) }
             gutter
             content(editing: editing)
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -736,13 +737,14 @@ private struct NXDocumentBlock: View {
                     .padding(.leading, 6)
             }
         }
-        .padding(.top, padding.top)
-        .padding(.bottom, padding.bottom)
+        .padding(.vertical, inset)
         .padding(.horizontal, 10)
-        // The design's editing fill, which a heading goes without.
-        .background(editing && !heading ? NX.ink(0.035) : .clear,
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .background(fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .animation(NX.ease(180), value: editing)
+        // Section gaps and indentation stay outside the edit or search highlight.
+        .padding(.top, spacing.top - inset)
+        .padding(.bottom, spacing.bottom - inset)
+        .padding(.leading, CGFloat(row.depth) * 26)
         .zIndex(editing ? 4 : 0)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -755,15 +757,6 @@ private struct NXDocumentBlock: View {
             context.editor.edit(row.id)
         }
         .contextMenu { NXLineMenu(id: row.id, kind: block.kind, editor: context.editor) }
-    }
-
-    private var padding: (top: CGFloat, bottom: CGFloat) {
-        let spacing = Self.padding(for: block.kind, first: context.drawnIDs.first == row.id)
-        // Text straight after a task at the list's own level is the list's,
-        // not that task's note, so it stands a section's gap apart from it.
-        guard block.kind == .paragraph, row.depth == 0, let index = context.drawnIDs.firstIndex(of: row.id), index > 0,
-              env.store.block(id: context.drawnIDs[index - 1])?.isTask == true else { return spacing }
-        return (max(spacing.top, 18), spacing.bottom)
     }
 
     /// A heading sits closer to what it titles than to what came before it,

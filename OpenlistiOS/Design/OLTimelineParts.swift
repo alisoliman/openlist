@@ -396,7 +396,8 @@ struct OLDayAgenda: View {
         .padding(.vertical, 12)
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-        .background(item.kind == .working ? OL.accentSoft : .clear)
+        .background(item.kind == .working ? OL.accentSoft : .clear, in: OLTaskRowMetrics.cardHighlightShape)
+        .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
         .contentShape(.rect)
         switch item.kind {
         case .event:

@@ -253,6 +253,7 @@ struct VoiceCaptureScreen: View {
                 .padding(.horizontal, 10)
                 .frame(minHeight: 26)
                 .background(OL.sunken, in: Capsule(style: .continuous))
+                .contentShape(.hoverEffect, Capsule(style: .continuous))
                 .padding(.vertical, 9)
                 .contentShape(.rect)
             }
@@ -322,7 +323,7 @@ struct VoiceCaptureScreen: View {
                 .font(.system(size: small ? 11 : 14, weight: .medium))
                 .foregroundStyle(OL.muted)
                 .frame(width: small ? 28 : 32, height: small ? 28 : 32)
-                .contentShape(.circle)
+                .contentShape([.interaction, .hoverEffect], .circle)
         }
         .buttonStyle(OLPressStyle())
         .accessibilityLabel(label)
@@ -388,6 +389,7 @@ struct VoiceCaptureScreen: View {
                 .padding(.horizontal, 14)
                 .frame(minHeight: 36)
                 .background(OL.sunken, in: Capsule(style: .continuous))
+                .contentShape(.hoverEffect, Capsule(style: .continuous))
                 .padding(.vertical, 4)
                 .contentShape(Capsule(style: .continuous))
         }
@@ -410,7 +412,7 @@ struct VoiceCaptureScreen: View {
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 56, height: 56)
                     .background(OL.sunken, in: .circle)
-                    .contentShape(.circle)
+                    .contentShape([.interaction, .hoverEffect], .circle)
             }
             .buttonStyle(OLPressStyle())
             // Listening again can't help without a microphone, the leave to
@@ -429,7 +431,7 @@ struct VoiceCaptureScreen: View {
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .background(OL.accent, in: Capsule(style: .continuous))
                     .shadow(color: OL.Pair.ink.color.opacity(0.18), radius: 12, y: 10)
-                    .contentShape(Capsule(style: .continuous))
+                    .contentShape([.interaction, .hoverEffect], Capsule(style: .continuous))
             }
             .buttonStyle(OLPressStyle())
             // Once Add has gone, it's gone: the page is on its way out.

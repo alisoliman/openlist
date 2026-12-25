@@ -403,6 +403,7 @@ struct OLTimelineBlock: View {
             if let rule = look.rule { Rectangle().fill(rule).frame(width: 3) }
         }
         .clipShape(shape)
+        .contentShape(.hoverEffect, shape)
         .overlay(alignment: .topLeading) { checkTarget }
     }
 

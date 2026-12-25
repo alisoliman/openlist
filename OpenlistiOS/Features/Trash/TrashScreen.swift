@@ -154,6 +154,7 @@ struct TrashScreen: View {
                     .foregroundStyle(OL.ink)
                     .frame(width: 40, height: 40)
                     .background(OL.Tint.wellStrong.color, in: .circle)
+                    .contentShape(.hoverEffect, .circle)
                     .frame(width: 44, height: 44)
                     .contentShape(.circle)
             }

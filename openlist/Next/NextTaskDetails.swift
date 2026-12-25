@@ -88,6 +88,25 @@ extension NX {
 }
 
 extension Workbench {
+    /// A step can be opened from any ancestor's card, including a grandparent's.
+    func inspectStep(_ id: UUID, from source: UUID) {
+        let trail = navigator.openTaskID == source ? navigator.stepOrigins : []
+        inspect(id)
+        navigator.stepOrigins = trail + [source]
+    }
+
+    func backFromStep(_ id: UUID) {
+        guard inspectedTaskID == id, let step = store.block(id: id), let listID = step.listID,
+              step.parentID != nil else { return }
+        let ancestors = BlockTree.ancestors(of: step, in: store.blocks(inList: listID)).filter(\.isTask)
+        // A step moved or restored since it opened follows its current branch.
+        let trail = navigator.stepOrigins.filter { origin in ancestors.contains { $0.id == origin } }
+        guard let target = trail.last ?? ancestors.first?.id else { return }
+        NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
+        inspect(target)
+        navigator.stepOrigins = Array(trail.dropLast())
+    }
+
     /// The details' Open in new window, and Task ▸ Open in New Window
     /// (⇧⌘↩): the task in a window of its own, what was being typed in it
     /// saved first, and the card beside the page closed, its room the page's.
@@ -104,6 +123,8 @@ extension Workbench {
 /// its right, and 24pt clear of the page's rows, which end 52pt before their
 /// own edge.
 enum NXDetailsMetrics {
+    /// Space inside the row highlight, beyond the aligned checkbox and deadline.
+    static let stepInset: CGFloat = 9
     static let content: CGFloat = 460
     static let side: CGFloat = 24
     static let width: CGFloat = content + side * 2 + 2
@@ -179,6 +200,7 @@ struct NXTaskDetails: View {
     @State private var title = SyncedTextDraft()
     @State private var note = SyncedTextDraft()
     @State private var clicks = NXTaskDetailsClicks()
+    @State private var revealedStep: UUID?
     @State private var fields: NXTaskFields
     /// The field being written, as its text view reports it.
     @State private var focus: NXTaskText.Role?
@@ -229,7 +251,7 @@ struct NXTaskDetails: View {
                             .id(ContentReveal.Anchor.taskNote(task.id))
                             // Its `/` menu draws over what's under it.
                             .zIndex(1)
-                        NXDetailsSteps(task: task, place: place)
+                        NXDetailsSteps(task: task, place: place, revealedStep: $revealedStep)
                         NXDetailsFiles(task: task)
                         Spacer(minLength: 0)
                         NXDetailsHistory(task: task)
@@ -237,9 +259,13 @@ struct NXTaskDetails: View {
                     .padding(.top, 20)
                     .padding(.bottom, 20)
                     .frame(maxWidth: .infinity, minHeight: viewport, alignment: .topLeading)
+                    // Keep the step highlights inside the scroll view's clip, with the text aligned to the header.
+                    .padding(.horizontal, NXDetailsMetrics.stepInset)
                 }
+                .swipeActionsContainer()
                 .scrollIndicators(.automatic)
                 .scrollClipDisabled(false)
+                .padding(.horizontal, -NXDetailsMetrics.stepInset)
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { viewport = $0 }
                 .task(id: readyRevealID) {
                     // A match brings its field into view.
@@ -275,6 +301,8 @@ struct NXTaskDetails: View {
             if place == .card {
                 let workbench = env.workbench
                 clicks.onKeys = { inside in if workbench.detailsHaveKeys != inside { workbench.detailsHaveKeys = inside } }
+                clicks.onSwipeBack = { [id = task.id] in workbench.backFromStep(id) }
+                clicks.canSwipeBack = { revealedStep == nil && picker == nil && !showsCalendarHistory }
             }
             takeNoteRequest()
             adoptRequestedPicker()
@@ -631,7 +659,29 @@ private struct NXCrumbButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - Clicks
+// MARK: - Pointer input
+
+/// One deliberate two-finger right swipe. Ignore momentum and any gesture that
+/// started as a vertical scroll or a left swipe to reveal a row action.
+struct NXStepBackSwipe {
+    private var travel: CGSize?
+
+    mutating func update(phase: NSEvent.Phase, dx: CGFloat, dy: CGFloat) -> Bool {
+        if phase.contains(.began) { travel = .zero }
+        guard var delta = travel else { return false }
+        delta.width += dx
+        delta.height += dy
+        if phase.contains(.cancelled) || delta.width < -5 || abs(delta.height) > max(6, delta.width * 0.6) {
+            travel = nil
+        } else if phase.contains(.ended) {
+            travel = nil
+            return delta.width >= 70
+        } else {
+            travel = delta
+        }
+        return false
+    }
+}
 
 /// Ends the title's or note's editing when the mouse goes down off the field,
 /// as a browser blurs an input on a click elsewhere. AppKit leaves a text field
@@ -653,11 +703,14 @@ final class NXTaskDetailsClicks {
     private var covered: () -> Bool = { false }
     /// Told when a click lands on the card, or off it.
     var onKeys: ((Bool) -> Void)?
+    var onSwipeBack: (() -> Void)?
+    var canSwipeBack: () -> Bool = { false }
+    private var swipe = NXStepBackSwipe()
 
     func install(covered: @escaping () -> Bool) {
         self.covered = covered
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .scrollWheel]) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
             return event
         }
@@ -666,6 +719,9 @@ final class NXTaskDetailsClicks {
     func uninstall() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        onSwipeBack = nil
+        canSwipeBack = { false }
+        covered = { false }
     }
 
     fileprivate func mark(_ view: NSView, as role: NXTaskDetailsMark.Role) {
@@ -680,6 +736,18 @@ final class NXTaskDetailsClicks {
     /// the edit be. One in the box around a field puts the caret there;
     /// anywhere else it ends the edit.
     private func handle(_ event: NSEvent) {
+        if event.type == .scrollWheel {
+            guard let panel, let window = panel.window, event.window === window, window.isKeyWindow,
+                  event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty, !event.phase.isEmpty,
+                  Self.shownFrame(of: panel).contains(event.locationInWindow), !covered(), canSwipeBack() else {
+                swipe = NXStepBackSwipe()
+                return
+            }
+            if swipe.update(phase: event.phase, dx: event.scrollingDeltaX, dy: event.scrollingDeltaY) {
+                onSwipeBack?()
+            }
+            return
+        }
         guard let window = panel?.window, event.window === window, !covered() else { return }
         let point = event.locationInWindow
         if let panel { onKeys?(panel.convert(panel.bounds, to: nil).contains(point)) }

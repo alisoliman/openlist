@@ -233,6 +233,7 @@ private struct InboxPage: View {
             .padding(OLMetrics.cardPadding)
             .background(OL.Tint.well.color, in: .rect(cornerRadius: OLMetrics.cardRadius))
             .contentShape(.rect)
+            .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius))
         }
         .buttonStyle(OLRowPressStyle())
         .accessibilityHint("Choose dates for tasks in your lists.")

@@ -558,6 +558,7 @@ struct FindListRow: View {
             .padding(.vertical, 8)
             .frame(minHeight: OLMetrics.rowHeight + 6)
             .contentShape(.rect)
+            .contentShape(.hoverEffect, OLTaskRowMetrics.highlightShape.inset(by: inCard ? 4 : 0))
         }
         .buttonStyle(OLRowPressStyle())
         .overlay(alignment: .top) {

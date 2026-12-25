@@ -103,6 +103,7 @@ private struct SettingsChoice: View {
             .padding(.horizontal, 16)
             .frame(minHeight: 48)
             .contentShape(.rect)
+            .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
             .overlay(alignment: .top) { if !first { Rectangle().fill(OL.line).frame(height: 1) } }
         }
         .buttonStyle(OLRowPressStyle())
@@ -412,6 +413,7 @@ private struct LabelsPage: View {
             .padding(.horizontal, 16)
             .frame(minHeight: 48)
             .contentShape(.rect)
+            .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
             .overlay(alignment: .top) { if !first { Rectangle().fill(OL.line).frame(height: 1) } }
         }
         .buttonStyle(OLRowPressStyle())

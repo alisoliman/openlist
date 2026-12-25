@@ -1194,6 +1194,50 @@ check(crumb(demoStep) == (lantern.id, demo.id) && crumb(deeper) == (lantern.id, 
 check(crumb(ring) == (other.id, nil) && crumb(loose) == (nil, nil) && release.id != lantern.id,
       "a later section's task names its own heading, and one before any heading none")
 
+// The back gesture is a single two-finger scroll sequence, never a vertical scroll,
+// a left swipe to reveal Trash, or a cancelled drag.
+var backSwipe = NXStepBackSwipe()
+check(!backSwipe.update(phase: .began, dx: 4, dy: 1) && !backSwipe.update(phase: .changed, dx: 78, dy: -2)
+      && backSwipe.update(phase: .ended, dx: 0, dy: 0) && !backSwipe.update(phase: .ended, dx: 0, dy: 0),
+      "a deliberate right swipe goes back only once, on release")
+for (dx, dy) in [(-90.0, 0.0), (1.0, 15.0)] {
+    check(!backSwipe.update(phase: .began, dx: dx, dy: dy) && !backSwipe.update(phase: .ended, dx: 180, dy: 0),
+          "turning a left or vertical scroll to the right does not open a parent")
+}
+check(!backSwipe.update(phase: .began, dx: 80, dy: 0) && !backSwipe.update(phase: .cancelled, dx: 0, dy: 0),
+      "a cancelled swipe stays put")
+workbench.inspect(demo.id)
+workbench.inspectStep(deeper.id, from: demo.id)
+workbench.backFromStep(deeper.id)
+check(workbench.inspectedTaskID == demo.id, "opening a nested step directly returns to its source")
+workbench.inspectStep(demoStep.id, from: demo.id)
+workbench.inspectStep(deeper.id, from: demoStep.id)
+workbench.backFromStep(deeper.id)
+check(workbench.inspectedTaskID == demoStep.id, "a step opened from its parent returns there first")
+workbench.backFromStep(demoStep.id)
+check(workbench.inspectedTaskID == demo.id, "a second swipe returns to the original task")
+
+// Swipe to Trash on the task's steps, including completed and nested ones.
+let siblingStep = store.insertChild(kind: .task, text: "Publish", of: demo, at: .last)
+deeper.isCompleted = true
+store.save()
+workbench.navigator.openTask(demo.id)
+workbench.trashStep(deeper.id, under: ring.id)
+check(!workbench.flying.contains(deeper.id), "a stale swipe cannot remove a step from a different task")
+workbench.trashStep(deeper.id, under: demo.id)
+workbench.flushClosings()
+check(deeper.trashID == deeper.id && demoStep.trashID == nil, "a completed nested step can go on its own")
+workbench.undoLast()
+check(deeper.trashID == nil && deeper.parentID == demoStep.id && deeper.isCompleted, "Undo keeps its parent and checkmark")
+workbench.trashStep(demoStep.id, under: demo.id)
+workbench.flushClosings()
+check(demoStep.trashID == demoStep.id && deeper.trashID == demoStep.id && siblingStep.trashID == nil
+      && workbench.navigator.openTaskID == demo.id, "removing a step takes its branch and leaves the parent open")
+workbench.undoLast()
+check(NXDetailsSteps.steps(of: demo.id, in: store.blocks(inList: crumbList.id)).map(\.id)
+      == [demoStep.id, deeper.id, siblingStep.id], "one Undo returns the branch in order")
+workbench.navigator.closeTask()
+
 // One Undo for the app: the workbench owns it, every window given it, and
 // what's shown over them, undo from it, and closing a window loses nothing.
 let fresh = Workbench(store: store, navigator: Navigator(defaults: nil), settings: AppSettings(defaults: defaults),

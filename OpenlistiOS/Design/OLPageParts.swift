@@ -292,10 +292,11 @@ struct OLUpNext: View {
                         .lineSpacing(2)
                         .multilineTextAlignment(.leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLRowPressStyle())
+            .olTaskRowButton()
+            .olTaskHighlight(false)
             .accessibilityElement(children: .combine)
             .accessibilityHint("Opens the task")
             Button(action: play) {
@@ -405,7 +406,8 @@ struct OLQuietFold<Content: View>: View {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLPressStyle())
+            .olTaskRowButton()
+            .olTaskHighlight(false)
             .accessibilityLabel(count.map { "\(title), \($0)" } ?? title)
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
@@ -691,6 +693,7 @@ struct OLChipLink: View {
             .padding(.horizontal, 14)
             .frame(minHeight: 36)
             .background(OL.sunken, in: .capsule)
+            .contentShape(.hoverEffect, .capsule)
             .padding(.vertical, 4)
             .contentShape(.rect)
         }

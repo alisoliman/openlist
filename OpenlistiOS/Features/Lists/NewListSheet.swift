@@ -134,6 +134,7 @@ struct NewListSheet: View {
                 .foregroundStyle(enabled ? OL.onAccent : OL.lineStrong)
                 .frame(width: 40, height: 40)
                 .background(enabled ? OL.accent : OL.sunken, in: .circle)
+                .contentShape(.hoverEffect, .circle)
                 .padding(2)
                 .contentShape(.circle)
         }
@@ -162,6 +163,7 @@ struct NewListSheet: View {
                                     .matchedGeometryEffect(id: "picked", in: picks)
                             }
                         }
+                        .contentShape(.hoverEffect, .circle)
                         .frame(maxWidth: .infinity, minHeight: 44)
                         .contentShape(.rect)
                 }

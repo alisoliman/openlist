@@ -339,6 +339,7 @@ struct CaptureScreen: View {
                     .foregroundStyle(OL.ink)
                     .frame(width: 40, height: 40)
                     .background(OL.sunken, in: .circle)
+                    .contentShape(.hoverEffect, .circle)
                     .padding(2)
                     .contentShape(.circle)
             }
@@ -355,6 +356,7 @@ struct CaptureScreen: View {
                     .foregroundStyle(canAdd ? OL.onAccent : OL.lineStrong)
                     .frame(width: 40, height: 40)
                     .background(canAdd ? OL.accent : OL.sunken, in: .circle)
+                    .contentShape(.hoverEffect, .circle)
                     .padding(2)
                     .contentShape(.circle)
             }
@@ -382,6 +384,7 @@ struct CaptureScreen: View {
                 .font(.system(size: 18, weight: .regular))
                 .foregroundStyle(on ? OL.ink : OL.icon)
                 .frame(width: 40, height: 40)
+                .contentShape(.hoverEffect, .circle)
                 .padding(2)
                 .contentShape(.circle)
         }
@@ -447,6 +450,7 @@ struct CaptureScreen: View {
                     .foregroundStyle(OL.muted)
                     .frame(width: 44, height: 44)
                     .contentShape(.rect)
+                    .contentShape(.hoverEffect, .circle)
             }
             .buttonStyle(OLPressStyle())
             .padding(.leading, 12)
@@ -916,6 +920,7 @@ struct CaptureScreen: View {
                 Capsule(style: .continuous)
                     .fill(first ? (hex.map { OLColorPair.color($0).opacity(0.12) } ?? OL.sunken) : OL.sunken)
             }
+            .contentShape(.hoverEffect, Capsule(style: .continuous))
             .padding(.vertical, 5)
             .contentShape(Capsule(style: .continuous))
         }

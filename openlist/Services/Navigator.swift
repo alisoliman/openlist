@@ -247,8 +247,15 @@ final class Navigator {
 
     /// The task the details card shows, if any.
     var openTaskID: UUID? {
-        didSet { if openTaskID != oldValue { defaults?.set(openTaskID?.uuidString, forKey: Self.openTaskKey) } }
+        didSet {
+            if openTaskID != oldValue {
+                stepOrigins = []
+                defaults?.set(openTaskID?.uuidString, forKey: Self.openTaskKey)
+            }
+        }
     }
+    /// Only the details pages visited by clicking steps, separate from the sidebar's history.
+    var stepOrigins: [UUID] = []
 
     /// Blocks selected in the current document: the line being written, or
     /// the line a reveal lands on. The document's menu commands act on them.
