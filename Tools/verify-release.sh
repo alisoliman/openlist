@@ -1,8 +1,9 @@
 #!/bin/bash
 set -euo pipefail
-APP=${1:?Usage: verify-release.sh APP VERSION BUILD_NUMBER}
+APP=${1:?Usage: verify-release.sh APP VERSION BUILD_NUMBER [unoptimised]}
 VERSION=${2:?Missing version}
 BUILD_NUMBER=${3:?Missing build number}
+OPTIMISED=${4:-optimised}
 HELPER="$APP/Contents/MacOS/openlist-mcp"
 fail_helper() {
     echo "Invalid release MCP helper: $1" >&2
@@ -57,7 +58,8 @@ for bundle in "$APP" "$APP/Contents/PlugIns/OpenlistWidget.appex"; do
     [[ "$architectures" == arm64 ]] || \
         fail_bundle "$bundle: architecture must be 'arm64' (found '$architectures')"
     for binary in "$bundle/Contents/MacOS/"*; do
-        if LC_ALL=C grep -qa '/Users/' "$binary"; then
+        # Without the optimiser, code that hands a closure to Objective-C names its source file.
+        if [[ "$OPTIMISED" != unoptimised ]] && LC_ALL=C grep -qa '/Users/' "$binary"; then
             fail_bundle "$binary: names a home folder of the Mac it was built on; strip its debug map"
         fi
     done

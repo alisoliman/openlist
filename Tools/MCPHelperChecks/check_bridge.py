@@ -513,8 +513,8 @@ class PackagingChecks(unittest.TestCase):
             shells.append(path_bash)
         return shells
 
-    def verify(self, shell=None, extra_env=None):
-        command = [str(ROOT / "Tools/verify-release.sh"), str(self.app), "1.2.3", "7"]
+    def verify(self, shell=None, extra_env=None, options=()):
+        command = [str(ROOT / "Tools/verify-release.sh"), str(self.app), "1.2.3", "7", *options]
         env = environment("invalid-help-must-ignore-this")
         if shell:
             command.insert(0, shell)
@@ -561,6 +561,14 @@ class PackagingChecks(unittest.TestCase):
                 path.write_bytes(plistlib.dumps(info))
                 for shell in self.verifier_shells():
                     self.assert_invalid_bundle(self.verify(shell), self.app, "item-link registration")
+
+    def test_a_home_folder_is_allowed_only_in_an_unoptimised_build(self):
+        with (self.app / "Contents/MacOS/openlist").open("ab") as binary:
+            binary.write(b"/Users/someone/openlist/Store.swift")
+        for shell in self.verifier_shells():
+            self.assert_invalid_bundle(self.verify(shell), self.app, "names a home folder")
+            result = self.verify(shell, options=["unoptimised"])
+            self.assertEqual(result.returncode, 0, result.stderr.decode())
 
     def test_empty_dependency_notices_are_rejected(self):
         self.notices.write_text("")
