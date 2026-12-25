@@ -1,0 +1,50 @@
+"""Files that must not start a Mac, or not every Mac, and package updates that are only half done."""
+import importlib.util
+import json
+from pathlib import Path
+import re
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location('ci_scope', ROOT / 'Tools/ci-scope.py')
+scope = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(scope)
+
+
+class ScopeTests(unittest.TestCase):
+    def plan(self, *files):
+        plan, _ = scope.scope(files)
+        return plan['check'], plan['suites'], plan['release'], json.loads(plan['parts']) if plan['ios'] == 'true' else []
+
+    def test_what_each_kind_of_file_starts(self):
+        for files, plan in {
+            ('README.md', '.github/dependabot.yml', '.github/ISSUE_TEMPLATE/config.yml'): ('none', '', 'false', []),
+            ('Tools/ci-scope.py', 'Tools/ci_reuse.py', 'docs/DEVELOPMENT.md'): ('none', '', 'false', []),
+            ('Tools/ci-scope.py', 'openlist/Next/NextShell.swift'): ('full', '', 'true', [1, 2, 3, 4]),
+            ('Tools/check.sh', 'Tools/run-check-suites.py'): ('full', '', 'true', []),
+            ('Package.swift', 'Package.resolved', scope.XCODE_PINS): ('full', 'mcp mcp-helper', 'true', []),
+            ('.github/workflows/ci.yml',): ('full', '', 'true', [1, 2, 3, 4]),
+            ('.github/workflows/release.yml', '.github/actions/setup/action.yml'): ('full', '', 'true', []),
+            ('Config/New.entitlements',): ('full', '', 'true', [1, 2, 3, 4]),
+            ('New/File.swift', 'MCPTransport/New.swift'): ('full', '', 'true', []),
+            ('OpenlistiOSTests/New.swift',): ('none', '', 'false', [1]),
+            ('OpenlistiOSUITests/TodayScheduleUITests.swift',): ('none', '', 'false', [3]),
+            ('OpenlistiOSUITests/ScreensUITests.swift',): ('none', '', 'false', [1, 2, 3, 4]),
+            ('Shared/New.swift', 'New/File.swift'): ('full', '', 'true', [1, 2, 3, 4]),
+            ('openlist.xcodeproj/project.pbxproj',): ('full', '', 'true', [1, 2, 3, 4]),
+        }.items():
+            with self.subTest(files=files):
+                self.assertEqual(self.plan(*files), plan)
+
+    def test_xcode_pins_what_the_package_pins(self):
+        # Dependabot updates only the first. Every iOS build and the next release then fail.
+        root, xcode = ({pin['identity']: pin for pin in json.loads((ROOT / path).read_text())['pins']}
+                       for path in ('Package.resolved', scope.XCODE_PINS))
+        self.assertTrue(root)
+        self.assertEqual(xcode, root, f'Copy the changed pins from Package.resolved to {scope.XCODE_PINS}')
+
+    def test_only_the_mac_app_links_a_package(self):
+        project = (ROOT / 'openlist.xcodeproj/project.pbxproj').read_text()
+        targets = dict(re.findall(r'\n\t\t\tname = "?([\w-]+)"?;\n\t\t\tpackageProductDependencies = \((.*?)\);', project, re.S))
+        self.assertIn('OpenlistiOS', targets)
+        self.assertEqual([name for name, products in targets.items() if products.strip()], ['openlist'])

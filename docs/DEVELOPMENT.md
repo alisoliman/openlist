@@ -190,8 +190,10 @@ SDK and SwiftNIO. Tools are defined in `openlist/Services/MCPTools.swift`.
 OPENLIST_DEV_CHECKS=1 ./Tools/run-mcp-checks.sh    # the Dev build's port and names
 ```
 
-Keep the versions and revisions in `Package.resolved` and the Xcode workspace's copy the
-same. After updating a dependency, refresh the bundled licences with
+Keep the versions and revisions in `Package.resolved` and the Xcode workspace's copy
+(`openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`) the same.
+Dependabot updates only the first, and CI stops until you copy the pins. After updating
+a dependency, refresh the bundled licences with
 `./Tools/update-mcp-notices.sh .build/checkouts`.
 
 ## Review sessions
