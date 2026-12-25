@@ -100,6 +100,11 @@ still runs in a separate process with its own fixtures. The shared test binaries
 private to that invocation. With `--build`, the unsigned build can run alongside
 the smaller suites. Set `OPENLIST_CHECK_JOBS=1` to run them in sequence.
 
+Most suites that check the store link one compiled copy of it (`Tools/CoreChecks`),
+kept in the temporary folder for later runs and other checkouts. A file they all need
+goes in `Tools/CoreChecks/build.sh`, and in the `reminder-store`, `mcp` and
+`voice-audio` scripts, which compile their own copy.
+
 A few need more than the default setup:
 
 | Script | Needs |

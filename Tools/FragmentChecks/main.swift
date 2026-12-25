@@ -16,7 +16,7 @@ let blob = Data("Self-contained clipboard attachment".utf8)
 let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1ZkAAAAASUVORK5CYII=")!
 let fragmentURL = url.appendingPathExtension("fragment")
 let manifestURL = url.appendingPathExtension("manifest")
-let clipboard = NSPasteboard(name: .init(ProcessInfo.processInfo.environment["OPENLIST_COPY_CHECK_ID"]!))
+let clipboard = NSPasteboard(name: .init(ProcessInfo.processInfo.environment["OPENLIST_CHECK_SESSION"]!))
 struct Manifest: Codable { var listID: UUID; var rootID: UUID; var count: Int }
 func files() throws -> Set<String> {
     _ = media.fileContents(filename: "drain")
