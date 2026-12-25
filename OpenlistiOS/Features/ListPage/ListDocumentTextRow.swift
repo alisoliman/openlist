@@ -51,8 +51,12 @@ struct ListDocumentTextRow: View {
                         .accessibilityHidden(true)
                     Spacer(minLength: 0)
                 }
-                .padding(.top, 20)
-                .padding(.bottom, 4)
+                // Keep the space between sections outside the pointer highlight.
+                .padding(.vertical, 4)
+                .padding(.horizontal, OLTaskRowMetrics.highlightOutset)
+                .contentShape(.hoverEffect, OLTaskRowMetrics.highlightShape)
+                .padding(.horizontal, -OLTaskRowMetrics.highlightOutset)
+                .padding(.top, 16)
                 .frame(minHeight: 44)
                 .contentShape(.rect)
             }

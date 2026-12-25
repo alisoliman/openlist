@@ -494,18 +494,20 @@ struct NXDetailsSteps: View {
     @Environment(\.nextStyle) private var style
     let task: Block
     let place: NXDetailsPlace
+    @Binding var revealedStep: UUID?
     @Query private var blocks: [Block]
 
-    init(task: Block, place: NXDetailsPlace) {
+    init(task: Block, place: NXDetailsPlace, revealedStep: Binding<UUID?>) {
         self.task = task
         self.place = place
+        _revealedStep = revealedStep
         _blocks = OutlineEditor.blocksQuery(for: DocumentContext(listID: task.listID ?? UUID()))
     }
 
     var body: some View {
         let workbench = env.workbench
         let live = blocks.filter { $0.modelContext != nil && !$0.isDeleted }
-        let rows = Self.steps(of: task.id, in: live)
+        let rows = Self.steps(of: task.id, in: live).filter { !workbench.flying.contains($0.id) }
         let done = rows.filter { $0.block.isCompleted || workbench.closing[$0.id] != nil }.count
         // Not two levels down, as the document nests no deeper.
         let depth = Self.depth(of: task, in: live)
@@ -529,7 +531,7 @@ struct NXDetailsSteps: View {
                 .transition(.opacity)
             }
             ForEach(rows) { row in
-                NXDetailsStepRow(row: row, place: place, parentID: task.id)
+                NXDetailsStepRow(row: row, place: place, parentID: task.id, revealedStep: $revealedStep)
                     .transition(NXMotion.appearing(NXMotion.row(style), style))
             }
             if depth < OutlinePolicy.maximumDepth, !task.isCompleted {
@@ -590,12 +592,13 @@ private struct NXDetailsStepRow: View {
     let row: BlockRow
     let place: NXDetailsPlace
     let parentID: UUID
+    @Binding var revealedStep: UUID?
     @State private var hovering = false
 
     /// Its details, in the main window: from a task's own window, it comes forward.
     private func open(_ id: UUID) {
         NXDetailsPlace.showMain(from: place, env: env)
-        env.workbench.inspect(id)
+        env.workbench.inspectStep(id, from: parentID)
     }
 
     var body: some View {
@@ -623,12 +626,12 @@ private struct NXDetailsStepRow: View {
                 NXRowDeadline(task: task, now: context.now, detailsAnchor: deadlineAnchor)
             }
         }
-        .padding(.leading, CGFloat(row.depth) * 26)
+        .padding(.horizontal, NXDetailsMetrics.stepInset)
         .frame(minHeight: 38)
         .background(alignment: .leading) {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(hovering ? NX.hoverWell : .clear)
-                .padding(.horizontal, -8)
+                .padding(.vertical, 2)
                 .animation(NXMotion.hover, value: hovering)
         }
         .onHover { hovering = $0 }
@@ -661,6 +664,20 @@ private struct NXDetailsStepRow: View {
                 }
             }
         }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                revealedStep = nil
+                workbench.trashStep(row.id, under: parentID)
+            } label: {
+                Image(systemName: "trash")
+            }
+            .accessibilityLabel("Move to Trash")
+        } onPresentationChanged: { shown in
+            if shown { revealedStep = row.id }
+            else if revealedStep == row.id { revealedStep = nil }
+        }
+        .padding(.horizontal, -NXDetailsMetrics.stepInset)
+        .padding(.leading, CGFloat(row.depth) * 26)
     }
 
     private var deadlineAnchor: String { NXDatePanelAnchor.details(parentID, "step-\(row.block.id)", in: place) }
@@ -723,6 +740,15 @@ private struct NXAddStepRow: View {
 }
 
 extension Workbench {
+    /// A step can move to another task while its swipe action is revealed.
+    func trashStep(_ id: UUID, under parentID: UUID) {
+        guard !flying.contains(id), let step = store.block(id: id), step.isTask, let listID = step.listID,
+              BlockTree.ancestors(of: step, in: store.blocks(inList: listID)).contains(where: { $0.id == parentID })
+        else { return }
+        NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
+        trash([id])
+    }
+
     /// "Add a step" in the details: a task under `id`, after its last step,
     /// as one Undo step logged in Changes.
     func addStep(_ text: String, to id: UUID) {
@@ -845,13 +871,11 @@ private final class DroppedFiles {
 
 // MARK: - History
 
-/// History, a fold open as the design draws it, kept open or closed on this
-/// Mac: the latest few lines, each a dot, its words and when, and "Show
-/// all" for the rest.
+/// History starts collapsed and remembers the disclosure choice on this Mac.
 struct NXDetailsHistory: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    @AppStorage("details.historyOpen", store: ReviewSession.defaults) private var open = true
+    @AppStorage("details.historyOpen", store: ReviewSession.defaults) private var open = false
     let task: Block
     @State private var showsAll = false
     @State private var limit = 50
@@ -864,8 +888,12 @@ struct NXDetailsHistory: View {
                 HStack(spacing: 6) {
                     Image(systemName: "clock").font(.system(size: NXGlyph.chip, weight: .medium))
                     Text("History").font(.system(size: NXType.body, weight: .semibold))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: NXGlyph.disclosure, weight: .semibold))
+                        .rotationEffect(.degrees(open ? 90 : 0))
                 }
                 .foregroundStyle(NX.textSecondary)
+                .frame(minHeight: 24)
                 .contentShape(Rectangle())
             }
             .buttonStyle(NXPressStyle())

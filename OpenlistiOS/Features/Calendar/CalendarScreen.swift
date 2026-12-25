@@ -159,7 +159,8 @@ private struct CalendarDaysPage: View {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLRowPressStyle())
+            .olTaskRowButton()
+            .olTaskHighlight(false)
             .accessibilityLabel("\(day.title), \(day.subtitle)")
             .accessibilityHint("Shows the day’s hours")
             .accessibilityAddTraits(.isHeader)
@@ -171,7 +172,8 @@ private struct CalendarDaysPage: View {
                     if line.taskID != nil {
                         // A planned session opens its task; a meeting is the calendar's.
                         Button { open(line) } label: { event.contentShape(.rect) }
-                            .buttonStyle(OLRowPressStyle())
+                            .olTaskRowButton()
+                            .olTaskHighlight(false)
                             .accessibilityHint("Opens the task")
                     } else {
                         event

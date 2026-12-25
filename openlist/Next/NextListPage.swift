@@ -311,6 +311,7 @@ struct NXListTaskRow<Title: View>: View {
     let depth: Int
     let role: NXListRowRole
     let editing: Bool
+    let revealed: Bool
     let now: Date
     let onClick: () -> Void
     @ViewBuilder var title: () -> Title
@@ -326,10 +327,15 @@ struct NXListTaskRow<Title: View>: View {
         let closing = workbench.closing[id]
         let focused = workbench.focusID == id
         let selected = workbench.selection.contains(id)
-        let fresh = workbench.fresh.contains(id) || workbench.restored.contains(id)
+        let fresh = revealed || workbench.fresh.contains(id) || workbench.restored.contains(id)
         let ring: CGFloat = role.isStep ? 16 : 18
         let line = NXListRowMetrics.line
         let height = role.isStep ? NXListRowMetrics.step : NXListRowMetrics.row
+        let rowInset = (height - line) / 2
+        let head = role.inCard && !role.isStep
+        let vertical = head ? 6 : rowInset
+        let side: CGFloat = role.inCard ? 8 : 10
+        let indent = CGFloat(depth) * 26 + NXListRowMetrics.shift(role)
         let open = workbench.datePanel?.anchor == NXDatePanelAnchor.row(id)
         // Its details are on show beside the page (MacTask): white, ringed
         // in the ink and set in 28pt, keeping its day at the end.
@@ -375,22 +381,18 @@ struct NXListTaskRow<Title: View>: View {
             }
             if case .head = role { note }
         }
-        .padding(.top, (height - line) / 2 + (role == .head(last: true) || role == .head(last: false) ? NXListRowMetrics.cardTop - 10 : 0))
-        .padding(.bottom, (height - line) / 2 + (role.isLast ? NXListRowMetrics.cardBottom - (height - line) / 2 : 0))
-        .padding(.leading, 10 + CGFloat(depth) * 26 + NXListRowMetrics.shift(role) + (outlined ? NXListRowMetrics.openInset : 0))
-        .padding(.trailing, role.inCard ? NXListRowMetrics.cardSide : 10)
+        .padding(.vertical, vertical)
+        .padding(.horizontal, side)
+        .padding(.leading, role.inCard ? 0 : indent + (outlined ? NXListRowMetrics.openInset : 0))
         .background {
-            if !role.inCard {
-                let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-                ZStack {
-                    shape.fill(fresh ? NX.highlightFill : .clear).animation(NX.ease(700), value: fresh)
-                    shape.fill(!selected && (hovering || focused || open) && !opened ? NX.hoverWell : .clear)
-                        .animation(NXMotion.hover, value: hovering || focused)
-                    RoundedRectangle(cornerRadius: NXRowWell.radius, style: .continuous)
-                        .fill(selected ? NX.selectedRow : .clear)
-                        .animation(NXMotion.hover, value: selected)
-                    NXOpenRowBackground(radius: 11, shown: outlined)
-                }
+            let shape = RoundedRectangle(cornerRadius: role.isStep ? 8 : NXRowWell.radius, style: .continuous)
+            ZStack {
+                shape.fill(fresh && !selected ? NX.highlightFill : .clear).animation(NX.ease(700), value: fresh)
+                shape.fill(!selected && !fresh && (hovering || focused || open) && !opened ? NX.hoverWell : .clear)
+                    .animation(NXMotion.hover, value: hovering || focused)
+                shape.fill(selected ? NX.selectedRow : .clear)
+                    .animation(NXMotion.hover, value: selected)
+                NXOpenRowBackground(radius: NXRowWell.radius, shown: outlined)
             }
         }
         .animation(NXMotion.layout(style), value: opened)
@@ -401,6 +403,11 @@ struct NXListTaskRow<Title: View>: View {
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .modifier(NXTaskRowActions(task: task))
+        // Keep the card's margins and the step indent outside the row's highlight and hit area.
+        .padding(.leading, role.inCard ? indent + 10 - side : 0)
+        .padding(.trailing, role.inCard ? NXListRowMetrics.cardSide - side : 0)
+        .padding(.top, head ? NXListRowMetrics.cardTop - vertical : 0)
+        .padding(.bottom, (role.isLast ? NXListRowMetrics.cardBottom : rowInset) - vertical)
     }
 
     /// The card's note, in the strong secondary ink, under the title.

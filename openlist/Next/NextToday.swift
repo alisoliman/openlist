@@ -672,13 +672,13 @@ private struct NXTodayUpNext: View {
                 }
             }
             .contentShape(Rectangle())
-            .padding(.top, 22 - 8)
             .onHover { hovering = $0 }
             .onTapGesture {
                 if let rowID { workbench.click(rowID, command: NXModifiers.command, shift: NXModifiers.shift) }
             }
             .simultaneousGesture(TapGesture(count: 2).onEnded { if let rowID { workbench.inspect(rowID) } })
             .modifier(NXUpNextRow(task: isRow ? task : nil, item: item, selected: selected, startable: startable, now: now))
+            .padding(.top, 22 - 8)
         }
     }
     /// The 36pt ink ▶ (MacTodayDark's `#F4F4F6` in dark), or Pause while

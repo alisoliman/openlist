@@ -81,6 +81,12 @@ enum OLMatchHighlight {
 
 enum OLTaskRowMetrics {
     static let highlightOutset: CGFloat = 10
+    static let highlightShape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    static let highlightInsets = EdgeInsets(top: 2, leading: -highlightOutset, bottom: 2, trailing: -highlightOutset)
+    /// A grouped row already includes its side padding. Leave room inside the card's rounded ends.
+    static var cardHighlightShape: some InsettableShape {
+        RoundedRectangle(cornerRadius: OLMetrics.cardRadius, style: .continuous).inset(by: 4)
+    }
     /// The date chip's target: the HIG's 44 pt and a point to spare, so it
     /// still measures 44 wherever the row lands. A row under a header of
     /// fractional height sits between points, where a 44 pt frame turned to
@@ -88,16 +94,42 @@ enum OLTaskRowMetrics {
     static let dueTarget: CGFloat = 45
 }
 
+/// The title owns the pointer interaction, but the entire row draws the
+/// highlight. The checkbox, date and other controls have their own effects.
+private struct OLTaskRowHover: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
+private struct OLTaskRowButton: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+    @State private var hovering = false
+
+    func body(content: Content) -> some View {
+        content
+            .buttonStyle(OLRowPressStyle())
+            .hoverEffectDisabled()
+            .onHover { hovering = $0 }
+            .preference(key: OLTaskRowHover.self, value: isEnabled && hovering)
+    }
+}
+
 extension View {
-    /// A row picked for a bulk action or open in the iPad detail column.
+    func olTaskRowButton() -> some View { modifier(OLTaskRowButton()) }
+
+    /// Selection or an open task takes precedence over the pointer.
     func olTaskHighlight(_ shown: Bool) -> some View {
-        background {
-            if shown {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(OL.selectionWash)
-                    .padding(.horizontal, -OLTaskRowMetrics.highlightOutset)
-                    .transition(.opacity)
+        backgroundPreferenceValue(OLTaskRowHover.self) { hovering in
+            Group {
+                if shown || hovering {
+                    OLTaskRowMetrics.highlightShape
+                        .fill(shown ? OL.selectionWash : OL.Tint.well.color)
+                        .padding(OLTaskRowMetrics.highlightInsets)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
             }
+            .animation(OLStyle.press, value: hovering)
         }
     }
 }
@@ -171,7 +203,7 @@ struct OLTaskChipRow<DueControl: View>: View {
                     Button(action: onToggle) {
                         OLSelectionMark(isOn: selectionMark, size: ring)
                             .frame(width: max(44, ring + 22), height: max(44, ring + 22))
-                            .contentShape(.circle)
+                            .contentShape([.interaction, .hoverEffect], .circle)
                     }
                     .buttonStyle(OLPressStyle())
                     .frame(width: ring, height: ring)
@@ -263,7 +295,7 @@ struct OLTaskChipRow<DueControl: View>: View {
 
         return ZStack(alignment: .topLeading) {
             Button(action: onOpen) { label }
-                .buttonStyle(OLRowPressStyle())
+                .olTaskRowButton()
                 .accessibilityLabel(title)
                 .accessibilityValue(spokenMeta)
                 .accessibilityHint(openHint)
@@ -345,7 +377,7 @@ struct OLUndoCountdown: View {
                 .frame(width: 30, height: 30)
             }
             .frame(width: 44, height: 44)
-            .contentShape(.circle)
+            .contentShape([.interaction, .hoverEffect], .circle)
         }
         .buttonStyle(OLPressStyle())
         .padding(.vertical, -8)

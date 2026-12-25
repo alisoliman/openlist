@@ -203,6 +203,7 @@ struct SearchScreen: View {
                             .padding(.horizontal, 12)
                             .frame(minHeight: 32)
                             .background(on ? OL.accent : OL.sunken, in: Capsule(style: .continuous))
+                            .contentShape(.hoverEffect, Capsule(style: .continuous))
                             .padding(.vertical, 6)
                             .contentShape(.rect)
                     }
@@ -263,11 +264,12 @@ struct SearchScreen: View {
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLRowPressStyle())
+            .olTaskRowButton()
             .accessibilityLabel(item.title)
             .accessibilityValue(item.spokenMetadata)
             .accessibilityHint(item.kind == .note ? "Opens its list" : "Opens the task")
         }
+        .olTaskHighlight(false)
         .overlay(alignment: .bottom) { Rectangle().fill(OL.line).frame(height: 1) }
         .accessibilityIdentifier("search.result")
     }

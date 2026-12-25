@@ -253,6 +253,7 @@ struct SettingsLine: View {
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             .contentShape(.rect)
+            .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
             .overlay(alignment: .top) { if !first { Rectangle().fill(OL.line).frame(height: 1) } }
         }
         .buttonStyle(OLRowPressStyle())
@@ -319,6 +320,7 @@ private struct WeekStartMenu: View {
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             .contentShape(.rect)
+            .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
             .overlay(alignment: .top) { Rectangle().fill(OL.line).frame(height: 1) }
         }
         .buttonStyle(OLRowPressStyle())

@@ -1,8 +1,74 @@
+import UIKit
 import XCTest
 
 final class TaskDetailContextUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
+    }
+
+    @MainActor
+    func testTrashAndUndoStepsFromTheParentTask() {
+        let parent = "Book the ryokan"
+        let done = "Compare Gion vs Arashiyama"
+        let open = "Pay the ryokan deposit"
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "task:\(parent)"])
+        app.launch()
+        app.waitForScreen("screen.taskDetail", timeout: 45)
+        let steps = app.descendants(matching: .any)["detail.steps"]
+        XCTAssertEqual(steps.label, "Steps, 1 of 3 done")
+
+        let completed = steps.buttons[done]
+        reveal(completed, in: app)
+        let start = completed.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -100, dy: 0)), withVelocity: .slow,
+                    thenHoldForDuration: 0.3)
+        // SwiftUI doesn't expose the revealed action as a separate XCTest button.
+        XCTAssertTrue(completed.exists)
+        snapshot("detail-swipe-trash")
+        let trailing = steps.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0))
+        trailing.withOffset(CGVector(dx: -36, dy: completed.frame.midY - steps.frame.minY)).tap()
+        XCTAssertTrue(steps.buttons[done].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(steps.label, "Steps, 0 of 2 done")
+        XCTAssertTrue(steps.buttons[open].exists)
+        app.buttons["tray.action"].tap()
+        XCTAssertTrue(steps.buttons[done].waitForExistence(timeout: 5))
+        XCTAssertEqual(steps.label, "Steps, 1 of 3 done")
+
+        // Drag across the whole row. A swipe starting at its center only reveals the action.
+        let row = steps.buttons[open]
+        let right = row.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5))
+        let left = row.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        right.press(forDuration: 0.05, thenDragTo: left, withVelocity: .fast, thenHoldForDuration: 0.2)
+        XCTAssertTrue(steps.buttons[open].waitForNonExistence(timeout: 5))
+        relaunch(app, route: "task:\(parent)", screen: "screen.taskDetail")
+        waitForTitle(parent, in: app)
+        XCTAssertFalse(steps.buttons[open].exists)
+        XCTAssertTrue(steps.buttons[done].exists)
+        XCTAssertEqual(steps.label, "Steps, 1 of 2 done")
+    }
+
+    @MainActor
+    func testSwipeRightFromAnOpenStepReturnsToItsParent() {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
+        defer { if isPad { XCUIDevice.shared.orientation = .portrait } }
+        let parent = "Book the ryokan"
+        let child = "Pay the ryokan deposit"
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "task:\(parent)"])
+        app.launch()
+        let detail = app.waitForScreen("screen.taskDetail", timeout: 45)
+        let steps = detail.descendants(matching: .any)["detail.steps"]
+        steps.buttons[child].tap()
+        waitForTitle(child, in: app)
+        if isPad {
+            XCTAssertTrue(app.screen("screen.list").isHittable, "The parent should return in the task column")
+            snapshot("detail-step-column")
+        }
+        // Start well away from the screen edge so this also exercises the iPad column.
+        let start = detail.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.6))
+        start.press(forDuration: 0.05, thenDragTo: detail.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.6)))
+        waitForTitle(parent, in: app)
+        XCTAssertTrue(steps.buttons[child].exists)
     }
 
     @MainActor
@@ -32,8 +98,8 @@ final class TaskDetailContextUITests: XCTestCase {
         reveal(parent, in: app)
         parent.tap()
         waitForTitle("Book the ryokan", in: app)
-        let back = app.buttons["Back to Weekend in Kyoto"]
-        reveal(back, in: app)
+        let back = app.pageBarButton("Back to Weekend in Kyoto")
+        XCTAssertTrue(back.isHittable)
         back.tap()
         app.waitForScreen("screen.list")
         XCTAssertFalse(app.screen("screen.taskDetail").exists, "Returning to the parent must not leave duplicate child/parent pages behind it")

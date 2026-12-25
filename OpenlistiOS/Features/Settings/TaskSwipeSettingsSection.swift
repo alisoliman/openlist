@@ -38,6 +38,7 @@ struct TaskSwipeSettingsSection: View {
                 OLRowValue(action.title)
             }
             .contentShape(.rect)
+            .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
         }
         .buttonStyle(OLRowPressStyle())
         .accessibilityIdentifier("settings.swipe.\(side.rawValue)")

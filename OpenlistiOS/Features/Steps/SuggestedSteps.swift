@@ -297,6 +297,7 @@ struct SuggestedStepsCard: View {
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(OL.muted)
                     .frame(width: 32, height: 32)
+                    .contentShape(.hoverEffect, .circle)
                     .frame(width: 44, height: 44)
                     .contentShape(.circle)
             }
@@ -312,6 +313,7 @@ struct SuggestedStepsCard: View {
                     .foregroundStyle(OL.ink)
                     .frame(width: 32, height: 32)
                     .background(isKept ? OL.Tint.chipStrong.color : OL.Tint.wellSheet.color, in: .circle)
+                    .contentShape(.hoverEffect, .circle)
                     .frame(width: 44, height: 44)
                     .contentShape(.circle)
             }

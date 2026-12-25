@@ -418,7 +418,7 @@ struct DatePanel: View {
             .foregroundStyle(lit ? OL.onAccent : OL.ink)
             .frame(maxWidth: .infinity, minHeight: 60)
             .background(lit ? OL.accent : OL.sunken, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contentShape([.interaction, .hoverEffect], RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
         // Stepped back, `OLPressStyle` draws it faint.
         .buttonStyle(OLPressStyle())
@@ -502,6 +502,7 @@ struct DatePanel: View {
             .padding(.vertical, large ? 10 : 0)
             .frame(maxWidth: large ? .infinity : 52, minHeight: 52)
             .background { if lit { Capsule(style: .continuous).fill(OL.accent) } }
+            .contentShape(.hoverEffect, Capsule(style: .continuous))
             .frame(maxWidth: .infinity)
             .contentShape(.rect)
         }
@@ -565,6 +566,7 @@ struct DatePanel: View {
                         .foregroundStyle(OL.muted)
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
+                        .contentShape(.hoverEffect, .circle)
                 }
                 .buttonStyle(OLPressStyle())
                 .padding(.trailing, -10)
@@ -626,7 +628,7 @@ struct DatePanel: View {
                 .padding(.horizontal, 18)
                 .frame(minHeight: 44)
                 .background(OL.Tint.wellStrong.color, in: Capsule(style: .continuous))
-                .contentShape(Capsule(style: .continuous))
+                .contentShape([.interaction, .hoverEffect], Capsule(style: .continuous))
             }
             .buttonStyle(OLPressStyle())
             .accessibilityLabel(picksDeadline ? "Set the deadline: \(words)" : "Set to \(words)")
@@ -734,7 +736,7 @@ private struct DateSheetRepeatMenu: View {
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(rule == nil ? OL.muted : OL.ink)
                 .frame(width: 44, height: 44)
-                .contentShape(.circle)
+                .contentShape([.interaction, .hoverEffect], .circle)
         }
         .buttonStyle(OLPressStyle())
         .accessibilityLabel("Repeat")
@@ -793,7 +795,7 @@ private struct DateSheetReminderMenu: View {
                 .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(reminder == nil ? OL.muted : OL.ink)
                 .frame(width: 44, height: 44)
-                .contentShape(.circle)
+                .contentShape([.interaction, .hoverEffect], .circle)
         }
         .buttonStyle(OLPressStyle())
         .accessibilityLabel("Reminder")

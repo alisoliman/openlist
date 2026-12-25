@@ -48,6 +48,7 @@ struct TaskDetailPage: View {
     @State private var newStep = ""
     /// The step field is up, from Add a step.
     @State private var addsStep = false
+    @State private var revealedStep: UUID?
     @State private var sheet: DetailSheet?
     @FocusState private var focus: Field?
 
@@ -80,6 +81,10 @@ struct TaskDetailPage: View {
                     .padding(.horizontal, 4)
             }
         }
+        .swipeActionsContainer()
+        // Leave the screen edge to UIKit and a revealed action to its row.
+        .gesture(HorizontalTaskPan(changed: swipeBack, isEnabled: task.parentID != nil && revealedStep == nil,
+                                   rightOnly: true))
         // Its own foot in the dock's place.
         .environment(\.olDockRoom, 0)
         .safeAreaInset(edge: .bottom, spacing: 12) {
@@ -137,6 +142,17 @@ struct TaskDetailPage: View {
     /// The page in the iPad's task column, beside the page it was opened
     /// from: it closes with × rather than going back.
     private var inColumn: Bool { sidebarTopBar?.closesColumn == true }
+
+    private func swipeBack(_ state: UIGestureRecognizer.State, translation: CGFloat, velocity: CGFloat) {
+        guard state == .ended, translation >= TaskSwipeMotion.threshold,
+              env.navigator.visibleRoute == .taskDetail(task.id), SwipeBack.suspensions.isEmpty else { return }
+        // The iPad column replaces its parent. A pushed step has the previous page underneath.
+        if inColumn {
+            TaskDetailContext.openParent(of: task, in: env)
+        } else {
+            env.navigator.pop()
+        }
+    }
 
     private var topBar: some View {
         OLPageBar {
@@ -241,7 +257,7 @@ struct TaskDetailPage: View {
         let completed = children.count { $0.isCompleted || env.actions.isClosing($0.id) }
         return VStack(alignment: .leading, spacing: 0) {
             ForEach(children) { child in
-                TaskStepRow(step: child)
+                TaskStepRow(step: child, parentID: task.id, revealedStep: $revealedStep)
                     .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
             if !task.isCompleted {
@@ -497,9 +513,11 @@ struct TaskDetailPage: View {
 /// One of a task's steps (`PhoneTask`): its 20 pt ring, which ticks as a
 /// row's does (the fill, the tick's spring, the dwell with Undo), and its
 /// words, muted and struck through once done. The words open the step's
-/// own page.
+/// own page. A left swipe reveals Trash, or moves the step there in one swipe.
 struct TaskStepRow: View {
     let step: Block
+    let parentID: UUID
+    @Binding var revealedStep: UUID?
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
 
@@ -517,14 +535,33 @@ struct TaskStepRow: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(.rect)
             }
-            .buttonStyle(OLRowPressStyle())
+            .olTaskRowButton()
             .accessibilityHint("Opens the step")
         }
+        .olTaskHighlight(false)
+        // Keep the entire rounded hover inside the swipe action's clipped bounds.
+        .padding(.horizontal, OLTaskRowMetrics.highlightOutset)
         .animation(style.fading(OLStyle.snappy), value: done)
         .contextMenu {
-            Button("Move to Trash", systemImage: "trash", role: .destructive) { env.actions.trash([step]) }
+            Button("Move to Trash", systemImage: "trash", role: .destructive, action: trashStep)
         }
         .accessibilityElement(children: .contain)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive, action: trashStep) {
+                Image(systemName: "trash")
+            }
+            .accessibilityLabel("Move to Trash")
+        } onPresentationChanged: { shown in
+            if shown { revealedStep = step.id }
+            else if revealedStep == step.id { revealedStep = nil }
+        }
+        .padding(.horizontal, -OLTaskRowMetrics.highlightOutset)
+    }
+
+    private func trashStep() {
+        if revealedStep == step.id { revealedStep = nil }
+        guard step.parentID == parentID else { return }
+        if env.actions.trash([step]) { env.haptics.play(.warning) }
     }
 }
 

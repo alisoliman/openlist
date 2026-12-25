@@ -85,7 +85,7 @@ struct FlagLabelsSheet: View {
             .frame(minHeight: 56)
             .background(flagged ? OL.Tint.wellStrong.color : OL.sunken, in: .rect(cornerRadius: 18, style: .continuous))
             .animation(style.fading(OLStyle.snappy), value: flagged)
-            .contentShape(.rect(cornerRadius: 18))
+            .contentShape([.interaction, .hoverEffect], .rect(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(OLPressStyle(scale: 0.98))
         .accessibilityElement(children: .ignore)

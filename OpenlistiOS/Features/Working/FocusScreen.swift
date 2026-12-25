@@ -253,7 +253,7 @@ private struct FocusPage: View {
                     .animation(style.fading(OLStyle.snappy), value: running)
                     .frame(width: 84, height: 84)
                     .background(FocusInk.text, in: .circle)
-                    .contentShape(.circle)
+                    .contentShape([.interaction, .hoverEffect], .circle)
             }
             .buttonStyle(OLPressStyle())
             .accessibilityLabel(running ? "Pause" : "Resume")
@@ -335,6 +335,7 @@ private struct FocusPage: View {
                     .foregroundStyle(FocusInk.glyphOnText)
                     .frame(width: 84, height: 84)
                     .background(FocusInk.text, in: .circle)
+                    .contentShape(.hoverEffect, .circle)
             }
             .buttonStyle(OLPressStyle())
             .accessibilityLabel("Start focus")
@@ -353,7 +354,7 @@ private struct FocusPage: View {
                 .foregroundStyle(FocusInk.text)
                 .frame(width: size, height: size)
                 .background(FocusInk.well, in: .circle)
-                .contentShape(.circle)
+                .contentShape([.interaction, .hoverEffect], .circle)
         }
         .buttonStyle(OLPressStyle())
         .accessibilityLabel(label)
