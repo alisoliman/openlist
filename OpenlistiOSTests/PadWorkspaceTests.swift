@@ -31,6 +31,22 @@ struct PadWorkspaceTests {
         #expect(PadLayout.plusBottom == 46)
     }
 
+    @Test func largePlaceLabelsUseOnlyTheWidthThePageCanSpare() {
+        #expect(PadLayout.sidebarExpansion(in: 1376, placeWidth: 84) == 0)
+        #expect(PadLayout.sidebarExpansion(in: 1032, placeWidth: 250) > 0)
+        #expect(PadLayout.sidebarExpansion(in: 744, placeWidth: 250) == 744 - PadLayout.leastWidth)
+        #expect(PadLayout.sidebarExpansion(in: PadLayout.leastWidth, placeWidth: 250) == 0)
+    }
+
+    @Test func undoClearsTheInlineEditorAndStaysInTheMainColumn() {
+        let typing = PadLayout.trayPlace(selectBar: false, screenBar: nil, column: nil, entering: true)
+        #expect(typing.trailing == 0)
+        #expect(typing.bottom == PadLayout.margin)
+        let beside = PadLayout.trayPlace(selectBar: false, screenBar: nil, column: 420, entering: true)
+        #expect(beside.trailing == 421)
+        #expect(beside.bottom == typing.bottom)
+    }
+
     /// The arrow keys go top to bottom through the rows on show, from the
     /// first (↓) or the last (↑), and stop at the ends; a row that goes
     /// (done, moved, trashed) leaves the keys on the one in its place.

@@ -93,10 +93,9 @@ struct CaptureScreen: View {
     var body: some View {
         let parse = parse(text)
         let snapshot = snapshot(parse)
-        // At the accessibility sizes the field, its line and the toolbar can
-        // be taller than the room over the keyboard: the sheet scrolls,
-        // rather than cutting off what's under them.
-        let scrolls = dynamicTypeSize.isAccessibilitySize && !showsDatePanel
+        // A popover has to clear both the keyboard and its anchor. Let a
+        // long title and note scroll, as on a sheet with larger text.
+        let scrolls = (env.navigator.usesSidebar || dynamicTypeSize.isAccessibilitySize) && !showsDatePanel
         Group {
             if showsDatePanel {
                 ScrollView {
@@ -151,6 +150,12 @@ struct CaptureScreen: View {
             guard env.navigator.captureListenRequestID == request.id else { return }
             env.navigator.captureListenRequestID = nil
             listen()
+        }
+        .onChange(of: writesNote) { _, writing in
+            // Wait for the note field to join the hierarchy before handing
+            // the keyboard over from the UIKit title field.
+            isFocused = !writing
+            noteFocused = writing
         }
         .onChange(of: draft, initial: true) { _, draft in env.navigator.captureDraft = draft }
         .onChange(of: spoken.map(\.id)) { env.navigator.capturedSpoken = spoken }
@@ -326,24 +331,21 @@ struct CaptureScreen: View {
                 Image(systemName: "doc.plaintext")
             } action: {
                 writesNote.toggle()
-                noteFocused = writesNote
-                if !writesNote { isFocused = true }
             }
           }
             // The ✓ at the bar's end, for a heading as for a task.
             Spacer(minLength: 4)
           if !makesHeading {
-            Button { listen() } label: {
+            Button(action: listen) {
                 Image(systemName: "mic")
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(OL.ink)
                     .frame(width: 40, height: 40)
                     .background(OL.sunken, in: .circle)
-                    .contentShape(.hoverEffect, .circle)
                     .padding(2)
-                    .contentShape(.circle)
+                    .contentShape(.rect)
             }
-            .buttonStyle(OLPressStyle())
+            .olShapeButton(.circle, inset: 2)
             .accessibilityLabel("Speak")
             .accessibilityHint("Listens for a task, its steps and a note.")
             .accessibilityIdentifier("capture.voice")
@@ -353,14 +355,13 @@ struct CaptureScreen: View {
             } label: {
                 Image(systemName: "checkmark")
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(canAdd ? OL.onAccent : OL.lineStrong)
+                    .foregroundStyle(canAdd ? OL.onAccent : OL.muted)
                     .frame(width: 40, height: 40)
                     .background(canAdd ? OL.accent : OL.sunken, in: .circle)
-                    .contentShape(.hoverEffect, .circle)
                     .padding(2)
-                    .contentShape(.circle)
+                    .contentShape(.rect)
             }
-            .buttonStyle(OLPressStyle())
+            .olShapeButton(.circle, inset: 2, color: OL.onAccent.opacity(0.14))
             .disabled(!canAdd)
             .keyboardShortcut(.return, modifiers: .command)
             .animation(style.fading(OLStyle.snappy), value: canAdd)
@@ -383,12 +384,10 @@ struct CaptureScreen: View {
             glyph()
                 .font(.system(size: 18, weight: .regular))
                 .foregroundStyle(on ? OL.ink : OL.icon)
-                .frame(width: 40, height: 40)
-                .contentShape(.hoverEffect, .circle)
-                .padding(2)
-                .contentShape(.circle)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle())
+        .olShapeButton(.circle, inset: 2)
         .accessibilityLabel(label)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier(identifier)
@@ -429,7 +428,7 @@ struct CaptureScreen: View {
                          current: when.label(now: now, calendar: calendar),
                          when: when, deadline: deadline,
                          busy: PhoneDateSheet.busy(env: env, meetings: meetings, now: now, calendar: calendar),
-                         now: now, calendar: calendar) { change in
+                         now: now, calendar: calendar, backToTask: closeDatePanel) { change in
             switch change {
             case let .when(picked, keepsTime):
                 var picked = picked
@@ -443,19 +442,7 @@ struct CaptureScreen: View {
             env.haptics.play(.selection)
             closeDatePanel()
         }
-        .overlay(alignment: .topLeading) {
-            Button { closeDatePanel() } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(OL.muted)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
-                    .contentShape(.hoverEffect, .circle)
-            }
-            .buttonStyle(OLPressStyle())
-            .padding(.leading, 12)
-            .accessibilityLabel("Back to the task")
-        }
+        .padding(.bottom, env.navigator.usesSidebar ? 16 : 0)
     }
 
     private func closeDatePanel() {
@@ -733,12 +720,14 @@ struct CaptureScreen: View {
         .accessibilityIdentifier("capture.field")
     }
 
-    /// The empty field's line: what can be typed, shown rather than said. A
-    /// real task with a day and one of the person's own lists
+    /// The phone sheet shows a day and one of the person's own lists
     /// (the shortest name, so the line stays short), all in the prompt's
     /// grey, as the Mac's Quick Add draws it: tinted tokens would read as
     /// words already typed. Typed, the tokens take their colours.
-    private var example: String {
+    private var example: String? {
+        // Keep the actual destination under the iPad field unambiguous,
+        // including when the window narrows and the popover becomes a sheet.
+        guard UIDevice.current.userInterfaceIdiom != .pad else { return nil }
         let list = library.destinations.filter { !$0.isSystemInbox }.min { $0.displayTitle.count < $1.displayTitle.count }
         let day = env.settings.parsesNaturalLanguageDates ? " fri 9am" : ""
         return "Pay the water bill\(day)" + (list.map { " @" + $0.displayTitle } ?? "")
@@ -920,11 +909,10 @@ struct CaptureScreen: View {
                 Capsule(style: .continuous)
                     .fill(first ? (hex.map { OLColorPair.color($0).opacity(0.12) } ?? OL.sunken) : OL.sunken)
             }
-            .contentShape(.hoverEffect, Capsule(style: .continuous))
             .padding(.vertical, 5)
             .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(OLPressStyle())
+        .olShapeButton(Capsule(style: .continuous), inset: 5, edges: .vertical)
         .padding(.vertical, -5)
     }
 

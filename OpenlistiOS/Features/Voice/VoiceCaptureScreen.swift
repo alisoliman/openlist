@@ -253,11 +253,10 @@ struct VoiceCaptureScreen: View {
                 .padding(.horizontal, 10)
                 .frame(minHeight: 26)
                 .background(OL.sunken, in: Capsule(style: .continuous))
-                .contentShape(.hoverEffect, Capsule(style: .continuous))
                 .padding(.vertical, 9)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLPressStyle())
+            .olShapeButton(Capsule(style: .continuous), inset: 9, edges: .vertical)
             .padding(.vertical, -9)
             .padding(.top, 4)
             .accessibilityLabel("List, \(list?.displayTitle ?? "Inbox")")
@@ -389,11 +388,10 @@ struct VoiceCaptureScreen: View {
                 .padding(.horizontal, 14)
                 .frame(minHeight: 36)
                 .background(OL.sunken, in: Capsule(style: .continuous))
-                .contentShape(.hoverEffect, Capsule(style: .continuous))
                 .padding(.vertical, 4)
                 .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(OLPressStyle())
+        .olShapeButton(Capsule(style: .continuous), inset: 4, edges: .vertical)
         .accessibilityIdentifier(identifier)
     }
 
@@ -412,9 +410,9 @@ struct VoiceCaptureScreen: View {
                     .contentTransition(.symbolEffect(.replace))
                     .frame(width: 56, height: 56)
                     .background(OL.sunken, in: .circle)
-                    .contentShape([.interaction, .hoverEffect], .circle)
+                    .contentShape(.circle)
             }
-            .buttonStyle(OLPressStyle())
+            .olShapeButton(.circle)
             // Listening again can't help without a microphone, the leave to
             // use it, or the language.
             .disabled(!listening && !canListenAgain)
@@ -431,9 +429,9 @@ struct VoiceCaptureScreen: View {
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .background(OL.accent, in: Capsule(style: .continuous))
                     .shadow(color: OL.Pair.ink.color.opacity(0.18), radius: 12, y: 10)
-                    .contentShape([.interaction, .hoverEffect], Capsule(style: .continuous))
+                    .contentShape(Capsule(style: .continuous))
             }
-            .buttonStyle(OLPressStyle())
+            .olShapeButton(Capsule(style: .continuous), color: OL.onAccent.opacity(0.14))
             // Once Add has gone, it's gone: the page is on its way out.
             .disabled(cards.isEmpty || preview.hasAdded)
             .animation(style.fading(OLStyle.snappy), value: title)

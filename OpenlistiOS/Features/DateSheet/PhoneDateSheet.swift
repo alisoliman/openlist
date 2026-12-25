@@ -267,6 +267,9 @@ struct DatePanel: View {
     var eyebrow: String?
     /// Opens with the Deadline row on, as a task page's deadline asks.
     var startsOnDeadline = false
+    /// Capture replaces its field with this panel. Its way back shares the
+    /// title row so the hit target never covers the first line of the title.
+    var backToTask: (() -> Void)?
     let apply: (Change) -> Void
 
     @Environment(\.olStyle) private var style
@@ -308,7 +311,7 @@ struct DatePanel: View {
     var body: some View {
         main
         .padding(.horizontal, 24)
-        .padding(.top, 28)
+        .padding(.top, backToTask == nil ? 28 : 18)
         // The sheet adds the home indicator's room under this.
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -332,7 +335,25 @@ struct DatePanel: View {
         return VStack(alignment: .leading, spacing: 24) {
             // At the accessibility sizes, typing, the title steps aside
             // too, so the box stays over the keyboard.
-            if !(compact && dynamicTypeSize.isAccessibilitySize) { header }
+            let showsTitle = !(compact && dynamicTypeSize.isAccessibilitySize)
+            if let backToTask {
+                HStack(alignment: .top, spacing: 4) {
+                    Button(action: backToTask) {
+                        Image(systemName: "chevron.backward")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(OL.mutedStrong)
+                            .frame(width: 44, height: 44)
+                            .contentShape(.rect)
+                    }
+                    .olShapeButton(.circle, inset: 2)
+                    .accessibilityLabel("Back to the task")
+                    .accessibilityIdentifier("capture.backToTask")
+                    if showsTitle { header }
+                }
+                .padding(.leading, -12)
+            } else if showsTitle {
+                header
+            }
             // Typing, the keyboard takes the days' room: the box and what
             // it understood stay over it.
             if !compact {

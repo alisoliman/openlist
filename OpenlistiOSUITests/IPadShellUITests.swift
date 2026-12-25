@@ -283,6 +283,118 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(list.isSelected)
     }
 
+    func testSectionActionsOpenOneInlineEditorAndKeepDraftsWithTheirHeadings() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession(environment: [
+            "OpenlistDocumentFixture": "1", "OpenlistOpenRoute": "list:Document review",
+        ])
+        app.launch()
+        app.waitForScreen("screen.list", timeout: 30)
+
+        let first = app.buttons["Add task under Before we go"]
+        let second = app.buttons["Add task under In Kyoto"]
+        let heading = app.buttons["Before we go"]
+        let field = app.textFields["list.inlineTaskField"]
+        XCTAssertFalse(field.exists)
+        for (button, section) in [(first, heading), (second, app.buttons["In Kyoto"])] {
+            XCTAssertTrue(button.isHittable)
+            XCTAssertEqual(button.frame.midY, section.frame.midY, accuracy: 1)
+            XCTAssertEqual(button.frame.width, 44, accuracy: 1, "The section action is a glyph in the heading")
+            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+            XCTAssertGreaterThan(button.frame.minX, section.frame.maxX)
+        }
+        snapshot("ipad-section-actions")
+
+        first.tap()
+        XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(app.buttons["pad.capture"].waitForNonExistence(timeout: 5))
+        app.type("Buy train tickets", into: field)
+        second.tap()
+        XCTAssertEqual(app.textFields.matching(identifier: "list.inlineTaskField").count, 1)
+        XCTAssertEqual(field.label, "Task name under In Kyoto")
+        // On a smaller iPad the keyboard can take the previous section off screen.
+        app.buttons["Close task entry"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        let resume = app.buttons["Continue task under Before we go"]
+        XCTAssertTrue(resume.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        resume.tap()
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Buy train tickets"),
+                                                 object: field)
+        XCTAssertEqual(XCTWaiter().wait(for: [restored], timeout: 5), .completed)
+        app.type("\n", into: field)
+        let tray = app.screen("tray")
+        XCTAssertTrue(tray.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(field.frame.maxY, tray.frame.minY, "Undo must clear the next task")
+        let task = app.buttons["Buy train tickets"]
+        XCTAssertTrue(task.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(task.frame.midY, heading.frame.midY)
+        XCTAssertLessThan(task.frame.midY, app.buttons["In Kyoto"].frame.midY)
+        XCTAssertTrue(field.isHittable, "Return keeps the same section ready for another task")
+        app.buttons["Close task entry"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["pad.capture"].waitForExistence(timeout: 5))
+        XCTAssertTrue(first.exists)
+        heading.tap()
+        XCTAssertTrue(first.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(second.isHittable)
+    }
+
+    func testNewTaskKeepsItsToolbarAndDraftAcrossVoiceAndDate() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession(environment: [
+            "OpenlistDocumentFixture": "1", "OpenlistOpenRoute": "list:Document review",
+            "OpenlistMicrophone": "off",
+        ])
+        app.launch()
+        app.waitForScreen("screen.list", timeout: 30)
+
+        app.buttons["pad.capture"].tap()
+        app.waitForScreen("screen.capture")
+        let mic = app.buttons["capture.voice"]
+        let add = app.buttons["capture.add"]
+        XCTAssertFalse(add.isEnabled)
+        var previous: CGRect?
+        for id in ["dueDate", "list", "label", "flag", "addNote", "voice", "add"] {
+            let frame = app.buttons["capture.\(id)"].frame
+            XCTAssertEqual(frame.width, 44, accuracy: 1, id)
+            XCTAssertEqual(frame.height, 44, accuracy: 1, id)
+            if let previous {
+                XCTAssertEqual(previous.midY, frame.midY, accuracy: 1, id)
+                XCTAssertLessThanOrEqual(previous.maxX, frame.minX, id)
+            }
+            previous = frame
+        }
+        snapshot("ipad-new-task")
+        let field = app.textViews["capture.field"]
+        let title = "Order flowers"
+        app.type(title, into: field)
+        mic.tap()
+        app.waitForScreen("states.micOff")
+        app.buttons["states.micOff.type"].tap()
+        app.waitForScreenToClose("states.micOff")
+        app.buttons["capture.addNote"].tap()
+        let note = app.textFields["capture.note"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        app.type("Ask for tulips", into: note)
+        app.buttons["capture.dueDate"].tap()
+        let back = app.buttons["capture.backToTask"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        let dateTitle = app.staticTexts[title]
+        XCTAssertGreaterThanOrEqual(dateTitle.frame.minX, back.frame.maxX)
+        back.tap()
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, title)
+        XCTAssertEqual(note.value as? String, "Ask for tulips")
+        XCTAssertTrue(add.isEnabled)
+        add.tap()
+        app.waitForScreenToClose("screen.capture")
+        XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5))
+    }
+
     func testRotatingKeepsTheListAndTaskOpenedAtLaunch() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .portrait
