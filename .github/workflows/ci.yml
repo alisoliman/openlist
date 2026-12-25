@@ -1,195 +1,84 @@
 name: CI
-# The Actions API reports the PR head even when checkout tested a synthetic
-# merge. Record the actual checkout so main can verify its parents and tree.
-run-name: >-
-  ${{ github.event_name == 'pull_request' && format('PR #{0} · {1}', github.event.number, github.sha)
-      || (inputs.ios_test && format('Diagnose {0}', inputs.ios_test)) || format('CI · {0}', github.ref_name) }}
+run-name: 'Test timings · ${{ inputs.suite }} × ${{ inputs.count }} · ${{ inputs.revision }}'
 on:
-  push:
-    branches: [main]
-  pull_request:
   workflow_dispatch:
     inputs:
-      ios_test:
-        description: 'Optional single UI test (Class/testMethod). Leave blank for full CI.'
+      suite:
+        type: choice
+        options: [mac, ipad, 1/3, 2/3, 3/3]
+        required: true
+      count:
+        type: choice
+        options: ['1','2','3','4','5']
+        required: true
+      revision:
         type: string
-        required: false
+        required: true
+        default: 424fdd3074620c69ea2fccff70183b9332004a1e
 permissions:
   contents: read
-concurrency:
-  # Only supersede earlier commits on the same PR. Each main push scopes
-  # its own changes, and dispatches must never replace a pending full run.
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  scope:
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
-    # What the change needs (Tools/ci-scope.py), decided on a Linux runner,
-    # which takes none of the account's five macOS ones: documentation needs
-    # nothing, a Mac change no ios jobs, an iOS change only the check suites
-    # that compile iOS files, a test change only its iOS part, and check only
-    # the suites that name a changed file. Manual diagnostics run separately.
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      check: ${{ steps.scope.outputs.check }}
-      suites: ${{ steps.scope.outputs.suites }}
-      release: ${{ steps.scope.outputs.release }}
-      ios: ${{ steps.scope.outputs.ios }}
-      parts: ${{ steps.scope.outputs.parts }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 0
-      - name: Test pipeline helpers
-        run: python3 -B -m unittest discover -s Tools/PipelineTests
-      - id: scope
-        run: |
-          if [[ -n "$IOS_TEST" ]]; then
-            part=$(python3 Tools/ios-test-focus.py "$IOS_TEST")
-            printf 'check=none\nios=true\nparts=[%s]\n' "$part" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            python3 -B Tools/ci-scope.py --main "$BASE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            # Compare exactly what checkout built with its first parent.
-            python3 -B Tools/ci-scope.py "$GITHUB_SHA^" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-          else
-            python3 -B Tools/ci-scope.py >> "$GITHUB_OUTPUT"
-          fi
-        env:
-          BASE: ${{ github.event.before }}
-          IOS_TEST: ${{ inputs.ios_test }}
-          GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
-  check:
-    needs: scope
-    if: needs.scope.outputs.check != 'none'
+  sample:
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 310
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Select Xcode 27
-        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+          ref: ${{ inputs.revision }}
+      - uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90
         with:
-          # The version these checks pass on. "latest" also picks release candidates,
-          # and 27.3's lost or stalled the simulator.
           xcode-version: '27.2'
-      - name: Toolchain
-        run: |
-          xcodebuild -version
-          [[ $(xcodebuild -version | head -n 1) == "Xcode 27."* ]]
-          swift --version
-          uname -m
-          echo "$(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
-      - name: Swift packages
-        if: needs.scope.outputs.check == 'full'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: ~/Library/Caches/org.swift.swiftpm
           key: swiftpm-${{ hashFiles('Package.resolved', 'openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
-      - name: Regression checks
-        # The suites the scope chose; every suite when it chose none.
-        run: |
-          # shellcheck disable=SC2086 # one suite name per word
-          ./Tools/check.sh $SUITES
+      - name: Time unchanged checks in fresh worktrees
         env:
-          SUITES: ${{ needs.scope.outputs.suites }}
+          GROUP: ${{ inputs.suite }}
+          COUNT: ${{ inputs.count }}
           OPENLIST_CHECK_JOBS: '2'
-      - name: Build and verify Apple Silicon app and widget
-        if: needs.scope.outputs.release == 'true'
-        run: ./Tools/build-release.sh 0.1.0 "$GITHUB_RUN_NUMBER"
-      - name: Build log
-        if: always() && needs.scope.outputs.release == 'true'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: build-log
-          path: build/release/build.log
-  ios:
-    # Three iPhone partitions and one iPad UI partition.
-    name: ${{ inputs.ios_test && 'UI diagnostic' || 'ios' }} (${{ matrix.part == 4 && 'iPad' || format('{0}/3', matrix.part) }})
-    needs: scope
-    if: needs.scope.outputs.ios == 'true'
-    runs-on: xcode-27
-    strategy:
-      fail-fast: false
-      matrix:
-        part: ${{ fromJSON(needs.scope.outputs.parts) }}
-    # Leave room for slower iPhone simulators to finish retries and upload
-    # their test results. A recent run exhausted 55 minutes in the test step.
-    timeout-minutes: ${{ matrix.part == 4 && 55 || 70 }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Select Xcode 27
-        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
-        with:
-          # The version these checks pass on. "latest" also picks release candidates,
-          # and 27.3's lost or stalled the simulator.
-          xcode-version: '27.2'
-      - name: Toolchain
+          OPENLIST_IOS_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-2
         run: |
+          set -eu
+          git show --oneline -s HEAD
           xcodebuild -version
-          [[ $(xcodebuild -version | head -n 1) == "Xcode 27."* ]]
+          uname -m
+          echo "Image $ImageVersion"
           xcrun simctl list runtimes
-          echo "$(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
-          ls /Library/Developer/CoreSimulator/Caches/dyld 2>/dev/null || echo "No simulator dyld caches yet"
-      - name: iOS 27 simulator runtime
-        run: xcrun simctl list runtimes | grep -q 'iOS-27-0' || xcodebuild -downloadPlatform iOS
-      - name: Swift packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+          case "$COUNT" in 1|2|3|4|5) ;; *) exit 2 ;; esac
+          errors=0
+          for i in $(seq 1 "$COUNT"); do
+            folder="$RUNNER_TEMP/iteration-$i"
+            git worktree add --detach "$folder" HEAD
+            cd "$folder"
+            start=$SECONDS
+            rc=0
+            echo "::group::Sample $i"
+            if [[ "$GROUP" == mac ]]; then
+              python3 -B -m unittest discover -s Tools/PipelineTests || rc=$?
+              ./Tools/check.sh || rc=$?
+              echo "Sample $i regression seconds=$((SECONDS - start)) status=$rc"
+              build_start=$SECONDS
+              ./Tools/build-release.sh 0.1.0 "$GITHUB_RUN_NUMBER" || rc=$?
+              echo "Sample $i release seconds=$((SECONDS - build_start)) status=$rc"
+            else
+              OPENLIST_IOS_PART="$GROUP" ./Tools/run-ios-checks.sh || rc=$?
+              if [[ -f build/ios/test.log ]]; then
+                grep -E 'Test Case .*(passed|failed) \(|: error: -\[|Test run with|recorded an issue' build/ios/test.log > "$RUNNER_TEMP/results-$i.log" || true
+              fi
+            fi
+            echo "::endgroup::"
+            echo "Sample $i $GROUP seconds=$((SECONDS - start)) status=$rc" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ "$rc" != 0 ]]; then errors=1; fi
+            cd "$GITHUB_WORKSPACE"
+            git worktree remove --force "$folder"
+          done
+          exit "$errors"
+      - name: iOS timing details
+        if: always() && inputs.suite != 'mac'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          path: ~/Library/Caches/org.swift.swiftpm
-          key: swiftpm-${{ hashFiles('Package.resolved', 'openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
-      # Image 20261216.0451 runs out of memory once a simulator boots, and the tests
-      # time out: https://github.com/actions/runner-images/issues/15553. On that image
-      # one job builds the app and its tests instead. Any later image runs them again.
-      # A single requested test always runs.
-      - name: Check the machine can run a simulator
-        id: machine
-        if: ${{ !inputs.ios_test }}
-        run: |
-          echo "Image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
-          if [[ "${ImageVersion:-}" == 20261216.0451* ]]; then
-            echo "simulator=no" >> "$GITHUB_OUTPUT"
-            echo "::warning title=iPhone and iPad tests did not run::GitHub's current machine image can't run a simulator (actions/runner-images#15553). Run ./Tools/run-ios-checks.sh on a Mac instead."
-          fi
-      - name: iOS build only
-        if: steps.machine.outputs.simulator == 'no' && strategy.job-index == 0
-        run: |
-          mkdir -p build/ios
-          xcodebuild -project openlist.xcodeproj -scheme OpenlistiOS -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios/DerivedData \
-            -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
-            "ARCHS=$(uname -m)" CODE_SIGNING_ALLOWED=NO ICLOUD_CONTAINER_ENVIRONMENT= \
-            build-for-testing > build/ios/build.log 2>&1 || { tail -100 build/ios/build.log; exit 1; }
-      - name: iOS build, unit and UI tests
-        if: steps.machine.outputs.simulator != 'no'
-        run: ./Tools/run-ios-checks.sh
-        env:
-          OPENLIST_IOS_PART: ${{ matrix.part == 4 && 'ipad' || format('{0}/3', matrix.part) }}
-          OPENLIST_IOS_TEST: ${{ inputs.ios_test }}
-      # The logs apart from the result bundle, which a job stopped mid-test
-      # leaves half written and unreadable to the upload.
-      - name: iOS logs
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ios-logs-${{ matrix.part }}
-          path: |
-            build/ios/boot.log
-            build/ios/build.log
-            build/ios/test.log
-      - name: iOS test results
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ios-results-${{ matrix.part }}
-          path: |
-            build/ios/Tests.xcresult
-            build/ios/Restoration.xcresult
+          name: case-timings
+          path: ${{ runner.temp }}/results-*.log
+          retention-days: 3
