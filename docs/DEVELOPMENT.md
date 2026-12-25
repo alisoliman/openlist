@@ -45,7 +45,8 @@ Groups need one. To work on widgets with real data, use [your own identifiers](#
 and run `./Tools/build-dev.sh --signed --open`.
 
 `./Tools/build-release.sh 0.1.0 1` makes an unsigned Release build, which checks that
-it compiles and that its metadata is right.
+it compiles and that its metadata is right. CI makes the same build without the
+optimiser; release tags use it.
 
 ## Where things live
 
@@ -75,7 +76,7 @@ agree on what Today holds, how a title is read and how a row is worded.
 ./Tools/check.sh                          # every Mac suite
 ./Tools/check.sh capture shared-logic     # the suites you name
 OPENLIST_CHECK_JOBS=2 ./Tools/check.sh    # two at a time
-./Tools/check.sh --build 0.1.0 1          # include CI's unsigned Mac build and verification
+./Tools/check.sh --build 0.1.0 1          # include the unsigned Mac build and verification
 ```
 
 Each suite is a script, `Tools/run-<name>-checks.sh`, that compiles the real sources
