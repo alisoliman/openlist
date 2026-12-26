@@ -30,6 +30,7 @@ changed file is one no suite names, or CI's own definition: then all of them.
 """
 import fnmatch
 import json
+import os
 import re
 import subprocess
 import sys
@@ -241,6 +242,9 @@ def main(argv):
         # No base to compare with (a manual run, a new branch): everything.
         files = ['.github/workflows/ci.yml']
     outputs, reasons = scope(files)
+    if os.environ.get('SIMULATOR') == 'no':
+        # Only the first iOS job has work there: it builds the app and its tests.
+        outputs['parts'] = json.dumps(json.loads(outputs['parts'])[:1])
     if mode:
         from ci_reuse import reusable
         verified = reusable(argv[0], argv[1], outputs['release'] == 'true') if comparable else set()
