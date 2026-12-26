@@ -37,6 +37,16 @@ struct TriageDecider {
         return true
     }
 
+    /// Move the card and its subtasks together. Only a saved move advances
+    /// the pass. Undo restores the branch and its place in the queue.
+    @discardableResult
+    func trash(_ task: Block) -> Bool {
+        guard env.actions.trash([task]) else { return false }
+        env.haptics.play(.warning)
+        session.finish(task.id)
+        return true
+    }
+
     /// Files an Inbox card as `draft` picks it: moved to its list, dated (or
     /// its day taken off, "none" typed), or both, as one step. Moved, it
     /// leaves the Inbox; only dated, it waits there aside.
