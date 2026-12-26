@@ -72,6 +72,7 @@ agree on what Today holds, how a title is read and how a row is worded.
 ## Checks
 
 ```sh
+./Tools/check-changed.sh                  # the suites your change needs
 ./Tools/check.sh                          # every Mac suite
 ./Tools/check.sh capture shared-logic     # the suites you name
 OPENLIST_CHECK_JOBS=2 ./Tools/check.sh    # two at a time
@@ -92,13 +93,17 @@ A few need more than the default setup:
 | `make-rich-text-fixtures.sh` | The iOS simulator. Rewrites the fixtures `rich-text-parity` reads |
 
 CI runs only what a change needs, as `Tools/ci-scope.py` decides from the files it
-touches. To see its choice, run
+touches. `check-changed.sh` runs the same suites for what you've changed since your
+branch left `origin/main`, committed or not. With `--list` it only shows them. It never
+runs the iOS tests or a release build, and says when your change needs them. To ask
+about other files, run
 `python3 Tools/ci-scope.py --files openlist/Services/DateParser.swift`. After a merge,
 CI reuses passing jobs from the pull request when the merged files are identical. Run
 the CI workflow by hand with no inputs to run everything.
 
 Release scripts are tested against macOS's `/bin/bash` 3.2. Don't rely on `set -e` to
-catch a mismatch inside `[[ … ]]`; fail explicitly.
+catch a mismatch inside `[[ … ]]`; fail explicitly. The scripts CI relies on have tests
+that need no Mac: `python3 -B -m unittest discover -s Tools/PipelineTests`.
 
 ## iPhone and iPad
 
