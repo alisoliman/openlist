@@ -17,11 +17,23 @@ final class PhoneNavigator {
     /// Calendar's next seven days, or a day's hours pinched in from them.
     enum CalendarMode: Hashable { case days, hours }
 
-    var tab: PhoneTab = .today
+    @ObservationIgnored private var shortcutEvents: [String] = []
+
+    private func probe(_ what: String) {
+        guard ProcessInfo.processInfo.environment["OpenlistProbeCommands"] == "1" else { return }
+        let t = Int(ProcessInfo.processInfo.systemUptime * 1000)
+        let event = "\(t) \(what) tab=\(tab) lists=\(listsPath.count) fits=\(taskColumnFits)"
+        shortcutEvents.append(event)
+        let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        let url = folder.appendingPathComponent("OpenlistCommands-\(ProcessInfo.processInfo.processIdentifier).txt")
+        try? (shortcutEvents.joined(separator: "\n") + "\n").write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    var tab: PhoneTab = .today { didSet { probe("changed tab") } }
     var todayPath: [PhoneRoute] = []
     var inboxPath: [PhoneRoute] = []
     var upcomingPath: [PhoneRoute] = []
-    var listsPath: [PhoneRoute] = []
+    var listsPath: [PhoneRoute] = [] { didSet { probe("changed list path") } }
     var calendarPath: [PhoneRoute] = []
     /// Calendar's seven days, or a day's hours in their place.
     var calendarMode: CalendarMode = .days
@@ -188,6 +200,7 @@ final class PhoneNavigator {
     }
 
     func setPath(_ path: [PhoneRoute], for tab: PhoneTab) {
+        probe("write \(tab) \(path.count)")
         switch tab {
         case .today: todayPath = path
         case .inbox: inboxPath = path
@@ -281,6 +294,7 @@ final class PhoneNavigator {
     /// A dock tab. Tapping the tab on show goes back to its root, and at its
     /// root to the top of the page, as iOS tab bars do.
     func select(_ tab: PhoneTab) {
+        probe("select \(tab)")
         if self.tab == tab {
             if path(for: tab).isEmpty {
                 scrollsToTop[tab, default: 0] += 1
@@ -295,6 +309,7 @@ final class PhoneNavigator {
     /// Numbered shortcuts keep each tab's place. Beside an iPad task
     /// column, selecting the page already shown leaves its task open.
     func selectPlace(_ route: PhoneRoute) {
+        probe("command \(route.home)")
         if tab == route.home, mainPath(for: tab).isEmpty, showsTaskColumn { return }
         select(route.home)
     }
@@ -701,6 +716,7 @@ final class PhoneNavigator {
     /// The tab's navigation stack moved (a swipe back): a column open beside
     /// the page that went goes with it.
     func setMainPath(_ main: [PhoneRoute], for tab: PhoneTab) {
+        probe("navigation binding \(tab) \(main.count)")
         guard main != mainPath(for: tab) else { return }
         setPath(main, for: tab)
     }
@@ -718,6 +734,7 @@ final class PhoneNavigator {
     /// page, or how wide it is, or the workspace went (the window narrowed
     /// to the dock).
     func taskColumnChanged(fits: Bool, width: CGFloat = PadTaskColumnMeasure.ideal) {
+        if taskColumnFits != fits { probe("column change \(fits)") }
         if taskColumnFits != fits { taskColumnFits = fits }
         if taskColumnWidth != width { taskColumnWidth = width }
     }

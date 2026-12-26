@@ -108,6 +108,17 @@ create_simulator() {
 }
 discard_simulator() {
     [[ -n "$UDID" ]] || return 0
+    if [[ $FOCUS == "IPadShellUITests/testListShortcutOpensTaskDetailAndKeepsCaptureInThatList" ]]; then
+        container=$(xcrun simctl get_app_container "$UDID" solimanali.openlist.ios data) || container=
+        if [[ -n $container ]]; then
+            for report in "$container"/Library/Caches/OpenlistCommands-*.txt; do
+                if [[ -f $report ]]; then
+                    echo "Navigation observations"
+                    sed 's/^/NAV /' "$report"
+                fi
+            done
+        fi
+    fi
     xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
     xcrun simctl delete "$UDID" >/dev/null 2>&1 || true
 }

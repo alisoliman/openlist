@@ -210,6 +210,7 @@ final class IPadShellUITests: XCTestCase {
         defer { XCUIDevice.shared.orientation = .portrait }
 
         let app = XCUIApplication.reviewSession()
+        app.launchEnvironment["OpenlistProbeCommands"] = "1"
         app.launch()
         app.waitForScreen("screen.today", timeout: 20)
 
@@ -229,30 +230,32 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(list.isSelected)
         XCTAssertTrue(app.buttons["pad.capture"].isHittable)
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Renew passports")
-        app.typeKey("1", modifierFlags: .command)
-        app.waitForScreen("screen.today")
-        XCTAssertTrue(sidebar("today", in: app).wait(for: \.isSelected, toEqual: true, timeout: 5))
-        // The sidebar switches before the task column leaves and the
-        // window's commands belong to Today. Wait for its own + too.
         let add = app.buttons["pad.capture"]
-        XCTAssertTrue(add.wait(for: \.label, toEqual: "New task", timeout: 5))
-        XCTAssertTrue(app.buttons["column.close"].waitForNonExistence(timeout: 5))
-        // The sidebar and + live outside the tab stack. Wait for a row in
-        // Today's new stack to take input before sending the next command.
-        let todayTask = app.buttons["Close out Q2 retro actions"]
-        XCTAssertTrue(todayTask.wait(for: \.isHittable, toEqual: true, timeout: 10))
-        app.typeKey("4", modifierFlags: .command)
-        guard list.wait(for: \.isSelected, toEqual: true, timeout: 10) else {
-            // Distinguish a lost key from a key that reset the Lists stack.
-            reviewShot(nil, "ipad-return-to-list", onFailure: true)
-            let stayed = sidebar("today", in: app).isSelected
-            let reset = sidebar("lists", in: app).isSelected
-            XCTFail("⌘4 did not restore Kyoto. Today selected \(stayed), Lists root selected \(reset), + says \(add.label)")
-            return
+        for _ in 0..<14 {
+            app.typeKey("1", modifierFlags: .command)
+            app.waitForScreen("screen.today")
+            XCTAssertTrue(sidebar("today", in: app).wait(for: \.isSelected, toEqual: true, timeout: 5))
+            // The sidebar switches before the task column leaves and the
+            // window's commands belong to Today. Wait for its own + too.
+            XCTAssertTrue(add.wait(for: \.label, toEqual: "New task", timeout: 5))
+            XCTAssertTrue(app.buttons["column.close"].waitForNonExistence(timeout: 5))
+            // The sidebar and + live outside the tab stack. Wait for a row in
+            // Today's new stack to take input before sending the next command.
+            let todayTask = app.buttons["Close out Q2 retro actions"]
+            XCTAssertTrue(todayTask.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            app.typeKey("4", modifierFlags: .command)
+            guard list.wait(for: \.isSelected, toEqual: true, timeout: 10) else {
+                // Distinguish a lost key from a key that reset the Lists stack.
+                reviewShot(nil, "ipad-return-to-list", onFailure: true)
+                let stayed = sidebar("today", in: app).isSelected
+                let reset = sidebar("lists", in: app).isSelected
+                XCTFail("⌘4 did not restore Kyoto. Today selected \(stayed), Lists root selected \(reset), + says \(add.label)")
+                return
+            }
+            app.waitForScreen("screen.list")
+            app.waitForScreen("screen.taskDetail")
+            expectTitle("Renew passports", in: app)
         }
-        app.waitForScreen("screen.list")
-        app.waitForScreen("screen.taskDetail")
-        expectTitle("Renew passports", in: app)
         // Another row picked in the list takes the column's place.
         app.buttons["Book the ryokan"].tap()
         expectTitle("Book the ryokan", in: app)
