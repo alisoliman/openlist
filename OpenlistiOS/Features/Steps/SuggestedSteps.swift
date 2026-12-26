@@ -107,7 +107,8 @@ struct ListSuggestedSteps: View {
     /// nothing in it yet, and not offered already.
     static func offers(_ list: TaskList, env: PhoneEnvironment, library: NextLibrary) -> Bool {
         let fresh = env.now.timeIntervalSince(env.appDate(list.createdAt)) < StepSuggestions.freshFor
-        return fresh && !list.isSystemInbox && library.tasks(in: list.id).isEmpty && !StepOffers.shared.isSettled(list.id)
+        return fresh && !list.isSystemInbox && !list.isEffectivelyArchived
+            && library.tasks(in: list.id).isEmpty && !StepOffers.shared.isSettled(list.id)
             && StepSuggestions.isAvailable
     }
 

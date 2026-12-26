@@ -96,9 +96,7 @@ struct ListPageScreen: View {
                         .padding(.top, 14)
                         .accessibilityIdentifier("list.summary")
                 } else if !offersSteps, !isEmpty || list?.isEffectivelyArchived == true {
-                    // While steps are on offer the offer says what's here
-                    // (`PhoneDraft`), and an empty list's page says so under
-                    // its New task row (`PhoneEmptyList`).
+                    // Suggestions or the empty page already explain what's here.
                     Text(Self.figuresLine(open: page.openCount, total: figures.total,
                                           archived: list?.isEffectivelyArchived == true))
                         .font(OLFont.meta)
@@ -112,14 +110,21 @@ struct ListPageScreen: View {
             if let list, offersSteps {
                 ListSuggestedSteps(list: list)
             }
-            if isEmpty && !offersSteps {
-                if let list, list.isEffectivelyArchived {
+            if isEmpty, let list {
+                if list.isEffectivelyArchived {
                     // An inherited archive can only be undone from the parent.
                     EmptyPage.archivedList(unarchive: list.isArchived ? { env.actions.setArchived(false, for: list) } : nil)
                         .padding(.top, 24)
                 } else {
-                    EmptyPage.list { navigator.open(.capture(CaptureRequest(listID: listID))) }
-                        .padding(.top, 24)
+                    let add = { navigator.open(.capture(CaptureRequest(listID: listID))) }
+                    if offersSteps {
+                        Button(EmptyPage.addTask, systemImage: "plus", action: add)
+                            .buttonStyle(.olLink(strong: true))
+                            .accessibilityIdentifier("list.newTask")
+                    } else {
+                        EmptyPage.list(add: add)
+                            .padding(.top, 24)
+                    }
                 }
             }
             if !items.isEmpty {
