@@ -643,6 +643,7 @@ final class IPadShellUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication.reviewSession()
+        app.launchArguments += ["-settings.reducesMotion", "YES"]
         app.launch()
         app.waitForScreen("screen.today", timeout: 20)
         let row = app.buttons["Close out Q2 retro actions"]
