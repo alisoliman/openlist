@@ -89,11 +89,6 @@ struct NextSettingsWindow: View {
         .onChange(of: env.libraryMaintenance?.revealsSnapshotSetting, initial: true) { _, reveals in
             if reveals == true { tab = .data }
         }
-        .onChange(of: env.workbench.settingsPane, initial: true) { _, pane in
-            guard let pane else { return }
-            tab = pane
-            env.workbench.settingsPane = nil
-        }
     }
 
     /// A pane in the sidebar: 34pt, its symbol and name, the one chosen on

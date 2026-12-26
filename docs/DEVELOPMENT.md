@@ -250,20 +250,8 @@ iPhone and iPad (pass them to `simctl launch` with the prefix `SIMCTL_CHILD_`):
 | `OpenlistLibraryFailure` | Shows the failure screen with this reason |
 | `OpenlistComponentGallery=1` | Opens the component gallery |
 
-Mac routes have more forms, such as `focus:<task>`, `voice:review` and
-`new-task:<text>`. `AppEnvironment.swift` lists them all where it reads
+The Mac's routes are listed in `AppEnvironment.swift`, where it reads
 `OpenlistOpenRoute`.
-
-### Record motion on the Mac
-
-`OpenlistReviewScript` plays steps into a review session without Accessibility access:
-
-```
-wait 5; key j; key d; key 3; key cmd+z
-```
-
-It can press keys, click, hover, type, drag rows, and drive capture, voice and the menu
-bar. `openlist/Services/ReviewScript.swift` documents every step.
 
 ## App icon
 

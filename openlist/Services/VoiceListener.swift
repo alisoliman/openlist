@@ -275,39 +275,13 @@ final class VoiceListener {
     }
 
     #if DEBUG && os(macOS)
-    /// A fixture's voice, for recordings of the Mac's listening card: a level
-    /// that rises and falls like speech and, with
-    /// `OpenlistVoiceFixturePace` (seconds a word), its words said one at
-    /// a time, each line settling once it's all said.
+    /// A fixture's voice: a level that rises and falls like speech.
     private func playFixture(run: Int) {
-        let pace = Double(ProcessInfo.processInfo.environment["OpenlistVoiceFixturePace"] ?? "") ?? 0
-        let lines = pace > 0 ? (confirmed + tentative).components(separatedBy: "\n").filter { !$0.isEmpty } : []
-        if pace > 0 {
-            confirmed = ""
-            tentative = ""
-        }
         Task { [weak self] in
             let start = Date()
-            var line = 0, word = 0
-            var next = start.addingTimeInterval(pace)
             while let self, self.run == run, self.state == .listening {
                 let t = Date().timeIntervalSince(start)
-                let speaking = pace <= 0 || line < lines.count
-                self.level = speaking ? max(0, min(1, 0.45 + 0.3 * sin(t * 9) + 0.2 * sin(t * 23 + 1))) : 0.05
-                if pace > 0, line < lines.count, Date() >= next {
-                    let words = lines[line].split(separator: " ")
-                    word += 1
-                    if word > words.count {
-                        self.confirmed += lines[line] + "\n"
-                        self.tentative = ""
-                        line += 1
-                        word = 0
-                        next = Date().addingTimeInterval(pace * 3)
-                    } else {
-                        self.tentative = words.prefix(word).joined(separator: " ")
-                        next = Date().addingTimeInterval(pace)
-                    }
-                }
+                self.level = max(0, min(1, 0.45 + 0.3 * sin(t * 9) + 0.2 * sin(t * 23 + 1)))
                 try? await Task.sleep(for: .milliseconds(40))
             }
         }

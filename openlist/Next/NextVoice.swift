@@ -228,9 +228,9 @@ private struct NXVoiceRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(NXPressable(.well(7)))
-            .opacity(showsDrop ? 1 : 0)
-            .allowsHitTesting(showsDrop)
-            .animation(NXMotion.hover, value: showsDrop)
+            .opacity(hovering ? 1 : 0)
+            .allowsHitTesting(hovering)
+            .animation(NXMotion.hover, value: hovering)
             .help("Leave out")
             .accessibilityLabel("Leave out “\(row.task.snapshot.title)”")
         }
@@ -239,13 +239,6 @@ private struct NXVoiceRow: View {
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityAction(named: "Leave out") { draft.drop(row.id) }
-    }
-
-    private var showsDrop: Bool {
-        #if DEBUG
-        if draft.reviewHoverRow == row.id { return true }
-        #endif
-        return hovering
     }
 }
 

@@ -39,7 +39,6 @@ enum FrontBrowser {
 
     /// Whether `app` is a browser whose page quick capture can attach.
     static func isBrowser(_ app: NSRunningApplication?) -> Bool {
-        if reviewPage != nil { return true }
         guard let id = app?.bundleIdentifier else { return false }
         return browsers[id] != nil
     }
@@ -47,7 +46,6 @@ enum FrontBrowser {
     /// The front page of `app`, or nil when it isn't a browser, has no page
     /// open, or the person hasn't allowed Openlist to ask it.
     static func page(of app: NSRunningApplication?) async -> BrowserPage? {
-        if let reviewPage { return reviewPage }
         guard let id = app?.bundleIdentifier, let browser = browsers[id] else { return nil }
         return await withCheckedContinuation { continuation in
             queue.async {
@@ -73,19 +71,4 @@ enum FrontBrowser {
         guard title?.isEmpty == false || url != nil else { return nil }
         return BrowserPage(appName: name, title: title?.isEmpty == true ? nil : title, url: url)
     }
-
-    /// A review session's page, from `OpenlistReviewBrowserPage`
-    /// ("Safari|Title|https://…"), so the attachment can be photographed
-    /// without a browser or the Automation prompt.
-    static let reviewPage: BrowserPage? = {
-        #if DEBUG
-        guard ReviewSession.identifier != nil,
-              let value = ProcessInfo.processInfo.environment["OpenlistReviewBrowserPage"] else { return nil }
-        let parts = value.split(separator: "|", maxSplits: 2).map(String.init)
-        guard parts.count >= 2 else { return nil }
-        return BrowserPage(appName: parts[0], title: parts[1], url: parts.count > 2 ? URL(string: parts[2]) : nil)
-        #else
-        return nil
-        #endif
-    }()
 }
