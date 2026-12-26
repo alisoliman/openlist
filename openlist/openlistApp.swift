@@ -68,6 +68,9 @@ struct openlistApp: App {
                 guard let environment else { return }
                 // Rows still in the completion dwell show as done; write them first.
                 environment.workbench.flushClosings()
+                // With nothing to write, a save would only refresh again what
+                // the last one did.
+                guard environment.store.hasUnsavedChanges || environment.store.persistenceError != nil else { return }
                 do { try environment.store.persistChanges() }
                 catch {
                     environment.store.persistenceError = "Your latest changes could not be saved. \(error.localizedDescription)"

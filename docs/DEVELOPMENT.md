@@ -176,6 +176,10 @@ this device hadn't sent yet, `SyncConflicts` finds it in the store's history, ke
 replaced version on this device and offers both. It compares the title, day, deadline
 and note.
 
+**When sync refreshes.** Core Data announces this app's own saves as remote changes too.
+`OutsideWrites` reads in the history who wrote, and reminders, the plan and the widgets
+are read again only when it wasn't the `Store`, whose saves have already done that.
+
 The widgets never use iCloud. They read a snapshot the app writes to the App Group and
 queue commands for the app to run.
 

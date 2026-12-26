@@ -546,7 +546,15 @@ final class CalendarCoordinator {
                         activeBoundary = nextBoundary(for: task, at: now)
                     }
                     lastObservedAt = now
-                    if now.timeIntervalSince(session.lastHeartbeatAt) >= 60 { store.heartbeatWorkSession(session, now: now) }
+                    if now.timeIntervalSince(session.lastHeartbeatAt) >= 60 {
+                        store.heartbeatWorkSession(session, now: now)
+                        // Past its estimate, with no hours to end in, it's drawn
+                        // up to now (`workingBlock`), which no save tells of.
+                        if activeBoundary == nil, targetEnd(for: session, task: task, now: now) < now {
+                            refreshVisibleBlocks(now: now)
+                            onWidgetStateChange?()
+                        }
+                    }
                     updateFinishNudge(task: task, now: now)
                     extendActiveWork(task: task, now: now)
                 }
