@@ -104,8 +104,8 @@ extension CalendarOverlapLayout {
         return Double(24 * days + (parts.hour ?? 0)) + Double(parts.minute ?? 0) / 60 + seconds / 3600
     }
 
-    /// The moment the clock reads `minute` after midnight on `day`, as the
-    /// planner reads the work hours: a time the clocks skip is the next one
+    /// The moment the clock reads `minute` after midnight on `day`, as
+    /// `AdaptiveScheduler` reads the work hours: a time the clocks skip is the next one
     /// there is, and 24:00 is the next midnight.
     static func time(minute: Int, on day: Date, calendar: Calendar) -> Date {
         let start = calendar.startOfDay(for: day)

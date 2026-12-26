@@ -1010,8 +1010,6 @@ struct NXDetailsPlanningItems: View {
                     workbench.showOnCalendar(slotOf: task.id, occurrenceID: task.occurrenceID)
                 }
             }
-            Toggle("Keep Sessions Together", isOn: Binding(get: { task.keepsSessionsTogether },
-                                                           set: { env.store.setKeepTogether($0, for: task) }))
             Toggle("Track Away from This Mac", isOn: Binding(get: { task.tracksAwayFromMac },
                                                              set: { env.store.setTracksAway($0, for: task) }))
             if !task.isCompleted {

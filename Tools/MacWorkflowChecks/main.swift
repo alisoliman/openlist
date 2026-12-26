@@ -752,7 +752,7 @@ let oneAndPill = CalendarFreeTime.day((0..<3).map { DayItem(id: "o\($0)", top: 0
 check(oneAndPill.frames.count == 1 && oneAndPill.frames.values.allSatisfy(\.shared), "one column beside a pill is compact too")
 let blockAt = { (id: String, task: UUID, minute: Int) in
     PlannedBlock(id: id, taskID: task, occurrenceID: UUID(), start: todayStart.addingTimeInterval(Double(minute) * 60),
-                 end: todayStart.addingTimeInterval(Double(minute + 30) * 60), isPinned: false, placementID: UUID(), conflicts: [])
+                 end: todayStart.addingTimeInterval(Double(minute + 30) * 60), isPinned: false, placementID: UUID())
 }
 let shownTask = UUID(), pilledTask = UUID()
 check(NextCalendarScreen.blockRows([blockAt("shown", shownTask, 600), blockAt("pilled", pilledTask, 600)], from: todayStart,

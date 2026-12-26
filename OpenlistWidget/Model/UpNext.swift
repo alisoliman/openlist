@@ -123,7 +123,7 @@ nonisolated struct UpNext: Equatable, Sendable {
             timerOrigin = nil
             current = block
             // A block still to come holds no time yet: meetings before it are
-            // ahead too, and the planner fits blocks around them.
+            // ahead too.
             laterFrom = isNow ? block.end : now
         } else {
             // Only meetings can be left without a block. The subtitle names

@@ -1199,7 +1199,7 @@ do {
     let words = TaskQuery(lists: [home], labels: [])
     let pool = [late, someday, tomorrow, somedaySelected, unplanned, selected, placed]
     let slot = PlannedBlock(id: "placed", taskID: placed.id, occurrenceID: placed.occurrenceID, start: at(1, 9),
-                            end: at(1, 10), isPinned: true, conflicts: [])
+                            end: at(1, 10), isPinned: true)
     check(titles(words.apply("someday", to: pool, now: now, slots: [slot])) == titles(store.somedayTasks())
           && titles(words.apply("undated", to: pool, now: now, slots: [slot])) == titles([someday, somedaySelected, unplanned, selected, placed]),
           "Find matches Someday while undated still finds picked and placed tasks without a date")
@@ -1541,7 +1541,7 @@ do {
     let tasks = library.tasksInOutlineOrder(blocks: library.tasks)
     func slot(_ task: Block, _ start: Date, stale: Bool = false) -> PlannedBlock {
         PlannedBlock(id: UUID().uuidString, taskID: task.id, occurrenceID: stale ? UUID() : task.occurrenceID,
-                     start: start, end: start.addingTimeInterval(3600), isPinned: true, conflicts: [])
+                     start: start, end: start.addingTimeInterval(3600), isPinned: true)
     }
     let slots = [slot(split, date(30, 15)), slot(split, date(29, 14)), slot(placed, date(29, 9)),
                  slot(undated, date(29, 8), stale: true)]

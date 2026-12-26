@@ -320,7 +320,7 @@ late.deadline = Calendar.current.date(byAdding: .day, value: -1, to: .now)
 let searchLibrary = library()
 let slotted = flaggedTasks[0]
 let placement = PlannedBlock(id: "placed", taskID: slotted.id, occurrenceID: slotted.occurrenceID, start: .now,
-                             end: Date.now.addingTimeInterval(1800), isPinned: true, conflicts: [])
+                             end: Date.now.addingTimeInterval(1800), isPinned: true)
 let somedaySearch = NXTaskSearch("someday", library: searchLibrary, slots: [placement])
 let somedayIDs = Set(somedaySearch.hits([], library: searchLibrary).map(\.id))
 check(somedayIDs.contains(.block(late.id)) && !somedayIDs.contains(.block(slotted.id)) && !somedayIDs.contains(.block(finished.id)),

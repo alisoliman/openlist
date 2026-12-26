@@ -116,7 +116,7 @@ store.save()
 store.calendarPlannedBlocks = [2, 5].map { index in
     PlannedBlock(id: "slot-\(index)", taskID: done[index].id, occurrenceID: done[index].occurrenceID,
                  start: doneDates[index].addingTimeInterval(-1800), end: doneDates[index], isPinned: false,
-                 placementID: nil, conflicts: [])
+                 placementID: nil)
 }
 for (task, completedAt) in zip(done, doneDates) { store.toggleCompletion(task, now: completedAt) }
 store.calendarPlannedBlocks = []
@@ -524,10 +524,8 @@ check(WidgetSnapshotPublisher.change(from: started, to: { var moved = started; m
 check(WidgetSnapshotPublisher.change(from: started, to: { var paused = started; paused.work?.state = .paused; return paused }()) == .work,
       "pausing is a work change")
 
-// A library with one task and nothing else on the calendar. The planner's own
-// suggestion for it slides to the next free time every five minutes, which the
-// Calendar doesn't draw, so neither do the widgets. Its slot, once placed,
-// moving every five minutes with the app in the background reloads only Up
+// A library with one task and nothing else on the calendar. With no slot, it
+// reloads no widget as time passes. Its slot, once placed, moving every five minutes with the app in the background reloads only Up
 // Next and Agenda, and at most every quarter hour, while the file is
 // rewritten each time.
 let slideContainer = try ModelContainer(for: schema, configurations: [
@@ -542,7 +540,6 @@ let slideStart = date(23, 13)
 let slideCoordinator = CalendarCoordinator(store: slideStore, defaults: defaults,
     externalCalendars: ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: []))
 slideCoordinator.bootstrap(now: slideStart, monitorsEnabled: false)
-check(slideCoordinator.plan.blocks.first?.start == slideStart, "the one task is planned for now")
 let slider = WidgetSnapshotPublisher(store: slideStore, sources: .live(calendar: slideCoordinator, settings: settings, libraryID: libraryID))
 var reloads: [WidgetSnapshotPublisher.Reload] = []
 slider.reloadTimelines = { reloads.append($0) }
@@ -550,16 +547,13 @@ slider.sources.isAppActive = { false }
 slider.refreshNow(now: slideStart)
 check(reloads == [.all], "the first snapshot reloads every widget")
 reloads = []
-var slides = 0
 var moment = slideStart
 for _ in 0..<80 {
     moment = moment.addingTimeInterval(15)
-    let before = slideCoordinator.plan.blocks.first?.start
     slideCoordinator.tick(now: moment, checkClockGap: false)
     slider.refreshNow(now: moment)
-    if slideCoordinator.plan.blocks.first?.start != before { slides += 1 }
 }
-check(slides == 4 && reloads.isEmpty, "the planner's suggestion slides every five minutes, which no widget draws")
+check(reloads.isEmpty, "a task with no slot reloads no widget as time passes")
 func moveSlot(to start: Date, at now: Date) {
     slideStore.setPlacement(for: letter, start: start, end: start.addingTimeInterval(1800), isPinned: false)
     slideCoordinator.storeDidChange(now: now)

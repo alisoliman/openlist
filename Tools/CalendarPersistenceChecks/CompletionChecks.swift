@@ -9,7 +9,7 @@ extension CalendarPersistenceChecks {
         func slot(_ task: Block, _ start: Date, _ minutes: Double) -> PlannedBlock {
             PlannedBlock(id: UUID().uuidString, taskID: task.id, occurrenceID: task.occurrenceID,
                          start: start, end: start.addingTimeInterval(minutes * 60),
-                         isPinned: false, placementID: nil, conflicts: [])
+                         isPinned: false, placementID: nil)
         }
         let nine = day.addingTimeInterval(9 * 3_600)
         let completedAt = nine.addingTimeInterval(3_600)

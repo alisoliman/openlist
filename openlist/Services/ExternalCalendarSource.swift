@@ -184,8 +184,8 @@ final class ExternalCalendarSource {
     }
 
     /// The selected calendars' busy time in `interval`, read without changing
-    /// what the planner uses. The widget's week starts before today, where the
-    /// planner's range doesn't reach.
+    /// what Plan uses. The widget's week starts before today, where Plan's
+    /// range doesn't reach.
     func busyTimes(in interval: DateInterval) -> [FixedBusyTime] {
         if let fixtureBusyTimes { return fixtureBusyTimes.filter { $0.end > interval.start && $0.start < interval.end } }
         guard isConnected, EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }

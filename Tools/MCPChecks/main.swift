@@ -279,11 +279,11 @@ if phase == "prepare" {
     // Planning: duration, repeat rules, picking for today, deferral, sessions.
     let planID = id(try call(.createTask, [
         "title": "Plan over MCP", "list_id": uuid(workID), "duration_minutes": 50,
-        "repeat": ["frequency": "weekly", "weekdays": [2, 4]], "keep_together": true, "track_away": true,
+        "repeat": ["frequency": "weekly", "weekdays": [2, 4]], "track_away": true,
         "planned_for_today": true,
     ]), "task")
     let plan = store.block(id: planID)!
-    check(plan.schedulingEstimateMinutes == 50 && plan.keepsSessionsTogether && plan.tracksAwayFromMac, "planning fields apply on capture")
+    check(plan.schedulingEstimateMinutes == 50 && plan.tracksAwayFromMac, "planning fields apply on capture")
     check(plan.recurrence?.frequency == .weekly && plan.recurrence?.weekdays == [2, 4] && plan.dueDate != nil,
           "a repeat rule applies, with today's date to repeat from")
     check(plan.selectedForDay.map(Calendar.current.isDateInToday) == true, "a task can be picked for today on capture")
@@ -298,7 +298,7 @@ if phase == "prepare" {
     try rejects(.updateTask, ["task_id": uuid(planID), "duration_minutes": 0])
     let planVersion = plan.updatedAt
     _ = try call(.updateTask, [
-        "task_id": uuid(planID), "duration_minutes": 50, "keep_together": true, "planned_for_today": true,
+        "task_id": uuid(planID), "duration_minutes": 50, "planned_for_today": true,
         "repeat": ["frequency": "weekly", "weekdays": [2, 4]],
     ])
     check(plan.updatedAt == planVersion, "repeating identical planning fields changes nothing")
@@ -313,8 +313,8 @@ if phase == "prepare" {
     check(monthly["recurrence"]?.objectValue?["day_of_month"] == 15, "the task's result reads the rule back")
     check(plan.schedulingEstimateMinutes == 0 && monthly["duration_minutes"] == .int(store.calendarDefaultEstimateMinutes)
           && monthly["duration_is_default"] == true, "a null duration returns to the default")
-    _ = try call(.updateTask, ["task_id": uuid(planID), "repeat": .null, "keep_together": false, "track_away": false])
-    check(plan.recurrence == nil && !plan.keepsSessionsTogether && !plan.tracksAwayFromMac, "a null rule stops repeating, and sessions settings clear")
+    _ = try call(.updateTask, ["task_id": uuid(planID), "repeat": .null, "track_away": false])
+    check(plan.recurrence == nil && !plan.tracksAwayFromMac, "a null rule stops repeating, and sessions settings clear")
 
     // The calendar: slots at a time, in a free slot, read back and taken off.
     try rejects(.scheduleTask, ["task_id": uuid(planID)], code: "unavailable")

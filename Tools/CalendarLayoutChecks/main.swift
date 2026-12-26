@@ -80,7 +80,7 @@ let eight = Date(timeIntervalSinceReferenceDate: 800_000_000)
 @MainActor func block(_ id: String, _ start: Double, _ end: Double, placed: Bool = false, done: Bool = false,
                       tracked: Bool = false, keepsSlot: Bool = false) -> Item {
     .block(PlannedBlock(id: id, taskID: UUID(), occurrenceID: UUID(), start: at(start), end: at(end), isPinned: false,
-                        placementID: placed ? UUID() : nil, conflicts: [], completionID: done ? UUID() : nil,
+                        placementID: placed ? UUID() : nil, completionID: done ? UUID() : nil,
                         isTimeTracked: tracked, keepsSlot: keepsSlot), y: y)
 }
 @MainActor func event(_ id: String, _ start: Double, _ end: Double) -> Item {
