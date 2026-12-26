@@ -1,4 +1,6 @@
 import Foundation
+import Observation
+import os
 import SwiftData
 
 var checks = 0
@@ -321,6 +323,56 @@ external.editFixture(events)
 external.refresh(start: date(23), end: date(30))
 check(publisher.buildSnapshot(now: now).agenda.filter { $0.kind == .meeting }.map(\.title) == ["Standup", "Board prep"],
       "fixture: the meetings are put back")
+// A look that finds the calendars as they were is no change: the widgets and
+// the pages with meetings on would read them all again to show the same.
+let plan = external.onChange
+var told = 0
+let redrawn = OSAllocatedUnfairLock(initialState: false)
+external.onChange = { told += 1 }
+let settled = external.revision
+withObservationTracking {
+    _ = (external.revision, external.busyTimes.count, external.calendars.count, external.error, external.authorizationDescription)
+} onChange: { redrawn.withLock { $0 = true } }
+external.refresh(start: date(23), end: date(30))
+external.refresh(start: date(24), end: date(31))
+check(external.revision == settled && told == 0 && !redrawn.withLock { $0 }, "calendars found as they were tell nobody, on the next day too")
+// Everything something reads of a meeting, in the plan, on a page or in its
+// details, each changed on its own.
+let changes: [(name: String, edit: (inout FixedBusyTime) -> Void)] = [
+    ("renamed", { $0.title = "Board rehearsal" }), ("moved", { $0.start += 900; $0.end += 900 }), ("made longer", { $0.end += 900 }),
+    ("made all-day", { $0.start = date(23); $0.end = date(24) }), ("held somewhere else", { $0.location = "Room 4" }),
+    ("on a renamed calendar", { $0.calendarTitle = "Company" }), ("on a recoloured calendar", { $0.colorHex = 0x5E6AD2 }),
+    ("shown only as busy", { $0.isBusyOnly = true }),
+]
+/// How many of two looks at `meetings`, right after the fixture's own, count as
+/// a change.
+func looks(at meetings: [FixedBusyTime]) -> Int {
+    external.editFixture(meetings)
+    let before = external.revision
+    external.refresh(start: date(23), end: date(30))
+    external.refresh(start: date(23), end: date(30))
+    let counted = external.revision - before
+    external.editFixture(events)
+    external.refresh(start: date(23), end: date(30))
+    return counted
+}
+for change in changes {
+    var changed = events
+    change.edit(&changed[1])
+    check(looks(at: changed) == 1, "a meeting \(change.name) is a change, once")
+}
+check(looks(at: events.filter { $0.id != "board" }) == 1, "so is one declined, cancelled or deleted, which holds no time any more")
+check(told == 2 * (changes.count + 1) && redrawn.withLock { $0 }, "each of them, and each going back, is told")
+let restored = external.revision
+external.reload()
+check(external.revision == restored + 1, "what EventKit reports counts even when the planner's days read the same, as it may be on another")
+external.setCalendarEnabled("work", enabled: true)
+external.setCalendarEnabled("work", enabled: false)
+check(external.revision == restored + 3, "and so does ticking or unticking a calendar")
+external.onChange = plan
+let unconnected = ExternalCalendarSource(defaults: defaults)
+unconnected.refresh(start: date(23), end: date(30))
+check(unconnected.revision == 0, "with no calendars connected there is nothing to find")
 
 // MARK: - Work
 
@@ -562,7 +614,8 @@ slider.sources.isAppActive = { false }
 slider.refreshNow(now: slideStart)
 check(reloads == [.all], "the first snapshot reloads every widget")
 reloads = []
-var slides = 0
+var slides = 0, asked = 0
+slideCoordinator.onWidgetStateChange = { asked += 1 }
 var moment = slideStart
 for _ in 0..<80 {
     moment = moment.addingTimeInterval(15)
@@ -571,7 +624,7 @@ for _ in 0..<80 {
     slider.refreshNow(now: moment)
     if slideCoordinator.plan.blocks.first?.start != before { slides += 1 }
 }
-check(slides == 4 && reloads.isEmpty, "the planner's suggestion slides every five minutes, which no widget draws")
+check(slides == 4 && reloads.isEmpty && asked == 0, "the planner's suggestion slides every five minutes, which no widget draws or is rebuilt for")
 func moveSlot(to start: Date, at now: Date) {
     slideStore.setPlacement(for: letter, start: start, end: start.addingTimeInterval(1800), isPinned: false)
     slideCoordinator.storeDidChange(now: now)

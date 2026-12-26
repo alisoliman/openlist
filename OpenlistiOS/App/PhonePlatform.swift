@@ -18,7 +18,7 @@ struct PhonePlatform {
     /// centre's delegate, the widget intents' router and the widget signal.
     /// Only the app's own environment does; a test's never.
     var installsProcessHooks: Bool
-    /// Whether the calendar runs its 15-second clock.
+    /// Whether the calendar runs its clock.
     var runsCalendarClock: Bool
     /// Whether the app is in front, for the widget snapshot's reload budget.
     var isAppActive: @MainActor @Sendable () -> Bool
