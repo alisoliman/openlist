@@ -30,7 +30,7 @@ struct TaskDetailScreen: View {
     }
 }
 
-/// The task as the design canvas draws it (`PhoneTask`): ⌄ and ⋯ in glass
+/// The task as the design canvas draws it (`PhoneTask`): ‹ and ⋯ in glass
 /// circles; its ring and 28 pt title; its properties as chips in wells (its
 /// day, its list with its ring, its labels, where it came from, Flagged,
 /// and + for another); its note; its steps, each with its ring, and Add a
@@ -49,6 +49,7 @@ struct TaskDetailPage: View {
     /// The step field is up, from Add a step.
     @State private var addsStep = false
     @State private var revealedStep: UUID?
+    @State private var expandedSteps: Set<UUID> = []
     @State private var sheet: DetailSheet?
     @FocusState private var focus: Field?
 
@@ -76,7 +77,7 @@ struct TaskDetailPage: View {
                     .padding(.top, 18)
                     .padding(.horizontal, 4)
                 TaskSuggestedSteps(task: task)
-                steps(done: done)
+                steps
                     .padding(.top, 20)
                     .padding(.horizontal, 4)
             }
@@ -156,7 +157,7 @@ struct TaskDetailPage: View {
 
     private var topBar: some View {
         OLPageBar {
-            // ⌄, named for where it goes; in the iPad's column, × closes it.
+            // ‹, named for where it goes; in the iPad's column, × closes it.
             if inColumn {
                 // Marked as the page's way back, so the compact bar keeps × as
                 // the page scrolls.
@@ -164,7 +165,7 @@ struct TaskDetailPage: View {
                                   identifier: "column.close") { env.navigator.closeTaskColumn() }
                     .keyboardShortcut(.cancelAction)
             } else {
-                OLRoundBackButton(env.backTitle(for: .taskDetail(task.id)), symbol: "chevron.down") { env.navigator.pop() }
+                OLRoundBackButton(env.backTitle(for: .taskDetail(task.id))) { env.navigator.pop() }
                     .keyboardShortcut(.cancelAction)
             }
         } trailing: {
@@ -252,23 +253,39 @@ struct TaskDetailPage: View {
     /// which stays open for the next: Return adds one, an empty Return or
     /// leaving the field ends, and words left in it are added, not lost.
     /// Steps come and go without the page jumping; a tick lands as a row's.
-    private func steps(done: Bool) -> some View {
-        let children = library.subtasks(of: task).sorted { $0.sortIndex < $1.sortIndex }
+    private var steps: some View {
+        let outline = PhoneTaskOutline(library: library, listIDs: task.listID.map { [$0] } ?? [])
+        let children = outline.children[task.id] ?? []
         let completed = children.count { $0.isCompleted || env.actions.isClosing($0.id) }
+        let rows = outline.rows(for: children, expanded: expandedSteps, closing: env.actions.closing)
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(children) { child in
-                TaskStepRow(step: child, parentID: task.id, revealedStep: $revealedStep)
+            ForEach(rows) { row in
+                if let parentID = row.task.parentID {
+                    PhoneTaskDisclosureRow(taskTitle: row.task.displayTitle, separator: .none, progress: row.progress,
+                                           isExpanded: row.isExpanded, identifier: "detail.disclosure.\(row.id)",
+                                           toggle: row.progress == nil ? nil : { toggleSteps(row.id) }) {
+                        TaskStepRow(step: row.task, parentID: parentID, revealedStep: $revealedStep)
+                    }
+                    .padding(.leading, OLMetrics.taskIndent(row.depth))
                     .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                }
             }
             if !task.isCompleted {
                 addStepRow
             }
         }
         .overlay(alignment: .top) { Rectangle().fill(OL.rowLine).frame(height: 1) }
-        .animation(style.fading(OLStyle.snappy), value: children.map(\.id))
+        .animation(style.fading(OLStyle.snappy), value: rows.map(\.id))
+        .onChange(of: rows.map(\.id)) { _, visible in
+            if let revealedStep, !visible.contains(revealedStep) { self.revealedStep = nil }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(children.isEmpty ? "Steps" : "Steps, \(completed) of \(children.count) done")
         .accessibilityIdentifier("detail.steps")
+    }
+
+    private func toggleSteps(_ id: UUID) {
+        if !expandedSteps.insert(id).inserted { expandedSteps.remove(id) }
     }
 
     private var addStepRow: some View {

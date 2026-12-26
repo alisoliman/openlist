@@ -12,6 +12,24 @@ final class IPadShellUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    func testWelcomeKeepsKeyboardCommandsOnTheIntroduction() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistReviewEmpty": "1"])
+        app.launch()
+        app.waitForScreen("screen.welcome", timeout: 45)
+        app.typeKey("n", modifierFlags: .command)
+        XCTAssertTrue(app.buttons["welcome.practice"].isHittable)
+        XCTAssertFalse(app.screen("screen.capture").exists)
+        app.typeKey(.escape, modifierFlags: [])
+        app.waitForScreenToClose("screen.welcome")
+        app.waitForScreen("screen.today")
+        XCTAssertTrue(app.buttons["today.add"].isHittable)
+        app.typeKey("n", modifierFlags: .command)
+        app.waitForScreen("screen.capture")
+    }
+
     func testSidebarFindFromTodayAndInbox() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .landscapeLeft

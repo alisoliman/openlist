@@ -63,7 +63,8 @@ struct NextUpcomingScreen: View {
                     NXNewTaskSlot(top: 16, card: NXNewTaskCard(ring: 16, gap: 10))
                     if groups.isEmpty {
                         if workbench.shownNewTask == nil {
-                            UpcomingEmpty(plan: plan, filters: $workbench.upcomingFilters) { workbench.newTask() }
+                            UpcomingEmpty(plan: plan, filters: $workbench.upcomingFilters, first: library.tasks.isEmpty) { workbench.newTask() }
+                                .modifier(NXWaitForFirstImport())
                                 .padding(.top, 28)
                         }
                     } else {

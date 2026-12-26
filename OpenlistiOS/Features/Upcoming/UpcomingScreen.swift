@@ -55,7 +55,7 @@ struct UpcomingScreen: View {
                 OLLoadingState("Getting your tasks from iCloud…")
                     .padding(.top, 28)
             } else if plan.sections.isEmpty {
-                UpcomingEmpty(plan: plan, filters: $navigator.plan.filters) {
+                UpcomingEmpty(plan: plan, filters: $navigator.plan.filters, first: library.tasks.isEmpty) {
                     navigator.open(.capture(navigator.captureRequest))
                 }
                 .padding(.top, 28)

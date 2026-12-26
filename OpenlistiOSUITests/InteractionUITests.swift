@@ -75,6 +75,25 @@ final class InteractionUITests: XCTestCase {
     }
 
     @MainActor
+    func testEmptySearchCanWidenThenClearTheQuery() {
+        let app = launch("today")
+        app.pickFromMenu("today.options", "Search")
+        let search = app.waitForScreen("screen.search")
+        search.buttons["search.filter.open"].tap()
+        let field = app.textFields["search.field"]
+        field.tap()
+        app.type("zebrafish", into: field)
+        XCTAssertTrue(search.staticTexts["search.none"].waitForExistence(timeout: 5))
+        search.buttons["Search all"].tap()
+        XCTAssertEqual(field.value as? String, "zebrafish")
+        let clear = search.buttons["Clear search"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        clear.tap()
+        XCTAssertTrue(search.staticTexts["search.none"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(search.buttons["search.filter.all"].isSelected)
+    }
+
+    @MainActor
     func testHardwareKeysOpenPlanningInboxAndSearch() {
         let app = launch("today")
         app.typeKey("5", modifierFlags: .command)

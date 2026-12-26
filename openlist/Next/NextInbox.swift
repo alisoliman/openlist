@@ -40,11 +40,7 @@ struct NextInboxScreen: View {
                 Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 NXInboxHeader(count: staying.count, canFile: canFile, meetings: meetings)
                 ZStack(alignment: .topLeading) {
-                    if captures.isEmpty && meetings == 0 && workbench.shownNewTask == nil {
-                        NXInboxEmpty()
-                            .padding(.top, 30)
-                            .transition(.opacity.animation(NXMotion.fade.delay(0.08)))
-                    } else if !captures.isEmpty {
+                    if !captures.isEmpty {
                         NXInboxCaptures(captures: captures, now: now)
                             .padding(.top, 26)
                     }
@@ -55,7 +51,10 @@ struct NextInboxScreen: View {
                 NXOfflineLine()
                 // Meetings' notes waiting to be filed (MacMeeting).
                 NXMeetingInboxCards()
-                if let inbox = library.inbox { NXInboxNotes(inboxID: inbox.id) }
+                if let inbox = library.inbox {
+                    NXInboxNotes(inboxID: inbox.id,
+                                 showsEmpty: captures.isEmpty && meetings == 0 && workbench.shownNewTask == nil)
+                }
             }
             .nxPartsForNewTask(workbench, style: style)
             .nxBarePage()
@@ -410,38 +409,26 @@ extension NX {
     static let inkShadow = dynamicAlpha(light: (0x111214, 0.18), dark: (0x000000, 0.5))
 }
 
-/// A single acknowledgement as the last capture leaves.
-private struct NXInboxEmpty: View {
-    var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "checkmark")
-                .font(.system(size: NXGlyph.well, weight: .bold))
-                .foregroundStyle(NX.onPrimary)
-                .frame(width: 44, height: 44)
-                .background(NX.ink, in: Circle())
-                .accessibilityHidden(true)
-            Text("All clear!")
-                .font(.system(size: NXType.headline, weight: .semibold))
-                .foregroundStyle(NX.ink)
-        }
-        .padding(.vertical, 28)
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// The Inbox's notes, the lines in it that aren't tasks, as plain text
 /// under the captures.
 private struct NXInboxNotes: View {
+    @Environment(AppEnvironment.self) private var env
     @Query private var blocks: [Block]
+    let showsEmpty: Bool
 
-    init(inboxID: UUID) {
+    init(inboxID: UUID, showsEmpty: Bool) {
+        self.showsEmpty = showsEmpty
         _blocks = Query(filter: #Predicate<Block> { $0.listID == inboxID && $0.trashID == nil })
     }
 
     var body: some View {
         let lines = Self.lines(in: blocks.filter { $0.modelContext != nil && !$0.isDeleted })
-        if !lines.isEmpty {
+        if lines.isEmpty && showsEmpty {
+            EmptyPage.inbox { env.workbench.newTask() }
+                .modifier(NXWaitForFirstImport())
+                .padding(.top, 12)
+                .transition(.opacity.animation(NXMotion.fade.delay(0.08)))
+        } else if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(lines, id: \.id) { block in
                     Text(block.displayTitle)

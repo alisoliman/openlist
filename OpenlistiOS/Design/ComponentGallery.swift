@@ -38,7 +38,7 @@ struct ComponentGallery: View {
             if page == nil || page == 3 { calendarPieces }
             if page == nil || page == 4 { bars }
             if page == nil || page == 5 { figures; tasteCards }
-            if page == nil || page == 6 { hierarchy; skeletons }
+            if page == nil || page == 6 { hierarchy; emptyPages }
             if page == nil || page == 7 { poster }
         }
     }
@@ -291,14 +291,13 @@ struct ComponentGallery: View {
         }
     }
 
-    private var skeletons: some View {
-        OLGroup("Skeleton empty states") {
-            OLSkeletonState(.ring, title: "No goal yet", message: "Set a daily goal and the ring fills as you tick tasks.",
-                            actionTitle: "Set a goal") {}
-            OLSkeletonState(.chart, title: "Nothing to chart",
-                            message: "A week of finished tasks draws your trend here.")
-            OLSkeletonState(.rows(3), title: "Nothing captured", message: "Tasks you capture wait here.")
-            OLSkeletonState(.cards(4), title: "No lists yet", actionTitle: "New list") {}
+    private var emptyPages: some View {
+        OLGroup("Empty pages") {
+            EmptyPage.today(first: true) {}
+            EmptyPage.inbox {}
+            EmptyPage.lists {}
+            EmptyPage.trashSearch {}
+            EmptyPage.trash
         }
     }
 

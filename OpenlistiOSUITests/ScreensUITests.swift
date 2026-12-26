@@ -509,6 +509,88 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.inbox")
     }
 
+    /// Short pulls cancel. A deliberate pull is the same reversible action
+    /// as the button, and does not change the date.
+    @MainActor
+    func testPullDownOnUndatedCardMovesOnlyThatTaskToTrash() throws {
+        let app = launch(environment: ["OpenlistOpenRoute": "triage:undated"])
+        app.waitForScreen("screen.triage", timeout: 30)
+        let title = app.buttons["triage.title"]
+        expect(title, label: "Finish The Overstory")
+        let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 70)),
+                    withVelocity: .slow, thenHoldForDuration: 0.2)
+        expect(title, label: "Finish The Overstory")
+        XCTAssertFalse(app.buttons["tray.action"].exists)
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 8, dy: 170)),
+                    withVelocity: .slow, thenHoldForDuration: 0.3)
+        expect(title, label: "Start Piranesi")
+        XCTAssertEqual(app.descendants(matching: .any)["triage.position"].label, "2 of 3")
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved “Finish The Overstory” to Trash"].waitForExistence(timeout: 5))
+        let undo = try XCTUnwrap(app.buttons.matching(identifier: "tray.action").allElementsBoundByIndex.first(where: \.isHittable))
+        undo.tap()
+        expect(title, label: "Finish The Overstory")
+        XCTAssertFalse(app.buttons["triage.next"].isEnabled)
+        snap(app, "triage-pull-undo")
+    }
+
+    @MainActor
+    func testHorizontalSwipesStillDateAndSnoozeUndatedCards() {
+        let app = launch(environment: ["OpenlistOpenRoute": "triage:undated"])
+        app.waitForScreen("screen.triage", timeout: 30)
+        let title = app.buttons["triage.title"]
+        func swipe(_ distance: CGFloat) {
+            let start = title.coordinate(withNormalizedOffset: CGVector(dx: distance > 0 ? 0.15 : 0.85, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: distance, dy: 4)),
+                        withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        swipe(150)
+        expect(title, label: "Finish The Overstory")
+        app.buttons["triage.day"].tap()
+        XCTAssertTrue(app.buttons["dateSheet.tomorrow"].waitForExistence(timeout: 5))
+        app.buttons["dateSheet.tomorrow"].tap()
+        XCTAssertTrue(app.buttons["triage.next"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        swipe(150)
+        expect(title, label: "Start Piranesi")
+        XCTAssertTrue(app.screen("tray").staticTexts["“Finish The Overstory” for tomorrow"].exists)
+        swipe(-150)
+        expect(title, label: "Share the OKR draft with leads")
+        XCTAssertTrue(app.screen("tray").staticTexts["Snoozed “Start Piranesi” until tomorrow"].exists)
+    }
+
+    @MainActor
+    func testScrollingBackUpALongCardDoesNotTrashIt() {
+        let app = launch(environment: ["OpenlistOpenRoute": "triage:undated", "OpenlistLongTriageCard": "1"])
+        app.waitForScreen("screen.triage", timeout: 30)
+        let title = app.buttons["triage.title"]
+        expect(title, label: "Finish The Overstory")
+        let original = title.frame.minY
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        let higher = middle.withOffset(CGVector(dx: 0, dy: -220))
+        middle.press(forDuration: 0.05, thenDragTo: higher, withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertLessThan(title.frame.minY, original - 120, "An upward gesture must scroll a long note")
+        // Even a long drag that continues beyond the top is just scrolling.
+        higher.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 100)),
+                     withVelocity: .slow, thenHoldForDuration: 0.3)
+        expect(title, label: "Finish The Overstory")
+        XCTAssertEqual(app.descendants(matching: .any)["triage.position"].label, "1 of 3")
+        XCTAssertFalse(app.buttons["tray.action"].exists)
+    }
+
+    @MainActor
+    func testDownwardDragDoesNotTrashAnInboxCard() {
+        let app = launch(environment: ["OpenlistOpenRoute": "triage"])
+        app.waitForScreen("screen.triage", timeout: 30)
+        let title = app.buttons["triage.title"]
+        let before = title.label
+        let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 8, dy: 185)),
+                    withVelocity: .slow, thenHoldForDuration: 0.3)
+        expect(title, label: before)
+        XCTAssertFalse(app.buttons["triage.trash"].exists)
+        XCTAssertFalse(app.buttons["tray.action"].exists)
+    }
+
     /// Trash works without a date, including on the final card. Undo brings
     /// back just that card and keeps the progress of the earlier decisions.
     @MainActor

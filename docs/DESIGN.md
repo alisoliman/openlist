@@ -163,17 +163,42 @@ The system setting or Openlist's own replaces movement and scale with fades of
 200 ms or less. Read `OLStyle` on iPhone and iPad and `NXMotion` on the Mac rather
 than animating directly, and this follows.
 
+## First launch and empty pages
+
+On iPhone and iPad, a new library gets one welcome screen after the first
+iCloud import settles. The example checkmark only changes the illustration
+and example row. **Add your first task** opens the normal editor for Today.
+**Skip to Today** and cancelling the editor both leave the library empty.
+Calendar access is optional and is requested only after a person chooses it.
+
+An empty page pairs a small ink drawing with a short explanation and a useful
+next step. **Add a task** uses the page's list or date. For example, on
+[an empty Today](images/mac-empty-today.png), it opens a task for today.
+A filtered page offers to clear its filters. A failed read offers a retry,
+an import shows progress and finishing the day earns the full ring. Keep
+those states distinct.
+
 ## Getting around
 
 - **iPhone:** a floating dock with Today, Upcoming, Inbox, Calendar and Lists, and
   **+** beside it. Tap **+** to type, hold it to speak, or drag it to the spot
-  where the task belongs. Pull any page down to search. Swipe a row right for its
+  where the task belongs. Pull a tab down to search. Swipe a row right for its
   date and left to select it.
 - **Mac:** Today, Inbox, Upcoming and Calendar sit above your lists in the
   sidebar. **⌘K** finds anything and runs any command. Shortcut hints show until
   you've used each one, then whenever you hold **⌘**.
 - **iPad:** the sidebar at wide sizes and the dock at narrow ones, in one
   resizable window.
+
+On iPhone and iPad, tap the count beside a step in task detail to expand or
+collapse its subtasks. Each count covers that step's immediate children.
+Tap the title to open the step. The back chevron and a swipe from the leading
+edge return to the previous page. The iPad's task column closes with **×**.
+
+In **No date**, start at the top of the page and pull the card down until
+you see **Release to move to Trash**. Pull back to cancel. The Trash
+button and **⇧⌘D** do the same thing. Undo restores the task and its steps.
+Left still snoozes the card and right applies a chosen day.
 
 ## Accessibility
 

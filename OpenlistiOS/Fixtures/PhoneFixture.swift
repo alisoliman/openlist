@@ -92,7 +92,13 @@ enum PhoneFixture {
               let inbox = store.inboxList(),
               let task = store.blocks(inList: inbox.id).first(where: { $0.text == "Send Jun the photos from Nara" }) else { return }
         store.withoutLogging {
-            store.insertChild(text: "Pick the best photos", of: task, at: .last)
+            let pick = store.insertChild(text: "Pick the best photos", of: task, at: .last)
+            if ProcessInfo.processInfo.environment["OpenlistNestedStepsFixture"] == "1" {
+                let edit = store.insertChild(text: "Edit the portraits", of: pick, at: .last)
+                store.insertChild(text: "Crop the group photo", of: edit, at: .last)
+                let reviewed = store.insertChild(text: "Review the contact sheet", of: pick, at: .last)
+                reviewed.isCompleted = true
+            }
             let done = store.insertChild(text: "Find the Nara album", of: task, at: .last)
             done.isCompleted = true
             store.insertBlock(kind: .paragraph, text: "The negatives are in the top drawer.", after: task)
@@ -208,6 +214,11 @@ enum PhoneFixture {
 
             // Reading: 2 open.
             task("Finish The Overstory", in: reading, starred: true)
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["OpenlistLongTriageCard"] == "1" {
+                tasks["Finish The Overstory"]?.note = String(repeating: "Bring a question to the reading group.\n", count: 70)
+            }
+            #endif
             task("Start Piranesi", in: reading)
             // Done long ago, as the Home ones below: what the Inbox's
             // suggestions read, so a capture about the library points here.

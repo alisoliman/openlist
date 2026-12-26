@@ -43,6 +43,7 @@ extension OutlineEditor {
 }
 
 private struct NXDocumentLines: View {
+    @Environment(\.nxStepsOffered) private var stepsOffered
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Query private var fetched: [Block]
@@ -115,10 +116,20 @@ private struct NXDocumentLines: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            // An empty list (PhoneEmptyList, in the Mac's words): where its
-            // first task goes, which opens the new-task row there (⌘N).
-            if rows.isEmpty && !tasksOnly && newTask == nil {
-                NXEmptyListStart(archived: list.isEffectivelyArchived) { workbench.newTask() }
+            if rows.isEmpty && newTask == nil {
+                if list.isEffectivelyArchived {
+                    EmptyPage.archivedList(unarchive: list.isArchived ? { workbench.setArchived(false, for: list) } : nil)
+                } else if stepsOffered || blocks.contains(where: \.isTask) {
+                    // Suggested steps and the completed group already give the page context.
+                    Button(EmptyPage.addTask, systemImage: "plus") { workbench.newTask() }
+                        .buttonStyle(NXPanelButtonStyle(kind: .secondary))
+                        .help("New task  ⌘N")
+                } else if list.isSystemInbox {
+                    EmptyPage.inbox { workbench.newTask() }
+                        .modifier(NXWaitForFirstImport())
+                } else {
+                    EmptyPage.list { workbench.newTask() }
+                }
             }
         }
         .padding(.top, 24)
@@ -1266,63 +1277,6 @@ private struct NXPopIn: ViewModifier {
 }
 
 // MARK: - An empty list
-
-/// An empty list, as PhoneEmptyList draws it in the Mac's words: a dashed
-/// ring and "New task" in the tertiary grey where the first task goes, a
-/// click opening the new-task row there; and under it, "Nothing here yet. /
-/// Press Space or ⌘N, or say it." Archived, only the words.
-private struct NXEmptyListStart: View {
-    var archived = false
-    let action: () -> Void
-    @Environment(\.nextStyle) private var style
-    /// Steps suggested for the list are on offer above, which say what's
-    /// here instead of the words.
-    @Environment(\.nxStepsOffered) private var stepsOffered
-    @State private var hovering = false
-    @State private var shown = false
-
-    /// What the page says under the row.
-    static let message = "Nothing here yet.\nPress Space or ⌘N, or say it."
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if !archived {
-                Button(action: action) {
-                    HStack(spacing: 12) {
-                        Circle()
-                            .strokeBorder(NX.textTertiary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-                            .frame(width: 18, height: 18)
-                        Text("New task").font(.system(size: NXType.row))
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(hovering ? NX.textSecondary : NX.textTertiary)
-                    .frame(height: NXListRowMetrics.row)
-                    .padding(.horizontal, 10)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(NXPressable(.well(10)))
-                .onHover { hovering = $0 }
-                .animation(NXMotion.hover, value: hovering)
-                .help("New task  ⌘N")
-                .accessibilityLabel("New task")
-                .accessibilityHint("Opens a new task row here. Space or Command-N.")
-                .padding(.top, 2)
-            }
-            if !stepsOffered {
-                Text(archived ? "Nothing here yet." : Self.message)
-                    .font(.system(size: NXType.row))
-                    .foregroundStyle(NX.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(4)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, archived ? 40 : 120)
-            }
-        }
-        .opacity(shown ? 1 : 0)
-        .offset(y: shown || !style.slides ? 0 : 6)
-        .onAppear { withAnimation(NXMotion.panel(style)) { shown = true } }
-    }
-}
 
 extension EnvironmentValues {
     /// Steps are on offer for the list on show (`NXStepOfferCard`).

@@ -131,24 +131,15 @@ struct SearchScreen: View {
         case .done: "No completed tasks"
         case .notes: "No notes"
         }
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(words.isEmpty ? title : "Nothing matches “\(words)”")
-                .font(OLFont.rowTitleStrong)
-                .foregroundStyle(OL.ink)
-                .lineLimit(3)
-                .accessibilityIdentifier("search.none")
-            if filter != .all {
-                OLChipLink(title: words.isEmpty ? "Show all" : "Search all", symbol: "magnifyingglass") {
-                    filter = .all
-                }
-            } else {
-                Button("Clear search") { query = ""; focused = true }
-                    .font(OLFont.link)
-                    .foregroundStyle(OL.ink)
-                    .frame(minHeight: 44)
-            }
+        let action: EmptyPage.Action
+        if filter == .all {
+            action = .init(title: "Clear search") { query = ""; focused = true }
+        } else {
+            action = .init(title: words.isEmpty ? "Show all" : "Search all") { filter = .all }
         }
-        .padding(.top, 14)
+        return EmptyPage(scene: .search, title: words.isEmpty ? title : "Nothing matches “\(words)”",
+                         titleID: "search.none", action: action, compact: true)
+            .lineLimit(3)
     }
 
     /// The field: white, its glass's shadow, the query typed in it.

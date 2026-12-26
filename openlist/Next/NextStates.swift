@@ -13,6 +13,24 @@ import SwiftUI
 
 // MARK: - Parts
 
+/// A library on its way from iCloud can look like a brand-new one.
+/// Only replace the empty page, so existing tasks and drafts stay usable.
+struct NXWaitForFirstImport: ViewModifier {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextLibrary) private var library
+
+    func body(content: Content) -> some View {
+        if env.sync.state.isAwaitingFirstImport && library.isEmptyLibrary {
+            ProgressView("Getting your lists from iCloud…")
+                .controlSize(.small)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 40)
+        } else {
+            content
+        }
+    }
+}
+
 /// A state's floating card: 20 pt corners on the voice card's glass.
 struct NXStateCard<Content: View>: View {
     var width: CGFloat
@@ -120,8 +138,8 @@ struct NXMicOffCard: View {
 
 // MARK: - Calendar not allowed yet
 
-/// Where events would show before Openlist may read the calendar: four
-/// grey blocks, what it's for, and Allow calendar, which asks, then shows
+/// Where events would show before Openlist may read the calendar:
+/// what it's for, and Allow calendar, which asks, then shows
 /// the calendar; turned down before the tap (or write-only), it opens
 /// System Settings › Privacy & Security › Calendars. In full where there's
 /// nothing else to show; `compact`, a card beside what is, such as the
@@ -190,7 +208,8 @@ struct NXCalendarAllow: View {
 
     private var full: some View {
         VStack(spacing: 0) {
-            blocks(scale: 1)
+            PaperIllustration(scene: .calendar)
+                .frame(maxWidth: 180)
             Text(StateWords.calendarTitle)
                 .font(.system(size: NXType.row, weight: .semibold))
                 .foregroundStyle(NX.ink)
