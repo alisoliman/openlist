@@ -35,7 +35,7 @@ import SwiftData
             let firstOccurrence = parent.occurrenceID
             let childOccurrence = child.occurrenceID
             store.selectForToday(parent)
-            store.setKeepTogether(true, for: parent)
+            parent.keepsSessionsTogether = true
             store.setTracksAway(true, for: parent)
             let start = Date.now.addingTimeInterval(-3_600)
             let first = store.startWorkSession(for: parent, deviceID: "fixture-mac", now: start)!

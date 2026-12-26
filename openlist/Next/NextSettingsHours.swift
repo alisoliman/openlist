@@ -3,7 +3,7 @@
 //  openlist
 //
 //  Work and Personal hours, opened beneath their Calendar rows, and the rest
-//  of planning: the minimum session and connected calendars.
+//  of planning: connected calendars.
 //
 
 import AppKit
@@ -366,20 +366,14 @@ private struct NXRemoveButton: View {
 
 // MARK: - Planning
 
-/// The minimum session and the macOS calendars planning works around.
+/// The macOS calendars planning works around.
 struct NXPlanningSettings: View {
     @Environment(AppEnvironment.self) private var env
     @State private var isConnecting = false
 
     var body: some View {
         let external = env.calendar.externalCalendars
-        let minimum = env.calendar.preferences.minimumSessionMinutes
         NXSettingsGroup(title: "Planning") {
-            NXSettingMenu(label: "Minimum session",
-                          value: "\(minimum) min",
-                          entries: nxChoices(nxPresets(Array(stride(from: 5, through: 120, by: 5)), including: minimum),
-                                             selection: minimumSession) { "\($0) minutes" })
-                .help("Shorter tasks can still fit in shorter slots.")
             NXSettingRow(label: "Calendars", hint: external.error ?? external.authorizationDescription,
                          hintColor: external.error == nil ? NX.textSecondary : NX.amberText) {
                 if external.isConnected {
@@ -415,13 +409,5 @@ struct NXPlanningSettings: View {
                 }
             }
         }
-    }
-
-    private var minimumSession: Binding<Int> {
-        Binding(get: { env.calendar.preferences.minimumSessionMinutes }, set: { minutes in
-            var updated = env.calendar.preferences
-            updated.minimumSessionMinutes = minutes
-            env.calendar.updatePreferences(updated)
-        })
     }
 }

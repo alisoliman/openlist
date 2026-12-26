@@ -9,19 +9,19 @@ func checkWorkCompanion() throws {
     let source = ExternalCalendarSource(defaults: preferences, fixtureBusyTimes: [])
     let planner = CalendarCoordinator(store: fixture, defaults: preferences, externalCalendars: source)
     let first = Block(kind: .task, text: "Prepare the plan", listID: fixture.inboxList()!.id)
-    // Flagged, so the planner takes it first.
-    first.selectedForDay = date(); first.schedulingEstimateMinutes = 30; first.isFlagged = true
+    first.selectedForDay = date(); first.schedulingEstimateMinutes = 30
     let second = Block(kind: .task, text: "Review the proposal", listID: first.listID)
     second.selectedForDay = date(); second.schedulingEstimateMinutes = 30
     fixture.context.insert(first); fixture.context.insert(second); fixture.save()
+    fixture.setPlacement(for: first, start: date(), end: date(14, 9, 30), isPinned: true)
     planner.bootstrap(now: date(), monitorsEnabled: false)
     let reference = WorkTaskReference(first)
     check(!planner.workNotificationsEnabled, "background suggestions require opt-in")
-    let anchors = planner.plan.blocks.map(\.start)
+    check(planner.startNudge?.taskID == first.id, "a slot that has started offers Start")
     planner.quietWork(reference, now: date())
-    check(planner.startNudge == nil && planner.plan.blocks.map(\.start) == anchors, "Later quiets the suggestion without moving the plan")
+    check(planner.startNudge == nil, "Later quiets the suggestion")
     planner.tick(now: date(14, 9, 5), checkClockGap: false)
-    check(planner.startNudge?.taskID != first.id, "a missed-start replan cannot bypass occurrence-based quieting")
+    check(planner.startNudge?.taskID != first.id, "a later tick cannot bypass occurrence-based quieting")
     let restored = CalendarCoordinator(store: fixture, defaults: preferences, externalCalendars: source)
     restored.bootstrap(now: date(14, 9, 6), monitorsEnabled: false)
     check(restored.quietUntil[reference.occurrenceID.uuidString] == date(14, 9, 15).timeIntervalSince1970, "quieting survives a coordinator restart")
@@ -52,11 +52,11 @@ func checkWorkCompanion() throws {
           "synchronous completion replan does not publish a stale occurrence warning")
 
     // Start is never refused: outside the list's hours work records with no block to grow.
-    first.schedulingEstimateMinutes = 30; first.selectedForDay = date(); first.isFlagged = true
+    first.schedulingEstimateMinutes = 30; first.selectedForDay = date()
     fixture.clearCalendarHistory()
     planner.replan(now: date(14, 20))
     check(planner.start(task: first, now: date(14, 20)), "Start working records outside the list's hours")
-    check(planner.activeSession?.startedAt == date(14, 20) && !planner.plan.blocks.contains { $0.isActive }, "work outside the list's hours has no block in the plan")
+    check(planner.activeSession?.startedAt == date(14, 20), "and from the moment it was started")
     planner.tick(now: date(14, 20, 45), checkClockGap: false)
     check(planner.activeSession != nil && planner.workExtension == nil && planner.workConflict == nil, "past its estimate outside hours, work simply keeps recording")
     planner.stopWorking(now: date(14, 20, 50))

@@ -60,7 +60,6 @@ enum OpenlistMCPTool: String, CaseIterable {
             "planned_for_today": MCPField.boolean("Pick the task for today, as the app's Plan for today does, or unpick it. Unpicking also ends a deferral."),
             "deferred_until": MCPField.text("YYYY-MM-DD, today or later: the task's work waits for that day, which picks it for then, and its calendar slots come off. Null ends the deferral. Not with planned_for_today.",
                                             max: 10, nullable: true),
-            "keep_together": MCPField.boolean("Plan the remaining work as one uninterrupted session instead of splitting it."),
             "track_away": MCPField.boolean("Keep recording work while the Mac is locked or asleep."),
         ]
         let properties: [String: MCPValue]

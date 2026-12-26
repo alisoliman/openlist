@@ -1241,7 +1241,7 @@ private struct NXCalendarRail: View {
     static func slot(for task: Block, minutes: Int, calendar: Calendar) -> PlannedBlock {
         let start = ReminderPicker.upcoming(nil, calendar: calendar)
         return PlannedBlock(id: "plan-\(task.id)", taskID: task.id, occurrenceID: task.occurrenceID, start: start,
-                            end: start.addingTimeInterval(TimeInterval(minutes * 60)), isPinned: true, conflicts: [])
+                            end: start.addingTimeInterval(TimeInterval(minutes * 60)), isPinned: true)
     }
 }
 

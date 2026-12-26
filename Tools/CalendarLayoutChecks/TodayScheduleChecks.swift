@@ -15,7 +15,7 @@ func todayScheduleChecks() {
     }
     func block(_ id: String, _ start: Date, _ end: Date, active: Bool = false, done: Bool = false) -> PlannedBlock {
         PlannedBlock(id: id, taskID: UUID(), occurrenceID: UUID(), start: start, end: end, isPinned: true,
-                     placementID: active ? nil : UUID(), conflicts: [], isActive: active,
+                     placementID: active ? nil : UUID(), isActive: active,
                      completionID: done ? UUID() : nil, titleSnapshot: id)
     }
     func ids(_ items: [TodaySchedule.Item]) -> [String] { items.map(\.title) }
@@ -131,7 +131,7 @@ func meetingPlaceChecks() {
     let meeting = FixedBusyTime(id: "planning", title: "Quarterly planning", start: start, end: start.addingTimeInterval(3600),
                                 location: "https://teams.microsoft.com/meet/123456789012?p=example")
     let session = PlannedBlock(id: "s", taskID: UUID(), occurrenceID: UUID(), start: start.addingTimeInterval(3600),
-                               end: start.addingTimeInterval(5400), isPinned: true, placementID: UUID(), conflicts: [])
+                               end: start.addingTimeInterval(5400), isPinned: true, placementID: UUID())
     let schedule = TodaySchedule(blocks: [session], busy: [meeting], now: start.addingTimeInterval(-6360), calendar: calendar)
     expect(schedule.next?.place == "Microsoft Teams", "Next names a meeting's linked place")
     expect(schedule.items.last?.kind == .session && schedule.items.last?.place == nil, "A session has no place of its own")
