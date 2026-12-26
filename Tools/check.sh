@@ -2,6 +2,9 @@
 # Runs every check suite, or only those named: ./Tools/check.sh ios-core voice
 # OPENLIST_CHECK_JOBS=2 overlaps the large builds with the smaller fixtures.
 # --build VERSION BUILD_NUMBER also schedules a release build in that group.
+# OPENLIST_CHECK_KEEP_GOING=1 carries on after a failure and stops once five
+# suites have failed, counting the build as one. It ends by naming what failed,
+# what never ran and the command that reruns both.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 JOBS=${OPENLIST_CHECK_JOBS:-1}
@@ -32,10 +35,10 @@ esac
 OPENLIST_CHECK_BUILD=$(mktemp -d)
 trap 'rm -rf "$OPENLIST_CHECK_BUILD"' EXIT
 export OPENLIST_CHECK_BUILD
-if [[ $JOBS == 2 ]]; then
+if [[ $JOBS == 2 || ${OPENLIST_CHECK_KEEP_GOING:-} == 1 ]]; then
     set -- "${SUITES[@]}"
     if [[ -n $VERSION ]]; then set -- --build "$VERSION" "$BUILD_NUMBER" "$@"; fi
-    python3 -B Tools/run-check-suites.py "$@"
+    python3 -B Tools/run-check-suites.py --jobs "$JOBS" "$@"
     exit
 fi
 for suite in "${SUITES[@]}"; do

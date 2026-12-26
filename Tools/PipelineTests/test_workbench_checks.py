@@ -57,6 +57,7 @@ fi
             uuidgen.chmod(0o755)
         self.env = dict(os.environ, PATH=f'{self.root}{os.pathsep}{os.environ["PATH"]}')
         self.env.pop('OPENLIST_CHECK_BUILD', None)
+        self.env.pop('OPENLIST_CHECK_KEEP_GOING', None)
         self.env.pop('OpenlistFixtureNow', None)
 
     def invoke(self, *args, jobs='2', fail='', expected=0):
@@ -80,6 +81,12 @@ fi
         self.assertEqual(clocks, ('2026-09-21T08:00:00',) + ('unset',) * (len(runs) - 1))
         for path in (*builds, *containers):
             self.assertFalse(Path(path).parent.exists(), path)
+
+    def test_a_failed_suite_leaves_the_shared_build_to_the_next(self):
+        self.env['OPENLIST_CHECK_KEEP_GOING'] = '1'
+        self.invoke('./Tools/check.sh', *SUITES, fail='widget-workbench-checks', expected=17)
+        self.assertEqual(len((self.root / 'builds').read_text().splitlines()), 1)
+        self.assertEqual(len((self.root / 'runs').read_text().splitlines()), len(SUITES))
 
     def test_scope_sees_shared_sources_and_compiler(self):
         scope = runpy.run_path(str(TOOLS / 'ci-scope.py'))

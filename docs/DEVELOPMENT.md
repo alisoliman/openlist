@@ -82,6 +82,7 @@ agree on what Today holds, how a title is read and how a row is worded.
 ./Tools/check.sh capture shared-logic     # the suites you name
 OPENLIST_CHECK_JOBS=2 ./Tools/check.sh    # two at a time
 ./Tools/check.sh --build 0.1.0 1          # include CI's unsigned Mac build and verification
+OPENLIST_CHECK_KEEP_GOING=1 ./Tools/check.sh  # carry on after a failure, as CI does
 ```
 
 Each suite is a script, `Tools/run-<name>-checks.sh`, that compiles the real sources
@@ -95,6 +96,9 @@ suites compile the app once, and the migration suites share a reader. Each suite
 still runs in a separate process with its own fixtures. The shared test binaries are
 private to that invocation. With `--build`, the unsigned build can run alongside
 the smaller suites. Set `OPENLIST_CHECK_JOBS=1` to run them in sequence.
+
+With `OPENLIST_CHECK_KEEP_GOING=1`, a run still stops once five suites have failed.
+Its last lines name what failed, what never ran and the command that reruns both.
 
 A few need more than the default setup:
 
