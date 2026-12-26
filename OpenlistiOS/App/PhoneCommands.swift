@@ -64,7 +64,7 @@ struct PhoneCommands: Commands {
                 .disabled(!onRow)
             Divider()
             Button("Move to Trash") { keys?.trash() }
-                .disabled(!onRow)
+                .disabled(!available || (keys?.hasRow != true && keys?.hasUndatedCard != true))
         }
         CommandGroup(after: .appSettings) {
             Button("In-app settings…") { shortcuts?.settings() }

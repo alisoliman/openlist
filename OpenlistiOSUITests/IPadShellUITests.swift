@@ -611,6 +611,8 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.triage", timeout: 20)
         XCTAssertTrue(app.buttons["triage.trash"].isHittable)
         let title = app.buttons["triage.title"]
+        app.typeKey(.delete, modifierFlags: [])
+        XCTAssertFalse(app.screen("tray").exists, "Plain Delete requires a focused row")
         XCTAssertEqual(title.label, "Finish The Overstory")
         app.buttons["triage.day"].tap()
         XCTAssertTrue(app.buttons["dateSheet.tomorrow"].waitForExistence(timeout: 5))
