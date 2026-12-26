@@ -93,16 +93,16 @@ workbench.undoManager = undoManager
 workbench.installCompletionUndo()
 
 let hints = workbench.hints
-check(hints.showsPage(capturesAnywhere: true) && hints.shows(.date), "a new Mac shows both sets of reminders")
+check(hints.pageActions(capturesAnywhere: true) == [.row, .capture] && hints.shows(.date),
+      "a new Mac shows only the row and capture shortcuts in the footer and keeps the date hint in details")
 hints.record(.capture)
 check(!hints.shows(.capture) && hints.shows(.row), "a reminder retires independently of the others")
-hints.record(.paste)
 hints.record(.row)
 let reloaded = NXKeyHints(defaults: defaults)
 check(!reloaded.showsPage(capturesAnywhere: true) && reloaded.shows(.complete), "learned actions persist locally")
 reloaded.revealed = .main
 check(reloaded.showsPage(capturesAnywhere: true) && !reloaded.shows(.row, in: .task(UUID())), "a hold reveals only its own window")
-check(!reloaded.pageActions(capturesAnywhere: false).contains(.capture), "⌃Space isn't offered while it captures nowhere")
+check(reloaded.pageActions(capturesAnywhere: false) == [.row], "⌃Space isn't offered while it captures nowhere")
 reloaded.revealed = nil
 check(!reloaded.showsPage(capturesAnywhere: true), "releasing Command leaves learned actions hidden")
 
