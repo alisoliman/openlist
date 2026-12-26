@@ -45,7 +45,8 @@ Groups need one. To work on widgets with real data, use [your own identifiers](#
 and run `./Tools/build-dev.sh --signed --open`.
 
 `./Tools/build-release.sh 0.1.0 1` makes an unsigned Release build, which checks that
-it compiles and that its metadata is right.
+it compiles and that its metadata is right. CI makes the same build without the
+optimiser; release tags use it.
 
 ## Where things live
 
