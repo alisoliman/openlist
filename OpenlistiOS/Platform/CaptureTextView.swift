@@ -39,6 +39,9 @@ struct CaptureTextView: UIViewRepresentable {
     var example: String?
     /// Room between wrapped lines, for the tokens' washes.
     var lineSpacing: CGFloat = 0
+    /// Text put in at once with line breaks in it, as a paste is: the words
+    /// to put in its place, or nil when the screen has taken its lines.
+    var onLines: (String) -> String? = { $0 }
     let onReturn: () -> Void
 
     func makeUIView(context: Context) -> FieldView {
@@ -170,10 +173,16 @@ struct CaptureTextView: UIViewRepresentable {
         init(parent: CaptureTextView) { self.parent = parent }
 
         func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            // Return adds, as the field's Next key says; pasted lines reach
-            // the screen, which makes rows of them.
-            guard text == "\n" else { return true }
-            parent.onReturn()
+            // Return adds, as the field's Next key says.
+            if text == "\n" {
+                parent.onReturn()
+                return false
+            }
+            guard text.contains(where: \.isNewline) else { return true }
+            guard let view = view as? FieldView, let words = parent.onLines(text) else { return false }
+            let rest = (view.text as NSString).length - NSMaxRange(range)
+            CaptureTextView.replace(view, with: (view.text as NSString).replacingCharacters(in: range, with: words), keepingFromEnd: rest)
+            textViewDidChange(view)
             return false
         }
 
@@ -181,8 +190,7 @@ struct CaptureTextView: UIViewRepresentable {
             guard let view = view as? FieldView else { return }
             let fromEnd = (view.text as NSString).length - view.selectedRange.location
             parent.text = view.text
-            // The screen may keep something else: pasted lines become rows,
-            // and one pasted line's break a space.
+            // The screen may keep something else.
             let kept = parent.text
             if kept != view.text { CaptureTextView.replace(view, with: kept, keepingFromEnd: fromEnd) }
             CaptureTextView.style(view, runs: parent.runs)

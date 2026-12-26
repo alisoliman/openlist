@@ -362,20 +362,24 @@ struct ListAppearanceSheet: View {
             defer { photo = nil }
             guard let data = try? await item.loadTransferable(type: Data.self) else { return }
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("cover-\(UUID().uuidString)")
-            do {
-                try data.write(to: file)
-                defer { try? FileManager.default.removeItem(at: file) }
-                try withAnimation(style.fading(OLStyle.smooth)) { try env.store.setListCover(list, from: file) }
-                env.haptics.play(.success)
-            } catch {
-                env.tray.show("Couldn’t use that photo. Choose another.", icon: "exclamationmark.circle", tone: .danger,
-                              seconds: 5)
+            defer { try? FileManager.default.removeItem(at: file) }
+            let text = list.coverFilename == nil ? "Added the photo" : "Changed the photo"
+            let changed = withAnimation(style.fading(OLStyle.smooth)) {
+                env.actions.changeCover(of: list, text, failure: "Couldn’t use that photo. Choose another.") { store in
+                    try data.write(to: file)
+                    try store.setListCover(list, from: file)
+                }
             }
+            if changed { env.haptics.play(.success) }
         }
     }
 
     private func removeCover() {
-        try? withAnimation(style.fading(OLStyle.smooth)) { try env.store.removeListCover(list) }
+        withAnimation(style.fading(OLStyle.smooth)) {
+            _ = env.actions.changeCover(of: list, "Removed the photo", failure: "Couldn’t remove the photo. Try again.") {
+                try $0.removeListCover(list)
+            }
+        }
     }
 }
 

@@ -61,12 +61,24 @@ struct ScreenLogicTests {
         #expect(LibraryFailureScreen.macRestore.contains("Settings › Data and sync › Restore Backup…"))
     }
 
-    @Test func whatAPasteInsertedIsFoundAroundTheTyping() throws {
-        #expect(CaptureScreen.insertion(from: "Buy ", to: "Buy milk\neggs")?.text == "milk\neggs")
-        #expect(CaptureScreen.insertion(from: "ab", to: "a\nb")?.text == "\n")
-        #expect(CaptureScreen.insertion(from: "abc", to: "ab") == nil)
-        let middle = try #require(CaptureScreen.insertion(from: "Call  today", to: "Call Mum\nDad today"))
-        #expect(middle.before == "Call " && middle.text == "Mum\nDad" && middle.after == " today")
+    @Test func linesPastedOverASelectionArriveWhole() {
+        var text = "Buy milk"
+        var pasted: [String] = []
+        var takesRows = true
+        let field = CaptureTextView(text: Binding(get: { text }, set: { text = $0 }), isFocused: .constant(false),
+                                    prompt: "New task", runs: [], onLines: { lines in
+                                        pasted.append(lines)
+                                        return takesRows ? nil : lines.trimmingCharacters(in: .newlines)
+                                    }, onReturn: {})
+        let coordinator = field.makeCoordinator()
+        let view = CaptureTextView.FieldView()
+        view.text = text
+        #expect(!coordinator.textView(view, shouldChangeTextIn: NSRange(location: 0, length: 8), replacementText: "Buy eggs\nBuy bread"))
+        #expect(pasted == ["Buy eggs\nBuy bread"] && text == "Buy milk" && view.text == "Buy milk", "Taken as rows, the field stays")
+        takesRows = false
+        #expect(!coordinator.textView(view, shouldChangeTextIn: NSRange(location: 4, length: 4), replacementText: "eggs\n"))
+        #expect(text == "Buy eggs" && view.text == "Buy eggs", "One line's words go in its place")
+        #expect(coordinator.textView(view, shouldChangeTextIn: NSRange(location: 8, length: 0), replacementText: " now"))
     }
 
     @Test func snoozeTakesACardOffTheQueueUntilItsDay() throws {
