@@ -94,6 +94,7 @@ import SwiftData
         try noConflictFromThisDevice(in: folder.appendingPathComponent("local"))
         try nothingWatchedWithoutSync(in: folder.appendingPathComponent("unsynced"))
         try settling(in: folder.appendingPathComponent("settle"))
+        try settlingAfterAnEdit(in: folder.appendingPathComponent("settle-later"))
         try keptOnThisDevice(in: folder.appendingPathComponent("kept"))
         try anImportBeforeTheExportIsStillFound(in: folder.appendingPathComponent("order"))
         try anExpiredTokenReadsOnFromNow(in: folder.appendingPathComponent("expired"))
@@ -281,6 +282,33 @@ import SwiftData
             check(mac.store.block(id: copies[0].id) == nil && mac.log.conflicts.count == 1,
                   "Undo takes the copy away and brings the conflict back")
         }
+    }
+
+    /// Left for later, the task edited, then settled: the edit is kept.
+    @MainActor static func settlingAfterAnEdit(in folder: URL) throws {
+        for side in [SyncConflict.Side.remote, .local] {
+            let (mac, phone, id) = try pair(in: folder.appendingPathComponent(side.rawValue))
+            try makeConflict(mac: mac, phone: phone, id: id)
+            tick()
+            mac.store.setText("Edited since", for: mac.task(id)!)
+            mac.store.save()
+            mac.log.refresh(from: mac.store)
+            check(mac.log.conflicts.first?.remote.title == "Edited since" && mac.log.conflicts.first?.local.title == "Mac's longer title",
+                  "A conflict left for later is offered again with the task as it is now")
+            let before = Set(mac.store.blocks(inList: mac.store.inboxList()!.id).map(\.id))
+            check(mac.log.settle(mac.log.conflicts[0].id, keeping: side, both: true, store: mac.store), "Keep both settles it")
+            let copy = mac.store.blocks(inList: mac.store.inboxList()!.id).first { !before.contains($0.id) }
+            check(Set([mac.task(id)?.text, copy?.text]) == ["Edited since", "Mac's longer title"], "and loses neither the edit nor this Mac's version")
+            check(mac.task(id)?.text == (side == .remote ? "Edited since" : "Mac's longer title"), "The task keeps the version picked")
+        }
+        // Settled by hand: the task already says what this Mac's version did.
+        let (mac, phone, id) = try pair(in: folder.appendingPathComponent("by-hand"))
+        try makeConflict(mac: mac, phone: phone, id: id)
+        mac.store.setText("Mac's longer title", for: mac.task(id)!)
+        mac.store.setNote("Mac's note", for: mac.task(id)!)
+        mac.store.save()
+        mac.log.refresh(from: mac.store)
+        check(mac.log.conflicts.isEmpty, "A conflict settled by hand isn't offered again")
     }
 
     @MainActor static func makeConflict(mac: Device, phone: Device, id: UUID) throws {

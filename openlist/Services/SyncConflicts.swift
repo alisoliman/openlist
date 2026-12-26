@@ -418,6 +418,22 @@ final class SyncConflictLog {
         persist()
     }
 
+    /// A conflict left for later shows the task as it is when it's offered
+    /// again, edits made since it was found included. One the person has
+    /// settled by hand is dropped.
+    func refresh(from store: Store) {
+        for conflict in conflicts {
+            guard let task = store.block(id: conflict.taskID) else { continue }
+            let current = TaskVersion(task, device: task.lastEditDevice, at: task.lastEditAt ?? conflict.remote.at)
+            if current.sameContent(as: conflict.local) {
+                drop(conflict.id)
+            } else if !current.sameContent(as: conflict.remote), let index = conflicts.firstIndex(where: { $0.id == conflict.id }) {
+                conflicts[index].remote = current
+                persist()
+            }
+        }
+    }
+
     // MARK: Settling
 
     /// Keep selected: the task takes `side`'s title, day and note. Keep
@@ -451,9 +467,11 @@ final class SyncConflictLog {
             settleError = "The copy couldn’t be found, so both versions are kept here."
             return false
         }
+        // The other device's version is the task as it is now, never the words
+        // it had when the conflict was found.
         store.batch {
-            conflict.version(side).apply(to: task, store: store)
-            if let copy { conflict.version(side == .local ? .remote : .local).apply(to: copy, store: store) }
+            (side == .local ? conflict.local : before).apply(to: task, store: store)
+            if let copy { (side == .local ? before : conflict.local).apply(to: copy, store: store) }
         }
         guard store.persistenceError == nil else {
             settleError = "Your choice couldn’t be saved, so both versions are kept here."
