@@ -24,9 +24,11 @@ Report security problems [privately](SECURITY.md) instead.
 
    This opens **Openlist Dev**, which has its own data and settings, so your own
    tasks are never involved.
-3. Make the change. [Development](docs/DEVELOPMENT.md) explains where things live,
-   and [Design](docs/DESIGN.md) covers colour, motion, wording and accessibility.
-4. Run the checks for what you touched:
+3. Make the change on a branch. [Development](docs/DEVELOPMENT.md) explains where
+   things live, and [Design](docs/DESIGN.md) covers colour, motion, wording and
+   accessibility.
+4. Run the checks for what you touched. `./Tools/check-changed.sh` runs the suites CI
+   would and names any iOS tests your change needs. To choose for yourself:
 
    ```sh
    ./Tools/check.sh                 # everything for the Mac, about 30 minutes
