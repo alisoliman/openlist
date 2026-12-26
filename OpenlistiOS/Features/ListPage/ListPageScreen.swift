@@ -194,7 +194,6 @@ struct ListPageScreen: View {
                 scroll.scrollTo(ListDocument.Item.ID.taskEntry(activeSection), anchor: .center)
             }
         }
-        .onAppear { list.map(env.store.markOpened) }
         .onDisappear { activeSection = nil }
     }
 

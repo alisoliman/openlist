@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import SwiftData
 
 // The Mac's working surfaces through the app's own Workbench: the Calendar's
@@ -1448,6 +1449,26 @@ check([.today, .tomorrow, .someday, .changeDate, .deadline, .planToday, .moveToL
 let pageEditor = OutlineEditor.forPage(document: DocumentContext(listID: home.id), sorting: .manual, env: paletteEnv)
 check(pageEditor.windowUndoManager() === paletteEnv.workbench.undoManager && paletteEnv.workbench.undoManager === paletteEnv.workbench.sharedUndo,
       "a list page's edits go onto the app's one Undo, not the key window's")
+
+// Opening a list must not save: each save reads the whole library again for
+// the reminders, calendar and widgets, and goes up to iCloud.
+paletteEnv.store.save()
+let afterSave = paletteEnv.store.onDidSave
+var savesOnOpening = 0
+paletteEnv.store.onDidSave = { savesOnOpening += 1 }
+paletteEnv.workbench.namingListID = home.id
+let listWindow = offscreenWindow()
+listWindow.contentView = NSHostingView(rootView: NextListScreen(list: home).environment(paletteEnv)
+    .environment(\.nextLibrary, paletteLibrary).modelContainer(container))
+for _ in 0..<20 where paletteEnv.workbench.namingListID != nil {
+    listWindow.contentView?.layoutSubtreeIfNeeded()
+    spin(0.1)
+}
+check(paletteEnv.workbench.namingListID == nil, "a list just made opens ready to be named")
+spin(0.5)
+check(savesOnOpening == 0 && !store.hasUnsavedChanges, "and opening a list saves nothing")
+listWindow.contentView = nil
+paletteEnv.store.onDidSave = afterSave
 
 // MARK: - A task's notification (MacNotify)
 
