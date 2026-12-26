@@ -37,8 +37,9 @@ struct FilingScreen: View {
     @State private var picksList = false
     /// Which way the card leaves when a decision is saved.
     @State private var exit = Exit.file
-    /// How far the card is dragged, and whether it's past where letting go acts.
-    @State private var drag: CGFloat = 0
+    /// How far the card on show is dragged. Each card has its own, so the
+    /// one leaving stays where it was let go.
+    @State private var drag = FilingDrag()
     @State private var filingAll = false
     /// File all at work, which stops with the screen.
     @State private var filingAllTask: Task<Void, Never>?
@@ -113,9 +114,8 @@ struct FilingScreen: View {
         .animation(style.fading(OLStyle.snappy), value: offersBatch)
         .onChange(of: card?.id, initial: true) { _, _ in
             draft = TriageDraft()
-            drag = 0
+            drag = FilingDrag()
         }
-        .olHaptic(.selection, trigger: abs(drag) >= Self.threshold) { old, new in !old && new }
         .modifier(TriageSheets(card: card, draft: $draft, picksDate: $picksDate, picksList: $picksList,
                                shownWhen: card.flatMap { filing($0, mode: mode).when }))
         .onAppear {
@@ -158,14 +158,13 @@ struct FilingScreen: View {
                           list: list, when: when, canFile: canFile, picksDate: $picksDate,
                           picksList: $picksList, snooze: { snooze(card, mode: mode) },
                           file: { file(card, mode: mode) }, trash: trash)
-            .offset(x: drag)
-            .rotationEffect(.degrees(style.reduceMotion ? 0 : Double(drag / 24)), anchor: .bottom)
+            .modifier(FilingDragged(drag: drag))
             .gesture(
                 DragGesture(minimumDistance: 12)
                     .onChanged { value in
                         // Sideways only; a scroll keeps the page's.
                         guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                        drag = value.translation.width
+                        drag.x = value.translation.width
                     }
                     .onEnded { value in
                         let width = value.translation.width
@@ -174,7 +173,7 @@ struct FilingScreen: View {
                         } else if width < -Self.threshold {
                             snooze(card, mode: mode)
                         } else {
-                            withAnimation(style.fading(OLStyle.snappy)) { drag = 0 }
+                            withAnimation(style.fading(OLStyle.snappy)) { drag.x = 0 }
                         }
                     }
             )
@@ -245,7 +244,7 @@ struct FilingScreen: View {
             try? await Task.sleep(for: .milliseconds(16))
             let saved = withAnimation(style.fading(OLStyle.smooth)) { action() }
             if !saved {
-                withAnimation(style.fading(OLStyle.snappy)) { drag = 0 }
+                withAnimation(style.fading(OLStyle.snappy)) { drag.x = 0 }
             } else if direction == .file {
                 env.haptics.play(.success)
             }
@@ -263,10 +262,8 @@ struct FilingScreen: View {
     /// where it got to.
     private func fileAll(_ queue: [Block]) {
         guard !filingAll, Self.canFileAll(queue, draft: draft, library: library) else { return }
-        let calendar = env.settings.calendar
-        let plans = queue.compactMap { task in
-            library.inboxSuggestion(for: task, now: env.now, calendar: calendar).map { (task.id, $0) }
-        }
+        let suggestions = library.inboxSuggestions(for: queue, now: env.now, calendar: env.settings.calendar)
+        let plans = queue.compactMap { task in suggestions[task.id].map { (task.id, $0) } }
         guard !plans.isEmpty else { return }
         filingAll = true
         exit = .file
@@ -407,6 +404,28 @@ struct FilingDashes: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(position) of \(total)")
         .accessibilityIdentifier("triage.position")
+    }
+}
+
+/// How far Filing's card is dragged. Only `FilingDragged` reads it, so a
+/// swipe moves the card without the screen working out its queue and
+/// suggestion again.
+@Observable
+private final class FilingDrag {
+    var x: CGFloat = 0
+}
+
+/// Filing's card where its swipe has it, with a tick as it passes where
+/// letting go acts.
+private struct FilingDragged: ViewModifier {
+    let drag: FilingDrag
+    @Environment(\.olStyle) private var style
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: drag.x)
+            .rotationEffect(.degrees(style.reduceMotion ? 0 : Double(drag.x / 24)), anchor: .bottom)
+            .olHaptic(.selection, trigger: abs(drag.x) >= FilingScreen.threshold) { old, new in !old && new }
     }
 }
 

@@ -492,6 +492,244 @@ do {
     check(withPriya.suggestedDestination(for: priya) == nil, "One word in common, once, says too little")
     check(NextLibrary.filingWords(in: "Buy the Berries & tomatoes, 2 boxes") == ["buy", "berry", "tomato", "box"],
           "Filing words are folded, singular and without the little ones")
+
+    // The ten tasks' and three lists' titles are split for the first capture alone.
+    let captures = withPriya.inboxQueue(kept: [], closing: [], now: now), filing = FilingIndex()
+    let suggestions = withPriya.inboxSuggestions(for: captures, now: now, reading: filing)
+    check(captures.count == 8 && filing.titlesSplit == 13, "A draw splits each filed title once, however many captures it has")
+    check(captures.allSatisfy { suggestions[$0.id] == withPriya.inboxSuggestion(for: $0, now: now) }, "and each gets what it would alone")
+}
+
+// The suggestions before captures shared what they count: every title was
+// split, and every task read, again for each.
+func legacyDestination(for task: Block, in library: NextLibrary) -> TaskList? {
+    let words = Set(NextLibrary.filingWords(in: task.displayTitle))
+    let candidates = library.destinations.filter { $0.id != task.listID }
+    guard !words.isEmpty, candidates.count > 1 else { return nil }
+    var shared: [UUID: [String: Int]] = [:]
+    var named: [UUID: Int] = [:]
+    var listsUsing: [String: Int] = [:]
+    for list in candidates {
+        var counts: [String: Int] = [:]
+        for other in library.tasks(in: list.id).suffix(400) where other.id != task.id {
+            for word in Set(NextLibrary.filingWords(in: other.displayTitle)) where words.contains(word) { counts[word, default: 0] += 1 }
+        }
+        shared[list.id] = counts
+        named[list.id] = Set(NextLibrary.filingWords(in: list.displayTitle)).intersection(words).count
+        for word in counts.keys { listsUsing[word, default: 0] += 1 }
+    }
+    let scores = candidates.map { list -> (list: TaskList, score: Double) in
+        let content = (shared[list.id] ?? [:]).reduce(0.0) { sum, entry in
+            sum + Double(min(3, entry.value)) / Double(max(1, listsUsing[entry.key] ?? 1))
+        }
+        return (list, Double(named[list.id] ?? 0) * 2 + content)
+    }
+    .filter { $0.score > 0 }
+    .sorted { $0.score > $1.score }
+    guard let best = scores.first, best.score >= 2, scores.count == 1 || best.score > scores[1].score * 1.25 else { return nil }
+    return best.list
+}
+
+func legacyMostUsed(excluding listID: UUID?, in library: NextLibrary) -> TaskList? {
+    let candidates = library.destinations.filter { $0.id != listID }
+    guard !candidates.isEmpty else { return nil }
+    var captured: [UUID: Int] = [:]
+    for task in library.tasks where task.sourceData != nil {
+        guard let id = task.listID, !library.inboxIDs.contains(id) else { continue }
+        captured[id, default: 0] += 1
+    }
+    return candidates.max { a, b in
+        (captured[a.id] ?? 0, library.tasks(in: a.id).count) < (captured[b.id] ?? 0, library.tasks(in: b.id).count)
+    }
+}
+
+/// SplitMix64, so every run draws the same libraries.
+struct SeededRandom: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
+do {
+    // Each word as titles write it, one form or the other.
+    let vocabulary = [("boiler", "Boilers"), ("tomato", "tomatoes"), ("berry", "Berries"), ("box", "boxes"), ("Café", "cafes"),
+                      ("report", "reports"), ("invoice", "INVOICES"), ("passport", "passports"), ("garden", "gardens"),
+                      ("glass", "glasses"), ("ticket", "tickets"), ("Zürich", "zurich"), ("paint", "paints"), ("dentist", "dentists"),
+                      ("printer", "printers"), ("lease", "leases"), ("poster", "posters"), ("recipe", "recipes")]
+    var random = SeededRandom(state: 2026)
+    func title(from words: [(String, String)]) -> String {
+        let said = (0..<Int.random(in: 1...5, using: &random)).map { _ -> String in
+            let word = words.randomElement(using: &random)!
+            return Bool.random(using: &random) ? word.0 : word.1
+        }
+        return "2 - " + said.joined(separator: " the ")
+    }
+    var compared = 0, suggested = 0
+    var different: [String] = []
+    for round in 0..<24 {
+        let inbox = TaskList(title: "Inbox", isSystemInbox: true)
+        let lists = (0..<4).map { _ in TaskList(title: title(from: vocabulary)) }
+        // One, two or all four lists use each word, for certain: a last task
+        // in each has all its words. A score is then a whole number of
+        // quarters, which adds up the same in whatever order.
+        let homes = vocabulary.map { _ in
+            Set(lists.map(\.id).shuffled(using: &random).prefix([1, 2, 4].randomElement(using: &random)!))
+        }
+        var tasks: [Block] = [], last: [Block] = []
+        for (place, list) in lists.enumerated() {
+            let words = zip(vocabulary, homes).filter { $0.1.contains(list.id) }.map { $0.0 }
+            guard !words.isEmpty else { continue }
+            // The first list has more than the 400 that count, and words of
+            // the others' in its oldest.
+            let old = round + place == 0 ? 20 : 0
+            for index in 0..<(old + (old > 0 ? 400 : Int.random(in: 1...16, using: &random))) {
+                tasks.append(Block(kind: .task, text: title(from: index < old ? vocabulary : words), listID: list.id))
+                if Int.random(in: 0..<4, using: &random) == 0 { tasks.last?.source = .quickCapture }
+            }
+            last.append(Block(kind: .task, text: words.map { $0.0 }.joined(separator: ", "), listID: list.id))
+        }
+        let captures = (0..<12).map { _ in Block(kind: .task, text: title(from: vocabulary), listID: inbox.id) }
+        let library = NextLibrary(lists: [inbox] + lists, sections: [], labels: [], tasks: tasks + last + captures)
+        let filing = FilingIndex()
+        // Back in the Inbox since the library was built, which still has them filed.
+        let returned = tasks.shuffled(using: &random).prefix(3)
+        for task in returned { task.listID = inbox.id }
+        for task in captures + returned {
+            let old = legacyDestination(for: task, in: library)
+            compared += 1
+            if old != nil { suggested += 1 }
+            if library.suggestedDestination(for: task, reading: filing)?.id != old?.id { different.append(task.text) }
+        }
+        for list in [inbox] + lists {
+            let old = legacyMostUsed(excluding: list.id, in: library)
+            if library.mostUsedInboxDestination(excluding: list.id, reading: filing)?.id != old?.id { different.append("any but \(list.title)") }
+        }
+    }
+    check(different.isEmpty, "Counting a list once suggests what counting it for each capture did, but not for \(different.prefix(3))")
+    check(compared == 360 && suggested > 120 && suggested < 300, "Random captures cover both a list and none: \(suggested) of \(compared)")
+}
+
+// As the shell does, a view builds the library from its queries and puts it
+// in the environment, where the views on its page read it.
+extension EnvironmentValues {
+    @Entry var libraryOnScreen = NextLibrary()
+}
+
+@Observable final class LibraryDrawing {
+    let capture: Block
+    /// Has the library built again, as opening search does.
+    var rebuilds = 0
+    @ObservationIgnored var libraries = 0
+    @ObservationIgnored var counts = 0
+    @ObservationIgnored var suggestion = ""
+
+    init(capture: Block) { self.capture = capture }
+}
+
+struct LibraryOnScreen: View {
+    @Query(filter: TaskList.availablePredicate) private var lists: [TaskList]
+    @Query(filter: #Predicate<Block> { $0.trashID == nil && $0.kindRaw == "task" }) private var tasks: [Block]
+    let drawing: LibraryDrawing
+
+    var body: some View {
+        let _ = drawing.rebuilds
+        let _ = (drawing.libraries += 1)
+        PageOnScreen(drawing: drawing)
+            .environment(\.libraryOnScreen, NextLibrary(lists: lists, sections: [], labels: [], tasks: tasks))
+    }
+}
+
+struct PageOnScreen: View {
+    let drawing: LibraryDrawing
+
+    var body: some View {
+        VStack {
+            SuggestionOnScreen(drawing: drawing)
+            CountOnScreen(drawing: drawing)
+        }
+    }
+}
+
+/// Works out its capture's suggestion, as the Inbox's page does.
+struct SuggestionOnScreen: View {
+    @Environment(\.libraryOnScreen) private var library
+    let drawing: LibraryDrawing
+
+    var body: some View {
+        let title = library.inboxSuggestions(for: [drawing.capture])[drawing.capture.id]?.listTitle ?? "None"
+        let _ = (drawing.suggestion = title)
+        Text(title)
+    }
+}
+
+/// Reads the library and no title, as a list's ring does.
+struct CountOnScreen: View {
+    @Environment(\.libraryOnScreen) private var library
+    let drawing: LibraryDrawing
+
+    var body: some View {
+        let _ = (drawing.counts += 1)
+        Text("\(library.tasks.count)")
+    }
+}
+
+do {
+    let store = try makeStore()
+    let home = store.createList(title: "Home")
+    let work = store.createList(title: "Work")
+    let filed = store.appendBlock(kind: .task, text: "Fix the sink", to: DocumentContext(listID: home.id))
+    for title in ["Draft the newsletter", "Plan the offsite"] {
+        store.appendBlock(kind: .task, text: title, to: DocumentContext(listID: work.id))
+    }
+    let capture = store.appendBlock(kind: .task, text: "Call about the boiler", to: DocumentContext(listID: store.inboxList()!.id))
+    store.save()
+    _ = NSApplication.shared
+    let drawing = LibraryDrawing(capture: capture)
+    let host = NSHostingView(rootView: LibraryOnScreen(drawing: drawing).modelContainer(store.context.container))
+    // Never ordered in: nothing shows.
+    let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 200, height: 100), styleMask: .borderless,
+                          backing: .buffered, defer: false)
+    window.contentView = host
+    func turn(_ count: Int = 1) {
+        for _ in 0..<count {
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: .now.addingTimeInterval(0.01))
+        }
+    }
+    func drawn(_ condition: () -> Bool) -> Bool {
+        let end = Date.now.addingTimeInterval(30)
+        while Date.now < end {
+            if condition() { return true }
+            turn()
+        }
+        return false
+    }
+    check(drawn { drawing.suggestion == "Work" }, "With nothing in common, the list with most tasks is suggested on screen")
+    // SwiftUI learns how to compare two libraries in the background, and
+    // takes each for a new one until then.
+    check(drawn {
+        let (libraries, counts) = (drawing.libraries, drawing.counts)
+        drawing.rebuilds += 1
+        turn(5)
+        return drawing.libraries > libraries && drawing.counts == counts
+    }, "A library built again from the same tasks is no new one: what reads no title isn't drawn")
+    let counts = drawing.counts
+    filed.text = "Call the boiler man"
+    check(drawn { drawing.suggestion == "Home" }, "A title edited but not saved reaches a suggestion on screen")
+    filed.text = "Call the plumber"
+    check(drawn { drawing.suggestion == "Work" }, "and so does the next edit")
+    home.title = "Boiler"
+    check(drawn { drawing.suggestion == "Boiler" }, "and a list's new name")
+    turn(5)
+    check(drawing.counts == counts, "all without drawing what reads no title")
+    store.appendBlock(kind: .task, text: "Water the plants", to: DocumentContext(listID: home.id))
+    check(drawn { drawing.counts > counts }, "as one more task does")
+    window.contentView = nil
 }
 
 // MARK: - Task query
