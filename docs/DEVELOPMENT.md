@@ -83,6 +83,11 @@ never open your library. Some guard rules rather than behaviour: `type-scale` re
 literal font sizes on the Mac, and `ios-core` type-checks the iPhone app without a
 simulator.
 
+Most suites that check the store link one compiled copy of the models and the store
+(`Tools/CoreChecks`), kept in the temporary folder and shared between checkouts. Each
+compiles only the files it adds. A file they all need goes in `Tools/CoreChecks/build.sh`,
+and in the `reminder-store` and `mcp` scripts, which compile their own copy.
+
 A few need more than the default setup:
 
 | Script | Needs |
