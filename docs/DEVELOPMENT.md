@@ -47,6 +47,10 @@ and run `./Tools/build-dev.sh --signed --open`.
 `./Tools/build-release.sh 0.1.0 1` makes an unsigned Release build, which checks that
 it compiles and that its metadata is right.
 
+Builds leave a gigabyte or more in each checkout. `python3 Tools/clean-builds.py` shows
+how much, here and in the other worktrees. With `--delete` it removes `.build` and the
+scripts' `DerivedData` folders from this checkout, and keeps everything else in `build/`.
+
 ## Where things live
 
 | Folder | What it holds |
