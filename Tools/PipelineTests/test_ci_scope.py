@@ -18,7 +18,7 @@ class ScopeTests(unittest.TestCase):
 
     def test_what_each_kind_of_file_starts(self):
         for files, plan in {
-            ('README.md', '.github/dependabot.yml', '.github/ISSUE_TEMPLATE/config.yml'): ('none', '', 'false', []),
+            ('README.md', '.github/dependabot.yml', '.github/ISSUE_TEMPLATE/config.yml', '.github/workflows/retry.yml'): ('none', '', 'false', []),
             ('Tools/ci-scope.py', 'Tools/ci_reuse.py', 'docs/DEVELOPMENT.md'): ('none', '', 'false', []),
             ('Tools/ci-scope.py', 'openlist/Next/NextShell.swift'): ('full', '', 'true', [1, 2, 3, 4]),
             ('Tools/check.sh', 'Tools/run-check-suites.py'): ('full', '', 'true', []),

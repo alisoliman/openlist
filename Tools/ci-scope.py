@@ -38,7 +38,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-DOCS = re.compile(r'(^|/)[^/]+\.md$|^docs/|^LICENSE$|^\.gitignore$|^\.github/(dependabot\.yml|ISSUE_TEMPLATE/\w+\.yml)$')
+DOCS = re.compile(r'(^|/)[^/]+\.md$|^docs/|^LICENSE$|^\.gitignore$|^\.github/(dependabot\.yml|ISSUE_TEMPLATE/\w+\.yml|workflows/retry\.yml)$')
 # Tested on Linux in the scope job. A full run takes no notice of the scope, so it can't test it.
 PIPELINE_TESTS = re.compile(r'^Tools/(PipelineTests/|ci-scope\.py$|ci_reuse\.py$)')
 # CI's own definition: every job, every suite.
