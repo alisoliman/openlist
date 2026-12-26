@@ -1115,7 +1115,7 @@ do {
     let missed = task("File the tax return") { $0.deadline = at(-2, 0) }
     let tonightDue = task("Pack for Vienna") { $0.when = .tonight(now: now); $0.deadline = at(0, 0) }
     let somedayDue = task("Renew the passport") { $0.isSomeday = true; $0.deadline = at(0, 0) }
-    _ = task("Book the flights") { $0.dueDate = at(1, 0); $0.deadline = at(1, 0) }
+    let ahead = task("Book the flights") { $0.dueDate = at(1, 0); $0.deadline = at(1, 0) }
     let doneDue = task("Pay the deposit") { $0.dueDate = at(2, 0); $0.deadline = at(0, 0); $0.isCompleted = true; $0.completedAt = at(0, 9) }
     store.save()
     let start = calendar.startOfDay(for: now)
