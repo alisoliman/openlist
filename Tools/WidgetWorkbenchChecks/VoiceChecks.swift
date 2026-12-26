@@ -47,6 +47,22 @@ func runVoiceWorkbenchChecks() async throws {
     draft.undo()
     check(captured("Voice card").isEmpty && draft.added?.undone == true && !draft.canUndo, "Undo takes all of them back")
 
+    // × while listening takes out that row, not the same words said after it.
+    draft.start(shortcut, destination: toHome, source: .fixture("Voice twice\nVoice twice tomorrow at 5"))
+    await settle()
+    draft.drop(draft.rows[0].id)
+    draft.stop()
+    await settle()
+    check(draft.rows.map(\.task.snapshot.title) == ["Voice twice"] && draft.rows[0].task.snapshot.includesTime,
+          "a task said again after × stays")
+    draft.start(shortcut, destination: toHome, source: .fixture("Voice dropped"))
+    await settle()
+    draft.drop(draft.rows.last!.id)
+    draft.stop()
+    await settle()
+    check(draft.rows.map(\.task.snapshot.title) == ["Voice twice"], "and one × took out stays out once it's read")
+    draft.discard()
+
     // Hold fn with "Save spoken tasks without review": letting go saves.
     settings.afterVoiceCapture = .saveAutomatically
     draft.start(.fn, destination: toHome, source: .fixture("Voice held one\nVoice held two"))
