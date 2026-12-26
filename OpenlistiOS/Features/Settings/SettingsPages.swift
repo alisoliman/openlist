@@ -130,7 +130,7 @@ private struct AppearancePage: View {
                 }
             }
             .olHaptic(.selection, trigger: settings.appearance)
-            SettingsNote("Auto follows this \(SyncConflictLog.currentDevice)’s appearance.")
+            SettingsNote("Auto follows the iPhone’s appearance, light by day and dark at night if it’s set to.")
         }
         .padding(.top, 14)
     }
@@ -527,7 +527,7 @@ private struct BackupsPage: View {
             }
             SettingsNote(synced
                 ? "Your library is kept in iCloud and on each of your devices. Openlist on your Mac also keeps a copy of it each day, the last fourteen."
-                : "With iCloud off, your library is only on this \(SyncConflictLog.currentDevice). Export it as Markdown from Settings to keep a copy.")
+                : "With iCloud off, your library is only on this iPhone. Export it as Markdown from Settings to keep a copy.")
         }
         .padding(.top, 14)
     }

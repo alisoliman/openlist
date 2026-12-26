@@ -75,7 +75,7 @@ struct SettingsScreen: View {
                              identifier: "settings.sync") { navigator.open(.settingsPage(.sync)) }
                 SettingsSwitchLine("Spotlight and Siri", symbol: "magnifyingglass", first: false, identifier: "settings.spotlight",
                                    isOn: $settings.indexesTasksInSpotlight)
-                    .accessibilityHint("Open tasks show in Spotlight and Siri’s suggestions on this \(SyncConflictLog.currentDevice) only.")
+                    .accessibilityHint("Open tasks show in Spotlight and Siri’s suggestions, on this iPhone only.")
                 SettingsLine("Export as Markdown", symbol: "square.and.arrow.up", first: false, identifier: "settings.export",
                              action: export)
                 SettingsLine("Backups", symbol: "clock.arrow.circlepath", value: env.sync.state.isEnabled ? "iCloud" : "Off",
