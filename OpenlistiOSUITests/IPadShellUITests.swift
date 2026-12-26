@@ -866,7 +866,9 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertEqual(deadline.value as? String, "Due today")
 
         app.buttons["Reserve the Nishiki market tour"].press(forDuration: 1.2)
-        app.buttons["Tomorrow"].firstMatch.tap()
+        app.buttons["Change date…"].firstMatch.tap()
+        XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5))
+        app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Moved'")).firstMatch
             .waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Complete Reserve the Nishiki market tour"].exists, "Its deadline keeps it on Today")
