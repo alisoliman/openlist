@@ -119,6 +119,9 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.scope.outputs.parts) }}
+    outputs:
+      # "no" if any part couldn't run its tests: an empty value doesn't replace another part's.
+      simulator: ${{ steps.machine.outputs.simulator }}
     # Leave room for slower iPhone simulators to finish retries and upload
     # their test results. A recent run exhausted 55 minutes in the test step.
     timeout-minutes: ${{ matrix.part == 4 && 55 || 70 }}
@@ -193,3 +196,33 @@ jobs:
           path: |
             build/ios/Tests.xcresult
             build/ios/Restoration.xcresult
+  done:
+    # The one check a merge waits for, named in the repository's settings. GitHub counts a
+    # skipped job as passed, so this one always runs, in a cancelled run too.
+    needs: [scope, check, ios]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # List what passes, not what fails: GitHub calls a job that never got a Mac "abandoned",
+      # which its documentation leaves out. A skip passes only where scope asked for no job.
+      - name: Every job this change needs has passed
+        run: |
+          results="scope $SCOPE, check $CHECK, ios $IOS"
+          if [[ "$SCOPE" == success &&
+                ("$CHECK" == "success "* || "$CHECK" == "skipped (scope said none)") &&
+                ("$IOS" == "success "* || "$IOS" == "skipped (scope said false)") ]]; then
+            echo "$results"
+          else
+            echo "::error title=CI did not pass::$results. Fix a job that failed. If one is abandoned, GitHub had no Mac for it: rerun the failed jobs."
+            exit 1
+          fi
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          CHECK: ${{ needs.check.result }} (scope said ${{ needs.scope.outputs.check }})
+          IOS: ${{ needs.ios.result }} (scope said ${{ needs.scope.outputs.ios }})
+      - name: Warn if iPhone or iPad tests did not run
+        if: needs.ios.outputs.simulator == 'no'
+        run: |
+          echo "::warning title=Passed without the iPhone and iPad tests::On GitHub's current Mac image the ios jobs only build the app. Run ./Tools/run-ios-checks.sh on a Mac instead."
