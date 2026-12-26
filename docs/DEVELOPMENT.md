@@ -132,6 +132,11 @@ OPENLIST_IOS_TEST=IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay ./To
 `run-ios-checks.sh` makes a simulator, deletes it afterwards and leaves its logs and
 `Tests.xcresult` in `build/ios`. Set `OPENLIST_IOS_DEVICE_TYPE` to pick another model.
 
+Scripts that use a simulator wait for each other, across checkouts too, and start only
+with 5 GB of disk free and, on a Mac with less than 32 GB of memory, no other simulator
+booted. A script of your own can join in with `source Tools/ios-simulator.sh` and
+`take_simulator_turn || exit 1`.
+
 **Sharing code with the Mac.** The iPhone app compiles the Mac's models, store and
 services. `Tools/iOS/shared-sources.txt` lists them. To share another file, add a line
 and run `python3 Tools/add-ios-targets.py`; don't tick target membership in Xcode.

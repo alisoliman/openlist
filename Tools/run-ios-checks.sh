@@ -10,6 +10,7 @@
 #   OPENLIST_IOS_RUNTIME       simulator runtime id (default iOS 27.0; e.g. ...SimRuntime.iOS-27-2)
 #   OPENLIST_IOS_PART          test partition: 1/3, 2/3, 3/3 or ipad (default: all iPhone tests)
 #   OPENLIST_IOS_TEST          diagnostic run of one UI test, ClassName/testMethodName
+# Tools/ios-simulator.sh has two more, for a nearly full disk and for other simulators.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # The UI test classes of the first two parts, about a third of the suite's
@@ -67,6 +68,10 @@ xcrun simctl list runtimes | grep -q "$RUNTIME" || {
     echo "The iOS 27 simulator runtime is missing. Install it with: xcodebuild -downloadPlatform iOS" >&2
     exit 1
 }
+# Before the build: compiling beside another run's simulator slows both, and
+# after a long wait this build would be of old sources.
+source Tools/ios-simulator.sh
+take_simulator_turn "$OUT/test.log"
 rm -rf "$OUT/Tests.xcresult" "$OUT/Restoration.xcresult"
 mkdir -p "$OUT"
 if [[ -n "${OPENLIST_IOS_UDID:-}" ]]; then

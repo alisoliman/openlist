@@ -43,7 +43,7 @@ class FocusedIOSTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / 'Tools').mkdir()
-            for name in ('run-ios-checks.sh', 'ios-test-focus.py', 'local-build.sh'):
+            for name in ('run-ios-checks.sh', 'ios-simulator.sh', 'ios-test-focus.py', 'local-build.sh'):
                 shutil.copy(TOOLS / name, root / 'Tools')
             (root / 'OpenlistiOSUITests').symlink_to(TOOLS.parent / 'OpenlistiOSUITests')
             (root / 'xcrun').write_text('''#!/bin/bash
