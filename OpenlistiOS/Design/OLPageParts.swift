@@ -107,8 +107,7 @@ extension OLPageBar where Leading == EmptyView {
 /// compact bar its chevron once the page scrolls.
 struct OLRoundBackButton: View {
     let title: String
-    /// ‹, or ⌄ for a page that closes downward (a task's), or × for one that
-    /// closes beside its page (an iPad's task column).
+    /// ‹ for a pushed page, or × to close a column beside its page on iPad.
     var symbol = "chevron.left"
     /// Its name where it isn't "Back to …", and its identifier.
     var label: String?

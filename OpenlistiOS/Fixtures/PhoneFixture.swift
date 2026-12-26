@@ -92,7 +92,13 @@ enum PhoneFixture {
               let inbox = store.inboxList(),
               let task = store.blocks(inList: inbox.id).first(where: { $0.text == "Send Jun the photos from Nara" }) else { return }
         store.withoutLogging {
-            store.insertChild(text: "Pick the best photos", of: task, at: .last)
+            let pick = store.insertChild(text: "Pick the best photos", of: task, at: .last)
+            if ProcessInfo.processInfo.environment["OpenlistNestedStepsFixture"] == "1" {
+                let edit = store.insertChild(text: "Edit the portraits", of: pick, at: .last)
+                store.insertChild(text: "Crop the group photo", of: edit, at: .last)
+                let reviewed = store.insertChild(text: "Review the contact sheet", of: pick, at: .last)
+                reviewed.isCompleted = true
+            }
             let done = store.insertChild(text: "Find the Nara album", of: task, at: .last)
             done.isCompleted = true
             store.insertBlock(kind: .paragraph, text: "The negatives are in the top drawer.", after: task)

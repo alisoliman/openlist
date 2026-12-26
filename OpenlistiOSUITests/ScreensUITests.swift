@@ -509,6 +509,45 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.inbox")
     }
 
+    /// Short pulls cancel. A deliberate pull is the same reversible action
+    /// as the button, and does not change the date.
+    @MainActor
+    func testPullDownOnUndatedCardMovesOnlyThatTaskToTrash() throws {
+        let app = launch(environment: ["OpenlistOpenRoute": "triage:undated"])
+        app.waitForScreen("screen.triage", timeout: 30)
+        let title = app.buttons["triage.title"]
+        expect(title, label: "Finish The Overstory")
+        let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 70)),
+                    withVelocity: .slow, thenHoldForDuration: 0.2)
+        expect(title, label: "Finish The Overstory")
+        XCTAssertFalse(app.buttons["tray.action"].exists)
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 8, dy: 170)),
+                    withVelocity: .slow, thenHoldForDuration: 0.3)
+        expect(title, label: "Start Piranesi")
+        XCTAssertEqual(app.descendants(matching: .any)["triage.position"].label, "2 of 3")
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved “Finish The Overstory” to Trash"].waitForExistence(timeout: 5))
+        let undo = try XCTUnwrap(app.buttons.matching(identifier: "tray.action").allElementsBoundByIndex.first(where: \.isHittable))
+        undo.tap()
+        expect(title, label: "Finish The Overstory")
+        XCTAssertFalse(app.buttons["triage.next"].isEnabled)
+        snap(app, "triage-pull-undo")
+    }
+
+    @MainActor
+    func testDownwardDragDoesNotTrashAnInboxCard() {
+        let app = launch(environment: ["OpenlistOpenRoute": "triage"])
+        app.waitForScreen("screen.triage", timeout: 30)
+        let title = app.buttons["triage.title"]
+        let before = title.label
+        let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 8, dy: 185)),
+                    withVelocity: .slow, thenHoldForDuration: 0.3)
+        expect(title, label: before)
+        XCTAssertFalse(app.buttons["triage.trash"].exists)
+        XCTAssertFalse(app.buttons["tray.action"].exists)
+    }
+
     /// Trash works without a date, including on the final card. Undo brings
     /// back just that card and keeps the progress of the earlier decisions.
     @MainActor

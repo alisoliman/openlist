@@ -1,8 +1,8 @@
 import Foundation
 
-/// Inbox parents keep their place in the capture or snoozed group. Revealed
-/// children are display rows and do not become additional triage entries.
-struct InboxTaskOutline {
+/// Expand branches in place, keeping document order and counting direct
+/// children at each level. The cycle-safe index is built once per list.
+struct PhoneTaskOutline {
     struct Row: Identifiable {
         let task: Block
         let depth: Int
@@ -12,25 +12,21 @@ struct InboxTaskOutline {
         var id: UUID { task.id }
     }
 
-    private var children: [UUID: [Block]] = [:]
+    private(set) var children: [UUID: [Block]] = [:]
 
-    init(library: NextLibrary) {
-        for listID in library.inboxIDs {
+    init(library: NextLibrary, listIDs: Set<UUID>) {
+        for listID in listIDs {
             for (parent, children) in BlockTree.childIndex(of: library.tasks(in: listID)) {
                 if let parent { self.children[parent] = children }
             }
         }
     }
 
-    func rows(for roots: [Block], rootIDs: Set<UUID>, expanded: Set<UUID>, closing: Set<UUID>,
-              now: Date, includesSnoozed: Bool = false) -> [Row] {
+    func rows(for roots: [Block], expanded: Set<UUID>, closing: Set<UUID>,
+              includes: (Block) -> Bool = { _ in true }) -> [Row] {
         var rows: [Row] = []
         func visit(_ task: Block, depth: Int) {
-            // During completion dwell the open children can become captures
-            // of their own. Render each once, and let Undo restore the fold.
-            let subtasks = (children[task.id] ?? []).filter {
-                !rootIDs.contains($0.id) && (includesSnoozed || !InboxPolicy.isSnoozed($0, now: now))
-            }
+            let subtasks = (children[task.id] ?? []).filter(includes)
             let progress = subtasks.isEmpty || closing.contains(task.id) ? nil
                 : (done: subtasks.count { $0.isCompleted || closing.contains($0.id) }, total: subtasks.count)
             let isExpanded = progress != nil && expanded.contains(task.id)

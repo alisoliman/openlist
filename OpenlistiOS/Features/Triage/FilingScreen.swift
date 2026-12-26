@@ -23,7 +23,8 @@ import SwiftUI
 /// Undo in the tray; File all files them one after another as one step.
 ///
 /// No date reviews undated tasks in their own lists. File gives a task the
-/// day picked, and the card's trash button removes it without picking a day.
+/// day picked. Pulling down on the card or tapping its trash button moves
+/// it to Trash with Undo, without applying the draft day.
 struct FilingScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -36,17 +37,13 @@ struct FilingScreen: View {
     @State private var picksDate = false
     @State private var picksList = false
     /// Which way the card leaves when a decision is saved.
-    @State private var exit = Exit.file
-    /// How far the card is dragged, and whether it's past where letting go acts.
-    @State private var drag: CGFloat = 0
+    @State private var exit = FilingCardDrag.Decision.file
+    @State private var drag: FilingCardDrag?
+    @State private var pageAtTop = true
+    @State private var deciding = false
     @State private var filingAll = false
     /// File all at work, which stops with the screen.
     @State private var filingAllTask: Task<Void, Never>?
-
-    enum Exit { case file, snooze, trash }
-
-    /// How far a swipe goes before letting go files or snoozes.
-    static let threshold: CGFloat = 110
 
     var body: some View {
         let navigator = env.navigator
@@ -99,7 +96,7 @@ struct FilingScreen: View {
             ZStack(alignment: .top) {
                 if let card {
                     stack(card, mode: mode)
-                        .disabled(filingAll)
+                        .disabled(filingAll || deciding)
                         .id(card.id)
                         .transition(cardTransition)
                 } else {
@@ -113,9 +110,12 @@ struct FilingScreen: View {
         .animation(style.fading(OLStyle.snappy), value: offersBatch)
         .onChange(of: card?.id, initial: true) { _, _ in
             draft = TriageDraft()
-            drag = 0
+            drag = nil
         }
-        .olHaptic(.selection, trigger: abs(drag) >= Self.threshold) { old, new in !old && new }
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top <= 0.5
+        } action: { _, atTop in pageAtTop = atTop }
+        .olHaptic(.selection, trigger: drag?.decision != nil) { old, new in !old && new }
         .modifier(TriageSheets(card: card, draft: $draft, picksDate: $picksDate, picksList: $picksList,
                                shownWhen: card.flatMap { filing($0, mode: mode).when }))
         .onAppear {
@@ -152,32 +152,46 @@ struct FilingScreen: View {
         let changesDay = when.map { PhoneActions.changesDay($0, of: card) } ?? false
         let canFile = (mode == .inbox && list != nil) || changesDay
         let trash = {
-            decide(.trash) { TriageDecider(env: env, mode: mode).trash(card) }
+            decide(.trash) {
+                // A sync or another window can change the queue during a pull.
+                guard mode == .undated, !card.isDeleted, card.trashID == nil,
+                      library.undatedQueue(blocks: blocks, triage: env.undatedTriage, closing: env.actions.closing,
+                                           now: env.now).first?.id == card.id else { return false }
+                return TriageDecider(env: env, mode: mode).trash(card)
+            }
         }
+        let offset = drag?.offset ?? .zero
         return FilingCard(task: card, mode: mode, draft: draft, now: env.now,
                           list: list, when: when, canFile: canFile, picksDate: $picksDate,
                           picksList: $picksList, snooze: { snooze(card, mode: mode) },
                           file: { file(card, mode: mode) }, trash: trash)
-            .offset(x: drag)
-            .rotationEffect(.degrees(style.reduceMotion ? 0 : Double(drag / 24)), anchor: .bottom)
-            .gesture(
-                DragGesture(minimumDistance: 12)
-                    .onChanged { value in
-                        // Sideways only; a scroll keeps the page's.
-                        guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                        drag = value.translation.width
-                    }
-                    .onEnded { value in
-                        let width = value.translation.width
-                        if width > Self.threshold, canFile {
-                            file(card, mode: mode)
-                        } else if width < -Self.threshold {
-                            snooze(card, mode: mode)
-                        } else {
-                            withAnimation(style.fading(OLStyle.snappy)) { drag = 0 }
-                        }
-                    }
-            )
+            .offset(offset)
+            .rotationEffect(.degrees(style.reduceMotion ? 0 : Double(offset.width / 24)), anchor: .bottom)
+            .background(alignment: .top) {
+                if offset.height > 0 {
+                    let armed = drag?.decision == .trash
+                    Label(armed ? "Release to move to Trash" : "Pull down to move to Trash",
+                          systemImage: armed ? "trash.fill" : "arrow.down")
+                        .font(OLFont.buttonSmall)
+                        .foregroundStyle(armed ? OL.danger : OL.muted)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: offset.height)
+                        .opacity(min(1, offset.height / 80))
+                        .accessibilityHidden(true)
+                }
+            }
+            .gesture(FilingCardPan(canPullDown: mode == .undated && pageAtTop) { value, state in
+                if state == .changed || state == .began {
+                    drag = value
+                    return
+                }
+                switch state == .ended ? value?.decision : nil {
+                case .file where canFile: file(card, mode: mode)
+                case .snooze: snooze(card, mode: mode)
+                case .trash where mode == .undated && drag?.decision == .trash: trash()
+                default: withAnimation(style.fading(OLStyle.snappy)) { drag = nil }
+                }
+            })
             .background(alignment: .bottom) {
                 // The two still to come, peeking under it.
                 ZStack(alignment: .bottom) {
@@ -238,14 +252,17 @@ struct FilingScreen: View {
         decide(.snooze) { TriageDecider(env: env, mode: mode).snooze(card, until: tomorrow) }
     }
 
-    private func decide(_ direction: Exit, action: @escaping @MainActor () -> Bool) {
+    private func decide(_ direction: FilingCardDrag.Decision, action: @escaping @MainActor () -> Bool) {
+        guard !deciding else { return }
+        deciding = true
         exit = direction
         Task { @MainActor in
+            defer { deciding = false }
             // Let the card take its removal transition before it leaves.
             try? await Task.sleep(for: .milliseconds(16))
             let saved = withAnimation(style.fading(OLStyle.smooth)) { action() }
             if !saved {
-                withAnimation(style.fading(OLStyle.snappy)) { drag = 0 }
+                withAnimation(style.fading(OLStyle.snappy)) { drag = nil }
             } else if direction == .file {
                 env.haptics.play(.success)
             }
@@ -608,7 +625,7 @@ private struct FilingCard: View {
             HStack(spacing: 8) {
                 snoozeMenu
                 Spacer(minLength: 4)
-                Text("Tap to change")
+                Text(mode == .undated ? "↓ Trash" : "Tap to change")
                     .foregroundStyle(OL.muted)
                     .fixedSize()
                     .accessibilityHidden(true)
