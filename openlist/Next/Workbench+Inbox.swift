@@ -34,10 +34,14 @@ extension Workbench {
         library.inboxQueue(self)
     }
 
+    func numberedDestinations(for task: Block, library: NextLibrary) -> [TaskList] {
+        numberedDestinations(besides: selection.isEmpty ? library.inboxSuggestion(for: task) : nil, library: library)
+    }
+
     /// A selection has no single suggested destination: number every list.
     /// On a single capture Return already names the suggested list.
-    func numberedDestinations(for task: Block, library: NextLibrary) -> [TaskList] {
-        let suggested = selection.isEmpty ? library.inboxSuggestion(for: task)?.listID : nil
+    func numberedDestinations(besides suggestion: InboxSuggestion?, library: NextLibrary) -> [TaskList] {
+        let suggested = selection.isEmpty ? suggestion?.listID : nil
         return Array(library.destinations.filter { $0.id != suggested }.prefix(9))
     }
 
@@ -179,9 +183,10 @@ extension Workbench {
     /// one Undo brings back. Keys and clicks on the Inbox wait for it.
     func fileAllCapturesAsSuggested(library: NextLibrary, among selectionIDs: Set<UUID>? = nil) {
         guard !isFilingAllCaptures, inboxLeaving.isEmpty else { return }
-        let plan: [NXFiling] = inboxCaptures(library).compactMap { task in
-            guard selectionIDs?.contains(task.id) != false else { return nil }
-            return library.inboxSuggestion(for: task).map { NXFiling(task, into: $0.listID, when: $0.when) }
+        let captures = inboxCaptures(library).filter { selectionIDs?.contains($0.id) != false }
+        let suggestions = library.inboxSuggestions(for: captures)
+        let plan = captures.compactMap { task in
+            suggestions[task.id].map { NXFiling(task, into: $0.listID, when: $0.when) }
         }
         guard !plan.isEmpty else { return }
         isFilingAllCaptures = true
