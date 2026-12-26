@@ -280,6 +280,13 @@ struct PhoneTaskMenu: View {
             Button("Move to list…", systemImage: "folder") { actions.moveToList() }
             if open {
                 Button(actions.flagTitle, systemImage: actions.flagSymbol) { actions.toggleFlag() }
+                if env.chatGPT.connected, env.store.canHandOff(task) {
+                    Button(env.chatGPT.handoffs[task.id]?.label ?? "Hand off…", systemImage: "paperplane") {
+                        env.navigator.handoffRequest = task.id
+                        env.navigator.open(.taskDetail(task.id))
+                    }
+                    .accessibilityIdentifier("menu.handoff")
+                }
                 Button("Start focus", systemImage: "forward.end") { actions.startFocus() }
             }
             if actions.canCopyLink {

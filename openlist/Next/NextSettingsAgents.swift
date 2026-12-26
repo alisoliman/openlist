@@ -19,9 +19,9 @@ struct NXAgentSettings: View {
     var body: some View {
         let settings = env.settings
         let mcp = env.mcp
-        NXSettingsGroup(title: "AI Agents",
+        NXSettingsGroup(title: "Local MCP server",
                         footer: settings.mcpEnabled
-                            ? "Update client configurations after changing the port or token. HTTP clients need custom Authorization headers. Turning MCP off disconnects every agent."
+                            ? "Update client configurations after changing the port or token. HTTP clients need custom Authorization headers. Turning MCP off disconnects MCP clients."
                             : nil) {
             NXSettingToggle(label: "Enable MCP server", hint: "Agents on this Mac can read your lists and connected calendars",
                             isOn: Binding(get: { settings.mcpEnabled }, set: { mcp.setEnabled($0) }))

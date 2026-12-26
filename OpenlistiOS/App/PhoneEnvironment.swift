@@ -35,6 +35,7 @@ final class PhoneEnvironment {
 
     let store: Store
     let settings: AppSettings
+    @ObservationIgnored private(set) lazy var chatGPT = ChatGPTConnection()
     let taskSwipes: TaskSwipePreferences
     let sync: ICloudSyncMonitor
     /// Edits another device's wrote over, and those not yet gone up to iCloud.

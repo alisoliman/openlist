@@ -231,6 +231,11 @@ private struct TodayPage: View {
                 TodaySkeleton { navigator.open(.capture(CaptureRequest(dueToday: true))) }
                     .padding(.top, 20)
             }
+            if !loading, !env.chatGPT.handoffs.isEmpty {
+                TodayHandoffs(connection: env.chatGPT)
+                    .padding(.horizontal, OLMetrics.contentInset)
+                    .padding(.top, 14)
+            }
             // Before the calendar is allowed, where its events would be
             // (⋯'s Show events and Settings › Events on Today hide it too).
             if showsEvents, !loading, env.calendar.externalCalendars.access != .allowed {

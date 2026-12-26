@@ -1110,6 +1110,14 @@ struct NXTaskMenu: View {
         if tasks.count > pending.count + completed.count {
             Button("Mark as Done", systemImage: "checkmark.circle") { workbench.complete(ids) }
         }
+        if details == nil, tasks.count == 1, let task = tasks.first, env.chatGPT.connected,
+           env.store.canHandOff(task), pending.isEmpty {
+            Button(env.chatGPT.handoffs[task.id]?.label ?? "Hand Off…", systemImage: "paperplane") {
+                showMain?()
+                workbench.handoffRequest = task.id
+                workbench.inspect(task.id)
+            }
+        }
         if !pending.isEmpty || !completed.isEmpty {
             Button("Reopen", systemImage: "arrow.uturn.backward.circle") {
                 if !pending.isEmpty { workbench.cancelClosing(pending) }

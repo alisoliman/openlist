@@ -279,6 +279,7 @@ private struct NXSettingsGroups: View {
                 NXLabelSettings()
             }
             if tabs.contains(.agents) {
+                ChatGPTSettings(connection: env.chatGPT)
                 NXAgentSettings()
             }
             if tabs.contains(.data) {

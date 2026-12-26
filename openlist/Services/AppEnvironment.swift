@@ -28,6 +28,7 @@ final class AppEnvironment {
     let sync: ICloudSyncMonitor
     let calendar: CalendarCoordinator
     let mcp: MCPIntegration
+    @ObservationIgnored private(set) lazy var chatGPT = ChatGPTConnection()
     /// Edits another device's wrote over, and those not yet gone up to iCloud.
     let syncConflicts: SyncConflictLog
     /// Open tasks in Spotlight and Siri, while Settings says so.

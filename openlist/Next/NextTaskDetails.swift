@@ -211,6 +211,7 @@ struct NXTaskDetails: View {
     @State private var dropTargeted = false
     @State private var deferring = false
     @State private var showsCalendarHistory = false
+    @State private var showsHandoff = false
     /// The chips' popover on show: labels, repeat, reminder or estimate.
     @State private var picker: NXDetailsPicker?
 
@@ -247,6 +248,9 @@ struct NXTaskDetails: View {
                             TaskReminderStatus(block: task, attentionOnly: true)
                         }
                         .padding(.top, -6)
+                        if let job = env.chatGPT.handoffs[task.id] {
+                            HandoffStatusRow(job: job, open: openHandoff)
+                        }
                         noteBox
                             .id(ContentReveal.Anchor.taskNote(task.id))
                             // Its `/` menu draws over what's under it.
@@ -293,6 +297,15 @@ struct NXTaskDetails: View {
             }
         }
         .sheet(isPresented: $showsCalendarHistory) { CalendarHistoryView(taskID: task.id).environment(env) }
+        .sheet(isPresented: $showsHandoff) {
+            TaskHandoffSheet(taskID: task.id).environment(env)
+        }
+        .onChange(of: workbench.handoffRequest, initial: true) { _, id in
+            if place == .card, id == task.id {
+                workbench.handoffRequest = nil
+                openHandoff()
+            }
+        }
         .onAppear {
             load()
             let env = env
@@ -398,12 +411,21 @@ struct NXTaskDetails: View {
 
     // MARK: Header
 
+    private func openHandoff() {
+        commitTitle()
+        commitNote()
+        showsHandoff = true
+    }
+
     /// The crumb to the task's list and heading, and Open in new window,
     /// the task's menu and Close.
     private var header: some View {
         HStack(spacing: 2) {
             NXDetailsCrumb(task: task, place: place)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if env.chatGPT.connected, env.store.canHandOff(task), env.chatGPT.handoffs[task.id] == nil {
+                HandoffButton(open: openHandoff).padding(.trailing, 6)
+            }
             if place == .card {
                 Button { workbench.openInWindow(task.id) } label: {
                     Image(systemName: "square.and.arrow.up").font(.system(size: NXGlyph.bar, weight: .medium))

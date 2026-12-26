@@ -1646,4 +1646,71 @@ check(NXTokenWash(.priority) == .faint && NXTokenWash(.label) == .faint && NXTok
       && NXTokenWash(.date) == .well && NXTokenWash(.time) == .well && NXTokenWash(.repeatRule) == .well
       && NXTokenWash(.list) == .list, "the flag's token washes as the other tokens do, in the ink")
 
+// MARK: - ChatGPT review and Undo
+
+do {
+    let task = task("Plan a short walk")
+    store.setNote("Leave before noon.", for: task)
+    let manager = UndoManager()
+    manager.groupsByEvent = false
+    let request = TaskHandoff(taskID: task.id, listID: home.id, title: task.text, note: nil,
+                              instructions: "", action: .checklist, agent: .codex, model: "test")
+    let steps = try HandoffResult(text: #"{"tasks":["Choose a route","Pack a snack","Print the map"]}"#, action: .checklist)
+    var review = HandoffEdit(request: request, result: steps, placement: .steps, excluded: [2])
+    let children = { store.children(of: task.id, listID: home.id) }
+    check(store.handoffConflict(review) == nil && children().isEmpty, "Review doesn't write tasks")
+    func edited(_ title: String) -> HandoffEdit {
+        var result = steps
+        result.tasks[1] = title
+        return HandoffEdit(request: request, result: result, placement: .steps, excluded: [2])
+    }
+    check(!store.applyHandoff(edited(" Choose a route  "), undoManager: nil), "Editing cannot introduce a duplicate")
+    check(!store.applyHandoff(edited("   "), undoManager: nil), "Reject empty selected titles")
+    manager.beginUndoGrouping()
+    check(store.applyHandoff(review, undoManager: manager), "Insert approved steps")
+    manager.endUndoGrouping()
+    check(children().map(\.text) == ["Choose a route", "Pack a snack"] &&
+          children().allSatisfy { $0.source?.agentName == "Codex" }, "Only selected steps are filed, in order, attributed")
+    check(!store.applyHandoff(review, undoManager: nil), "No duplicate steps on a repeated apply")
+    manager.undo()
+    check(children().isEmpty && task.note == "Leave before noon.", "One Undo takes back the entire checklist")
+    manager.redo()
+    check(children().map(\.text) == review.titles, "Redo puts the selected steps back")
+    let leaf = store.insertChild(text: "Check the weather", of: children()[0], at: .last)
+    let nested = TaskHandoff(taskID: leaf.id, listID: home.id, title: leaf.text, note: nil, instructions: "",
+                             action: .checklist, agent: .chatGPT, model: "test")
+    var deepEdit = HandoffEdit(request: nested, result: steps, placement: .steps, excluded: [])
+    check(!store.applyHandoff(deepEdit, undoManager: nil), "No third level of steps from an agent")
+    deepEdit.placement = .list
+    check(store.handoffConflict(deepEdit) == nil, "A deeply nested task can still create top-level tasks")
+    review.placement = .list
+    review.excluded = [0, 1]
+    check(store.applyHandoff(review, undoManager: nil), "Can file a to-do directly in the same list")
+    check(store.children(of: nil, listID: home.id).contains { $0.text == "Print the map" && $0.source?.agentName == "Codex" },
+          "To-do filed at the top level, not under the source")
+    let research = TaskHandoff(taskID: task.id, listID: home.id, title: task.text, note: task.note,
+                               instructions: "", action: .research, agent: .chatGPT, model: "test")
+    let result = try HandoffResult(text: "Use the east gate.", action: .research,
+                                    sources: [.init("https://example.org/park", title: "Park", end: 18)!], searched: true)
+    let edit = HandoffEdit(request: research, result: result, placement: .steps, excluded: [])
+    manager.beginUndoGrouping()
+    check(store.applyHandoff(edit, undoManager: manager), "Research appended")
+    manager.endUndoGrouping()
+    check(task.note == "Leave before noon.\n\nUse the east gate. [1]\n\n[1] Park\nhttps://example.org/park" && !task.isCompleted,
+          "Preserve the user's note, keep sources, never finish the task")
+    manager.undo()
+    check(task.note == "Leave before noon.", "Undo appending research")
+    store.setNote("Changed elsewhere", for: task)
+    check(!store.applyHandoff(edit, undoManager: nil) && task.note == "Changed elsewhere", "Recheck the shared note")
+    store.setNote("Leave before noon.", for: task)
+    store.setText("Different plan", for: task)
+    check(!store.applyHandoff(edit, undoManager: nil), "Refuse a stale title")
+    store.setText(request.title, for: task)
+    let refusing = Store(context: ModelContext(container), commitContext: { _ in throw CocoaError(.fileWriteNoPermission) })
+    check(!refusing.applyHandoff(edit, undoManager: nil), "Never report a failed save as applied")
+    check(refusing.block(id: task.id)?.note == "Leave before noon." && !refusing.hasUnsavedChanges, "Roll back failed note")
+    check(store.trashBlocks([task], undoManager: nil) && !store.applyHandoff(edit, undoManager: nil),
+          "Never apply to a trashed task")
+}
+
 print("✅ \(checks) Mac workflow checks passed")

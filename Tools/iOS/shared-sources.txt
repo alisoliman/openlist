@@ -10,6 +10,19 @@
 # Foundation/SwiftData/UIKit-portable belong here: the Mac UI (Views/, Editor/,
 # most of Next/) and AppKit services stay Mac-only.
 
+OpenlistiOS openlist ChatGPT/ChatGPTAPI.swift
+OpenlistiOS openlist ChatGPT/ChatGPTAccounts.swift
+OpenlistiOS openlist ChatGPT/ChatGPTAuthorization.swift
+OpenlistiOS openlist ChatGPT/ChatGPTBrowser.swift
+OpenlistiOS openlist ChatGPT/ChatGPTConnection.swift
+OpenlistiOS openlist ChatGPT/ChatGPTResponses.swift
+OpenlistiOS openlist ChatGPT/ChatGPTSettings.swift
+OpenlistiOS openlist ChatGPT/HandoffControls.swift
+OpenlistiOS openlist ChatGPT/HandoffEdit.swift
+OpenlistiOS openlist ChatGPT/HandoffReviewBody.swift
+OpenlistiOS openlist ChatGPT/HandoffSample.swift
+OpenlistiOS openlist ChatGPT/TaskHandoff.swift
+OpenlistiOS openlist ChatGPT/TaskHandoffSheet.swift
 OpenlistiOS openlist Model/ActivityCompletion.swift
 OpenlistiOS openlist Model/ActivityEvent.swift
 OpenlistiOS openlist Model/ActivityHeatmap.swift
