@@ -97,6 +97,10 @@ touches. To see its choice, run
 CI reuses passing jobs from the pull request when the merged files are identical. Run
 the CI workflow by hand with no inputs to run everything.
 
+While GitHub's newest Mac image can't run the iOS 27.0 simulator, CI asks for one iOS
+job, which only builds the app and its tests. Run `./Tools/run-ios-checks.sh` on a Mac
+instead. A run of one test, with `ios_test`, uses that image's iOS 27.2.
+
 Release scripts are tested against macOS's `/bin/bash` 3.2. Don't rely on `set -e` to
 catch a mismatch inside `[[ … ]]`; fail explicitly.
 
