@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+@testable import OpenlistWorkbench
 
 @MainActor
 private final class RecorderCheckWindow: NSWindow {

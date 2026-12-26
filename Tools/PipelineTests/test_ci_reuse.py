@@ -38,7 +38,7 @@ class ReuseTests(unittest.TestCase):
                         head_sha=PR_HEAD, head_repository=repo, display_title=f'PR #112 · {MERGE}',
                         run_attempt=1, html_url='https://example.test/42')
         self.merge = dict(tree=dict(sha=TREE), parents=[dict(sha=BASE), dict(sha=PR_HEAD)])
-        self.mac = job('check', 'Regression checks', 'Build and verify Apple Silicon app and widget')
+        self.mac = job('check', 'Regression checks and verified Mac build')
         self.jobs = [job('scope'), self.mac] + [
             job(f'ios ({part})', 'iOS build, unit and UI tests') for part in ('1/3', '2/3', '3/3', 'iPad')]
         self.responses = {
@@ -48,10 +48,10 @@ class ReuseTests(unittest.TestCase):
             'actions/runs/42/jobs?filter=latest': dict(jobs=self.jobs),
         }
 
-    def jobs_passed(self):
+    def jobs_passed(self, build=True):
         with patch.dict(os.environ, GITHUB_REPOSITORY=REPO, GITHUB_STEP_SUMMARY=''), \
                 patch.object(ci_reuse, 'api', self.responses.__getitem__):
-            return ci_reuse.verified_jobs(BASE, MAIN, TREE, True)
+            return ci_reuse.verified_jobs(BASE, MAIN, TREE, build)
 
     def test_only_failed_ipad_repeats_and_release_runs_every_uncovered_suite(self):
         # The previous release had three green iPhone jobs and a partly
@@ -70,13 +70,18 @@ class ReuseTests(unittest.TestCase):
         self.assertCountEqual(plan['suites'].split() + tag['suites'].split(), scope.all_suites())
 
     def test_failed_or_unfinished_steps_are_not_reused(self):
-        self.mac['steps'][1]['conclusion'] = 'skipped'
+        self.mac['steps'][0]['conclusion'] = 'skipped'
         self.jobs[2]['status'] = 'in_progress'
         self.jobs[3]['run_attempt'] = 0
         self.jobs[4]['steps'][0]['conclusion'] = 'cancelled'
         self.assertEqual(self.jobs_passed(), {4})
         self.jobs[0]['conclusion'] = 'failure'
         self.assertFalse(self.jobs_passed())
+
+    def test_test_only_pass_cannot_replace_a_build(self):
+        self.mac['steps'] = job('check', 'Regression checks')['steps']
+        self.assertIn('check', self.jobs_passed(build=False))
+        self.assertNotIn('check', self.jobs_passed(build=True))
 
     def test_unrelated_or_stale_evidence_does_not_count(self):
         for obj, change in (

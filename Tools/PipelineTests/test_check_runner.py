@@ -39,14 +39,18 @@ class CheckRunnerTests(unittest.TestCase):
         suites = re.search(r'SUITES=\(([^)]*)\)', (TOOLS / 'check.sh').read_text())[1].split()
         for suite in suites:
             self.script(suite, f'echo executed-{suite}')
-        result = self.checks()
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        self.assertCountEqual(re.findall(r'^executed-(.+)$', result.stdout, re.M), suites)
+        self.build_script('echo executed-build')
+        for args in [(), ('--build', '2.3.4', '17')]:
+            result = self.checks(*args)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            expected = suites + (['build'] if args else [])
+            self.assertCountEqual(re.findall(r'^executed-(.+)$', result.stdout, re.M), expected)
 
     def rendezvous(self, first, second):
         # A rendezvous makes overlap observable without timing a sleep.
         for suite, other in [(first, second), (second, first)]:
-            self.script(suite, f'''
+            write = self.build_script if suite == 'build' else lambda body: self.script(suite, body)
+            write(f'''
                 touch {suite}.started
                 for ((i=0; i<200; i++)); do
                     if test -f {other}.started; then break; fi
@@ -70,6 +74,39 @@ class CheckRunnerTests(unittest.TestCase):
         result = self.checks('today', 'editor', 'widget-snapshot', 'task-text')
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertTrue((self.root / 'widget-snapshot.finished').exists())
+
+    def build_script(self, body):
+        self.script('build', 'test "$*" = "2.3.4 17"\n' + body)
+        (self.tools / 'run-build-checks.sh').rename(self.tools / 'build-release.sh')
+
+    def test_build_overlaps_a_small_suite_but_never_another_large_build(self):
+        self.rendezvous('build', 'editor')
+        self.script('today', 'test -f build.finished')
+        result = self.checks('--build', '2.3.4', '17', 'editor', 'today', jobs=None)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn('Mac release build passed', result.stdout)
+        self.assertTrue((self.root / 'editor.finished').exists())
+
+    def test_build_honors_serial_and_invalid_worker_settings(self):
+        self.script('editor', 'touch checked')
+        self.build_script('test -f checked && echo built')
+        result = self.checks('--build', '2.3.4', '17', 'editor', jobs='1')
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertEqual(result.stdout.count('built'), 1)
+        result = self.checks('--build', '2.3.4', '17', 'editor', jobs='3')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn('built', result.stdout)
+
+    def test_build_and_suite_must_both_pass(self):
+        for build, suite in [(17, 0), (0, 18)]:
+            self.build_script(f'exit {build}')
+            self.script('editor', f'exit {suite}')
+            result = self.checks('--build', '2.3.4', '17', 'editor')
+            self.assertEqual(result.returncode, build or suite, result.stderr + result.stdout)
+        for args in [(), ('2.3.4',), ('', '17'), ('2.3.4', ''), ('2.3.4', '17', 'missing')]:
+            result = self.checks('--build', *args)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertNotIn('Running ', result.stdout)
 
     def test_failure_retains_diagnostics_and_stops_queued_work(self):
         for failing, queued in [('today', 'mac-workflow'), ('editor', 'task-text')]:

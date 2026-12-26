@@ -58,10 +58,8 @@ def verified_jobs(base, head, tree, build):
             and (j['name'] == 'scope' or 'xcode-27' in j['labels'])}
     if not passed(jobs.get('scope', {})):
         return set()
-    required = ['Regression checks']
-    if build:
-        required.append('Build and verify Apple Silicon app and widget')
-    checks = {'check'} if passed(jobs.get('check', {}), *required) else set()
+    required = 'Regression checks and verified Mac build' if build else 'Regression checks'
+    checks = {'check'} if passed(jobs.get('check', {}), required) else set()
     names = ['check'] if checks else []
     for part in (1, 2, 3, 4):
         name = 'ios (iPad)' if part == 4 else f'ios ({part}/3)'
