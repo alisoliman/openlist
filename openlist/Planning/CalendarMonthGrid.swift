@@ -39,3 +39,27 @@ nonisolated enum CalendarMonthGrid {
         return earliest.map { max($0, date) } ?? date
     }
 }
+
+extension CalendarMonthGrid {
+    /// Navigate from the first of a month. Moving a selected day like
+    /// January 31 directly would cause subsequent months to drift.
+    static func start(of month: Date, calendar: Calendar) -> Date {
+        calendar.dateInterval(of: .month, for: month)?.start ?? calendar.startOfDay(for: month)
+    }
+
+    /// Browsing a year back can land in the earliest allowed year, but
+    /// never on an unavailable month when the year chooser closes.
+    static func browse(from month: Date, by step: Int, years: Bool, earliest: Date?, calendar: Calendar) -> Date? {
+        let unit: Calendar.Component = years ? .year : .month
+        guard let target = calendar.date(byAdding: unit, value: step, to: start(of: month, calendar: calendar)) else { return nil }
+        guard let earliest else { return target }
+        guard calendar.compare(target, to: earliest, toGranularity: unit) != .orderedAscending else { return nil }
+        return max(target, start(of: earliest, calendar: calendar))
+    }
+
+    static func months(in year: Date, calendar: Calendar) -> [Date] {
+        guard let interval = calendar.dateInterval(of: .year, for: year),
+              let range = calendar.range(of: .month, in: .year, for: year) else { return [] }
+        return (0..<range.count).compactMap { calendar.date(byAdding: .month, value: $0, to: interval.start) }
+    }
+}

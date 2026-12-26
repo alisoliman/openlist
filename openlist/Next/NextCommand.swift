@@ -115,8 +115,6 @@ enum NXCommandAction: String, CaseIterable {
     case planToday, findSlot, startFocus, moveToList, openDetails, openInWindow, trash
     case snooze, snoozeWeek
 
-    static let dates: [NXCommandAction] = [.today, .tonight, .tomorrow, .someday, .changeDate, .clearDate, .deadline]
-
     /// The ones ⌘K lists with nothing typed, in its order; the rest wait
     /// to be typed.
     static let listed: [NXCommandAction] = [.done, .flag, .today, .tomorrow, .someday, .changeDate, .deadline,

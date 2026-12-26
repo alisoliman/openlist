@@ -25,7 +25,7 @@ final class TaskDueMenuUITests: XCTestCase {
         due.tap()
         let sheet = app.screen("dateSheet")
         XCTAssertTrue(sheet.waitForExistence(timeout: 5), "The date opens the date sheet")
-        XCTAssertEqual(app.staticTexts["dateSheet.current"].label, "Sat 26", "It says when the task is now")
+        XCTAssertEqual(app.buttons["dateSheet.when"].value as? String, "Sat 26", "It says when the task is now")
         snapshot(app, "date-sheet-list-open")
         app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tomorrow"].waitForExistence(timeout: 5))
@@ -64,19 +64,18 @@ final class TaskDueMenuUITests: XCTestCase {
         due.tap()
         let deadline = app.buttons["dateSheet.deadline"]
         XCTAssertTrue(deadline.waitForExistence(timeout: 5))
-        XCTAssertTrue(deadline.label.contains("None"))
-        // The row turns on (`OneClickDate`'s Deadline mode): the days pick
-        // the deadline, and Tonight and Someday step back.
+        XCTAssertEqual(deadline.value as? String, "None")
+        // Only valid whole-day choices remain in Deadline mode.
         deadline.tap()
         expect(deadline, selected: true)
-        XCTAssertTrue(deadline.label.contains("Pick a day"))
-        XCTAssertFalse(app.buttons["dateSheet.tonight"].isEnabled)
-        XCTAssertFalse(app.buttons["dateSheet.someday"].isEnabled)
+        XCTAssertTrue(app.buttons["dateSheet.nextWeek"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["dateSheet.tonight"].exists)
+        XCTAssertFalse(app.buttons["dateSheet.someday"].exists)
+        XCTAssertFalse(app.buttons["dateSheet.time"].exists)
         snapshot(app, "date-sheet-deadline")
-        // Tapped again, it's off.
-        deadline.tap()
+        app.buttons["dateSheet.when"].tap()
         expect(deadline, selected: false)
-        XCTAssertTrue(app.buttons["dateSheet.tonight"].isEnabled)
+        XCTAssertTrue(app.buttons["dateSheet.tonight"].waitForExistence(timeout: 5))
 
         // Repeat changes the task with the sheet still up: its toast and
         // Undo are on the sheet, within reach.
@@ -91,7 +90,7 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertNotNil(undo, "Its Undo is on the sheet, not behind it")
         undo?.tap()
 
-        // On, a day of the two weeks sets the deadline and closes.
+        // A calendar day sets the deadline and closes.
         app.buttons["dateSheet.deadline"].tap()
         expect(app.buttons["dateSheet.deadline"], selected: true)
         app.buttons["dateSheet.day.5"].tap()
@@ -103,14 +102,14 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertEqual(due.label, "Deadline")
         due.tap()
         expect(deadline, selected: true)
-        XCTAssertEqual(app.staticTexts["dateSheet.current"].label, "Sat 26")
+        XCTAssertEqual(app.buttons["dateSheet.when"].value as? String, "Sat 26")
         app.buttons["dateSheet.today"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Due today"].waitForExistence(timeout: 5))
         app.buttons["tray.action"].tap()
         due.tap()
         expect(deadline, selected: true)
         expect(app.buttons["dateSheet.day.5"], selected: true)
-        XCTAssertEqual(app.staticTexts["dateSheet.current"].label, "Sat 26")
+        XCTAssertEqual(app.buttons["dateSheet.when"].value as? String, "Sat 26")
     }
 
     /// Tonight dates a task this evening, from the row's long-press menu,
@@ -136,8 +135,7 @@ final class TaskDueMenuUITests: XCTestCase {
     /// The task page's date and deadline open the date sheet as a row's
     /// date does: a tile sets the day and the chip rolls to it, Tonight
     /// plans the evening, Someday takes the day off with Undo, and the
-    /// deadline opens it with its Deadline row on, where a day of the two
-    /// weeks or one typed sets it, a time typed doesn't, and × takes it off.
+    /// deadline opens in Deadline mode, where only whole days are valid.
     @MainActor
     func testTheTaskPageSetsItsDateAndDeadlineInTheDateSheet() {
         let app = launch("task:Fix the dripping bathroom tap", screen: "taskDetail")
@@ -147,8 +145,8 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertTrue(when.label.contains("Yesterday"))
         when.tap()
         XCTAssertTrue(sheet.waitForExistence(timeout: 5), "The page's date opens the date sheet")
-        XCTAssertEqual(app.staticTexts["dateSheet.current"].label, "Yesterday")
-        XCTAssertTrue(app.buttons["dateSheet.day.13"].exists, "Two weeks of days")
+        XCTAssertEqual(app.buttons["dateSheet.when"].value as? String, "Yesterday")
+        XCTAssertTrue(app.buttons["dateSheet.month"].exists, "The calendar names the month")
         snapshot(app, "task-date-sheet")
         app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "One tap sets it and closes")
@@ -187,8 +185,7 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS 'Tonight'"),
                                                                         object: when)], timeout: 5), .completed)
 
-        // The + menu's Deadline opens the sheet with its Deadline row on: a
-        // week on (30 September) sets it and closes.
+        // The + menu opens the Deadline tab. Pick a week ahead (30 September).
         app.pickFromMenu("detail.add", "Deadline")
         let row = app.buttons["dateSheet.deadline"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
@@ -211,7 +208,7 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "The chosen day, tapped again, sets it")
         XCTAssertTrue(deadline.label.contains(due))
 
-        // A day past the two weeks, typed, the Deadline row still on over
+        // A distant day typed with Deadline still selected over
         // the box. A time isn't a whole day, so it isn't one.
         deadline.tap()
         let box = app.textFields["dateSheet.field"]
@@ -220,7 +217,7 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertEqual(box.placeholderValue, "Type a deadline")
         expect(row, selected: true)
         box.typeText("fri 3pm")
-        XCTAssertTrue(app.staticTexts["A deadline is a whole day: try “fri” or “14 dec”"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["A deadline is a whole day. Try “Fri” or “14 Dec”."].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["dateSheet.understood"].exists)
         box.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7))
         box.typeText("24 dec")
@@ -231,15 +228,108 @@ final class TaskDueMenuUITests: XCTestCase {
         let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", far), object: deadline)
         XCTAssertEqual(XCTWaiter().wait(for: [typed], timeout: 5), .completed, "\(deadline.label) names \(far)")
 
-        // Off, its row offers × to take the deadline off.
+        // Clear only the active property, even if the date is months away.
         deadline.tap()
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.tap()
-        expect(row, selected: false)
+        expect(row, selected: true)
+        XCTAssertTrue(app.buttons["dateSheet.day.92"].isSelected)
         let none = app.buttons["dateSheet.clearDeadline"]
         XCTAssertTrue(none.waitForExistence(timeout: 5))
         none.tap()
         XCTAssertTrue(deadline.waitForNonExistence(timeout: 5), "No deadline takes the chip away")
+    }
+
+    /// Browsing the year is inert. The first date chosen saves the month
+    /// and day together, and clearing it is reversible.
+    @MainActor
+    func testCalendarJumpAndClear() {
+        let app = launch("task:Fix the dripping bathroom tap", screen: "taskDetail")
+        let when = app.buttons["detail.when"]
+        when.tap()
+        let month = app.buttons["dateSheet.month"]
+        XCTAssertTrue(month.waitForExistence(timeout: 5))
+        app.buttons["dateSheet.previous"].tap()
+        XCTAssertTrue(app.buttons["dateSheet.day.-40"].waitForExistence(timeout: 5))
+        month.tap()
+        let december = app.buttons["dateSheet.month.12"]
+        XCTAssertTrue(december.waitForExistence(timeout: 5))
+        december.tap()
+        let target = app.buttons["dateSheet.day.92"]
+        XCTAssertTrue(target.waitForExistence(timeout: 5))
+        app.buttons["dateSheet.time"].tap()
+        XCTAssertTrue(target.exists, "Opening the clock keeps December on screen")
+        app.buttons["dateSheet.cancelTime"].tap()
+        XCTAssertTrue(target.exists, "Cancelling the clock leaves the calendar where it was")
+        XCTAssertEqual(app.buttons["dateSheet.when"].value as? String, "Yesterday")
+        target.tap()
+        XCTAssertTrue(app.screen("dateSheet").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(when.label.contains("24"), when.label)
+        when.tap()
+        XCTAssertTrue(target.waitForExistence(timeout: 5))
+        XCTAssertTrue(target.isSelected)
+        app.buttons["dateSheet.clearDate"].tap()
+        XCTAssertTrue(app.screen("tray").staticTexts["Date cleared"].waitForExistence(timeout: 5))
+        app.buttons.matching(identifier: "tray.action").firstMatch.tap()
+        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '24'"), object: when)
+        XCTAssertEqual(XCTWaiter().wait(for: [restored], timeout: 5), .completed)
+    }
+
+    @MainActor
+    func testChooseTimeAndDayInOneEdit() {
+        let app = launch("task:Fix the dripping bathroom tap", screen: "taskDetail")
+        let when = app.buttons["detail.when"]
+        when.tap()
+        let time = app.buttons["dateSheet.time"]
+        XCTAssertTrue(time.waitForExistence(timeout: 5))
+        time.tap()
+        let target = app.buttons["dateSheet.day.1"]
+        target.tap()
+        let set = app.buttons["dateSheet.setTime"]
+        XCTAssertTrue(set.waitForExistence(timeout: 5))
+        XCTAssertTrue(set.label.contains("Tomorrow"), set.label)
+        snapshot(app, "date-sheet-time")
+        app.buttons["dateSheet.cancelTime"].tap()
+        XCTAssertTrue(app.buttons["dateSheet.day.-1"].isSelected, "Cancel leaves the saved day alone")
+        time.tap()
+        target.tap()
+        set.tap()
+        XCTAssertTrue(app.screen("dateSheet").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(when.label.contains("Tomorrow"), when.label)
+        when.tap()
+        time.tap()
+        app.buttons["dateSheet.removeTime"].tap()
+        XCTAssertTrue(app.screen("dateSheet").waitForNonExistence(timeout: 5))
+        XCTAssertTrue(when.label.contains("Tomorrow"), "Removing the time keeps its day")
+        when.tap()
+        XCTAssertEqual(time.label, "Add time")
+    }
+
+    @MainActor
+    func testCalendarAtAccessibilitySize() {
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "task:Fix the dripping bathroom tap"])
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        app.waitForScreen("screen.taskDetail", timeout: 45)
+        let when = app.buttons["detail.when"]
+        reveal(when, in: app)
+        when.tap()
+        let sheet = app.screen("dateSheet")
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        let month = app.buttons["dateSheet.month"]
+        for _ in 0..<6 where !month.isHittable { app.swipeUp() }
+        XCTAssertTrue(month.isHittable)
+        for control in [month, app.buttons["dateSheet.previous"], app.buttons["dateSheet.next"]] {
+            XCTAssertGreaterThanOrEqual(control.frame.minX, app.frame.minX)
+            XCTAssertLessThanOrEqual(control.frame.maxX, app.frame.maxX)
+            XCTAssertGreaterThanOrEqual(control.frame.height, 44)
+        }
+        let first = app.buttons["dateSheet.day.-22"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertGreaterThan(first.frame.height, 60, "The calendar respects the accessibility text size")
+        snapshot(app, "date-sheet-accessibility")
+        first.tap()
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(when.label.contains("1"), when.label)
     }
 
     /// One by one walks yesterday's leftovers in the date sheet, "1 of 3"

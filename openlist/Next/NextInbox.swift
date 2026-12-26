@@ -301,7 +301,7 @@ private struct NXInboxCapture: View {
         .scaleEffect(exit == .trash && style.slides ? 0.96 : 1, anchor: .leading)
         .opacity(exit == nil ? 1 : 0)
         .zIndex(open ? 2 : 0)
-        .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? Array(workbench.selection) : [id]) }
+        .contextMenu { NXTaskMenu(ids: workbench.menuTargets(for: id)) }
         // Onto a list in the sidebar files it there; onto a Calendar day, plans it.
         .modifier(NXRowDrag(id: id, isEnabled: exit == nil))
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))

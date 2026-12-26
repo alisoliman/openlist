@@ -155,6 +155,9 @@ OpenlistiOS openlist Services/WidgetLinkRouter.swift
 OpenlistiOS openlist Services/WidgetSnapshotPublisher.swift
 OpenlistiOS openlist Editor/OutlinePolicy.swift
 OpenlistiOS openlist Planning/UpcomingTasks.swift
+OpenlistiOS openlist Planning/CalendarMonthGrid.swift
+OpenlistiOS openlist Planning/TaskDateCalendar.swift
+OpenlistiOS openlist Planning/TaskDateSelection.swift
 OpenlistiOS openlist Planning/UpcomingControls.swift
 OpenlistiOS openlist Next/NextFormat.swift
 OpenlistiOS openlist Next/Workbench+TaskFields.swift

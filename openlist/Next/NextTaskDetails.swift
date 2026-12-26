@@ -435,12 +435,8 @@ struct NXTaskDetails: View {
                 .accessibilityLabel("Open in new window")
             }
             Menu {
-                let fields = fields
-                NXTaskMenu(ids: [task.id], details: NXTaskMenuDetails(
-                    place: place, planning: AnyView(NXDetailsPlanningItems(task: task, place: place, deferring: $deferring,
-                                                             showsHistory: $showsCalendarHistory)),
-                    // Once the menu has closed, so the note keeps the keyboard.
-                    writeNote: { DispatchQueue.main.async { fields.write(.note) } }),
+                NXDetailsPlanningItems(task: task, place: place, deferring: $deferring, showsHistory: $showsCalendarHistory)
+                NXTaskMenu(ids: [task.id], surface: .details,
                     showMain: { [place, env] in NXDetailsPlace.showMain(from: place, env: env) })
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: NXGlyph.bar, weight: .medium))

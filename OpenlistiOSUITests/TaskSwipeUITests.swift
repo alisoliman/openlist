@@ -24,7 +24,7 @@ final class TaskSwipeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["dateSheet.today"].exists)
         XCTAssertTrue(app.buttons["dateSheet.tonight"].exists)
         XCTAssertTrue(app.buttons["dateSheet.someday"].exists)
-        XCTAssertTrue(app.buttons["dateSheet.day.13"].exists, "Two weeks of days")
+        XCTAssertTrue(app.buttons["dateSheet.month"].exists, "Month navigation")
         XCTAssertTrue(app.buttons["dateSheet.deadline"].exists)
         snapshot(app, "swipe-right-date-sheet")
         app.buttons["dateSheet.tomorrow"].tap()
@@ -122,6 +122,9 @@ final class TaskSwipeUITests: XCTestCase {
 
         app.launch()
         app.waitForScreen("screen.settings", timeout: 30)
+        let summary = app.buttons["settings.swipes"].value as? String ?? ""
+        XCTAssertTrue(summary.contains("Swipe right on a task to flag or unflag it"))
+        XCTAssertTrue(summary.contains("Swipe left on a task to move it to Trash"))
         app.openSwipeSettings()
         reveal(app.buttons["settings.swipe.left"], in: app)
         XCTAssertTrue(app.buttons["settings.swipe.right"].label.contains("Flag"), "The choice survives a relaunch")

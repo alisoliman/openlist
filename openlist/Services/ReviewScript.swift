@@ -10,7 +10,7 @@
 //  Steps, separated by ";": "wait 1.5", "key d" (a character, or esc,
 //  return, delete, space, up, down, left, right, with cmd+, opt+, shift+ or ctrl+
 //  before it), "command down" or "command up", "move 640,300",
-//  "click 640,300" and "cmdclick 640,300" (points from the window's
+//  "click 640,300", "rightclick 640,300" and "cmdclick 640,300" (points from the window's
 //  top-left; the last with Command held, as a ⌘-click), "hold 640,300" (a
 //  click held a third of a second), "type <words>" (a key
 //  at a time, into the main window), "hover <title>" (the pointer over the
@@ -37,7 +37,8 @@
 //  <line>/<line>" (lines pasted into the field being written, as Edit ▸
 //  Paste does, from a pasteboard of the script's own), "newtask
 //  date|deadline|say" (the open row's date panel, or its Say it instead),
-//  "pick <title>", "select <title>" and "extend <title>" (a click, ⌘-click
+//  "edit <title>" (write in a task's list line), "pick <title>",
+//  "select <title>" and "extend <title>" (a click, ⌘-click
 //  or ⇧-click on that task's row), "lift <x>,<y>[|<list title>|day:<n>]"
 //  (the selected or focused rows lifted as a drag lifts them, held at that
 //  point over the list or the day n days from today; "lift off" lets go),
@@ -77,11 +78,13 @@ enum ReviewScript {
                         key(String(character))
                         try? await Task.sleep(for: .milliseconds(70))
                     }
-                case "move", "click", "cmdclick":
+                case "move", "click", "cmdclick", "rightclick":
                     let xy = argument.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }
                     guard xy.count == 2 else { continue }
                     if parts[0] == "cmdclick" {
                         pointer(CGPoint(x: xy[0], y: xy[1]), types: [.mouseMoved, .leftMouseDown, .leftMouseUp], flags: .command)
+                    } else if parts[0] == "rightclick" {
+                        pointer(CGPoint(x: xy[0], y: xy[1]), types: [.mouseMoved, .rightMouseDown, .rightMouseUp])
                     } else {
                         pointer(CGPoint(x: xy[0], y: xy[1]), click: parts[0] == "click")
                     }
@@ -239,13 +242,17 @@ enum ReviewScript {
                         let manager = target?.undoManager
                         if parts[0] == "undo" { manager?.undo() } else { manager?.redo() }
                     }
-                case "pick", "select", "extend":
-                    // A click, ⌘-click or ⇧-click on the task's row.
+                case "edit", "pick", "select", "extend":
+                    // Enter its text, or click, ⌘-click or ⇧-click the row.
                     let kind = BlockKind.task.rawValue
                     let tasks = (try? env.store.context.fetch(FetchDescriptor<Block>(
                         predicate: #Predicate { $0.kindRaw == kind && $0.text == argument }))) ?? []
                     if let task = tasks.first(where: { $0.trashID == nil }) {
-                        env.workbench.click(task.id, command: parts[0] == "select", shift: parts[0] == "extend")
+                        if parts[0] == "edit" {
+                            env.workbench.document?.edit(task.id)
+                        } else {
+                            env.workbench.click(task.id, command: parts[0] == "select", shift: parts[0] == "extend")
+                        }
                     }
                 case "lift":
                     lift(argument, env: env)

@@ -101,8 +101,8 @@ struct DateSheetPathsTests {
     @Test func theDeadlineModeReadsTypedDays() throws {
         let calendar = TestClock.calendar
         let now = TestClock.mockupNow
-        let panel = DatePanel(title: "Task", current: "Today", when: nil, deadline: nil, busy: [], now: now,
-                              calendar: calendar, startsOnDeadline: true) { _ in }
+        let selection = TaskDateSelection(when: .today(now: now, calendar: calendar), deadline: nil, calendar: calendar)
+        let panel = DatePanel(title: "Task", selection: selection, now: now, calendar: calendar, startsOnDeadline: true) { _ in }
         let friday = try #require(calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now)))
         #expect(panel.deadlineChange(.day(friday, calendar: calendar)) == .deadline(friday))
         #expect(panel.deadlineChange(.unscheduled) == .deadline(nil))
@@ -117,7 +117,7 @@ struct DateSheetPathsTests {
         let fri = try #require(DateParser.parseWhen("fri", reference: now, calendar: calendar))
         #expect(panel.deadlineChange(fri) != nil)
         #expect(DatePanel.hint(typed: "", parsed: nil, deadline: true) == "“fri”, “next week”, “14 dec”, “none”")
-        #expect(DatePanel.hint(typed: "blue", parsed: nil, deadline: true).hasPrefix("Not a day yet"))
+        #expect(DatePanel.hint(typed: "blue", parsed: nil, deadline: true).contains("14 Dec"))
         #expect(DatePanel.hint(typed: "", parsed: nil, deadline: false).contains("tonight"))
         #expect(DatePanel.words(.deadline(nil), now: now, calendar: calendar) == "No deadline")
         #expect(DatePanel.words(.deadline(friday), now: now, calendar: calendar)
