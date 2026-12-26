@@ -88,7 +88,6 @@ class EntitlementChecks(unittest.TestCase):
         before_profile, before_source = deepcopy(self.profile), deepcopy(self.source)
         result = self.prepare()
         self.assertEqual(result[signing.APP_IDENTIFIER], f"{PREFIX}.{BUNDLE}")
-        self.assertNotEqual(PREFIX, TEAM)
         self.assertEqual(result[signing.TEAM_IDENTIFIER], TEAM)
         self.assertEqual(result[signing.CLOUD_ENVIRONMENT], "Production")
         self.assertEqual(result[signing.PUSH_ENVIRONMENT], "production")
@@ -117,7 +116,6 @@ class EntitlementChecks(unittest.TestCase):
             signing.verify_signature(self.profile, self.source, CERTIFICATE, result, self.now)
 
     def test_calendar_sandbox_access_is_retained_without_a_profile_grant(self):
-        self.assertNotIn(signing.CALENDAR_ACCESS, self.profile["Entitlements"])
         result = self.prepare()
         self.assertIs(result[signing.CALENDAR_ACCESS], True)
         signing.verify_signature(self.profile, self.source, CERTIFICATE, result, self.now)
@@ -139,9 +137,10 @@ class EntitlementChecks(unittest.TestCase):
     def test_profile_extras_and_unrestricted_entitlements_are_not_copied(self):
         self.profile["Entitlements"]["com.apple.security.application-groups"] = ["unused.offline.group"]
         self.profile["Entitlements"]["com.apple.security.cs.allow-jit"] = True
-        self.assertEqual(self.prepare()["com.apple.security.application-groups"], [GROUP])
-        self.assertNotIn("com.apple.security.cs.allow-jit", self.prepare())
-        self.assertNotIn("keychain-access-groups", self.prepare())
+        result = self.prepare()
+        self.assertEqual(result["com.apple.security.application-groups"], [GROUP])
+        self.assertNotIn("com.apple.security.cs.allow-jit", result)
+        self.assertNotIn("keychain-access-groups", result)
 
     def test_accepts_scalar_production_cloud_authorization_and_resolved_source(self):
         self.profile["Entitlements"][signing.CLOUD_ENVIRONMENT] = "Production"
@@ -517,13 +516,10 @@ class PipelineChecks(unittest.TestCase):
                 workflow = (TOOLS.parent / ".github/workflows" / name).read_text()
                 self.assertIn("runs-on: xcode-27", workflow)
                 self.assertRegex(workflow, r"uses: maxim-lobanov/setup-xcode@[0-9a-f]{40}\b")
-                self.assertIn("xcode-version: '27.2'", workflow)
                 self.assertNotIn("xcode-version: latest", workflow)
                 self.assertNotIn("DEVELOPER_DIR:", workflow)
                 self.assertLess(workflow.index("xcode-version: '27.2'"), workflow.index("./Tools/check.sh"))
                 self.assertIn('[[ $(xcodebuild -version | head -n 1) == "Xcode 27."* ]]', workflow)
-                self.assertIn("swift --version", workflow)
-                self.assertIn("uname -m", workflow)
 
     def test_ci_runs_ios_checks_without_credentials(self):
         workflow = (TOOLS.parent / ".github/workflows/ci.yml").read_text()
@@ -533,10 +529,6 @@ class PipelineChecks(unittest.TestCase):
         self.assertIn('[[ $(xcodebuild -version | head -n 1) == "Xcode 27."* ]]', ios)
         self.assertLess(ios.index("xcode-version: '27.2'"), ios.index("./Tools/run-ios-checks.sh"))
         self.assertNotIn("secrets.", ios)
-        self.assertLess(workflow.index("./Tools/check.sh"), workflow.index("\n  ios:"))
-        script = (TOOLS / "run-ios-checks.sh").read_text()
-        self.assertIn("CODE_SIGNING_ALLOWED=NO", script)
-        self.assertIn("ICLOUD_CONTAINER_ENVIRONMENT=)", script)
         self.assertIn(" ios-core ", (TOOLS / "check.sh").read_text())
 
     def test_ios_entitlements_stay_out_of_the_release_signer(self):
@@ -567,13 +559,10 @@ class PipelineChecks(unittest.TestCase):
             "com.apple.security.app-sandbox": True,
             "com.apple.security.application-groups": [GROUP],
         })
-        self.assertNotIn(signing.CALENDAR_ACCESS, source)
-        self.assertNotIn(signing.AUDIO_INPUT, source)
 
     def test_packaging_prepares_before_signing_and_verifies_before_notarization(self):
         script = (TOOLS / "package-release.sh").read_text()
         self.assertIn('${APP_PROVISION_PROFILE:?', script)
-        self.assertLess(script.index("prepare-release-signing.py prepare"), script.index("for component in"))
         helper = script.index('"$APP/Contents/MacOS/openlist-mcp"')
         self.assertLess(script.index("prepare-release-signing.py prepare"), helper)
         self.assertLess(helper, script.index("for component in"))

@@ -55,6 +55,7 @@ if [[ "$1" == -xctestrun ]]; then
     echo "$*" > invocation
     exit 1
 fi
+echo "$*" > build-args
 mkdir -p build/ios/DerivedData/Build/Products
 touch build/ios/DerivedData/Build/Products/test.xctestrun
 ''')
@@ -62,12 +63,18 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
                 (root / name).chmod(0o755)
             for part, selector, expected in [('ipad', '', 'IPadShellUITests'), ('ipad', IPAD, IPAD),
                                              ('1/3', IPHONE, IPHONE)]:
-                env = dict(os.environ, GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='workflow_dispatch',
+                # The fake simulator has its own runtime, independent of the caller's Xcode settings.
+                env = dict(GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='workflow_dispatch',
                            OPENLIST_IOS_TEST=selector, OPENLIST_IOS_PART=part, OPENLIST_IOS_UDID='fake',
-                           OPENLIST_IOS_DERIVED_DATA='', PATH=f'{root}:' + os.environ['PATH'])
+                           PATH=f'{root}:' + os.environ['PATH'])
                 result = subprocess.run(['bash', 'Tools/run-ios-checks.sh'], cwd=root, env=env,
                                         capture_output=True, text=True)
                 self.assertNotEqual(result.returncode, 0)
+                self.assertTrue((root / 'invocation').is_file(), result.stderr)
+                build = (root / 'build-args').read_text().split()
+                self.assertIn('CODE_SIGNING_ALLOWED=NO', build)
+                self.assertIn('ICLOUD_CONTAINER_ENVIRONMENT=', build)
+                (root / 'build-args').unlink()
                 call = (root / 'invocation').read_text().split()
                 self.assertEqual([arg for arg in call if arg.startswith(('-only-testing:', '-skip-testing:'))],
                                  ['-only-testing:OpenlistiOSUITests/' + expected])

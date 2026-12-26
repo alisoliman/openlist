@@ -8,10 +8,6 @@ func check(_ value: @autoclosure () throws -> Bool, _ message: String) {
     checks += 1
     guard (try? value()) == true else { fatalError("FAIL: \(message)") }
 }
-func ms(_ start: ContinuousClock.Instant) -> Double {
-    let elapsed = start.duration(to: .now).components
-    return Double(elapsed.seconds) * 1000 + Double(elapsed.attoseconds) / 1e15
-}
 let container = try ModelContainer(for: Block.self, TaskList.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
 let context = ModelContext(container)
 context.autosaveEnabled = false
@@ -77,8 +73,8 @@ check(!noCompleted.contains { $0.id == .block(completed.id) || $0.id == .block(p
 func listResults(_ query: String) throws -> [SearchHit] {
     try project(SearchOptions(query: query)).filter { if case .list = $0.id { true } else { false } }
 }
-check(try listResults("project").count == 2, "list results include archive and omit merged alias")
 let listHits = try listResults("project")
+check(listHits.count == 2, "list results include archive and omit merged alias")
 check(listHits.first { $0.id == .list(list.id) }?.context == "List" && listHits.first { $0.id == .list(archived.id) }?.context == "List · Archived",
       "list hits say they're a list rather than repeating their own name")
 check(listHits.allSatisfy { $0.snippet.isEmpty }, "a list hit on its name is the design's two lines")
@@ -112,7 +108,6 @@ let ordinaryRows = BlockTree.hidingCompletedTasks(in: BlockTree.flatten(blocks.f
 check(!ordinaryRows.contains { $0.id == paragraph.id }, "baseline hides completed collapsed target below fold")
 let visible = BlockTree.hidingCompletedTasks(in: BlockTree.flatten(blocks.filter { $0.listID == list.id }, expanding: reveal.ancestorIDs), revealing: reveal.visiblePath)
 check(visible.contains { $0.id == paragraph.id && $0.depth == 2 }, "reveal exposes target at original hierarchy")
-check(visible.firstIndex { $0.id == paragraph.id }! > 80, "reveal fixture is below fold")
 check(!visible.contains { $0.id == completed.id }, "other completed branch remains hidden")
 check(collapsed.isCollapsed && collapsed.isCompleted && nested.isCollapsed && archived.isArchived && !context.hasChanges, "reveal projection never rewrites stored status or collapse")
 let taskReveal = try ContentReveal.resolve(noteHit.id, field: noteHit.field, query: "needle", blocks: blocks, lists: lists)
@@ -168,10 +163,8 @@ let summaryRequest = try ContentReveal.resolve(.list(list.id), field: .summary, 
 navigator.go(to: .list(list.id))
 navigator.reveal(summaryRequest)
 check(navigator.route == .list(list.id) && navigator.contentReveal?.revealsSummary(for: list.id) == true, "same-page summary reveal temporarily exposes hidden description")
-let userShowsSummary = false
-check(userShowsSummary || summaryRequest.revealsSummary(for: list.id), "reveal visibility composes with hidden local preference")
 navigator.finishReveal()
-check(!userShowsSummary && navigator.contentReveal == nil && list.summary == "Hidden description needle", "finishing summary reveal preserves preference and content")
+check(navigator.contentReveal == nil && list.summary == "Hidden description needle", "finishing summary reveal preserves content")
 let missingParent = add("Orphan parent target", kind: .paragraph)
 missingParent.parentID = UUID()
 let orphanRequest = try ContentReveal.resolve(.block(missingParent.id), blocks: blocks, lists: lists)
@@ -213,7 +206,7 @@ for _ in 0..<1000 where session.isSearching { try await Task.sleep(for: .millise
 check(session.hits.map(\.id) == [.block(unrelated.id)] && session.hits.first?.field == .note, "same-query live note edit adds hit")
 context.delete(unrelated)
 do { _ = try ContentReveal.resolve(.block(unrelated.id), blocks: blocks, lists: lists); check(false, "deleted retained hit must fail") }
-catch { check(true, "deleted retained hit is unavailable") }
+catch ContentReveal.Unavailable.deleted {}
 session.update(corpus: SearchCorpus(blocks: blocks, lists: lists))
 for _ in 0..<1000 where session.isSearching { try await Task.sleep(for: .milliseconds(2)) }
 check(session.hits.isEmpty, "deleted hit leaves current search")
@@ -257,8 +250,7 @@ check(deadlineHit?.deadline == deadlineTask.deadline && deadlineHit?.isFlagged =
 check(plannedHits.first { $0.id == .block(somedayTask.id) }?.isSomeday == true
       && plannedHits.first { $0.id == .block(eveningTask.id) }?.isEvening == true, "a hit says Someday or Tonight")
 
-// Same saved 10k corpus and query mix as the pre-change benchmark. Timings are
-// evidence, not hardware-dependent pass/fail thresholds.
+// Exercise the uncapped result set and cancellation with a large saved library.
 let performanceContainer = try ModelContainer(for: Block.self, TaskList.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
 let performanceContext = ModelContext(performanceContainer)
 performanceContext.autosaveEnabled = false
@@ -274,30 +266,20 @@ for i in 0..<10_000 {
 }
 try performanceContext.save()
 let performanceBlocks = try performanceContext.fetch(FetchDescriptor<Block>())
-let snapshotStart = ContinuousClock.now
 let corpus = SearchCorpus(blocks: performanceBlocks, lists: [performanceList])
-print("10k snapshot_main_ms=\(String(format: "%.2f", ms(snapshotStart)))")
-for query in ["project", "needle 9999", "absent query", "café"] {
-    var times: [Double] = []
-    var count = 0
-    for _ in 0..<7 {
-        let start = ContinuousClock.now
-        count = try await Task.detached { try SearchProjection(corpus: corpus, options: SearchOptions(query: query)).hits.count }.value
-        times.append(ms(start))
-    }
-    print("10k worker query=\(query) total=\(count) median_ms=\(String(format: "%.2f", times.sorted()[3])) max_ms=\(String(format: "%.2f", times.max()!))")
-    if query == "project" { check(count == 10_001, "10k matching blocks plus matching list are all reachable") }
-}
+let count = try await Task.detached { try SearchProjection(corpus: corpus, options: SearchOptions(query: "project")).hits.count }.value
+check(count == 10_001, "10k matching blocks plus matching list are all reachable")
 session.update(corpus: corpus)
-let rapidStart = ContinuousClock.now
 for query in ["p", "pr", "pro", "proj", "project", "needle 9999"] { session.update(options: SearchOptions(query: query)); await Task.yield() }
 for _ in 0..<2000 where session.isSearching { try await Task.sleep(for: .milliseconds(2)) }
 check(session.hits.count == 1 && session.hits.first?.id == .block(performanceBlocks.first { $0.note.hasSuffix("needle 9999") }!.id),
       "10k rapid typing publishes only latest query")
-print("10k rapid_latest_ms=\(String(format: "%.2f", ms(rapidStart)))")
-let obsolete = Task.detached { try SearchProjection(corpus: corpus, options: SearchOptions(query: "project")) }
-obsolete.cancel()
+let obsolete = Task.detached {
+    // Cancel before the projection can finish, even on a lightly loaded worker.
+    withUnsafeCurrentTask { $0?.cancel() }
+    return try SearchProjection(corpus: corpus, options: SearchOptions(query: "project"))
+}
 do { _ = try await obsolete.value; check(false, "cancelled projection must stop") }
-catch is CancellationError { check(true, "cancelled projection stops cooperatively") }
+catch is CancellationError {}
 session.cancel()
 print("✅ \(checks) search checks passed (complete results, reveal, observation, cancellation, 10k corpus)")

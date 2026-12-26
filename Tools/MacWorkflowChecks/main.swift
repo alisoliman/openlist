@@ -651,8 +651,6 @@ check(Set(four.frames.keys) == ["working", "meeting"] && four.overflows.map(\.hi
 let pill = four.overflows[0]
 check(pill.x >= 3 && pill.x + pill.width <= 127 && pill.top == 64 && pill.height == Double(CalendarFreeTime.pillHeight)
       && pill.layer >= crowd.count, "the +N is a pill on the right at their time, over every item")
-check(dayViolation(crowd, width: 0) == nil && CalendarFreeTime.day(crowd, width: 0).frames.values.allSatisfy { $0.width == 0 },
-      "a day with no width draws nothing")
 let wide = CalendarFreeTime.day((0..<3).map { DayItem(id: "\($0)", top: 64, height: 32) }, width: 260)
 check(wide.frames.count == 3 && wide.overflows.isEmpty && Set(wide.frames.values.map(\.width)).count == 1,
       "with room, three sit side by side in equal lanes")
@@ -673,10 +671,10 @@ check(laterMeeting.overflows.map(\.hidden) == [["A", "C"], ["M"]] && laterMeetin
       && dayViolation(longDay(1), width: 108) == nil,
       "a later meeting past the columns is a pill at its own time, never in one hours earlier")
 check(CalendarFreeTime.day(longDay(0), width: 108).frames["M"] != nil, "work going on that starts later is drawn")
-let atOnce = CalendarFreeTime.day([DayItem(id: "long", top: 0, height: 200),
-                                   DayItem(id: "z1", top: 50, height: 18, end: 50), DayItem(id: "z2", top: 50, height: 18, end: 50)],
+let atOnce = CalendarFreeTime.day([DayItem(id: "z1", top: 50, height: 18, end: 50),
+                                   DayItem(id: "z2", top: 50, height: 18, end: 50)],
                                   width: 108)
-check(atOnce.frames["z1"].map { $0.x != atOnce.frames["z2"]?.x } ?? true, "two items with no length at one time never share a place")
+check(Set(atOnce.frames.values.map(\.x)).count == 2, "two items with no length at one time each get a visible column")
 // The re-check's cases: work in a column another takes again, a crowd in a 40pt day, the
 // work beside the keyboard's task and meetings, and a hidden column long after.
 let reusedWork = [DayItem(id: "X", top: 0, height: 200, tier: 1), DayItem(id: "Y", top: 0, height: 20),

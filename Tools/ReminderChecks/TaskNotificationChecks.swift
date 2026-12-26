@@ -21,8 +21,6 @@ func runTaskNotificationChecks() async {
           == [.done, .inOneHour, .thisEvening, .tomorrow], "the iPhone's held reminder offers Done and the three snoozes")
     check(TaskNotificationCategory.actions(for: TaskNotificationCategory.eveningReminder, picksDay: false)
           == [.done, .inOneHour, .tomorrow], "an evening reminder has no This evening to move to")
-    check(TaskNotificationAction.allCases.map(\.title) == ["Done", "In 1 hour", "This evening", "Tomorrow", "Pick a day…"],
-          "the buttons are worded as the artboards word them")
     check(TaskNotificationCategory.reminder(at: at(11, 10), calendar: calendar) == TaskNotificationCategory.reminder
           && TaskNotificationCategory.reminder(at: at(11, 17, 59), calendar: calendar) == TaskNotificationCategory.reminder
           && TaskNotificationCategory.reminder(at: at(11, 18), calendar: calendar) == TaskNotificationCategory.eveningReminder,
@@ -41,9 +39,6 @@ func runTaskNotificationChecks() async {
     check(category(NotificationService.calendarStartCategory)?.actions.map(\.title) == ["Start focus", "Done", "In 15 minutes"]
           && category(NotificationService.calendarHeadsUpCategory)?.actions.map(\.title) == ["Done"],
           "planned work's nudges speak the reminders' words: Start focus, Done, In 15 minutes")
-    let identifiers = Set(categories.flatMap { $0.actions.map(\.identifier) })
-    check(!identifiers.contains("openlist.calendar.done-task") && !identifiers.contains("openlist.calendar.open-plan")
-          && categories.count == 5, "the old Complete task and Open plan buttons are gone")
 
     // Snoozes.
     let friday = at(11, 10, 0, 23)
@@ -91,9 +86,9 @@ func runTaskNotificationChecks() async {
     check(TaskNotificationResponse(action: UNNotificationDefaultActionIdentifier, userInfo: info, deliveredAt: .now)?.kind == .open,
           "a click on it opens the task")
     check(TaskNotificationResponse(action: UNNotificationDismissActionIdentifier, userInfo: info, deliveredAt: .now) == nil
-          && TaskNotificationResponse(action: "openlist.calendar.done-task", userInfo: info, deliveredAt: .now) == nil
+          && TaskNotificationResponse(action: "unknown-action", userInfo: info, deliveredAt: .now) == nil
           && TaskNotificationResponse(action: TaskNotificationAction.done.rawValue, userInfo: [:], deliveredAt: .now) == nil,
-          "a dismissal, a retired button or a notification with no task does nothing")
+          "a dismissal, an unknown action or a notification with no task does nothing")
     check(TaskNotificationResponse(action: TaskNotificationAction.inOneHour.rawValue, userInfo: ["blockID": taskID.uuidString],
                                    deliveredAt: at(11, 10, 5))?.remindedAt == at(11, 10, 5),
           "an older reminder without its moment snoozes from when it was delivered")

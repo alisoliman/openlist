@@ -109,7 +109,7 @@ let beforeNames = try FileManager.default.contentsOfDirectory(atPath: exportFold
 do {
     try MarkdownExporter.write(list: list, store: store, to: destination)
     check(false, "Missing model media must throw an export error")
-} catch { check(true, "Missing model media surfaces a write error") }
+} catch is CocoaError {}
 let shared = MarkdownExporter.sharedText(for: list, store: store)
 check(shared.contains("Learn the cello") && !shared.contains("file:"),
       "Text to share keeps a list whose file is missing, and doesn't say where files are kept")

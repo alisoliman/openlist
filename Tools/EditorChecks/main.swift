@@ -1104,12 +1104,13 @@ for _ in 0..<2 {
     pasteUndo.endUndoGrouping()
     let drawn = pasteEditor.rowsToDraw(in: pasteBlocks())
     let retained = drawn.first { $0.id == pastedID }!
+    let rowsBeforeUndo = Set(drawn)
     check(retained.hasChildren && drawn.count == 4, "The pasted subtree is drawn after its source")
     pasteEditor.actions(for: retained).onFocus()
     check(pasteEditor.focus.blockID == pastedID, "The pasted parent takes the caret")
     pasteUndo.undo()
     check(store.block(id: pastedID) == nil, "Undo takes the pasted subtree away")
-    check(retained.id == pastedID && Set([retained]).contains(retained), "Retained row identity and hashing require no deleted model reads")
+    check(retained.id == pastedID && rowsBeforeUndo.contains(retained), "Undo preserves a retained row's identity and hash")
     // The renderer's query can still hold the models Undo deleted.
     let redrawn = pasteEditor.rowsToDraw(in: drawn.map(\.block))
     check(redrawn.map(\.id) == [pasteSource.id, pasteSourceChild.id]

@@ -356,7 +356,7 @@ try store.persistChanges()
 let deepRoots = try store.pasteFragment(deep, inList: deepList.id, after: nil)
 check(nestedOutline(deepList.id) == ["0 A", "1 B", "2 C", "2 D", "1 E"] && deepRoots.count == 1,
     "An older outline's lines past two levels come up to the second, in their order, under the same task")
-check(nestedOutline(target.id).allSatisfy { Int($0.prefix(1))! <= OutlinePolicy.maximumDepth },
+check(BlockTree.flatten(store.blocks(inList: target.id), respectCollapse: false).allSatisfy { $0.depth <= OutlinePolicy.maximumDepth },
     "The mixed-depth fixture pasted at the top keeps to two levels")
 
 // External text as a paste reads it: what doesn't read as Markdown keeps its words, a

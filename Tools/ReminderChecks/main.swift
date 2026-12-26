@@ -61,7 +61,7 @@ check(secondPromptResult && promptClient.permissionRequests == 1 && promptClient
 let second = intent()
 client.addFailures = 1
 recovery.reconcile([first, second]); await recovery.waitUntilIdle()
-if case .failed = recovery.statuses[second.id] { check(true, "Add rejection reported") } else { check(false, "Add rejection reported") }
+guard case .failed = recovery.statuses[second.id] else { fatalError("Add rejection went unreported") }
 let failedAttempts = client.adds.count
 recovery.refresh(); await recovery.waitUntilIdle()
 check(client.adds.count == failedAttempts, "Ordinary refresh does not loop rejected adds")

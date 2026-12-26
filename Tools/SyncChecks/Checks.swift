@@ -343,9 +343,7 @@ import SwiftData
         do {
             _ = try MediaStore.shared.materialize(filename: "../outside.bin", data: Data([1]))
             check(false, "Path traversal must not materialize a cloud asset")
-        } catch {
-            check(true, "Malformed asset paths are rejected")
-        }
+        } catch let error as CocoaError where error.code == .fileReadInvalidFileName {}
     }
 
     @MainActor static func validateUnreadableStore(in folder: URL) throws {
@@ -530,9 +528,7 @@ import SwiftData
         do {
             _ = try CloudSyncCheckpoints(at: url)
             check(false, "A corrupt checkpoint must not restart a destructive diagnostic silently")
-        } catch {
-            check(true, "Corrupt checkpoints surface an error instead of losing recovery history")
-        }
+        } catch is DecodingError {}
     }
 
     @MainActor static func validateRemoteNotification(store: Store) async throws {
