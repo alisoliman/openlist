@@ -188,7 +188,7 @@ struct DateSheetPathsTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(acted == 0)
         dwell.start(after: .milliseconds(30)) { acted += 1 }
-        try await Task.sleep(for: .milliseconds(200))
+        try await waitUntil { acted > 0 }
         #expect(acted == 1)
     }
 

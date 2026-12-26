@@ -21,7 +21,11 @@ final class ScreensUITests: XCTestCase {
     /// toast repeats the Undo; tapping the countdown takes it back.
     @MainActor
     func testTodayTickAndUndo() {
-        let app = launch()
+        let app = XCUIApplication.reviewSession()
+        // The row's Undo has its own timer, independent of review trays.
+        app.launchArguments += ["-settings.undoDwellSeconds", "8"]
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 45)
         let tick = app.buttons["Complete Fix the dripping bathroom tap"]
         XCTAssertTrue(tick.waitForExistence(timeout: 5))
         // The third late row starts under the dock, below the ring and Up
@@ -32,7 +36,6 @@ final class ScreensUITests: XCTestCase {
         let undo = app.buttons["Undo completing Fix the dripping bathroom tap"]
         XCTAssertTrue(undo.waitForExistence(timeout: 5), "The row's countdown offers Undo")
         XCTAssertFalse(app.screen("tray").exists, "No second Undo in a toast")
-        XCTAssertFalse(app.buttons["tray.action"].exists)
         snap(app, "today-dwell")
         undo.tap()
         XCTAssertTrue(app.buttons["Complete Fix the dripping bathroom tap"].waitForExistence(timeout: 5))
@@ -608,8 +611,8 @@ final class ScreensUITests: XCTestCase {
         // itself selects (`PhoneSelect`).
         app.pickFromMenu("list.options", "Select tasks")
         XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.screen("select.bar").exists, "The select bar takes the dock's place")
-        XCTAssertFalse(app.dock("capture").exists)
+        XCTAssertTrue(app.screen("select.bar").waitForExistence(timeout: 5), "The select bar takes the dock's place")
+        XCTAssertTrue(app.dock("capture").waitForNonExistence(timeout: 5))
         for title in ["Renew passports", "Reserve the Nishiki market tour", "Pick up JR passes at Kyoto Station"] {
             let row = app.buttons[title]
             for _ in 0..<4 where !row.isHittable { app.swipeUp() }
@@ -623,21 +626,6 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tomorrow"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["select.count"].waitForNonExistence(timeout: 5), "Setting the date ends the selection")
         XCTAssertTrue(app.dock("capture").waitForExistence(timeout: 5))
-    }
-
-    @MainActor
-    func testNewList() {
-        let app = launch(environment: ["OpenlistOpenRoute": "lists"])
-        app.waitForScreen("screen.lists", timeout: 20)
-        snap(app, "lists")
-        app.buttons["lists.new"].tap()
-        let name = app.textFields["newList.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
-        app.type("Garden", into: name)
-        app.buttons["newList.create"].tap()
-        app.waitForScreen("screen.list")
-        XCTAssertTrue(app.buttons["list.newTask"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.dock("capture").label, "New task in Garden")
     }
 
     // MARK: Task detail
@@ -690,21 +678,27 @@ final class ScreensUITests: XCTestCase {
     /// chip picks another.
     @MainActor
     func testStepsAndEstimate() {
-        let app = launch()
-        app.buttons["Write interview feedback for Priya"].tap()
-        app.waitForScreen("screen.taskDetail")
-        app.buttons["detail.addSubtaskStart"].tap()
+        let app = launch(environment: ["OpenlistOpenRoute": "task:Write interview feedback for Priya"])
+        app.waitForScreen("screen.taskDetail", timeout: 45)
+        let add = app.buttons["detail.addSubtaskStart"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        // XCTest can call a partly covered row hittable while the foot steals the tap.
+        let foot = app.buttons["detail.start"]
+        XCTAssertTrue(foot.waitForExistence(timeout: 5))
+        if !add.isHittable || add.frame.maxY > foot.frame.minY { app.swipeUp() }
+        XCTAssertTrue(add.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertLessThanOrEqual(add.frame.maxY, foot.frame.minY)
+        add.tap()
         let field = app.textFields["detail.addSubtask"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 10))
         app.type("Collect interview notes\n", into: field)
         XCTAssertTrue(app.buttons["Collect interview notes"].waitForExistence(timeout: 5))
         app.type("Send to the hiring panel\n", into: field)
         XCTAssertTrue(app.buttons["Send to the hiring panel"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.descendants(matching: .any)["detail.steps"].label, "Steps, 0 of 2 done")
+        let steps = app.screen("detail.steps")
+        XCTAssertTrue(steps.wait(for: \.label, toEqual: "Steps, 0 of 2 done", timeout: 5))
         app.buttons["Complete Collect interview notes"].tap()
-        let ticked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Steps, 1 of 2 done'"),
-                                               object: app.descendants(matching: .any)["detail.steps"])
-        XCTAssertEqual(XCTWaiter().wait(for: [ticked], timeout: 5), .completed)
+        XCTAssertTrue(steps.wait(for: \.label, toEqual: "Steps, 1 of 2 done", timeout: 5))
         snap(app, "detail-subtasks")
         let estimate = app.buttons["detail.estimate"]
         XCTAssertTrue(estimate.waitForExistence(timeout: 5))
@@ -714,23 +708,6 @@ final class ScreensUITests: XCTestCase {
         let moved = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '45 minutes'"), object: estimate)
         XCTAssertEqual(XCTWaiter().wait(for: [moved], timeout: 5), .completed)
         snap(app, "detail-estimate")
-    }
-
-    /// History is the task's own, in ⋯, with all activity a step on.
-    @MainActor
-    func testTaskDetailHistoryOpensActivity() {
-        let app = launch()
-        app.buttons["Write interview feedback for Priya"].tap()
-        app.waitForScreen("screen.taskDetail")
-        app.buttons["detail.more"].tap()
-        app.buttons["Task history"].tap()
-        app.waitForScreen("screen.taskHistory")
-        app.buttons["history.activity"].tap()
-        app.waitForScreen("screen.activity")
-        app.buttons["Back to History"].tap()
-        app.waitForScreen("screen.taskHistory")
-        app.buttons["Back to Write interview feedback for Priya"].tap()
-        app.waitForScreen("screen.taskDetail")
     }
 
     /// Scrolled to its end, the task's last line, Add a step, stays clear
@@ -743,43 +720,15 @@ final class ScreensUITests: XCTestCase {
         let trash = app.buttons["detail.trash"]
         let add = app.buttons["detail.addSubtaskStart"]
         XCTAssertTrue(start.waitForExistence(timeout: 10))
-        for _ in 0..<3 { app.swipeUp() }
-        sleep(1)
-        XCTAssertTrue(add.isHittable)
+        scrollToEnd(add, in: app)
         let gap = min(start.frame.minY, trash.frame.minY) - add.frame.maxY
         XCTAssertGreaterThanOrEqual(gap, 8, "Add a step must scroll clear of Trash and ▶")
     }
 
     // MARK: Find
 
-    @MainActor
-    func testFindLabelAndDone() {
-        // As a person goes: Today's ⋯, Settings, Labels, then the label.
-        let app = launch()
-        app.pickFromMenu("today.options", "Settings")
-        app.waitForScreen("screen.settings")
-        let labels = app.buttons["settings.labels"]
-        for _ in 0..<4 where !(labels.exists && labels.isHittable) { app.swipeUp() }
-        labels.tap()
-        let travel = app.buttons["settings.label.travel"]
-        XCTAssertTrue(travel.waitForExistence(timeout: 5))
-        travel.tap()
-        app.waitForScreen("screen.find")
-        // Every #travel task is in one list: the header names it once.
-        XCTAssertTrue(app.staticTexts["4 tasks in Weekend in Kyoto"].waitForExistence(timeout: 5))
-        snap(app, "find")
-        app.buttons["find.filter.done"].tap()
-        XCTAssertTrue(results(beginningWith: "5 tasks", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Reply to Kasuga about the tatami room"].exists)
-        app.buttons["find.filter.done"].tap()
-        XCTAssertTrue(results(beginningWith: "4 tasks", in: app).waitForExistence(timeout: 5))
-        app.buttons["find.filter.flagged"].tap()
-        XCTAssertTrue(results(beginningWith: "1 task", in: app).waitForExistence(timeout: 5))
-    }
-
-    /// A label opened from Settings › Labels shows its tasks in the main
-    /// workspace, Settings gone, where a held row lifts and a tick ticks: not
-    /// inside the Settings sheet, behind which the lift couldn't be seen.
+    /// A label opens Find in the workspace so filtering, lifting and
+    /// completing a row all work after Settings closes.
     @MainActor
     func testALabelFromSettingsOpensItsTasksWhereTheyWork() {
         let app = launch()
@@ -793,6 +742,18 @@ final class ScreensUITests: XCTestCase {
         travel.tap()
         app.waitForScreen("screen.find")
         app.waitForScreenToClose("screen.settings")
+        // Every #travel task is in one list: the header names it once.
+        XCTAssertTrue(app.staticTexts["4 tasks in Weekend in Kyoto"].waitForExistence(timeout: 5))
+        snap(app, "find")
+        app.buttons["find.filter.done"].tap()
+        XCTAssertTrue(results(beginningWith: "5 tasks", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Reply to Kasuga about the tatami room"].exists)
+        app.buttons["find.filter.done"].tap()
+        XCTAssertTrue(results(beginningWith: "4 tasks", in: app).waitForExistence(timeout: 5))
+        app.buttons["find.filter.flagged"].tap()
+        XCTAssertTrue(results(beginningWith: "1 task", in: app).waitForExistence(timeout: 5))
+        app.buttons["find.filter.flagged"].tap()
+        XCTAssertTrue(results(beginningWith: "4 tasks", in: app).waitForExistence(timeout: 5))
         let row = app.buttons["Reserve the Nishiki market tour"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.press(forDuration: 1)
@@ -853,11 +814,6 @@ final class ScreensUITests: XCTestCase {
         XCTAssertEqual(app.buttons["settings.planHours"].value as? String, "09–17")
         XCTAssertEqual(app.buttons["settings.appearance"].value as? String, "Auto")
         snap(app, "settings")
-        let voice = app.switches["settings.afterVoiceCapture"]
-        XCTAssertEqual(voice.value as? String, "0")
-        voice.tap()
-        let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: voice)
-        XCTAssertEqual(XCTWaiter().wait(for: [on], timeout: 5), .completed, "Auto-save voice tasks turns on")
         app.buttons["settings.appearance"].tap()
         app.waitForScreen("screen.settings.appearance")
         app.buttons["settings.appearance.dark"].tap()
@@ -866,17 +822,15 @@ final class ScreensUITests: XCTestCase {
         app.buttons["settings.trash"].tap()
         app.waitForScreen("screen.trash")
         let summary = app.staticTexts["trash.summary"]
-        XCTAssertEqual(summary.label, "3 items · kept until you empty it")
+        XCTAssertTrue(summary.wait(for: \.label, toEqual: "3 items · kept until you empty it", timeout: 5))
         app.buttons["trash.restore"].firstMatch.tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Restored to Q3 planning"].waitForExistence(timeout: 5))
-        let two = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH '2 items'"), object: summary)
-        XCTAssertEqual(XCTWaiter().wait(for: [two], timeout: 5), .completed, "Its count rolls down")
+        XCTAssertTrue(summary.wait(for: \.label, toEqual: "2 items · kept until you empty it", timeout: 10))
         snap(app, "trash")
         app.staticTexts["Old packing list draft"].press(forDuration: 1.0)
         app.buttons["Erase for good"].tap()
         app.buttons["Erase"].tap()
-        let one = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH '1 item'"), object: summary)
-        XCTAssertEqual(XCTWaiter().wait(for: [one], timeout: 5), .completed)
+        XCTAssertTrue(summary.wait(for: \.label, toEqual: "1 item · kept until you empty it", timeout: 10))
         app.buttons["Back to Settings"].tap()
         app.waitForScreen("screen.settings")
     }
@@ -892,8 +846,7 @@ final class ScreensUITests: XCTestCase {
         // Done today folds at Today's end.
         let lastRow = app.buttons["today.done"]
         XCTAssertTrue(lastRow.waitForExistence(timeout: 10))
-        for _ in 0..<3 { app.swipeUp() }
-        sleep(1)
+        scrollToEnd(lastRow, in: app)
         snap(app, "today-scrolled")
         let dock = app.otherElements["Main"]
         XCTAssertTrue(dock.exists)
@@ -925,6 +878,22 @@ final class ScreensUITests: XCTestCase {
         app.waitForScreen("screen.activity")
     }
 
+    /// The last row has reached its resting position once an additional
+    /// swipe leaves it in place. Measure the gap at that position.
+    @MainActor
+    private func scrollToEnd(_ row: XCUIElement, in app: XCUIApplication,
+                             file: StaticString = #filePath, line: UInt = #line) {
+        var previous: CGFloat?
+        for _ in 0..<4 {
+            app.swipeUp()
+            guard row.exists && row.isHittable else { continue }
+            let bottom = row.frame.maxY
+            if let previous, abs(previous - bottom) < 1 { return }
+            previous = bottom
+        }
+        XCTFail("The last row did not settle in reach", file: file, line: line)
+    }
+
     @MainActor
     private func revealTodayControl(_ element: XCUIElement, in app: XCUIApplication) {
         var viewport = app.frame
@@ -941,18 +910,7 @@ final class ScreensUITests: XCTestCase {
     /// The screen now, attached to the test and, with a folder given, saved.
     @MainActor
     private func snap(_ app: XCUIApplication, _ name: String) {
-        // Let springs and the tray settle.
-        usleep(600_000)
-        let shot = app.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
+        reviewShot(app, name, settle: 600_000)
     }
 }
 

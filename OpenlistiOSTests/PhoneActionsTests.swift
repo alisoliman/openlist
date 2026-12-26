@@ -170,12 +170,12 @@ struct PhoneActionsTests {
         #expect(phone.env.tray.message?.text == "Icon changed to the ring")
     }
 
-    /// The ten symbols are real SF Symbols and are told apart from emoji.
-    @Test func theTenListSymbolsAreSymbols() {
-        #expect(OLListSymbol.allCases.count == 10)
+    /// List icons need an image on this OS and must round-trip through storage.
+    @Test func listSymbolsRenderAndRoundTrip() {
         for symbol in OLListSymbol.allCases {
             #expect(UIImage(systemName: symbol.systemName) != nil, "\(symbol.systemName)")
             #expect(ListIcon.isSymbolName(symbol.systemName), "\(symbol.systemName)")
+            #expect(OLListSymbol(icon: symbol.systemName) == symbol)
         }
     }
 

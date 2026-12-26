@@ -308,13 +308,4 @@ struct PhoneEnvironmentTests {
         let phone = try TestPhone()
         #expect(phone.store.calendarDeviceID?.isEmpty == false)
     }
-
-    /// The fixture's session is carried on at launch rather than paused at
-    /// its last heartbeat, as the Mac would.
-    @Test func theFixturesWorkIsUnderWay() throws {
-        let phone = try TestPhone(seeded: true)
-        let session = try #require(phone.env.calendar.activeSession)
-        #expect(session.title == "Draft Q3 OKRs")
-        #expect(session.endedAt == nil)
-    }
 }

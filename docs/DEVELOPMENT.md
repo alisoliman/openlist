@@ -115,7 +115,7 @@ way to reproduce each failure.
 
 | Check | What went wrong |
 | --- | --- |
-| `rich-text-parity` stored point sizes | Inline code saved on iPhone reopened at a different size on Mac. |
+| `rich-text-parity` stored point sizes | Inline code saved on iPhone reopened at a different size on Mac. Keep the older iPhone archive for the read and edit checks on both platforms. |
 | `mac-workflow` task history dates | Formatting ignored the supplied calendar. Keep US month order and the Pacific midnight boundary too. |
 | `mcp` notices and `mcp-helper` package pins | A dependency update left notices or Xcode's lockfile stale. |
 | `ios-core` SDK type checks | A shared change broke the iPad task column. |

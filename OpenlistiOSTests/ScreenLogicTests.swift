@@ -272,6 +272,7 @@ struct ScreenLogicTests {
         #expect(OLTimeline.spoken(try #require(drawn["Design sync"]), calendar: TestClock.calendar)
                 == "Design sync, meeting, 14:00 to 15:00, Studio, 3rd floor, Work calendar")
         #expect(schedule.hours == 0...24)
+        #expect(schedule.scrollHour == 9, "Open the day an hour before now")
         #expect(Set(schedule.toPlan.map(\.displayTitle)) == ["Close out Q2 retro actions", "Reserve the Nishiki market tour",
                                                               "Fix the dripping bathroom tap", "Ask Mika to water the planters"])
     }
@@ -983,7 +984,7 @@ struct ScreenLogicTests {
         let phone = try TestPhone(seeded: true)
         let draft = try #require(phone.task("Draft Q3 OKRs"))
         let session = try #require(phone.env.calendar.activeSession)
-        #expect(session.taskID == draft.id)
+        #expect(session.taskID == draft.id && session.endedAt == nil)
         #expect(phone.env.actions.latest?.sessionID == session.id)
         #expect(phone.env.actions.latest?.text == "Started “Draft Q3 OKRs”")
         phone.env.actions.undoLatest()
@@ -993,19 +994,6 @@ struct ScreenLogicTests {
     }
 
     // MARK: Timeline
-
-    /// The timeline is the whole day, opening an hour before now, with the
-    /// day's unplaced tasks to drag onto it.
-    @Test func theTimelineIsTheWholeDay() throws {
-        let phone = try TestPhone(seeded: true)
-        let now = phone.env.now
-        let day = phone.env.settings.calendar.startOfDay(for: now)
-        let schedule = TimelineSchedule(env: phone.env, library: try library(phone), day: day, now: now)
-        #expect(schedule.hours == 0...24)
-        #expect(schedule.scrollHour == 9)
-        #expect(schedule.toPlan.contains { $0.displayTitle == "Fix the dripping bathroom tap" })
-        #expect(!schedule.toPlan.contains { $0.displayTitle == "Update the design role scorecard" })
-    }
 
     /// A drop lands on the nearest quarter hour, ends by midnight, and on
     /// today never before the next quarter hour from now; a day gone, or too

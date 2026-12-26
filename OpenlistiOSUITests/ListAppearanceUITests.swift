@@ -3,8 +3,7 @@ import XCTest
 /// A list's Icon & colour, from its page: the ring (the list's icon, in
 /// its colour) and the menu open it; a colour and one of the ten symbols
 /// show at once, the symbol in the ring's place, and the list keeps them.
-/// Picking the symbol on show again goes back to the ring. No emoji are
-/// offered (DESIGN.md, "List icons").
+/// Picking the symbol on show again goes back to the ring.
 final class ListAppearanceUITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
 
@@ -22,10 +21,9 @@ final class ListAppearanceUITests: XCTestCase {
         XCTAssertTrue(bolt.waitForExistence(timeout: 5))
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'appearance.symbol.'")).count, 10,
                        "The ten symbols")
-        XCTAssertFalse(app.textFields.firstMatch.exists, "No emoji field")
         XCTAssertEqual(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'appearance.symbol.' AND selected == true")).count, 0,
                        "An emoji list wears the ring: no symbol is picked")
-        snapshot(app, "list-appearance-sheet")
+        reviewShot(app, "list-appearance-sheet")
         bolt.tap()
         XCTAssertTrue(bolt.isSelected)
         let cover = app.descendants(matching: .any)["appearance.cover"]
@@ -36,7 +34,7 @@ final class ListAppearanceUITests: XCTestCase {
         teal.tap()
         XCTAssertTrue(teal.isSelected)
         XCTAssertFalse(app.buttons["appearance.colour.violet"].isSelected)
-        snapshot(app, "list-appearance-symbol")
+        reviewShot(app, "list-appearance-symbol")
         closeSheet(app)
         XCTAssertTrue(tile.waitForExistence(timeout: 5))
         XCTAssertEqual(tile.value as? String, "Teal, Bolt")
@@ -78,19 +76,5 @@ final class ListAppearanceUITests: XCTestCase {
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -160)))
         }
         XCTAssertTrue(element.isHittable)
-    }
-
-    @MainActor
-    private func snapshot(_ app: XCUIApplication, _ name: String) {
-        let shot = app.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
     }
 }

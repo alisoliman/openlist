@@ -9,8 +9,8 @@ import UIKit
 /// turns off UIKit's edge swipe back. This keeps it on for every pushed
 /// screen, as a native back button would have it.
 ///
-/// Both methods are a category's, so they would replace UIKit's own if
-/// UINavigationController ever gained them; `NavigationTests` fails first.
+/// The gesture delegate belongs to the stack. NavigationTests checks when
+/// it allows a swipe and when the page must stay in place.
 extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
     override open func viewDidLoad() {
         super.viewDidLoad()

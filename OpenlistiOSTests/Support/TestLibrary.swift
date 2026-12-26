@@ -5,7 +5,18 @@
 
 import Foundation
 import SwiftData
+import Testing
 @testable import OpenlistiOS
+
+/// Keep the main actor free to run a pending UI action on a busy simulator.
+@MainActor
+func waitUntil(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while !condition() && ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    try #require(condition(), "Timed out waiting for the action to finish", sourceLocation: sourceLocation)
+}
 
 /// An empty library in memory, with the app's real schema and `Store`.
 ///

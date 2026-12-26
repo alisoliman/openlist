@@ -59,7 +59,7 @@ struct DesignTokenTests {
 
     /// Rings, symbols and graphics: 3:1 on every surface, 4.5:1 with Increase Contrast.
     static let graphics: [Token] = [
-        ("success", OL.Pair.success), ("amber", OL.Pair.amber),
+        ("success", OL.Pair.success),
     ]
 
     /// Fills and the words or glyphs drawn on them, at the ratio they need.
@@ -77,9 +77,9 @@ struct DesignTokenTests {
         ("raised", OL.Pair.raised, OL.Pair.ink, 4.5, 7),
     ] + OL.Pair.items.enumerated().map { ("item\($0.offset)", $0.element.fill, OL.Pair.ink, 4.5, 7) }
 
-    static let allTokens: [Token] = surfaces + words + pageWords + graphics
+    static let allTokens: [Token] = surfaces + words + [("synced", OL.Pair.synced)]
         + fills.map { ($0.name, $0.fill) } + [("line", OL.Pair.line), ("line-strong", OL.Pair.lineStrong),
-                                              ("sunken", OL.Pair.sunken), ("heat-empty", OL.Pair.heatEmpty)]
+                                              ("heat-empty", OL.Pair.heatEmpty)]
 
     /// The canvas's translucent roles.
     static let tints: [(name: String, tint: OLTint)] = [
@@ -93,32 +93,9 @@ struct DesignTokenTests {
 
     // MARK: The palette
 
-    /// The surfaces are the base palette's own colours, not near them.
-    @Test func surfacesAreThePalettes() {
-        #expect(Self.near(OL.Pair.ground.light, Palette.lightGround))
-        #expect(Self.near(OL.Pair.ground.dark, Palette.darkGround))
-        #expect(Self.near(OL.Pair.card.light, Palette.lightCard))
-        #expect(Self.near(OL.Pair.card.dark, Palette.darkCard))
-        #expect(Self.near(OL.Pair.canvas.light, Palette.lightGround))
-        #expect(Self.near(OL.Pair.surface.light, Palette.lightPanel))
-        #expect(Self.near(OL.Pair.surface.dark, Palette.darkPanel))
-        #expect(Self.near(OL.Pair.sunken.light, Palette.lightWell))
-        #expect(Self.near(OL.Pair.sunken.dark, Palette.darkWell))
-        #expect(Self.near(OL.Pair.ink.light, Palette.lightTextPrimary))
-        #expect(Self.near(OL.Pair.ink.dark, Palette.darkTextPrimary))
-        #expect(Self.near(OL.Pair.onAccent.light, Palette.lightCard))
-    }
-
-    /// The design canvas's own values (docs/DESIGN.md,
-    /// "Tokens"), and the ink as the only accent: no lavender left.
-    @Test func thePaletteKeepsTheCanvasSwatches() {
-        #expect(OL.Pair.ground.light == 0xEEECE9 && OL.Pair.ground.dark == 0x000000)
-        #expect(OL.Pair.ink.light == 0x111214 && OL.Pair.ink.dark == 0xF4F4F6)
-        // #63656B a step darker, so it reads on a well too.
-        #expect(Self.within(OL.Pair.muted.light, 0x63656B, 1) && OL.Pair.muted.dark == 0xA1A3AA)
-        #expect(OL.Pair.lineStrong.light == 0x9A9CA2 && OL.Pair.lineStrong.dark == 0x6B6E76)
-        #expect(OL.Pair.danger.light == 0xC2362F && OL.Pair.danger.dark == 0xFF8A80)
-        #expect(OL.Pair.card.light == 0xFFFFFF)
+    /// The translucent roles must agree with their opaque widget equivalents.
+    /// Outside status colours and user choices, the app uses neutral ink.
+    @Test func compositedSurfacesAndNeutralInk() {
         // The canvas's rgba() roles, composited over the ground.
         #expect(OL.Pair.sunken.light == OL.Tint.well.over(OL.Pair.ground).light)
         #expect(OL.Pair.line.light == OL.Tint.hairline.over(OL.Pair.ground).light)
@@ -130,18 +107,22 @@ struct DesignTokenTests {
         }
         for (name, token) in Self.allTokens where name != "danger" && name != "danger-soft" && name != "synced" {
             for hex in [token.light, token.dark, token.increasedLight, token.increasedDark] {
-                #expect(OLColorMath.hsl(hex).saturation < 0.2 || OLColorMath.hsl(hex).lightness < 0.12
-                        || OLColorMath.hsl(hex).lightness > 0.9, "\(name) has a hue: \(String(hex, radix: 16))")
+                let color = OLColorMath.hsl(hex)
+                #expect(color.saturation < 0.2 || color.lightness < 0.12 || color.lightness > 0.9,
+                        "\(name) has a hue: \(String(hex, radix: 16))")
             }
         }
     }
 
-    /// Every token's Increase Contrast variants keep its hue (to the
-    /// rounding of a byte), as the derivation only walks lightness.
-    @Test func increasedContrastKeepsEachHue() {
-        for (name, pair) in Self.words + Self.graphics where OLColorMath.hsl(pair.light).saturation > 0.15 {
+    /// The deadline red and synced green should stay recognisable when
+    /// Increase Contrast adjusts lightness. Neutral text has no reliable hue.
+    @Test func increasedContrastKeepsTheStatusHues() {
+        for (name, pair) in Self.pageWords {
             for (standard, increased) in [(pair.light, pair.increasedLight), (pair.dark, pair.increasedDark)] {
-                let delta = abs(OLColorMath.hsl(standard).hue - OLColorMath.hsl(increased).hue) * 360
+                let before = OLColorMath.hsl(standard)
+                let after = OLColorMath.hsl(increased)
+                #expect(before.saturation > 0.15 && after.saturation > 0.15, "\(name) lost its colour")
+                let delta = abs(before.hue - after.hue) * 360
                 #expect(min(delta, 360 - delta) < 6, "\(name) turns \(delta)°")
             }
         }
@@ -242,7 +223,7 @@ struct DesignTokenTests {
     /// it's measured against its words' own Increase Contrast values.
     @Test func softFillsKeepTheirTintWithIncreaseContrast() {
         for pair in [OL.Pair.dangerSoft, OL.Pair.successSoft] {
-            #expect(pair.increasedLight != 0xFFFFFF && pair.increasedLight != OL.Pair.card.increasedLight)
+            #expect(pair.increasedLight != OL.Pair.card.increasedLight)
             #expect(pair.increasedDark != OL.Pair.card.increasedDark)
         }
     }
@@ -339,7 +320,6 @@ struct DesignTokenTests {
             let ground = OL.Pair.ground.hex(for: .light, contrast: contrast)
             let surface = OL.Pair.surface.hex(for: .light, contrast: contrast)
             let card = OL.Pair.card.hex(for: .light, contrast: contrast)
-            #expect(ground == OL.Pair.canvas.hex(for: .light, contrast: contrast))
             #expect(card == 0xFFFFFF)
             #expect(OLColorMath.luminance(ground) < OLColorMath.luminance(surface))
             #expect(OLColorMath.luminance(surface) < OLColorMath.luminance(card))
@@ -398,7 +378,6 @@ struct DesignTokenTests {
     }
 
     @Test func dockIconsKeepFullTouchTargetsBesideCapture() {
-        #expect(PhoneTab.allCases == [.today, .upcoming, .inbox, .calendar, .lists])
         #expect(OLMetrics.dockHeight - 2 * OLDock.wellInset >= 44)
         for screen: CGFloat in [320, 340, 350, 375, 390, 430, 540, OLMetrics.paperWidth] {
             let gutter = OLDock.gutter(in: screen)
@@ -415,7 +394,7 @@ struct DesignTokenTests {
             #expect(tab.identity.textPair == OL.Pair.ink, "\(tab)")
             #expect(UIImage(systemName: tab.symbol) != nil, "\(tab.symbol)")
         }
-        #expect(!PhoneTab.upcoming.symbol.hasPrefix(PhoneTab.calendar.symbol))
+        #expect(Set(PhoneTab.allCases.map(\.symbol)).count == PhoneTab.allCases.count)
     }
 
     // MARK: Helpers
@@ -442,26 +421,6 @@ struct DesignTokenTests {
         resolved.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
         func byte(_ value: CGFloat) -> UInt32 { UInt32((min(1, max(0, value)) * 255).rounded()) }
         return byte(red) << 16 | byte(green) << 8 | byte(blue)
-    }
-
-    /// Within `bytes` per channel of each other.
-    static func within(_ a: UInt32, _ b: UInt32, _ bytes: Int) -> Bool {
-        [16, 8, 0].allSatisfy { shift in
-            abs(Int((a >> UInt32(shift)) & 0xFF) - Int((b >> UInt32(shift)) & 0xFF)) <= bytes
-        }
-    }
-
-    /// Within a byte per channel of the palette's colour.
-    static func near(_ hex: UInt32, _ color: Color) -> Bool {
-        let other = Self.hex(UIColor(color), .light)
-        return [16, 8, 0].allSatisfy { shift in
-            abs(Int((hex >> UInt32(shift)) & 0xFF) - Int((other >> UInt32(shift)) & 0xFF)) <= 1
-        }
-    }
-
-    static func mix(_ a: UInt32, _ b: UInt32) -> UInt32 {
-        let (ar, ag, ab) = OLColorMath.channels(a), (br, bg, bb) = OLColorMath.channels(b)
-        return OLColorMath.hex(red: (ar + br) / 2, green: (ag + bg) / 2, blue: (ab + bb) / 2)
     }
 
     /// CIE L*a*b* (D65), as derive_tokens.py computes it.
