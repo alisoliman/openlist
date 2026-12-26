@@ -38,47 +38,104 @@ class FocusedIOSTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('only available on a manual run', result.stderr)
 
-    def test_runner_passes_only_the_requested_selector_to_xcode(self):
-        # Stop at test launch, before any real Xcode invocation or simulator boot.
-        with tempfile.TemporaryDirectory() as temp:
-            root = Path(temp)
-            (root / 'Tools').mkdir()
-            for name in ('run-ios-checks.sh', 'ios-test-focus.py'):
-                shutil.copy(TOOLS / name, root / 'Tools')
-            (root / 'OpenlistiOSUITests').symlink_to(TOOLS.parent / 'OpenlistiOSUITests')
-            (root / 'xcrun').write_text('''#!/bin/bash
-[[ "$1" == simctl ]] || exit 1
-echo com.apple.CoreSimulator.SimRuntime.iOS-27-0
+    def fake_xcode(self):
+        # Exercise the runner and its result checks without an Apple SDK.
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        (root / 'Tools').mkdir()
+        for name in ('run-ios-checks.sh', 'ios-test-focus.py'):
+            shutil.copy(TOOLS / name, root / 'Tools')
+        (root / 'OpenlistiOSUITests').symlink_to(TOOLS.parent / 'OpenlistiOSUITests')
+        (root / 'xcrun').write_text('''#!/bin/bash
+case "$1" in
+    simctl) echo com.apple.CoreSimulator.SimRuntime.iOS-27-0 ;;
+    xcresulttool) cat results.json ;;
+    *) exit 1 ;;
+esac
 ''')
-            (root / 'xcodebuild').write_text('''#!/bin/bash
+        (root / 'xcodebuild').write_text('''#!/bin/bash
 if [[ "$1" == -xctestrun ]]; then
     echo "$*" > invocation
-    exit 1
+    exit 0
 fi
 echo "$*" > build-args
 mkdir -p build/ios/DerivedData/Build/Products
 touch build/ios/DerivedData/Build/Products/test.xctestrun
 ''')
-            for name in ('xcrun', 'xcodebuild'):
-                (root / name).chmod(0o755)
-            for part, selector, expected in [('ipad', '', 'IPadShellUITests'), ('ipad', IPAD, IPAD),
-                                             ('1/3', IPHONE, IPHONE)]:
-                # The fake simulator has its own runtime, independent of the caller's Xcode settings.
-                env = dict(GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='workflow_dispatch',
-                           OPENLIST_IOS_TEST=selector, OPENLIST_IOS_PART=part, OPENLIST_IOS_UDID='fake',
-                           PATH=f'{root}:' + os.environ['PATH'])
-                result = subprocess.run(['bash', 'Tools/run-ios-checks.sh'], cwd=root, env=env,
-                                        capture_output=True, text=True)
-                self.assertNotEqual(result.returncode, 0)
-                self.assertTrue((root / 'invocation').is_file(), result.stderr)
-                build = (root / 'build-args').read_text().split()
-                self.assertIn('CODE_SIGNING_ALLOWED=NO', build)
-                self.assertIn('ICLOUD_CONTAINER_ENVIRONMENT=', build)
+        for name in ('xcrun', 'xcodebuild'):
+            (root / name).chmod(0o755)
+        (root / 'Tools/verify-ios-build.py').write_text(
+            'import sys\nfrom pathlib import Path\nPath("verified").write_text(sys.argv[1])\n')
+        return root
+
+    def results(self, root, ui_test, *, unit=False):
+        def bundle(name, test):
+            return dict(nodeType='UI test bundle' if 'UI' in name else 'Unit test bundle', name=name, children=[
+                dict(nodeType='Test Case', nodeIdentifier=test, result='Passed')])
+        bundles = [bundle('OpenlistiOSUITests', ui_test)]
+        if unit:
+            bundles.append(bundle('OpenlistiOSTests', 'Unit/testExample'))
+        (root / 'results.json').write_text(json.dumps({'testNodes': [dict(children=bundles)]}))
+
+    def run_checks(self, root, *args, **settings):
+        # Use the fake runtime even if the caller has selected a different one.
+        env = dict(GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='workflow_dispatch',
+                   OPENLIST_IOS_UDID='fake', PATH=f'{root}:' + os.environ['PATH'], **settings)
+        return subprocess.run(['bash', 'Tools/run-ios-checks.sh', *args], cwd=root, env=env,
+                              capture_output=True, text=True)
+
+    def test_runner_passes_only_the_requested_selector_to_xcode(self):
+        root = self.fake_xcode()
+        for part, selector, expected in [('ipad', '', 'IPadShellUITests'), ('ipad', IPAD, IPAD),
+                                         ('1/3', IPHONE, IPHONE)]:
+            self.results(root, selector or IPAD)
+            result = self.run_checks(root, OPENLIST_IOS_TEST=selector, OPENLIST_IOS_PART=part)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            build = (root / 'build-args').read_text().split()
+            self.assertIn('CODE_SIGNING_ALLOWED=NO', build)
+            self.assertIn('ICLOUD_CONTAINER_ENVIRONMENT=', build)
+            (root / 'build-args').unlink()
+            call = (root / 'invocation').read_text().split()
+            self.assertEqual([arg for arg in call if arg.startswith(('-only-testing:', '-skip-testing:'))],
+                             ['-only-testing:OpenlistiOSUITests/' + expected])
+            (root / 'invocation').unlink()
+
+    def test_one_verified_build_can_feed_multiple_devices(self):
+        root = self.fake_xcode()
+        output = root / 'outputs'
+        affected = '20261216.0451.1'
+        for image, requested, focus_test, decision in [
+            (affected, '', '', 'no'), (affected, 'true', '', 'yes'),
+            (affected, '', IPAD, 'yes'), ('20261217.0000.1', '', '', 'yes'),
+        ]:
+            with self.subTest(image=image, requested=requested, focus=focus_test):
+                output.write_text('')
+                result = self.run_checks(root, '--build-for-testing', ImageVersion=image,
+                                         OPENLIST_TRY_SIMULATORS=requested, OPENLIST_IOS_TEST=focus_test,
+                                         GITHUB_OUTPUT=str(output))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(output.read_text().strip(), 'simulator=' + decision)
+                self.assertIn('generic/platform=iOS Simulator', (root / 'build-args').read_text())
+                self.assertTrue((root / 'verified').read_text().endswith('/OpenlistiOS.app'))
+                (root / 'verified').unlink()
                 (root / 'build-args').unlink()
-                call = (root / 'invocation').read_text().split()
-                self.assertEqual([arg for arg in call if arg.startswith(('-only-testing:', '-skip-testing:'))],
-                                 ['-only-testing:OpenlistiOSUITests/' + expected])
-                (root / 'invocation').unlink()
+        self.assertFalse((root / 'invocation').exists())
+        for part in ('1/3', 'ipad'):
+            self.results(root, IPAD if part == 'ipad' else IPHONE, unit=part == '1/3')
+            result = self.run_checks(root, '--test-without-building', OPENLIST_IOS_PART=part)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('test.xctestrun', (root / 'invocation').read_text())
+            self.assertFalse((root / 'build-args').exists())
+            (root / 'invocation').unlink()
+        # The iPad's UI-only results cannot stand in for the phone's unit tests.
+        result = self.run_checks(root, '--test-without-building', OPENLIST_IOS_PART='1/3')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('OpenlistiOSTests ran no tests', result.stderr)
+        (root / 'build/ios/DerivedData/Build/Products/test.xctestrun').unlink()
+        result = self.run_checks(root, '--test-without-building')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('No .xctestrun', result.stderr)
 
     def test_failed_result_produces_a_runnable_selector(self):
         test = {'nodeType': 'Test Case', 'result': 'Failed', 'nodeIdentifier': IPAD + '()'}

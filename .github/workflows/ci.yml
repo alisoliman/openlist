@@ -10,6 +10,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
+      try_simulators:
+        description: 'Run the simulators on iOS 27.2 even on the affected runner image.'
+        type: boolean
+        default: false
       ios_test:
         description: 'Optional single UI test (Class/testMethod). Leave blank for full CI.'
         type: string
@@ -113,11 +117,63 @@ jobs:
         with:
           name: build-log
           path: build/release/build.log
+  ios-build:
+    # Decide whether to fan out on the actual runner image. When only one
+    # device is needed it can build and run on the same Mac.
+    needs: scope
+    if: needs.scope.outputs.ios == 'true' && contains(needs.scope.outputs.parts, ',')
+    runs-on: xcode-27
+    timeout-minutes: 30
+    outputs:
+      simulator: ${{ steps.build.outputs.simulator }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select Xcode 27
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
+        with:
+          # The version these checks pass on. "latest" also picks release candidates,
+          # and 27.3's lost or stalled the simulator.
+          xcode-version: '27.2'
+      - name: Swift packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: swiftpm-${{ hashFiles('Package.resolved', 'openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
+      - name: Build and verify iOS test products
+        id: build
+        run: ./Tools/run-ios-checks.sh --build-for-testing
+        env:
+          OPENLIST_TRY_SIMULATORS: ${{ inputs.try_simulators }}
+      - name: Pack test products with executable permissions and symlinks
+        if: steps.build.outputs.simulator != 'no'
+        run: tar -C build/ios/DerivedData/Build -cf "$RUNNER_TEMP/ios-products.tar" Products
+      - name: Share test products
+        if: steps.build.outputs.simulator != 'no'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-products
+          path: ${{ runner.temp }}/ios-products.tar
+          if-no-files-found: error
+          compression-level: 1
+          retention-days: 7
+          overwrite: true
+      - name: iOS build log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-build-log
+          path: build/ios/build.log
+
   ios:
     # Three iPhone partitions and one iPad UI partition.
     name: ${{ inputs.ios_test && 'UI diagnostic' || 'ios' }} (${{ matrix.part == 4 && 'iPad' || format('{0}/3', matrix.part) }})
-    needs: scope
-    if: needs.scope.outputs.ios == 'true'
+    needs: [scope, ios-build]
+    if: >-
+      ${{ !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.ios == 'true'
+          && (needs.ios-build.result == 'skipped' ||
+              (needs.ios-build.result == 'success' && needs.ios-build.outputs.simulator != 'no')) }}
     runs-on: xcode-27
     strategy:
       fail-fast: false
@@ -126,6 +182,8 @@ jobs:
     # Leave room for slower iPhone simulators to finish retries and upload
     # their test results. A recent run exhausted 55 minutes in the test step.
     timeout-minutes: ${{ matrix.part == 4 && 55 || 70 }}
+    env:
+      OPENLIST_IOS_RUNTIME: ${{ inputs.try_simulators && 'com.apple.CoreSimulator.SimRuntime.iOS-27-2' || 'com.apple.CoreSimulator.SimRuntime.iOS-27-0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -143,38 +201,35 @@ jobs:
           xcrun simctl list runtimes
           echo "$(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
           ls /Library/Developer/CoreSimulator/Caches/dyld 2>/dev/null || echo "No simulator dyld caches yet"
-      - name: iOS 27 simulator runtime
-        run: xcrun simctl list runtimes | grep -q 'iOS-27-0' || xcodebuild -downloadPlatform iOS
       - name: Swift packages
+        if: needs.ios-build.result == 'skipped'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Caches/org.swift.swiftpm
           key: swiftpm-${{ hashFiles('Package.resolved', 'openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
-      # Image 20261216.0451 runs out of memory once a simulator boots, and the tests
-      # time out: https://github.com/actions/runner-images/issues/15553. On that image
-      # one job builds the app and its tests instead. Any later image runs them again.
-      # A single requested test always runs.
-      - name: Check the machine can run a simulator
-        id: machine
-        if: ${{ !inputs.ios_test }}
+      - name: Build and verify iOS test products
+        if: needs.ios-build.result == 'skipped'
+        id: build
+        run: ./Tools/run-ios-checks.sh --build-for-testing
+        env:
+          OPENLIST_IOS_TEST: ${{ inputs.ios_test }}
+          OPENLIST_TRY_SIMULATORS: ${{ inputs.try_simulators }}
+      - name: Download this run's test products
+        if: needs.ios-build.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ios-products
+          path: ${{ runner.temp }}
+      - name: Unpack test products
+        if: needs.ios-build.result == 'success'
         run: |
-          echo "Image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
-          if [[ "${ImageVersion:-}" == 20261216.0451* ]]; then
-            echo "simulator=no" >> "$GITHUB_OUTPUT"
-            echo "::warning title=iPhone and iPad tests did not run::GitHub's current machine image can't run a simulator (actions/runner-images#15553). Run ./Tools/run-ios-checks.sh on a Mac instead."
-          fi
-      - name: iOS build only
-        if: steps.machine.outputs.simulator == 'no' && strategy.job-index == 0
+          mkdir -p build/ios/DerivedData/Build
+          tar -C build/ios/DerivedData/Build -xf "$RUNNER_TEMP/ios-products.tar"
+      - name: iOS unit and UI tests
+        if: steps.build.outputs.simulator != 'no'
         run: |
-          mkdir -p build/ios
-          xcodebuild -project openlist.xcodeproj -scheme OpenlistiOS -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios/DerivedData \
-            -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
-            "ARCHS=$(uname -m)" CODE_SIGNING_ALLOWED=NO ICLOUD_CONTAINER_ENVIRONMENT= \
-            build-for-testing > build/ios/build.log 2>&1 || { tail -100 build/ios/build.log; exit 1; }
-      - name: iOS build, unit and UI tests
-        if: steps.machine.outputs.simulator != 'no'
-        run: ./Tools/run-ios-checks.sh
+          grep -Fq "$OPENLIST_IOS_RUNTIME" <<< "$(xcrun simctl list runtimes)" || xcodebuild -downloadPlatform iOS
+          ./Tools/run-ios-checks.sh --test-without-building
         env:
           OPENLIST_IOS_PART: ${{ matrix.part == 4 && 'ipad' || format('{0}/3', matrix.part) }}
           OPENLIST_IOS_TEST: ${{ inputs.ios_test }}

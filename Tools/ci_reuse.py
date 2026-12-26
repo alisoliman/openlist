@@ -63,7 +63,7 @@ def verified_jobs(base, head, tree, build):
     names = ['check'] if checks else []
     for part in (1, 2, 3, 4):
         name = 'ios (iPad)' if part == 4 else f'ios ({part}/3)'
-        if passed(jobs.get(name, {}), 'iOS build, unit and UI tests'):
+        if passed(jobs.get(name, {}), 'iOS unit and UI tests'):
             checks.add(part)
             names.append(name)
     if checks:

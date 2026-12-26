@@ -523,12 +523,12 @@ class PipelineChecks(unittest.TestCase):
 
     def test_ci_runs_ios_checks_without_credentials(self):
         workflow = (TOOLS.parent / ".github/workflows/ci.yml").read_text()
-        ios = workflow[workflow.index("\n  ios:"):]
-        self.assertIn("runs-on: xcode-27", ios)
-        self.assertRegex(ios, r"uses: maxim-lobanov/setup-xcode@[0-9a-f]{40}\b")
-        self.assertIn('[[ $(xcodebuild -version | head -n 1) == "Xcode 27."* ]]', ios)
-        self.assertLess(ios.index("xcode-version: '27.2'"), ios.index("./Tools/run-ios-checks.sh"))
+        ios = workflow[workflow.index("\n  ios-build:"):]
         self.assertNotIn("secrets.", ios)
+        for job in ios.split("\n  ios:"):
+            self.assertIn("runs-on: xcode-27", job)
+            self.assertRegex(job, r"uses: maxim-lobanov/setup-xcode@[0-9a-f]{40}\b")
+            self.assertLess(job.index("xcode-version: '27.2'"), job.index("./Tools/run-ios-checks.sh"))
         self.assertIn(" ios-core ", (TOOLS / "check.sh").read_text())
 
     def test_ios_entitlements_stay_out_of_the_release_signer(self):
