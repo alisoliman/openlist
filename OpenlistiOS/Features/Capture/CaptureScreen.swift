@@ -66,6 +66,7 @@ struct CaptureScreen: View {
     /// Whether the field has the keyboard: a UIKit text view, which
     /// `@FocusState` can't follow.
     @State private var isFocused = false
+    @State private var padNoteFocused = false
     @FocusState private var noteFocused: Bool
     /// The calendar's meetings, for the date panel's busy dots.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
@@ -93,9 +94,9 @@ struct CaptureScreen: View {
     var body: some View {
         let parse = parse(text)
         let snapshot = snapshot(parse)
-        // A popover has to clear both the keyboard and its anchor. Let a
-        // long title and note scroll, as on a sheet with larger text.
-        let scrolls = (env.navigator.usesSidebar || dynamicTypeSize.isAccessibilitySize) && !showsDatePanel
+        // A sheet at accessibility sizes scrolls as a whole. A popover
+        // keeps its toolbar at the bottom and scrolls the fields above it.
+        let scrolls = !env.navigator.usesSidebar && dynamicTypeSize.isAccessibilitySize && !showsDatePanel
         Group {
             if showsDatePanel {
                 ScrollView {
@@ -121,7 +122,9 @@ struct CaptureScreen: View {
                     .transition(.opacity)
             }
         }
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !scrolls && !showsDatePanel { height = $0 } }
+        .onGeometryChange(for: CGFloat.self, of: \.size.height) {
+            if !env.navigator.usesSidebar && !scrolls && !showsDatePanel { height = $0 }
+        }
         // A sheet as tall as what it holds; a popover takes that height
         // itself, and ignores this.
         .presentationDetents([.height(height)])
@@ -150,12 +153,6 @@ struct CaptureScreen: View {
             guard env.navigator.captureListenRequestID == request.id else { return }
             env.navigator.captureListenRequestID = nil
             listen()
-        }
-        .onChange(of: writesNote) { _, writing in
-            // Wait for the note field to join the hierarchy before handing
-            // the keyboard over from the UIKit title field.
-            isFocused = !writing
-            noteFocused = writing
         }
         .onChange(of: draft, initial: true) { _, draft in env.navigator.captureDraft = draft }
         .onChange(of: spoken.map(\.id)) { env.navigator.capturedSpoken = spoken }
@@ -210,11 +207,35 @@ struct CaptureScreen: View {
     /// The field, what it understood, the lists it could name, a note and
     /// the toolbar; or the lines pasted, waiting as rows.
     private func capture(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
-        let tight = dynamicTypeSize.isAccessibilitySize
+        let compactNote = env.navigator.usesSidebar && writesNote
+        return VStack(alignment: .leading, spacing: 0) {
+            if env.navigator.usesSidebar {
+                ScrollView {
+                    fields(parse, snapshot: snapshot)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !showsDatePanel { height = $0 } }
+                }
+                .frame(idealHeight: height)
+                .scrollBounceBehavior(.basedOnSize)
+                .defaultScrollAnchor(padNoteFocused ? .bottom : nil, for: .sizeChanges)
+            } else {
+                fields(parse, snapshot: snapshot)
+            }
+            toolbar(parse, snapshot: snapshot)
+                .padding(.top, dynamicTypeSize.isAccessibilitySize || compactNote ? 8 : 14)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, compactNote ? 14 : 18)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(style.fading(OLStyle.snappy), value: completion?.options.map(\.id))
+    }
+
+    private func fields(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
         return VStack(alignment: .leading, spacing: 0) {
             // At the largest text sizes the sheet scrolls, where a swipe down
             // scrolls it too: Cancel says plainly how to put it away.
-            if tight {
+            if dynamicTypeSize.isAccessibilitySize {
                 Button("Cancel", action: cancel)
                     .buttonStyle(.olLink())
                     .padding(.leading, -10)
@@ -235,17 +256,26 @@ struct CaptureScreen: View {
                         .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
                 }
                 if writesNote {
-                    TextField("Note", text: $note, prompt: Text("Note").foregroundStyle(OL.muted), axis: .vertical)
-                        .font(OLFont.note)
-                        .foregroundStyle(OL.ink)
-                        .lineLimit(1...4)
-                        .focused($noteFocused)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .frame(minHeight: 44)
-                        .background(OL.sunken, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .padding(.top, 12)
-                        .accessibilityIdentifier("capture.note")
+                    Group {
+                        if env.navigator.usesSidebar {
+                            // In a popover, keep the same UIKit focus handoff
+                            // as the title when returning from the mic sheet.
+                            CaptureTextView(text: $note, isFocused: $padNoteFocused, prompt: "Note",
+                                            runs: [], textStyle: .subheadline, lineLimit: 4, onReturn: nil)
+                        } else {
+                            TextField("Note", text: $note, prompt: Text("Note").foregroundStyle(OL.muted), axis: .vertical)
+                                .font(OLFont.note)
+                                .foregroundStyle(OL.ink)
+                                .lineLimit(1...4)
+                                .focused($noteFocused)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 44)
+                    .background(OL.sunken, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.top, env.navigator.usesSidebar ? 8 : 12)
+                    .accessibilityIdentifier("capture.note")
                 }
                 if let added {
                     HStack(spacing: 8) {
@@ -276,14 +306,7 @@ struct CaptureScreen: View {
                     .padding(.top, 12)
                     .accessibilityIdentifier("capture.saveError")
             }
-            toolbar(parse, snapshot: snapshot)
-                .padding(.top, tight ? 8 : 14)
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 18)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(style.fading(OLStyle.snappy), value: completion?.options.map(\.id))
     }
 
     // MARK: Toolbar
@@ -308,6 +331,7 @@ struct CaptureScreen: View {
             } action: {
                 isFocused = false
                 noteFocused = false
+                padNoteFocused = false
                 showsDatePanel = true
             }
             .accessibilityValue(dateValue(snapshot))
@@ -331,6 +355,13 @@ struct CaptureScreen: View {
                 Image(systemName: "doc.plaintext")
             } action: {
                 writesNote.toggle()
+                if env.navigator.usesSidebar {
+                    isFocused = !writesNote
+                    padNoteFocused = writesNote
+                } else {
+                    noteFocused = writesNote
+                    if !writesNote { isFocused = true }
+                }
             }
           }
             // The ✓ at the bar's end, for a heading as for a task.
@@ -976,6 +1007,7 @@ struct CaptureScreen: View {
             draftDay = nil
             env.navigator.captureDraft = nil
             noteFocused = false
+            padNoteFocused = false
             isFocused = true
         } catch {
             failed("Couldn’t add the task. Try again.")

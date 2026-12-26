@@ -332,6 +332,7 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertGreaterThan(task.frame.midY, heading.frame.midY)
         XCTAssertLessThan(task.frame.midY, app.buttons["In Kyoto"].frame.midY)
         XCTAssertTrue(field.isHittable, "Return keeps the same section ready for another task")
+        snapshot("ipad-section-editor")
         app.buttons["Close task entry"].tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["pad.capture"].waitForExistence(timeout: 5))
@@ -372,14 +373,24 @@ final class IPadShellUITests: XCTestCase {
         let field = app.textViews["capture.field"]
         let title = "Order flowers"
         app.type(title, into: field)
+        let toolbarBottom = add.frame.maxY
         mic.tap()
         app.waitForScreen("states.micOff")
         app.buttons["states.micOff.type"].tap()
         app.waitForScreenToClose("states.micOff")
         app.buttons["capture.addNote"].tap()
-        let note = app.textFields["capture.note"]
+        let note = app.textViews["capture.note"]
         XCTAssertTrue(note.waitForExistence(timeout: 5))
-        app.type("Ask for tulips", into: note)
+        // Type immediately after Add note. Return adds a line, and the fifth
+        // line scrolls inside the note so the toolbar stays in reach.
+        let line = note.frame.height
+        let details = "Ask for tulips\nYellow or white\n10 stems\nPaper wrapping\nPick up at five"
+        app.type(details, into: note)
+        XCTAssertEqual(note.frame.height, line * 4, accuracy: 2)
+        XCTAssertLessThanOrEqual(note.frame.maxY, mic.frame.minY)
+        XCTAssertEqual(add.frame.maxY, toolbarBottom, accuracy: 2, "The note grows above the toolbar")
+        XCTAssertTrue(add.isHittable)
+        snapshot("ipad-task-note")
         app.buttons["capture.dueDate"].tap()
         let back = app.buttons["capture.backToTask"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
@@ -388,7 +399,7 @@ final class IPadShellUITests: XCTestCase {
         back.tap()
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, title)
-        XCTAssertEqual(note.value as? String, "Ask for tulips")
+        XCTAssertEqual(note.value as? String, details)
         XCTAssertTrue(add.isEnabled)
         add.tap()
         app.waitForScreenToClose("screen.capture")
