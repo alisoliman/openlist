@@ -123,8 +123,6 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             let ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 Task { @MainActor in
                     guard let self, let workbench = self.env?.workbench else { return }
-                    // Work stopped or done from elsewhere ends Focus here too.
-                    workbench.checkFocus()
                     self.draw()
                     // A round run down to 0:00 with nothing changed yet stops
                     // here, drawn once more so the last tick's 0:01 can't stay.
