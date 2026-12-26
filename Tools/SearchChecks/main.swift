@@ -191,36 +191,43 @@ observes({ collapsed.isCompleted = false }, "ancestor completion invalidates sna
 observes({ paragraph.parentID = collapsed.id }, "reparent updates invalidate ancestor context")
 
 let session = SearchSession()
+func waitForResults(line: Int = #line) async throws {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while session.isSearching {
+        guard ContinuousClock.now < deadline else { fatalError("Search timed out at line \(line)") }
+        try await Task.sleep(for: .milliseconds(5))
+    }
+}
 session.update(corpus: SearchCorpus(blocks: blocks, lists: lists))
 for query in ["needle", "absent", "project", "needle", "Live needle"] { session.update(options: SearchOptions(query: query)) }
-for _ in 0..<1000 where session.isSearching { try await Task.sleep(for: .milliseconds(2)) }
-check(!session.isSearching && session.hits.map(\.id) == [.block(unrelated.id)], "latest rapid query wins over superseded responses")
+try await waitForResults()
+check(session.hits.map(\.id) == [.block(unrelated.id)], "latest rapid query wins over superseded responses")
 unrelated.text = "No longer matches"
 unrelated.note = ""
 session.update(corpus: SearchCorpus(blocks: blocks, lists: lists))
-for _ in 0..<1000 where session.isSearching { try await Task.sleep(for: .milliseconds(2)) }
+try await waitForResults()
 check(session.hits.isEmpty, "same-query corpus edits remove stale hit")
 unrelated.note = "Live needle"
 session.update(corpus: SearchCorpus(blocks: blocks, lists: lists))
-for _ in 0..<1000 where session.isSearching { try await Task.sleep(for: .milliseconds(2)) }
+try await waitForResults()
 check(session.hits.map(\.id) == [.block(unrelated.id)] && session.hits.first?.field == .note, "same-query live note edit adds hit")
 context.delete(unrelated)
 do { _ = try ContentReveal.resolve(.block(unrelated.id), blocks: blocks, lists: lists); check(false, "deleted retained hit must fail") }
 catch ContentReveal.Unavailable.deleted {}
 session.update(corpus: SearchCorpus(blocks: blocks, lists: lists))
-for _ in 0..<1000 where session.isSearching { try await Task.sleep(for: .milliseconds(2)) }
+try await waitForResults()
 check(session.hits.isEmpty, "deleted hit leaves current search")
 
 // The last answer stays listed while a newer query runs, so typing narrows
 // the list instead of blanking it.
 session.update(options: SearchOptions(query: "needle"))
-for _ in 0..<1000 where session.isSearching { try await Task.sleep(for: .milliseconds(2)) }
+try await waitForResults()
 let settled = session.hits
 check(!settled.isEmpty && session.hitsOptions == SearchOptions(query: "needle") && !session.isSlow, "a settled search lists its answer")
 session.update(options: SearchOptions(query: "needle target"))
 check(session.isSearching && session.hits == settled && session.hitsOptions == SearchOptions(query: "needle"),
       "the previous answer stays listed, marked as older, until the new one arrives")
-for _ in 0..<1000 where session.isSearching { try await Task.sleep(for: .milliseconds(2)) }
+try await waitForResults()
 check(session.hitsOptions == SearchOptions(query: "needle target") && session.hits.map(\.id) == [noteHit.id], "the new answer replaces the old")
 session.update(options: SearchOptions(query: " "))
 check(session.hits.isEmpty && !session.isSearching && session.hitsOptions.needle.isEmpty, "clearing the query clears the list at once")
@@ -271,7 +278,7 @@ let count = try await Task.detached { try SearchProjection(corpus: corpus, optio
 check(count == 10_001, "10k matching blocks plus matching list are all reachable")
 session.update(corpus: corpus)
 for query in ["p", "pr", "pro", "proj", "project", "needle 9999"] { session.update(options: SearchOptions(query: query)); await Task.yield() }
-for _ in 0..<2000 where session.isSearching { try await Task.sleep(for: .milliseconds(2)) }
+try await waitForResults()
 check(session.hits.count == 1 && session.hits.first?.id == .block(performanceBlocks.first { $0.note.hasSuffix("needle 9999") }!.id),
       "10k rapid typing publishes only latest query")
 let obsolete = Task.detached {

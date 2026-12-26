@@ -94,7 +94,7 @@ if phase == "restore" {
         print("Original file changes:", Set(afterRestoreFiles.keys).union(originalFiles.keys).filter { afterRestoreFiles[$0] != originalFiles[$0] }.sorted())
         fflush(stdout)
     }
-    try check(try files(in: originalDirectory) == originalFiles, "Restore startup creates recovery without migrating retained original")
+    try check(afterRestoreFiles == originalFiles, "Restore startup creates recovery without migrating retained original")
     try autoreleasepool {
         let opened = try AppPersistence.openSelected(startup, storage: storage, iCloudUnavailableReason: "Isolated migration fixture")
         let context = opened.container.mainContext; context.autosaveEnabled = false

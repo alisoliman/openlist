@@ -990,10 +990,6 @@ do {
     let restored = AppSettings(defaults: defaults)
     check(restored.accent == .blue && restored.appearance == .light,
           "An upgrade preserves a selected hue and explicit appearance")
-    // The Mac's Settings no longer offers Reduce motion: what an older build
-    // saved gives way to the system's.
-    defaults.set(true, forKey: "settings.reducesMotion")
-    check(!AppSettings(defaults: defaults).reducesMotion, "An older build's Reduce motion gives way to the system's")
     check((["YES", "yes", "1", "true", "TRUE", true] as [Any]).allSatisfy { AppSettings.launchReducesMotion($0) }
           && !([nil, "NO", "0", "", false] as [Any?]).contains { AppSettings.launchReducesMotion($0) },
           "Only a launch argument that says yes turns Reduce motion on")

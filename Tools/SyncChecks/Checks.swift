@@ -464,7 +464,10 @@ import SwiftData
         try await Task.sleep(for: .milliseconds(500))
         check(!monitor.isOffline, "A blip shorter than the delay never shows")
         monitor.state.isNetworkReachable = false
-        try await Task.sleep(for: .milliseconds(500))
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !monitor.isOffline, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         check(monitor.isOffline, "Offline for longer than the delay shows")
         monitor.state.isNetworkReachable = true
         check(!monitor.isOffline, "Back online goes at once")

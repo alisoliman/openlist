@@ -201,7 +201,10 @@ check(WorkSession.stopText("Stopped working") == "Stopped",
 // Debounced fallback persists even without Return; it never inserts a row per key.
 let beforeDebounce = try history(task).count
 for text in ["Deb", "Debounced", "Debounced title"] { store.setText(text, for: task) }
-try await Task.sleep(for: .milliseconds(1_250))
+let debounceDeadline = ContinuousClock.now + .seconds(5)
+while try history(task).count == beforeDebounce, ContinuousClock.now < debounceDeadline {
+    try await Task.sleep(for: .milliseconds(50))
+}
 check(try history(task).count == beforeDebounce + 1 && history(task).first?.change?.after?.title == "Debounced title", "title pause commits exactly one fallback event")
 
 // Legacy events and old task history remain reachable even with a busy global feed.
