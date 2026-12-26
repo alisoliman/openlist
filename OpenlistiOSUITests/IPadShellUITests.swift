@@ -839,18 +839,7 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.today", timeout: 20)
         let row = app.buttons["Close out Q2 retro actions"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        do {
-            // The system menu never reports idle animations on iOS 27.
-            // Avoid minute-long waits around its touches only. This XCTest
-            // switch is private, so keep ordinary waits on other versions.
-            let key = "idleAnimationWaitEnabled"
-            let canSet = app.responds(to: NSSelectorFromString("setIdleAnimationWaitEnabled:"))
-            let canRead = app.responds(to: NSSelectorFromString(key))
-                || app.responds(to: NSSelectorFromString("isIdleAnimationWaitEnabled"))
-            let waits = canSet && canRead ? app.value(forKey: key) as? Bool : nil
-            if waits == true { app.setValue(false, forKey: key) }
-            defer { if waits == true { app.setValue(true, forKey: key) } }
-
+        app.withSystemContextMenu {
             row.press(forDuration: 1.2)
             for item in ["Change date…", "Move to list…", "Flag", "Start focus", "Copy link",
                          "Move to Trash"] {
