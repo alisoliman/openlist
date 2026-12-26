@@ -108,6 +108,30 @@ jobs:
               if [[ -f build/ios/test.log ]]; then
                 grep -E 'Test Case .*(passed|failed) \(|: error: -\[|Test run with|recorded an issue' build/ios/test.log > "$RUNNER_TEMP/results-$i.log" || true
               fi
+              # A red UI run still needs evidence of the preceding unit tests.
+              python3 - <<'PYCOUNTS'
+          import collections, json, pathlib
+          def cases(node):
+              if node.get("nodeType") == "Test Case":
+                  yield node
+              else:
+                  for child in node.get("children", []):
+                      yield from cases(child)
+          for stem in ("restoration", "tests", "failure"):
+              path = pathlib.Path("build/ios", stem + ".json")
+              if not path.exists() or not path.stat().st_size:
+                  continue
+              try:
+                  tree = json.loads(path.read_text())
+              except ValueError:
+                  continue
+              for plan in tree.get("testNodes", []):
+                  for bundle in plan.get("children", []):
+                      if not bundle.get("nodeType", "").endswith("test bundle"):
+                          continue
+                      values = collections.Counter(t.get("result") for t in cases(bundle))
+                      print("Observed bundle", bundle["name"], "cases", sum(values.values()), json.dumps(values))
+          PYCOUNTS
             fi
             echo "::endgroup::"
             echo "Sample $i $GROUP seconds=$((SECONDS - start)) status=$rc" | tee -a "$GITHUB_STEP_SUMMARY"
