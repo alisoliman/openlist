@@ -81,12 +81,7 @@ struct NextShell: View {
             Color.clear.sheet(isPresented: Bindable(env.workbench).showsChanges) {
                 NXChangesSheet()
                     .environment(env)
-                    .overlay(alignment: .topTrailing) {
-            if env.chatGPT.banner != nil {
-                HandoffBanner(connection: env.chatGPT) { env.workbench.go(.handoffs) }
-            }
-        }
-        .environment(\.nextLibrary, library)
+                    .environment(\.nextLibrary, library)
                     .environment(\.nextStyle, env.workbench.style)
             }
         }

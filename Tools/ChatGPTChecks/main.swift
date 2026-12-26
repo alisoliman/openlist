@@ -7,6 +7,7 @@ struct ChatGPTChecks {
     static func main() async throws {
         try await authorization()
         try await accounts()
+        try await deferredAccess()
         try identity()
         try responses()
         try codex()
@@ -100,6 +101,44 @@ struct ChatGPTChecks {
                 "Old credentials came back after a failed sign-out")
         require(storage.value?.host == host && restored.active?.id == "home", "Lost the registration after sign-out")
         while restored.signingOut { try await Task.sleep(for: .milliseconds(5)) }
+    }
+
+    static func deferredAccess() async throws {
+        final class LockedStorage: ChatGPTDeferredStorage {
+            var pending: CheckedContinuation<ChatGPTAccounts, any Error>?
+            var saved = ChatGPTAccounts()
+            func open(orCreate initial: ChatGPTAccounts) async throws -> ChatGPTAccounts {
+                try await withCheckedThrowingContinuation { pending = $0 }
+            }
+            func read() throws -> ChatGPTAccounts? { fatalError("Synchronous Keychain read") }
+            func write(_ value: ChatGPTAccounts) throws { saved = value }
+        }
+        let suite = "OpenlistDeferred-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let storage = LockedStorage()
+        storage.saved.update(.init(id: "home", subject: "person", email: nil,
+                                   tokens: .init(access: "token", refresh: nil, idToken: "id", expires: .distantFuture,
+                                                 scopes: [ChatGPTAuthorization.permission])))
+        storage.saved.selected = "home"
+        defaults.set(true, forKey: ChatGPTConnection.setting)
+        let connection = ChatGPTConnection(defaults: defaults, storage: storage)
+        require(connection.opening && !connection.ready && !connection.connected, "Launch waited for credentials")
+        var opened = 0
+        connection.whenOpened = { opened += 1 }
+        while storage.pending == nil { await Task.yield() }
+        connection.setEnabled(false)
+        storage.pending?.resume(returning: storage.saved)
+        while connection.opening { await Task.yield() }
+        require(opened == 1 && !connection.connected && !connection.enabled && storage.saved.active?.tokens == nil,
+                "Late Keychain approval re-enabled a disabled account")
+        storage.pending = nil
+        connection.setEnabled(true)
+        while storage.pending == nil { await Task.yield() }
+        storage.pending?.resume(throwing: ChatGPTError.keychain)
+        while connection.opening { await Task.yield() }
+        require(!connection.connected && !connection.ready && connection.notice != nil && opened == 1,
+                "Denied credential access was treated as a fresh registration")
     }
 
     static func identity() throws {

@@ -19,6 +19,9 @@ final class ChatGPTConnection {
     private(set) var signingIn = false
     private(set) var signingOut = false
     private(set) var ready = false
+    private(set) var opening = false
+    @ObservationIgnored var whenOpened: (() -> Void)?
+    @ObservationIgnored var reconcileWorkspace: (() -> Void)?
     private(set) var models = [ChatGPTAPI.Model]()
     var handoffs = [UUID: Handoff]()
     var recent: [HandoffReceipt] = []
@@ -46,7 +49,7 @@ final class ChatGPTConnection {
     var showsHandoffs: Bool { enabled && (connected || hasWork || !recent.isEmpty) }
     @ObservationIgnored private var runs = [UUID: Task<Void, Never>]()
     var showWelcome = false
-    var busy: Bool { signingIn || signingOut }
+    var busy: Bool { opening || signingIn || signingOut }
     var active: ChatGPTAccounts.Account? { accounts.active }
     var connected: Bool { enabled && ready && active?.tokens?.allowed == true && !defaults.bool(forKey: Self.pendingSignOut) }
     var selectedModel: ChatGPTAPI.Model? { models.first { $0.id == active?.model } ?? models.first }
@@ -83,17 +86,43 @@ final class ChatGPTConnection {
     }
 
     func load() {
-        guard enabled else { return }
+        guard enabled, !opening else { return }
         notice = nil
         ready = false
+        guard let storage else { notice = ChatGPTError.review.errorDescription; return }
+        if let deferred = storage as? any ChatGPTDeferredStorage {
+            opening = true
+            let initial = accounts
+            Task { [weak self] in
+                do { self?.finishOpening(try await deferred.open(orCreate: initial)) }
+                catch { self?.finishOpening(nil) }
+            }
+            return
+        }
         do {
-            guard let storage else { notice = ChatGPTError.review.errorDescription; return }
-            if let stored = try storage.read() { accounts = stored }
-            else { try storage.write(accounts) } // persist the host before opening a browser
-            ready = true
-            if defaults.bool(forKey: Self.pendingSignOut) { signOut(all: true) }
-            else if connected { openWorkspace() }
-        } catch { notice = ChatGPTError.keychain.errorDescription }
+            if let stored = try storage.read() { finishOpening(stored) }
+            else {
+                try storage.write(accounts)
+                finishOpening(accounts)
+            }
+        } catch { finishOpening(nil) }
+    }
+
+    private func finishOpening(_ value: ChatGPTAccounts?) {
+        opening = false
+        defer {
+            let completion = whenOpened
+            whenOpened = nil
+            completion?()
+        }
+        guard let value else {
+            notice = ChatGPTError.keychain.errorDescription
+            return
+        }
+        accounts = value
+        ready = true
+        if !enabled || defaults.bool(forKey: Self.pendingSignOut) { signOut(all: true) }
+        else if connected { openWorkspace() }
     }
 
     func persist(_ next: ChatGPTAccounts) throws {

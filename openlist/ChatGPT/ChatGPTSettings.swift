@@ -139,7 +139,9 @@ struct ChatGPTSettings: View {
                     Button("Try again") { connection.load() }
                 }
             }
-            if connection.signingOut {
+            if connection.opening {
+                ProgressView("Opening your account…").controlSize(.small)
+            } else if connection.signingOut {
                 ProgressView("Signing out…").controlSize(.small)
             } else if connection.signingIn {
                 HStack(spacing: 10) {

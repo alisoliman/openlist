@@ -47,8 +47,17 @@ extension Store {
                 connection.planner.suggest(candidate, automatic: true)
             }
         }
-        for item in Array(connection.planner.entries.values) where !connection.planner.eligible(item.candidate) {
-            connection.planner.dismiss(item.candidate.taskID)
+        connection.reconcileWorkspace = { [weak connection] in
+            guard let connection else { return }
+            for item in Array(connection.planner.entries.values) where !connection.planner.eligible(item.candidate) {
+                connection.planner.dismiss(item.candidate.taskID)
+            }
+            for job in Array(connection.handoffs.values) where job.request.agent == .dot {
+                if case .running = job.state, connection.currentTask?(job.request) != true {
+                    connection.discard(job)
+                }
+            }
         }
+        connection.reconcileWorkspace?()
     }
 }

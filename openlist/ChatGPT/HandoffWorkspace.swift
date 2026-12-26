@@ -74,6 +74,7 @@ extension ChatGPTConnection {
             workspaceNotice = "Couldn’t open the handoffs saved on this device. Your tasks are still here."
         }
         planner.restore(automatic: account.suggestHandoffs == true, briefs: restored)
+        reconcileWorkspace?()
         onDotChange?()
     }
 

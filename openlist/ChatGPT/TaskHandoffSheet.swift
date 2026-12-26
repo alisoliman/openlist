@@ -100,6 +100,7 @@ struct TaskHandoffSheet: View {
             }
             .onDisappear {
                 if connection.visibleTaskID == taskID { connection.visibleTaskID = nil }
+                if case .noMatch = entry?.phase { connection.planner.dismiss(taskID) }
                 if connection.draftSave != nil { connection.checkpoint() }
             }
             .onChange(of: brief?.id, initial: true) {

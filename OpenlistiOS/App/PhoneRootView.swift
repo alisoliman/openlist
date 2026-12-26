@@ -484,12 +484,7 @@ private struct PhoneSheetContent: View {
             }
             // Quiet under a page's own date sheet, which announces its toast.
             .overlay(alignment: .bottom) { TrayHost(announces: !env.navigator.hasPageDateSheet).padding(.bottom, 0) }
-            .overlay(alignment: .top) {
-            if env.chatGPT.banner != nil, navigator.sheet == nil, navigator.cover == nil {
-                HandoffBanner(connection: env.chatGPT) { navigator.show(.handoffs) }
-            }
-        }
-        .overlay(alignment: .top) { PhoneNoticeBanner() }
+            .overlay(alignment: .top) { PhoneNoticeBanner() }
             .modifier(RepeatMovePresenter(isActive: true))
             // One height, so no grabber, which would say it resizes.
             .presentationDetents([.large])
@@ -531,11 +526,6 @@ private struct PhoneCoverContent: View {
             TrayHost(announces: !env.navigator.hasPageDateSheet)
                 .frame(maxWidth: OLMetrics.paperWidth)
                 .padding(.bottom, screenBars.trayLift)
-        }
-        .overlay(alignment: .top) {
-            if env.chatGPT.banner != nil, navigator.sheet == nil, navigator.cover == nil {
-                HandoffBanner(connection: env.chatGPT) { navigator.show(.handoffs) }
-            }
         }
         .overlay(alignment: .top) { PhoneNoticeBanner() }
     }

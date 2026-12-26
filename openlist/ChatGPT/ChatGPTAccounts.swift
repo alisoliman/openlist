@@ -46,7 +46,19 @@ protocol ChatGPTAccountStorage {
     func write(_ value: ChatGPTAccounts) throws
 }
 
-struct ChatGPTKeychain: ChatGPTAccountStorage {
+/// Real Keychain access can wait on a system authorization prompt. Keep
+/// initial reads and the first registration off the app’s main thread.
+protocol ChatGPTDeferredStorage: ChatGPTAccountStorage {
+    func open(orCreate initial: ChatGPTAccounts) async throws -> ChatGPTAccounts
+}
+
+nonisolated struct ChatGPTKeychain: ChatGPTDeferredStorage, Sendable {
+    @concurrent func open(orCreate initial: ChatGPTAccounts) async throws -> ChatGPTAccounts {
+        if let stored = try read() { return stored }
+        try write(initial)
+        return initial
+    }
+
     private var query: [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
@@ -56,7 +68,7 @@ struct ChatGPTKeychain: ChatGPTAccountStorage {
         ]
     }
 
-    func read() throws -> ChatGPTAccounts? {
+    nonisolated func read() throws -> ChatGPTAccounts? {
         var request = query
         request[kSecReturnData as String] = true
         var result: CFTypeRef?
@@ -69,7 +81,7 @@ struct ChatGPTKeychain: ChatGPTAccountStorage {
 
     /// One atomic replacement keeps rotating tokens, identities, registration
     /// IDs and their selected workspace together across interruptions.
-    func write(_ value: ChatGPTAccounts) throws {
+    nonisolated func write(_ value: ChatGPTAccounts) throws {
         let payload = [kSecValueData as String: try JSONEncoder().encode(value)]
         var status = SecItemUpdate(query as CFDictionary, payload as CFDictionary)
         if status == errSecItemNotFound {

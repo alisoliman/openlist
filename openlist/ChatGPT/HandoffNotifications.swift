@@ -43,9 +43,14 @@ extension ChatGPTConnection {
     /// The ID resolves to an open handoff in this account or to nothing.
     func wireNotices(delegate: NotificationDelegate, onOpen: @escaping (UUID) -> Void) {
         delegate.onHandoffResponse = { [weak self] id in
-            guard let self, showsHandoffs,
-                  let job = handoffs.values.first(where: { $0.id == id }) else { return }
-            onOpen(job.request.taskID)
+            guard let self else { return }
+            let route = { [weak self] in
+                guard let self, showsHandoffs,
+                      let job = handoffs.values.first(where: { $0.id == id }) else { return }
+                onOpen(job.request.taskID)
+            }
+            if opening { whenOpened = route }
+            else { route() }
         }
         onAttention = { [weak self] job in
             guard let self, showsHandoffs else { return }
@@ -88,8 +93,9 @@ extension ChatGPTConnection {
         }
         onSuggestion = { [weak self] brief in
             guard let self, Self.isFrontmost, !viewingHandoffs, visibleTaskID == nil else { return }
-            announce(brief.missing.isEmpty ? "A handoff is ready to send" : "A suggestion needs a few details",
-                     taskID: brief.taskID)
+            let count = brief.missing.count
+            let detail = count == 0 ? "Review a suggested request" : count == 1 ? "Answer one question" : "Answer \(count) questions"
+            announce(detail, taskID: brief.taskID)
         }
     }
 
@@ -114,6 +120,13 @@ struct HandoffBanner: View {
     let connection: ChatGPTConnection
     let open: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @State private var hovering = false
+
+    private func title(_ banner: ChatGPTConnection.Banner) -> String? {
+        guard let id = banner.taskID else { return nil }
+        return connection.handoffs[id]?.request.title ?? connection.planner.entries[id]?.candidate.title
+    }
 
     var body: some View {
         if let banner = connection.banner, connection.showsHandoffs, !connection.viewingHandoffs {
@@ -124,12 +137,27 @@ struct HandoffBanner: View {
                     open()
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "tray.2.fill")
-                        Text(banner.text).multilineTextAlignment(.leading)
-                        Image(systemName: "chevron.forward").font(HandoffStyle.meta)
+                        Image(systemName: "paperplane")
+                            .font(HandoffStyle.label)
+                            .frame(width: 30, height: 30)
+                            .background(HandoffStyle.well, in: .circle)
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            if let task = title(banner) {
+                                Text(verbatim: task).font(HandoffStyle.label).lineLimit(1)
+                                Text(banner.text).font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
+                            } else {
+                                Text("Handoffs").font(HandoffStyle.label)
+                                Text(connection.statusSummary).font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
+                            }
+                        }
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward").font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
                     }
-                    .font(HandoffStyle.label)
-                    .padding(.leading, 14)
+                    .padding(.vertical, 6)
+                    .padding(.leading, 9)
                     .frame(minHeight: HandoffStyle.hit)
                     .contentShape(.rect)
                 }
@@ -139,22 +167,28 @@ struct HandoffBanner: View {
                 Button {
                     connection.banner = nil
                 } label: {
-                    Image(systemName: "xmark").font(HandoffStyle.meta).handoffTarget()
+                    Image(systemName: "xmark").font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
+                        .frame(minWidth: HandoffStyle.hit, minHeight: HandoffStyle.hit).contentShape(.rect)
                 }
                 .handoffPress()
                 .accessibilityLabel("Dismiss update")
             }
             .foregroundStyle(HandoffStyle.ink)
             .padding(4)
+            .frame(maxWidth: 350)
             .background(HandoffStyle.paper, in: .rect(cornerRadius: 18))
             .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(HandoffStyle.edge) }
             .shadow(color: .black.opacity(0.1), radius: 12, y: 4)
             .padding(14)
             .transition(.opacity)
+            .onHover { hovering = $0 }
             .task(id: banner.id) {
-                AccessibilityNotification.Announcement(banner.text).post()
-                try? await Task.sleep(for: .seconds(5))
-                guard !Task.isCancelled, connection.banner?.id == banner.id else { return }
+                AccessibilityNotification.Announcement([title(banner), banner.text].compactMap { $0 }.joined(separator: ". ")).post()
+            }
+            .task(id: hovering ? nil : banner.id) {
+                guard !hovering, !voiceOver else { return }
+                try? await Task.sleep(for: .seconds(6))
+                guard !Task.isCancelled, !hovering, connection.banner?.id == banner.id else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { connection.banner = nil }
             }
         }

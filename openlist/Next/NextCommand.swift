@@ -538,7 +538,8 @@ enum NXCommandPanel {
         return sections(hits: hits,
                         query: workbench.searchQuery, picksList: workbench.commandPicksList, state: state,
                         lists: library.lists.map { ($0.id, $0.displayTitle) }, currentListIDs: Set(selected.compactMap(\.listID)),
-                        labels: labels, sidebarSections: library.sections, meetingFiling: filing, asks: AskOpenlist.isAvailable())
+                        labels: labels, sidebarSections: library.sections, meetingFiling: filing,
+                        asks: AskOpenlist.isAvailable(), showsHandoffs: env.chatGPT.showsHandoffs)
     }
 
     /// The sections for `hits` found for `query`, with `state`'s tasks
@@ -549,7 +550,8 @@ enum NXCommandPanel {
     static func sections(hits: [SearchHit], query: String, picksList: Bool, state: NXCommandState,
                          lists: [(id: UUID, title: String)], currentListIDs: Set<UUID>,
                          labels: [(route: AppRoute, title: String)] = [],
-                         sidebarSections: [SidebarSection] = [], meetingFiling: [(id: UUID, title: String)]? = nil, asks: Bool = false) -> [NXCommandSection] {
+                         sidebarSections: [SidebarSection] = [], meetingFiling: [(id: UUID, title: String)]? = nil,
+                         asks: Bool = false, showsHandoffs: Bool = false) -> [NXCommandSection] {
         let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if picksList {
             let choices = lists.filter { !currentListIDs.contains($0.id) || currentListIDs.count > 1 }
@@ -603,11 +605,15 @@ enum NXCommandPanel {
             sections.append(NXCommandSection(title: count == 1 ? "With the selected task" : "With the \(count) selected tasks",
                                              items: actions.map { .action($0) }))
         }
-        let places = (NXPlaces.listed + (needle.isEmpty ? [] : NXPlaces.typed)).map { ($0, NXPlaces.title($0)) }
+        let destinations = NXPlaces.listed + (showsHandoffs ? [AppRoute.handoffs] : [])
+        let places = (destinations + (needle.isEmpty ? [] : NXPlaces.typed)).map { ($0, NXPlaces.title($0)) }
             + (needle.isEmpty ? [] : labels.map { ($0.route, $0.title) })
         let go = places.compactMap { route, title -> NXCommandItem? in
             if needle.isEmpty || named([title, "Go to \(title)"]) {
                 return .go(route, title, currentPeriod: route == .thisMonth)
+            }
+            if route == .handoffs && named(["Hand off", "ChatGPT", "Codex", "Dots"]) {
+                return .go(route, title, currentPeriod: false)
             }
             if route == .thisWeek && named(["This week", "Go to this week"]) {
                 return .go(route, PlanningPeriod.week.title, currentPeriod: true)
