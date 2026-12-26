@@ -133,7 +133,8 @@ CI checks the app and extensions before sharing the build with the test jobs.
 On the [affected runner image](https://github.com/actions/runner-images/issues/15553)
 the default run stops after the iOS build and warns that the simulators didn't run.
 To exercise them on iOS 27.2, select `try_simulators` in a manual CI run.
-Use `ios_test` to diagnose one UI test by `Class/testMethod`.
+Use `ios_test` to diagnose one UI test by `Class/testMethod`. These focused
+runs also use iOS 27.2. The normal simulator lane still targets iOS 27.0.
 
 **Sharing code with the Mac.** The iPhone app compiles the Mac's models, store and
 services. `Tools/iOS/shared-sources.txt` lists them. To share another file, add a line

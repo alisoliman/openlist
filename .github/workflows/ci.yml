@@ -183,7 +183,9 @@ jobs:
     # their test results. A recent run exhausted 55 minutes in the test step.
     timeout-minutes: ${{ matrix.part == 4 && 55 || 70 }}
     env:
-      OPENLIST_IOS_RUNTIME: ${{ inputs.try_simulators && 'com.apple.CoreSimulator.SimRuntime.iOS-27-2' || 'com.apple.CoreSimulator.SimRuntime.iOS-27-0' }}
+      # Manual diagnostics also bypass the image guard. The 27.0 iPad can
+      # disappear after boot on that image, so use Xcode's matching runtime.
+      OPENLIST_IOS_RUNTIME: ${{ (inputs.try_simulators || inputs.ios_test) && 'com.apple.CoreSimulator.SimRuntime.iOS-27-2' || 'com.apple.CoreSimulator.SimRuntime.iOS-27-0' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
