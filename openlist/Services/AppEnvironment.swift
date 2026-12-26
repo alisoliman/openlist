@@ -117,6 +117,8 @@ final class AppEnvironment {
             guard let conflicts, conflicts.isWatching else { return }
             conflicts.readHistory(container)
         }
+        let outside = OutsideWrites(apartFrom: context)
+        sync.hasNews = { [weak store] in outside.arrived() || store?.awaitsRefresh != false }
         mcp.calendar = MCPCalendarBridge(calendar: calendar, settings: settings)
         navigator = Navigator(defaults: ReviewSession.defaults)
         reminderNavigation = ReminderNavigation(navigator: navigator)
@@ -174,7 +176,7 @@ final class AppEnvironment {
             calendar?.storeDidChange()
             NXMenuBarItem.shared.storeDidChange()
         }
-        sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange() }
+        sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange(hasNews: $0) }
         installNotificationDelegate()
         installWidgetActions()
         installArrivals()
@@ -821,18 +823,26 @@ final class AppEnvironment {
         widgetCommands.drainQueue()
     }
 
-    private func refreshAfterRemoteChange() {
+    /// Reads again what another device's changes reach. This app's own saves
+    /// did that as they were made, so with no news only the window is
+    /// checked: an own save can take away what it's on.
+    private func refreshAfterRemoteChange(hasNews: Bool) {
         guard hasBootstrapped else { return }
-        store.context.processPendingChanges()
-        store.prepareForSync()
-        // A synced Inbox from another Mac can win the merge and take over.
-        navigator.inboxListID = store.inboxList()?.id
-        store.refreshAllReminders()
-        calendar.storeDidChange()
-        NXMenuBarItem.shared.storeDidChange()
-        // Another device's work on Focus's task, recorded or paused.
-        workbench.syncFocusWithWork()
-        widgetPublisher.refreshNow()
+        if hasNews {
+            store.context.processPendingChanges()
+            store.prepareForSync()
+            // A synced Inbox from another Mac can win the merge and take over.
+            navigator.inboxListID = store.inboxList()?.id
+            // Its save has just refreshed these, unless it failed.
+            if store.awaitsRefresh {
+                store.refreshAllReminders()
+                calendar.storeDidChange()
+                NXMenuBarItem.shared.storeDidChange()
+            }
+            // Another device's work on Focus's task, recorded or paused.
+            workbench.syncFocusWithWork()
+            widgetPublisher.refreshNow()
+        }
         if let taskID = navigator.openTaskID, store.block(id: taskID) == nil {
             navigator.closeTask()
         }

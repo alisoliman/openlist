@@ -62,6 +62,7 @@ func checkWorkCompanion() throws {
     check(planner.activeSession?.startedAt == date(14, 20) && !planner.plan.blocks.contains { $0.isActive }, "work outside the list's hours has no block in the plan")
     planner.tick(now: date(14, 20, 45), checkClockGap: false)
     check(planner.activeSession != nil && planner.workExtension == nil && planner.workConflict == nil, "past its estimate outside hours, work simply keeps recording")
+    check(planner.visibleBlocks.first { $0.isActive }?.end == date(14, 20, 45), "and each heartbeat draws it up to now")
     planner.stopWorking(now: date(14, 20, 50))
     check(planner.trackedMinutes(for: first, now: date(14, 21)) == 50, "work outside hours records every minute until Stop")
     first.isCompleted = true; fixture.save(); planner.tick(now: date(14, 20, 50), checkClockGap: false)
