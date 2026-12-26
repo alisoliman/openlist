@@ -174,6 +174,15 @@ if phase == "delete" {
     try check(store.restoreTrash(ids: [second.id]) && second.listID == third.listID && store.trashEntries().isEmpty,
               "The next one goes to that list")
     try snapshot().validate()
+    // One device put a label on a task while another deleted the label.
+    let tagged = store.appendBlock(kind: .task, text: "Labelled elsewhere", to: DocumentContext(listID: third.listID!))
+    let goneLabel = UUID()
+    tagged.labelIDs = [goneLabel]
+    try store.persistChanges()
+    try check(store.trashBlocks([tagged]) && store.restoreTrash(ids: [tagged.id]), "A task whose label was deleted elsewhere restores")
+    try check(!tagged.isTrashed && tagged.labelIDs == [goneLabel], "and is as it was before")
+    tagged.labelIDs = []
+    try store.persistChanges()
  } else if phase == "readonly" {
     let list = store.createList(title: "Read-only failures")
     let task = store.appendBlock(kind: .task, text: "Read-only task", to: DocumentContext(listID: list.id))

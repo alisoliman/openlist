@@ -751,6 +751,45 @@ if phase == "prepare" {
     check(store.completionRecords(taskID: watering.id).isEmpty && wateringEventsAfter == wateringEvents,
           "and removes the completion record and history it made, recording none of its own")
     check(wateringStep.isCompleted && wateringStep.completedAt == finishedAt, "and puts the step back as it was")
+
+    // Changed, then trashed: Undo takes back both.
+    let errand = store.appendBlock(kind: .task, text: "Return the parcel", to: DocumentContext(listID: workID))
+    errand.dueDate = Calendar.current.startOfDay(for: .now)
+    store.save()
+    let errandDue = errand.dueDate
+    _ = try call(.updateTask, ["task_id": uuid(errand.id), "title": "Return the parcel to the depot", "due_date": "2030-05-08"])
+    _ = try call(.trashBlock, ["block_id": uuid(errand.id)])
+    check(log.change(for: errand.id)?.kind == .trashed && log.undo(log.change(for: errand.id)!.id), "a changed task then trashed can be undone")
+    let returned = store.block(id: errand.id)
+    check(returned?.text == "Return the parcel" && returned?.dueDate == errandDue, "and comes back as it was before the agent's first change")
+
+    // The calendar slots an agent's completion or deferral removes come back with Undo.
+    let slotted = store.appendBlock(kind: .task, text: "Draft the budget", to: DocumentContext(listID: workID))
+    store.save()
+    let freedStart = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now))!.addingTimeInterval(36_000)
+    let slotID = store.setPlacement(for: slotted, start: freedStart, end: freedStart.addingTimeInterval(3_600), isPinned: true)!.id
+    let removals: [(OpenlistMCPTool, [String: MCPValue])] = [
+        (.setTaskCompleted, ["task_id": uuid(slotted.id), "completed": true]),
+        (.updateTask, ["task_id": uuid(slotted.id), "deferred_until": "2030-05-08"]),
+    ]
+    for (tool, arguments) in removals {
+        _ = try call(tool, arguments)
+        check(store.placements(taskID: slotted.id).isEmpty, "\(tool.rawValue) clears the task's slot")
+        check(log.undo(log.change(for: slotted.id)!.id), "\(tool.rawValue) can be undone")
+        let slot = store.placements(taskID: slotted.id)
+        check(slot.map(\.id) == [slotID] && slot[0].start == freedStart && slot[0].isPinned && !slotted.isCompleted && slotted.deferredUntil == nil,
+              "Undo puts the slot back where it was")
+    }
+
+    // A label deleted before the Undo doesn't return as an id nothing knows.
+    let retired = store.findOrCreateLabel(named: "Retired")!
+    let tagged = store.appendBlock(kind: .task, text: "Sort the samples", to: DocumentContext(listID: workID))
+    tagged.labelIDs = [retired.id]
+    store.save()
+    _ = try call(.updateTask, ["task_id": uuid(tagged.id), "label_ids": .array([])])
+    check(tagged.labelIDs.isEmpty, "the agent takes the label off")
+    _ = store.deleteLabel(retired)
+    check(log.undo(log.change(for: tagged.id)!.id) && tagged.labelIDs.isEmpty, "Undo leaves out a label deleted since")
     adapter.changeLog = nil
     callingClient = nil
 } else if phase == "reopen" {

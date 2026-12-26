@@ -261,6 +261,42 @@ func recordFixture() async {
         preconditionFailure("the titled recording becomes notes: \(titled.state)")
     }
 
+    // The microphone unplugged part-way: the words so far still become notes.
+    let cutShort = MeetingRecorder(locale: Locale(identifier: "zz"))
+    cutShort.start(.fixture("The venue is booked."))
+    for _ in 0..<50 where cutShort.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    cutShort.listener.giveUp("The microphone was disconnected.", run: cutShort.listener.run)
+    for _ in 0..<100 {
+        if case .finished = cutShort.state { break }
+        try? await Task.sleep(for: .milliseconds(20))
+    }
+    if case let .finished(notes) = cutShort.state {
+        check(notes.transcript == "The venue is booked." && cutShort.listener.endedEarly, "a lost microphone ends the recording and keeps what was said")
+    } else {
+        preconditionFailure("a lost microphone ends the recording: \(cutShort.state)")
+    }
+    cutShort.start(.fixture(""))
+    for _ in 0..<50 where cutShort.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    cutShort.listener.giveUp("The microphone was disconnected.", run: cutShort.listener.run)
+    for _ in 0..<50 where cutShort.isRecording { try? await Task.sleep(for: .milliseconds(20)) }
+    check(cutShort.state == .failed(.failed("The microphone was disconnected.")) && !cutShort.listener.endedEarly,
+          "and with nothing said it fails, saying why")
+
+    // Quitting: no time to summarise, but the words are kept.
+    let quit = MeetingRecorder(locale: Locale(identifier: "zz"))
+    quit.start(.fixture("Dana will send the contract."), title: "Contract review")
+    for _ in 0..<50 where quit.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    let kept = quit.stopNow()
+    check(kept?.transcript == "Dana will send the contract." && kept?.title == "Contract review" && kept?.usedIntelligence == false && quit.state == .idle,
+          "stopping at once gives the words so far as notes")
+    quit.start(.fixture("Dana will send the contract."))
+    for _ in 0..<50 where quit.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    quit.stop()
+    check(quit.state == .summarising && quit.stopNow()?.transcript == "Dana will send the contract.", "and while it's being summarised")
+    quit.start(.fixture(""))
+    for _ in 0..<50 where quit.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    check(quit.stopNow() == nil, "nothing said leaves no notes")
+
     let empty = MeetingRecorder(locale: Locale(identifier: "zz"))
     empty.start(.fixture(""))
     for _ in 0..<50 where empty.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }

@@ -123,7 +123,8 @@ final class ShareModel {
         pageTitle = items.compactMap { $0.attributedTitle?.string.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty } ?? (link != nil && !words.isEmpty ? words : nil)
         self.link = link
-        title = SharedCapture.title(words: words, pageTitle: pageTitle, hasLink: link != nil)
+        // A slow app can hand the item over after a title has been typed.
+        if title.isEmpty { title = SharedCapture.title(words: words, pageTitle: pageTitle, hasLink: link != nil) }
         isLoading = false
     }
 

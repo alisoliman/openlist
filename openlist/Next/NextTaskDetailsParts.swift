@@ -723,6 +723,8 @@ private struct NXAddStepRow: View {
         .accessibilityLabel("Add a step")
         .accessibilityAddTraits(writing ? [] : .isButton)
         .accessibilityAction { writing = true }
+        // The task's own window closes without ending the field's focus first.
+        .onDisappear(perform: add)
     }
 
     private func add() {

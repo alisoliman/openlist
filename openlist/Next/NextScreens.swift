@@ -320,6 +320,8 @@ private struct NXListDescription: View {
             selection = SearchProjection.range(of: reveal.query, in: list.summary).map { TextSelection(range: $0) }
             if editing { focused = true } else { editing = true }
         }
+        // Another page opening takes the field away without ending its focus first.
+        .onDisappear(perform: commit)
     }
 
     private func commit() {

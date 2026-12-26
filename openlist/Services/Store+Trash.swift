@@ -352,6 +352,8 @@ extension Store {
                         metadata.recoveryNote = "Recovered from \(metadata.formerLocation). The original parent or list is unavailable."
                     }
                 }
+                // An id whose label was deleted elsewhere has no record. It stays,
+                // as it would on a task never deleted, and shows nowhere.
                 var labels = allLabels()
                 for record in metadata.labels where members.contains(where: { $0.labelIDs.contains(record.id) }) {
                     if let resolved = resolvedLabelIDs([record.id]).first, labels.contains(where: { $0.id == resolved }) {
@@ -366,8 +368,6 @@ extension Store {
                         labels.append(label)
                     }
                 }
-                let availableLabels = Set(labels.map(\.id))
-                guard members.allSatisfy({ Set($0.labelIDs).isSubset(of: availableLabels) }) else { throw TrashError.invalidRetention }
                 for member in members {
                     if let filename = member.mediaFilename {
                         _ = try MediaStore.shared.materialize(filename: filename, data: member.mediaData)

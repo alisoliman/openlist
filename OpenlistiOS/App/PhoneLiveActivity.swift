@@ -39,12 +39,10 @@ final class PhoneLiveActivity {
     }
 
     /// Whether a Live Activity still shows `session`'s work, which bootstrap
-    /// carries on rather than pausing at its last heartbeat.
+    /// carries on rather than pausing at its last heartbeat. A stale one
+    /// does: the round it showed has run out, but it's still counting.
     static func isShowing(_ session: WorkSession) -> Bool {
-        Activity<WorkActivityAttributes>.activities.contains {
-            $0.attributes.taskID == session.taskID.uuidString && $0.attributes.occurrenceID == session.occurrenceID.uuidString
-                && $0.activityState == .active
-        }
+        isLive("\(session.taskID.uuidString)|\(session.occurrenceID.uuidString)")
     }
 
     /// Starts, updates or ends the activity for how the work stands now.

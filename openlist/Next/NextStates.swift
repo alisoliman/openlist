@@ -456,6 +456,7 @@ struct NXConflictLayer: View {
     private func offer() {
         let log = env.syncConflicts
         guard log.offered == nil, !log.conflicts.isEmpty else { return }
+        log.refresh(from: env.store)
         if let id = env.workbench.inspectedTaskID, let conflict = log.conflict(for: id) {
             log.offered = conflict.id
         } else if env.navigator.route == .today,

@@ -504,6 +504,45 @@ invalidSnapshot("Unsupported future block kind") { $0.blocks[0].kindRaw = "futur
 invalidSnapshot("Unsupported preferences") { $0.settings.defaultDestination = "other" }
 invalidSnapshot("Invalid calendar horizon") { $0.settings.calendarPreferences.horizonDays = 0 }
 
+// What two devices can leave broken for good doesn't stop a backup. It holds
+// what the app shows, and the library's own records stay as they are.
+do {
+    let url = root.appendingPathComponent("Conflicts.store")
+    let library = try AppPersistence.open(at: url, iCloudUnavailableReason: "Isolated backup fixture").container
+    let context = library.mainContext
+    let here = TaskList(title: "Here"), there = TaskList(title: "There")
+    here.sectionID = UUID()
+    let label = TaskLabel(name: "Kept", accent: .blue, sortIndex: 0)
+    let moved = Block(kind: .task, text: "Moved to another list", listID: there.id)
+    let trashed = Block(kind: .task, text: "Trashed", listID: here.id)
+    trashed.trashID = trashed.id
+    trashed.trashMetadataData = try JSONEncoder().encode(TrashMetadata(deletedAt: fixedDate, listTitle: "Here", labels: []))
+    trashed.labelIDs = [UUID()]
+    let steps = [moved.id, trashed.id, UUID()].map { Block(kind: .task, text: "Step added elsewhere", listID: here.id, parentID: $0) }
+    let outer = Block(kind: .task, text: "Outer", listID: here.id)
+    let inner = Block(kind: .task, text: "Inner", listID: here.id, parentID: outer.id)
+    outer.parentID = inner.id
+    let heading = Block(kind: .heading1, text: "Once a task", listID: here.id)
+    heading.labelIDs = [UUID(), label.id]
+    let bytes = Data("kept with the heading".utf8)
+    let file = Attachment(blockID: heading.id, filename: "kept.txt", displayName: "Kept.txt", contentType: "text/plain",
+                          byteCount: bytes.count, contentData: bytes)
+    [here, there].forEach { context.insert($0) }
+    ([moved, trashed, outer, inner, heading] + steps).forEach { context.insert($0) }
+    context.insert(label); context.insert(file)
+    try context.save()
+    let backup = try reader.read(at: url, settings: snapshot.settings)
+    let saved = Dictionary(uniqueKeysWithValues: backup.blocks.map { ($0.id, $0) })
+    check(steps.allSatisfy { saved[$0.id]?.parentID == nil && saved[$0.id]?.listID == here.id },
+          "A step whose parent was moved, trashed or erased elsewhere is backed up at the top of its list")
+    check([outer, inner].filter { saved[$0.id]?.parentID == nil }.count == 1, "Tasks nested in each other are backed up with one inside the other")
+    check(saved[heading.id]?.labelIDs == [label.id] && saved[trashed.id]?.labelIDs == [], "A deleted label is left out")
+    check(backup.lists.first { $0.id == here.id }?.sectionID == nil, "A list whose section was deleted is backed up without one")
+    check(backup.attachments.first?.blockID == heading.id && backup.attachments.first?.contentData == bytes,
+          "A task turned into a heading is backed up with its file")
+    check(outer.parentID == inner.id && heading.labelIDs.count == 2 && here.sectionID != nil, "The library itself is left alone")
+}
+
 // Restart selection is tested without ever opening the app or touching its paths.
 let legacyMedia = root.appendingPathComponent("OriginalMedia")
 try manager.createDirectory(at: legacyMedia, withIntermediateDirectories: true)

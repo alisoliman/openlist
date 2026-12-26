@@ -29,9 +29,10 @@ nonisolated struct SpokenOutline: Equatable {
         }
         var title = clean(text)
         var steps: [String] = []
-        if let colon = title.firstIndex(of: ":") {
-            let list = String(title[title.index(after: colon)...])
-            title = clean(String(title[..<colon]))
+        // The first colon that isn't a time's, as in "at 5:30".
+        if let colon = title.range(of: #"(?<!\d):|:(?!\d)"#, options: .regularExpression) {
+            let list = String(title[colon.upperBound...])
+            title = clean(String(title[..<colon.lowerBound]))
             steps = split(list)
         }
         guard !steps.isEmpty || note != nil, !title.isEmpty else { return nil }

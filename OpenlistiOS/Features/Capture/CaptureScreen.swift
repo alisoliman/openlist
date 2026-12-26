@@ -60,9 +60,6 @@ struct CaptureScreen: View {
     /// What Return just added, said in the sheet with its Undo, as the
     /// sheet stays for the next task.
     @State private var added: String?
-    /// Lines last taken as rows, and when: the field sends a paste again
-    /// while it catches up with the text it kept, and it's taken once.
-    @State private var takenPaste: (text: String, at: Date)?
     /// The first task added has gone where the + was dropped.
     @State private var placed = false
     /// Whether the field has the keyboard: a UIKit text view, which
@@ -72,11 +69,16 @@ struct CaptureScreen: View {
 
     init(request: CaptureRequest, draft: CaptureDraft? = nil, spoken: [SpokenTask] = []) {
         self.request = request
-        _listID = State(initialValue: draft.map(\.listID) ?? request.listID)
+        // The draft kept for later is a task's: a heading starts blank, and a
+        // task let go beside a row goes in that row's list, dated as it says.
+        let draft = request.makesHeading == true ? nil : draft
+        let spoken = request.makesHeading == true ? [] : spoken
+        let isPlaced = request.placeAfter ?? request.placeBefore != nil
+        _listID = State(initialValue: isPlaced ? request.listID : draft.map(\.listID) ?? request.listID)
         _labelID = State(initialValue: draft.map(\.labelID) ?? request.labelID)
         _text = State(initialValue: draft?.text ?? "")
         _dueDate = State(initialValue: draft?.dueDate ?? .automatic)
-        _draftDay = State(initialValue: draft?.defaultDay)
+        _draftDay = State(initialValue: isPlaced ? nil : draft?.defaultDay)
         _note = State(initialValue: draft?.note ?? "")
         _writesNote = State(initialValue: !(draft?.note ?? "").isEmpty)
         _deadline = State(initialValue: draft?.deadline)
@@ -150,16 +152,17 @@ struct CaptureScreen: View {
             env.navigator.captureListenRequestID = nil
             listen()
         }
-        .onChange(of: draft, initial: true) { _, draft in env.navigator.captureDraft = draft }
-        .onChange(of: spoken.map(\.id)) { env.navigator.capturedSpoken = spoken }
+        .onChange(of: draft, initial: true) { _, draft in if !makesHeading { env.navigator.captureDraft = draft } }
+        .onChange(of: spoken.map(\.id)) { if !makesHeading { env.navigator.capturedSpoken = spoken } }
         .onDisappear { keptDraft() }
-        .confirmationDialog(spoken.count > 1 ? "Discard these \(spoken.count) tasks?" : "Discard this task?",
+        .confirmationDialog(makesHeading ? "Discard this heading?"
+                                : spoken.count > 1 ? "Discard these \(spoken.count) tasks?" : "Discard this task?",
                             isPresented: $confirmsDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive, action: discard)
-            Button("Keep for later", action: close)
+            if !makesHeading { Button("Keep for later", action: close) }
             Button("Keep editing", role: .cancel) {}
         } message: {
-            Text("Keep it for later, and it’s back the next time you add a task.")
+            if !makesHeading { Text("Keep it for later, and it’s back the next time you add a task.") }
         }
         .sheet(isPresented: $picksList) {
             let chosen = destination(parse)?.id
@@ -539,7 +542,7 @@ struct CaptureScreen: View {
     /// the one picked below, and a way to leave one out.
     private var heard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if !text.isEmpty {
+            if draft != nil {
                 Text("Your typed draft is kept. Add these tasks, then continue typing.")
                     .font(OLFont.meta)
                     .foregroundStyle(OL.muted)
@@ -610,7 +613,7 @@ struct CaptureScreen: View {
         spoken = result.unsaved
         if !result.saved.isEmpty { env.actions.reportCapture(result.saved) }
         guard result.error != nil else {
-            if text.isEmpty { finish() } else { isFocused = true }
+            if draft == nil { finish() } else { isFocused = true }
             return
         }
         failed("Couldn’t add “\(result.unsaved[0].snapshot.title)”. Try again.")
@@ -641,8 +644,10 @@ struct CaptureScreen: View {
     /// Closes with nothing kept: all added, or discarded.
     private func finish() {
         isFinished = true
-        env.navigator.captureDraft = nil
-        env.navigator.capturedSpoken = []
+        if !makesHeading {
+            env.navigator.captureDraft = nil
+            env.navigator.capturedSpoken = []
+        }
         env.navigator.dismissSheet()
     }
 
@@ -654,7 +659,7 @@ struct CaptureScreen: View {
     /// Closed with a draft by anything but Add or Discard: says it's kept,
     /// with the way back to it.
     private func keptDraft() {
-        guard hasDraft, !isFinished else { return }
+        guard hasDraft, !isFinished, !makesHeading else { return }
         let navigator = env.navigator
         let listID = listID
         env.tray.show("Kept what you were writing", icon: "square.and.pencil", tone: .neutral, seconds: 6,
@@ -677,20 +682,6 @@ struct CaptureScreen: View {
     /// capture card shows them, in the field that takes the typing.
     private func field(_ parse: CaptureParse) -> some View {
         CaptureTextView(text: Binding(get: { text }, set: { typed in
-            var typed = typed
-            // Lines pasted at once are a task each, waiting as rows, and the
-            // field stays as it was; one line pasted with its break is words.
-            if let paste = Self.insertion(from: text, to: typed), paste.text.count > 1,
-               paste.text.contains(where: \.isNewline) {
-                if let lines = CaptureLines.tasks(in: paste.text) {
-                    if let taken = takenPaste, taken.text == typed, Date.now.timeIntervalSince(taken.at) < 1 { return }
-                    takenPaste = (typed, .now)
-                    takePasted(lines)
-                    return
-                }
-                let words = paste.text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
-                typed = paste.before + words.filter { !$0.isEmpty }.joined(separator: " ") + paste.after
-            }
             let next = self.parse(typed)
             dueDate = dueDate.afterEditing(from: parse, to: next)
             // Typing clears a failed Add's reason; the field's own tidying
@@ -699,7 +690,16 @@ struct CaptureScreen: View {
             text = typed
         }), isFocused: $isFocused, prompt: makesHeading ? "New heading" : "New task",
             runs: makesHeading ? [.init(text: text, color: OL.Pair.ink.uiColor, bold: true)] : runs(parse),
-            textStyle: .title3, example: makesHeading ? nil : example, lineSpacing: 6) {
+            textStyle: .title3, example: makesHeading ? nil : example, lineSpacing: 6, onLines: { pasted in
+                // Lines pasted at once are a task each, waiting as rows, and the
+                // field stays as it was; one line pasted with its break is words.
+                if !makesHeading, let lines = CaptureLines.tasks(in: pasted) {
+                    takePasted(lines)
+                    return nil
+                }
+                return pasted.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }.joined(separator: " ")
+            }) {
             add(self.parse(text), keepsOpen: true)
         }
         // The line's whole width, empty or not: an empty field would
@@ -819,19 +819,6 @@ struct CaptureScreen: View {
     private func parse(_ text: String) -> CaptureParse {
         CaptureParse(text, parsesDates: env.settings.parsesNaturalLanguageDates, reference: env.now,
                      lists: library.lists.map { ($0.id, $0.displayTitle) }, literals: literals)
-    }
-
-    /// What was inserted between `old` and `new`, with the text before and
-    /// after it: the change between their common start and end, or nil when
-    /// text only went.
-    static func insertion(from old: String, to new: String) -> (before: String, text: String, after: String)? {
-        guard new.count > old.count else { return nil }
-        let start = zip(old, new).prefix { $0 == $1 }.count
-        let end = zip(old.reversed(), new.reversed()).prefix { $0 == $1 }.count
-        let tail = min(end, old.count - start)
-        let inserted = new.dropFirst(start).dropLast(tail)
-        guard !inserted.isEmpty else { return nil }
-        return (String(new.prefix(start)), String(inserted), String(new.suffix(tail)))
     }
 
     /// Lines pasted as rows, each read for its own tokens, `@` list included.

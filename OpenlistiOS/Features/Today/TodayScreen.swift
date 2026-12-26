@@ -375,9 +375,10 @@ private struct TodayPage: View {
         .modifier(MorningWalk(queue: $walk, total: $walkTotal))
         // A sync conflict waiting is offered as Today shows.
         .olOffersSyncConflict()
-        // The card drops in once Today is on show; leaving Today settles it
-        // for the day.
-        .task {
+        // The card drops in once Today is on show, or once it has leftovers:
+        // the page can stay open into a new day, or before the first import.
+        // Leaving Today settles it for the day.
+        .task(id: leftovers.isEmpty) {
             // Once the page has drawn as it is, so only the card moves.
             guard !leftovers.isEmpty, !morningDropped else { return }
             try? await Task.sleep(for: .milliseconds(350))

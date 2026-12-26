@@ -108,6 +108,9 @@ struct AgentChange: Codable, Equatable, Identifiable {
     var before: AgentTaskState?
     /// After its latest change; nil once trashed.
     var after: AgentTaskState?
+    /// For a task changed and then trashed, as the agent had left it, so Undo
+    /// takes back those changes too.
+    var afterEdits: AgentTaskState?
     /// The Trash group a trashed task went into, which Undo restores.
     var trashID: UUID?
     /// The completion records and history the agent's change made, which
@@ -119,6 +122,8 @@ struct AgentChange: Codable, Equatable, Identifiable {
     /// And as the agent left them, so Undo takes back only what it changed
     /// and keeps what the person has done to them since.
     var subtasksAfter: [UUID: AgentTaskState]?
+    /// The calendar slots the agent's change removed, for Undo to put back.
+    var removedSlots: [CompletionPlacementState]?
 
     /// When the task was planned before and after, for a row's "Today → Tue 8".
     var whenBefore: TaskWhen? { before?.when }
@@ -202,19 +207,21 @@ final class AgentChangeLog {
     func record(_ kind: AgentChange.Kind, taskID: UUID, title: String, agent: String, before: AgentTaskState?,
                 after: AgentTaskState?, trashID: UUID? = nil, completionRecordIDs: [UUID] = [], eventIDs: [UUID] = [],
                 subtasksBefore: [UUID: AgentTaskState] = [:], subtasksAfter: [UUID: AgentTaskState] = [:],
-                at now: Date = .now) {
+                removedSlots: [CompletionPlacementState] = [], at now: Date = .now) {
         defer { save() }
         guard let index = changes.lastIndex(where: { $0.taskID == taskID }) else {
             changes.append(AgentChange(kind: kind, taskID: taskID, title: title, agent: agent, at: now,
                                        before: before, after: after, trashID: trashID,
                                        completionRecordIDs: completionRecordIDs, eventIDs: eventIDs,
-                                       subtasksBefore: subtasksBefore, subtasksAfter: subtasksAfter))
+                                       subtasksBefore: subtasksBefore, subtasksAfter: subtasksAfter,
+                                       removedSlots: removedSlots))
             return
         }
         var change = changes.remove(at: index)
         // Added, then trashed: nothing is left to review.
         if change.kind == .added, kind == .trashed { return }
         if change.kind != .added, Self.strength(kind) >= Self.strength(change.kind) { change.kind = kind }
+        if kind == .trashed { change.afterEdits = change.after ?? change.afterEdits }
         change.after = after
         change.title = title
         change.at = now
@@ -225,9 +232,10 @@ final class AgentChangeLog {
         change.subtasksBefore = subtasksBefore.merging(change.subtasksBefore ?? [:]) { _, first in first }
         // And the last the agent left it in.
         change.subtasksAfter = (change.subtasksAfter ?? [:]).merging(subtasksAfter) { _, latest in latest }
+        change.removedSlots = (change.removedSlots ?? []) + removedSlots
         // Changed and changed back (Today → Tue → Today): nothing to review.
         if change.kind != .added, change.kind != .trashed, let before = change.before, before == after,
-           change.completionRecordIDs?.isEmpty != false {
+           change.completionRecordIDs?.isEmpty != false, change.removedSlots?.isEmpty != false {
             return
         }
         changes.append(change)
@@ -255,8 +263,8 @@ final class AgentChangeLog {
     /// Undoes one change: an added task goes (erased if it's still as the
     /// agent made it, else to Trash), a moved or edited one gets back the
     /// fields the agent changed, a completed one reopens (a repeat goes
-    /// back to the occurrence it was on), a trashed one comes back. Returns
-    /// whether it could.
+    /// back to the occurrence it was on), a trashed one comes back as it was
+    /// before the agent's first change. Returns whether it could.
     @discardableResult
     func undo(_ id: UUID) -> Bool {
         guard let index = changes.firstIndex(where: { $0.id == id }) else { return false }
@@ -289,35 +297,51 @@ final class AgentChangeLog {
             if store.discardCapturedTask(id: task.id) != nil { return true }
             return store.trashBlocks([task])
         case .trashed:
-            guard let trashID = change.trashID ?? store.blockIncludingTrash(id: change.taskID)?.trashID else {
-                return store.block(id: change.taskID) != nil
+            if store.block(id: change.taskID) == nil {
+                guard let trashID = change.trashID ?? store.blockIncludingTrash(id: change.taskID)?.trashID,
+                      store.restoreTrash(ids: [trashID]) else { return false }
             }
-            return store.restoreTrash(ids: [trashID])
+            guard let edited = change.after ?? change.afterEdits else { return true }
+            return takeBack(change, from: edited)
         case .moved, .edited, .completed:
-            guard let task = store.block(id: change.taskID), let before = change.before else { return false }
-            let after = change.after ?? AgentTaskState(task)
-            // The agent's change goes as though it never happened: its
-            // fields back, its completion records and history taken away,
-            // and no history for the Undo itself. One save.
-            store.withoutLogging {
-                store.batch {
-                    restore(before, over: after, on: task)
-                    for (id, state) in change.subtasksBefore ?? [:] {
-                        guard let subtask = store.block(id: id) else { continue }
-                        restore(state, over: change.subtasksAfter?[id] ?? AgentTaskState(subtask), on: subtask)
-                    }
-                    let records = Set(change.completionRecordIDs ?? [])
-                    if !records.isEmpty {
-                        for record in store.completionRecords() where records.contains(record.id) { store.context.delete(record) }
-                    }
-                    let events = change.eventIDs ?? []
-                    if !events.isEmpty, let saved = try? store.context.fetch(FetchDescriptor<ActivityEvent>(
-                        predicate: #Predicate { events.contains($0.id) })) {
-                        for event in saved { store.context.delete(event) }
-                    }
+            return takeBack(change, from: change.after)
+        }
+    }
+
+    /// Takes the agent's edits back as though they never happened: the fields
+    /// it changed `from` how it left them, its completion records and history
+    /// gone, and no history for the Undo itself. One save.
+    private func takeBack(_ change: AgentChange, from after: AgentTaskState?) -> Bool {
+        guard let task = store.block(id: change.taskID), let before = change.before else { return false }
+        store.withoutLogging {
+            store.batch {
+                restore(before, over: after ?? AgentTaskState(task), on: task)
+                for (id, state) in change.subtasksBefore ?? [:] {
+                    guard let subtask = store.block(id: id) else { continue }
+                    restore(state, over: change.subtasksAfter?[id] ?? AgentTaskState(subtask), on: subtask)
                 }
+                let records = Set(change.completionRecordIDs ?? [])
+                if !records.isEmpty {
+                    for record in store.completionRecords() where records.contains(record.id) { store.context.delete(record) }
+                }
+                let events = change.eventIDs ?? []
+                if !events.isEmpty, let saved = try? store.context.fetch(FetchDescriptor<ActivityEvent>(
+                    predicate: #Predicate { events.contains($0.id) })) {
+                    for event in saved { store.context.delete(event) }
+                }
+                putBack(change.removedSlots ?? [])
             }
-            return store.persistenceError == nil
+        }
+        return store.persistenceError == nil
+    }
+
+    /// Puts removed calendar slots back for each task still on the occurrence
+    /// they were for, unless it has been given another slot since.
+    private func putBack(_ slots: [CompletionPlacementState]) {
+        for (id, removed) in Dictionary(grouping: slots, by: \.taskID) {
+            guard let task = store.block(id: id), !task.isCompleted,
+                  !store.placements(taskID: id).contains(where: { $0.occurrenceID == task.occurrenceID }) else { continue }
+            for slot in removed where slot.occurrenceID == task.occurrenceID { slot.insert(in: store) }
         }
     }
 
@@ -338,7 +362,11 @@ final class AgentChangeLog {
         put(\.isStarred) { task.isStarred = $0 }
         put(\.priorityRaw) { task.priorityRaw = $0 }
         put(\.recurrenceData) { task.recurrenceData = $0 }
-        put(\.labelIDs) { task.labelIDs = $0 }
+        // A label deleted since stays gone.
+        put(\.labelIDs) { ids in
+            let labels = Set(store.allLabels().map(\.id))
+            task.labelIDs = store.resolvedLabelIDs(ids).filter(labels.contains)
+        }
         put(\.selectedForDay) { task.selectedForDay = $0 }
         put(\.deferredUntil) { task.deferredUntil = $0 }
         put(\.estimateMinutes) { task.schedulingEstimateMinutes = $0 }

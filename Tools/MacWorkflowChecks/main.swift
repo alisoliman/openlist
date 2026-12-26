@@ -1333,6 +1333,7 @@ check(coordinator.start(task: memo, now: Date.now.addingTimeInterval(-1200)), "(
 workbench.openFocus(on: memo.id)
 NXFocus.Saved.write(nil, to: defaults)
 let meetingBeforeQuit = workbench.meeting
+meetingBeforeQuit.recorder.start(.fixture("The launch moves to June."), title: "Launch planning")
 meetingBeforeQuit.review(.recording(since: .now))
 NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
 spin(0.2)
@@ -1340,7 +1341,10 @@ spin(0.2)
 coordinator.pause(reason: "Openlist closed")
 let keptAtQuit = workbench.savedFocus
 check(keptAtQuit.map { $0.taskID == memo.id && abs($0.savedAt.timeIntervalSinceNow) < 2 } == true, "quitting keeps Focus")
-check(meetingBeforeQuit.phase == .idle, "and stops a recording")
+let quitMeeting = store.meetingsWaitingInInbox().first
+check(meetingBeforeQuit.phase == .idle && quitMeeting?.title == "Launch planning"
+          && quitMeeting.map { store.meetingTranscript(of: $0).map(\.text) } == ["The launch moves to June."],
+      "and stops a recording, keeping what it had heard")
 workbench.focus = nil
 workbench.restoreFocus(from: keptAtQuit)
 check(workbench.focus.map { $0.shrunk && !$0.isRunning && $0.pomodoro.round == 1
