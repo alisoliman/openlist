@@ -263,10 +263,8 @@ struct FilingScreen: View {
     /// where it got to.
     private func fileAll(_ queue: [Block]) {
         guard !filingAll, Self.canFileAll(queue, draft: draft, library: library) else { return }
-        let calendar = env.settings.calendar
-        let plans = queue.compactMap { task in
-            library.inboxSuggestion(for: task, now: env.now, calendar: calendar).map { (task.id, $0) }
-        }
+        let suggestions = library.inboxSuggestions(for: queue, now: env.now, calendar: env.settings.calendar)
+        let plans = queue.compactMap { task in suggestions[task.id].map { (task.id, $0) } }
         guard !plans.isEmpty else { return }
         filingAll = true
         exit = .file

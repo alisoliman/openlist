@@ -29,23 +29,27 @@ extension NextLibrary {
     /// (`suggestedDestination`), else the list captures are most often filed
     /// into; and the day it's planned for, else a date its title or note
     /// says. Nil only when there's no list to file into.
-    func inboxSuggestion(for task: Block, now: Date = .now, calendar: Calendar = .current) -> InboxSuggestion? {
-        guard let list = suggestedDestination(for: task) ?? mostUsedInboxDestination(excluding: task.listID) else { return nil }
+    func inboxSuggestion(for task: Block, now: Date = .now, calendar: Calendar = .current,
+                         reading filing: FilingIndex = FilingIndex()) -> InboxSuggestion? {
+        guard let list = suggestedDestination(for: task, reading: filing)
+                ?? mostUsedInboxDestination(excluding: task.listID, reading: filing) else { return nil }
         return InboxSuggestion(listID: list.id, listTitle: list.displayTitle,
                                when: Self.saidWhen(for: task, now: now, calendar: calendar))
+    }
+
+    /// Every capture's suggestion, with each list read once for all of them.
+    func inboxSuggestions(for captures: [Block], now: Date = .now, calendar: Calendar = .current,
+                          reading filing: FilingIndex = FilingIndex()) -> [UUID: InboxSuggestion] {
+        captures.reduce(into: [:]) { $0[$1.id] = inboxSuggestion(for: $1, now: now, calendar: calendar, reading: filing) }
     }
 
     /// The list the Inbox's captures end up in most: the one holding the
     /// most tasks that came from a capture (they keep their source), then
     /// the one with the most tasks, then the first in the sidebar.
-    func mostUsedInboxDestination(excluding listID: UUID? = nil) -> TaskList? {
+    func mostUsedInboxDestination(excluding listID: UUID? = nil, reading filing: FilingIndex = FilingIndex()) -> TaskList? {
         let candidates = destinations.filter { $0.id != listID }
         guard !candidates.isEmpty else { return nil }
-        var captured: [UUID: Int] = [:]
-        for task in tasks where task.sourceData != nil {
-            guard let id = task.listID, !inboxIDs.contains(id) else { continue }
-            captured[id, default: 0] += 1
-        }
+        let captured = filing.captures(in: self)
         // `max(by:)` keeps the first of equals, so ties go to the sidebar's order.
         return candidates.max { a, b in
             (captured[a.id] ?? 0, tasks(in: a.id).count) < (captured[b.id] ?? 0, tasks(in: b.id).count)
