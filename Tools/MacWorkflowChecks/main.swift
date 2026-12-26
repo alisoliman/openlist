@@ -1,4 +1,5 @@
 import AppKit
+import CoreData
 import Foundation
 import SwiftData
 import SwiftUI
@@ -839,6 +840,11 @@ relaunched.refresh()
 relaunched.refresh()
 relaunched.flush()
 check(recorded.domainDeletes == 3 && recorded.indexed.isEmpty, "turned off, the domain is emptied, once")
+let following = SpotlightIndex(store: store, settings: spotlightSettings, index: recorded)
+following.start()
+check(eventually(!following.isPending), "a launch brings the index up to date at once")
+store.prepareForSync()
+check(eventually(following.isPending), "and the refresh after an iCloud import has it do so again, with nothing saved here")
 
 // MARK: - Widgets leave waiting meetings out
 
@@ -1458,6 +1464,43 @@ check(mixedMenu == ["Mark 1 as Done", "Reopen 1", "Change Date…", "Flag", "Mov
 let pageEditor = OutlineEditor.forPage(document: DocumentContext(listID: home.id), sorting: .manual, env: paletteEnv)
 check(pageEditor.windowUndoManager() === paletteEnv.workbench.undoManager && paletteEnv.workbench.undoManager === paletteEnv.workbench.sharedUndo,
       "a list page's edits go onto the app's one Undo, not the key window's")
+
+// Opening a list must not save: each save reads the whole library again for
+// the reminders, calendar and widgets, and goes up to iCloud.
+let openLine = store.appendBlock(kind: .paragraph, text: "Bring the folder", to: DocumentContext(listID: home.id))
+paletteEnv.store.save()
+let afterSave = paletteEnv.store.onDidSave
+var savesOnOpening = 0
+paletteEnv.store.onDidSave = { savesOnOpening += 1 }
+paletteEnv.workbench.namingListID = home.id
+let listWindow = offscreenWindow()
+listWindow.contentView = NSHostingView(rootView: NextListScreen(list: home).environment(paletteEnv)
+    .environment(\.nextLibrary, paletteLibrary).modelContainer(container))
+check(eventually({
+    listWindow.contentView?.layoutSubtreeIfNeeded()
+    return paletteEnv.workbench.namingListID == nil
+}()), "a list just made opens ready to be named")
+spin(0.5)
+check(savesOnOpening == 0 && !store.hasUnsavedChanges, "and opening a list saves nothing")
+
+// iCloud writes past the app's context, and a page opened since the last save
+// can miss that. This writer announces nothing, so this page does miss it,
+// until the refresh that follows every import.
+let importer = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+importer.persistentStoreCoordinator = NSPersistentStoreCoordinator(managedObjectModel: NSManagedObjectModel.makeManagedObjectModel(for: schema)!)
+try importer.persistentStoreCoordinator!.addPersistentStore(type: .sqlite, at: configuration.url, options: [NSPersistentHistoryTrackingKey: true])
+let importedID = UUID()
+NSEntityDescription.insertNewObject(forEntityName: "Block", into: importer)
+    .setValuesForKeys(["id": importedID, "text": "Added on the iPhone", "kindRaw": "task", "listID": home.id])
+let heldLine = NSFetchRequest<NSManagedObject>(entityName: "Block")
+heldLine.predicate = NSPredicate(format: "id == %@", openLine.id as CVarArg)
+try importer.fetch(heldLine).first!.setValue("Bring the red folder", forKey: "text")
+try importer.save()
+paletteEnv.store.prepareForSync()
+check(eventually(paletteEnv.workbench.visibleIDs.contains(importedID)), "a list open since the last save shows a task iCloud brings in")
+check(openLine.text == "Bring the red folder", "and a line's new words, which an edit here would otherwise save over")
+listWindow.contentView = nil
+paletteEnv.store.onDidSave = afterSave
 
 // MARK: - A task's notification (MacNotify)
 

@@ -127,7 +127,6 @@ struct NextListScreen: View {
             }
         }
         .onAppear {
-            env.store.markOpened(list)
             // A list just made opens ready to be named.
             if workbench.namingListID == list.id || list.title.isEmpty, !list.isSystemInbox {
                 workbench.namingListID = nil
