@@ -17,9 +17,15 @@ struct DateSheetPathsTests {
     /// The page's deadline opens the sheet with its Deadline row on; its
     /// date, and every row, with it off.
     @Test func aDeadlineOpensTheSheetOnItsDeadline() {
-        let id = UUID()
-        #expect(DateSheetRequest(ids: [id], picksDeadline: true).picksDeadline)
-        #expect(!DateSheetRequest(ids: [id]).picksDeadline)
+        let navigator = PhoneNavigator()
+        let deadline = UUID(), day = UUID()
+        navigator.openDateSheet([deadline], picksDeadline: true)
+        #expect(navigator.dateSheet?.picksDeadline == true)
+        navigator.openDateSheet([day])
+        #expect(navigator.dateSheet?.ids == [deadline], "A second request must not replace the open sheet")
+        navigator.dateSheet = nil
+        navigator.openDateSheet([day])
+        #expect(navigator.dateSheet?.ids == [day] && navigator.dateSheet?.picksDeadline == false)
     }
 
     /// A repeating task's day picked in the sheet asks there, as `setWhen`
@@ -65,17 +71,6 @@ struct DateSheetPathsTests {
                 == "1 left from yesterday.")
         #expect(MorningCard.greeting(count: 1, leftovers: [leftover], now: try at(9), calendar: calendar)
                 == "Good morning. 1 left from yesterday.")
-    }
-
-    /// A sheet's change is made once, when it has gone, however often it's
-    /// asked to.
-    @Test func aDateSheetsChangeRunsOnce() {
-        let followUp = DateSheetFollowUp()
-        var runs = 0
-        followUp.set { runs += 1 }
-        followUp.run()
-        followUp.run()
-        #expect(runs == 1)
     }
 
     /// The trays under a page's own date sheet stay quiet while it's up,

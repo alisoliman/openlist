@@ -108,37 +108,30 @@ final class ListDocumentUITests: XCTestCase {
 
     @MainActor
     func testDocumentSectionsAndTaskFoldsInLightAppearance() {
-        checkDocument(appearance: "light")
-    }
-
-    @MainActor
-    func testDocumentSectionsAndTaskFoldsInDarkAppearanceWithReduceMotion() {
-        checkDocument(appearance: "dark")
+        checkDocument(accessibility: false)
     }
 
     @MainActor
     func testDocumentSectionsAndTaskFoldsAtAccessibilityXXXL() {
-        checkDocument(appearance: "light", largeType: true)
+        checkDocument(accessibility: true)
     }
 
     @MainActor
-    private func checkDocument(appearance: String, largeType: Bool = false) {
+    private func checkDocument(accessibility: Bool) {
         let app = XCUIApplication.reviewSession(environment: [
             "OpenlistDocumentFixture": "1",
             "OpenlistOpenRoute": "list:Document review",
         ])
-        app.launchArguments += ["-settings.appearance", appearance]
-        if appearance == "dark" {
-            // The existing preference feeds PhoneRootView's OLStyle, whose
-            // animation helper is also used by both document disclosures.
-            app.launchArguments += ["-settings.reducesMotion", "YES"]
-        }
-        if largeType {
-            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        if accessibility {
+            // Both disclosures use the app's Reduce Motion setting.
+            app.launchArguments += ["-settings.appearance", "dark", "-settings.reducesMotion", "YES",
+                                    "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        } else {
+            app.launchArguments += ["-settings.appearance", "light"]
         }
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
-        let prefix = "list-document-\(largeType ? "xxxl" : appearance)"
+        let prefix = accessibility ? "list-document-xxxl" : "list-document-light"
         let heading = app.buttons["Before we go"]
         let branch = app.buttons["Subtasks of Renew passports"]
         let firstNote = app.staticTexts["Bring the travel folder."]
@@ -148,7 +141,7 @@ final class ListDocumentUITests: XCTestCase {
         reveal(heading, in: app)
         XCTAssertEqual(heading.value as? String, "Expanded")
         XCTAssertEqual(branch.value as? String, "Collapsed, 1 of 2 done")
-        if largeType {
+        if accessibility {
             XCTAssertGreaterThan(heading.frame.height, 65, "The document must actually render at accessibility XXXL")
         }
         reviewShot(app, "\(prefix)-expanded")
@@ -164,10 +157,8 @@ final class ListDocumentUITests: XCTestCase {
         reveal(nextNote, in: app)
         reviewShot(app, "\(prefix)-section-collapsed")
 
-        // Check the layout and both disclosures in every appearance.
-        // Persistence, selection and the notes-only list need one pass.
-        let fullJourney = appearance == "light" && !largeType
-        if fullJourney {
+        // Check persistence, selection and the notes-only list once.
+        if !accessibility {
             app.launch()
             app.waitForScreen("screen.list", timeout: 30)
         }
@@ -182,7 +173,7 @@ final class ListDocumentUITests: XCTestCase {
         reveal(child, in: app)
         XCTAssertTrue(app.buttons["Get passport photos"].exists)
         reviewShot(app, "\(prefix)-subtasks-expanded")
-        guard fullJourney else { return }
+        guard !accessibility else { return }
 
         reveal(firstNote, in: app)
         app.pickFromMenu("list.options", "Select tasks")

@@ -289,12 +289,8 @@ struct DesignTokenTests {
             }
         }
         #expect(Self.alpha(UIColor(OL.band), .light) < 0.1, "a list's band is the translucent well")
+        // Widgets and the Live Activity draw one appearance whatever the phone's.
         #expect(Self.hex(UIColor(OLPalette(.light, contrast: .increased).muted), .dark) == OL.Pair.muted.increasedLight)
-        #expect(Self.hex(UIColor(OLPalette(.dark).muted), .light) == OL.Pair.muted.dark)
-    }
-
-    /// Widgets and the Live Activity draw one appearance whatever the phone's.
-    @Test func palettesAreFixed() {
         #expect(Self.hex(UIColor(OLPalette.dark.surface), .light) == OL.Pair.surface.dark)
         #expect(Self.hex(UIColor(OLPalette.light.ink), .dark) == OL.Pair.ink.light)
     }

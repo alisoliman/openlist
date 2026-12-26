@@ -29,7 +29,6 @@ final class TodayScheduleUITests: XCTestCase {
         XCTAssertTrue(app.element(beginningWith: "14:00, Design sync").exists)
         XCTAssertEqual(app.buttons["today.toFile"].label, "6 tasks to file")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Now · '")).firstMatch.exists)
-        XCTAssertTrue(app.element(beginningWith: "Now · 50 min left").exists || app.element(beginningWith: "Now · ").exists)
         let play = app.buttons["today.upNext.play"]
         XCTAssertEqual(play.label, "Back to focus")
         snap(app, "today-running-work")

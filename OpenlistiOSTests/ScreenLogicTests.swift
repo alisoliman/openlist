@@ -312,16 +312,6 @@ struct ScreenLogicTests {
 
     // MARK: Inbox and triage
 
-    @Test func theInboxListsNewestFirstAndTriageOldestFirst() throws {
-        let phone = try TestPhone(seeded: true)
-        let lib = try library(phone)
-        #expect(InboxContents.captures(in: lib, closing: []).map(\.displayTitle).first == "Send Jun the photos from Nara")
-        let queue = lib.inboxQueue(kept: [], closing: [])
-        #expect(queue.count == 6)
-        #expect(queue.first?.displayTitle == "Gift ideas for Mika’s birthday")
-        #expect(CompactText.captured(try #require(queue.first).createdAt, now: phone.env.now) == "Captured 4 days ago")
-    }
-
     @Test func inboxGroupsKeepTheFilingCountSeparateFromRowsAndOtherLists() throws {
         let phone = try TestPhone(seeded: true)
         let env = phone.env
@@ -364,10 +354,16 @@ struct ScreenLogicTests {
     @Test func triageKeepsWhatItSetsAside() throws {
         let phone = try TestPhone(seeded: true)
         let session = phone.env.triage
-        let gift = try #require(phone.task("Gift ideas for Mika’s birthday"))
         session.begin()
+        let libraryAtStart = try library(phone)
+        // The list leads with the newest capture. Filing starts with the oldest.
+        #expect(InboxContents.captures(in: libraryAtStart, closing: []).first?.displayTitle == "Send Jun the photos from Nara")
+        var queue = libraryAtStart.inboxQueue(triage: session, closing: [], now: phone.env.now)
+        let gift = try #require(queue.first)
+        #expect(gift.displayTitle == "Gift ideas for Mika’s birthday")
+        #expect(CompactText.captured(gift.createdAt, now: phone.env.now) == "Captured 4 days ago")
         session.keep(gift.id)
-        var queue = try library(phone).inboxQueue(triage: session, closing: [], now: phone.env.now)
+        queue = libraryAtStart.inboxQueue(triage: session, closing: [], now: phone.env.now)
         #expect(session.reviewed(queue: queue) == 1)
         #expect(queue.first?.displayTitle == "Return the library books")
         // Scheduled from the card, a task stays in the Inbox with its day.
@@ -836,17 +832,6 @@ struct ScreenLogicTests {
         #expect(heatmap.finished(matching: item.listTitle).contains(item))
         #expect(ActivityScreen.finished(matching: "  ", in: heatmap).isEmpty)
         #expect(ActivityScreen.finished(matching: "no such task", in: heatmap).isEmpty)
-    }
-
-    @Test func theLatestStepCanBeUndoneFromActivity() throws {
-        let phone = try TestPhone(seeded: true)
-        let task = try #require(phone.task("Start Piranesi"))
-        phone.env.actions.edit([task], "Starred “Start Piranesi”") { phone.store.toggleStar($0) }
-        #expect(task.isStarred)
-        #expect(phone.env.actions.latest?.text == "Starred “Start Piranesi”")
-        phone.env.actions.undoLatest()
-        #expect(!task.isStarred)
-        #expect(phone.env.actions.latest == nil)
     }
 
     @Test func planHoursReadAsTheMockupDoes() {

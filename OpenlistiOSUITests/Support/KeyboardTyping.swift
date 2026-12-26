@@ -27,11 +27,6 @@ extension XCUIApplication {
         poll(timeout) { keyboardIsOnScreen }
     }
 
-    /// Waits until no keyboard is on the screen, for a field that lets it go.
-    func waitForKeyboardToGo(timeout: TimeInterval = 10) -> Bool {
-        poll(timeout) { !keyboardIsOnScreen }
-    }
-
     /// Types `text` into `field`, which keeps its focus, then waits for the
     /// on-screen keyboard to be back if the typing put it away, so the next
     /// tap finds what rides on it where it stays. A keyboard that never shows

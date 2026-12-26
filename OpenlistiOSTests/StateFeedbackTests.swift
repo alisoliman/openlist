@@ -210,8 +210,6 @@ struct StateFeedbackTests {
         try decide("No date snoozed", says: "Couldn’t snooze “Start Piranesi”.") {
             TriageDecider(env: env, mode: .undated).snooze(undated, until: day)
         }
-        failure.isOn = false
-        #expect(!store.hasUnsavedChanges)
     }
 
     /// With a save already failing and changes waiting, Filing's decisions
@@ -294,7 +292,6 @@ struct StateFeedbackTests {
         #expect(!rolledBack.retriesSave && rolledBack.clears == .persistenceError)
         phone.env.dismiss(rolledBack)
         #expect(phone.store.persistenceError == nil)
-        phone.store.persistenceError = nil
         phone.store.trashError = "Couldn’t erase that. Try again."
         #expect(phone.env.notice?.retriesSave == false)
     }

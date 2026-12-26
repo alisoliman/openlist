@@ -132,11 +132,13 @@ struct PhoneActionsTests {
     @Test func fieldEditsUndoOnlyTheirFields() throws {
         let phone = try TestPhone(seeded: true)
         let task = try #require(phone.task("Start Piranesi"))
-        phone.env.actions.edit([task], "Starred “Start Piranesi”") { $0.isStarred = true }
+        phone.env.actions.edit([task], "Starred “Start Piranesi”") { phone.store.toggleStar($0) }
         #expect(task.isStarred)
+        #expect(phone.env.actions.latest?.text == "Starred “Start Piranesi”")
         phone.store.setPriority(.high, for: task)
         phone.env.tray.performAction()
         #expect(!task.isStarred)
+        #expect(phone.env.actions.latest == nil)
         #expect(task.priority == .high)
     }
 

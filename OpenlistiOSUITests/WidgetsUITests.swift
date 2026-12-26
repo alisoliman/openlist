@@ -455,7 +455,6 @@ final class WidgetsUITests: XCTestCase {
 
     private func normalizeText(_ text: String) -> String {
         text.lowercased()
-            .replacingOccurrences(of: "\\s*/\\s*", with: "/", options: .regularExpression)
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
     }

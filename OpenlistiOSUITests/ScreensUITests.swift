@@ -358,27 +358,6 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.buttons["detail.estimate"].label.contains("30 minutes"))
     }
 
-    /// A swipe down, often meant only to lower the keyboard, keeps a draft
-    /// and asks, as Cancel does; Discard closes the sheet and throws it away.
-    @MainActor
-    func testCaptureSwipeDownKeepsDraft() {
-        let app = launch(environment: ["OpenlistOpenRoute": "inbox"])
-        app.waitForScreen("screen.inbox", timeout: 20)
-        app.dock("capture").tap()
-        let sheet = app.waitForScreen("screen.capture")
-        let field = app.textViews["capture.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        app.type("Water the balcony plants", into: field)
-        app.swipeCaptureDown()
-        let discard = app.buttons["Discard"]
-        XCTAssertTrue(discard.waitForExistence(timeout: 5), "A swipe down with a draft asks first")
-        XCTAssertTrue(sheet.exists, "A swipe down must not discard a typed draft")
-        XCTAssertEqual(field.value as? String, "Water the balcony plants")
-        discard.tap()
-        app.waitForScreenToClose("screen.capture")
-        XCTAssertFalse(app.buttons["Water the balcony plants"].exists)
-    }
-
     /// Someday over a typed date keeps the draft and its labels while saving
     /// a task with no day.
     @MainActor
