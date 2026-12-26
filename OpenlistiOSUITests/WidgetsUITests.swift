@@ -179,6 +179,9 @@ final class WidgetsUITests: XCTestCase {
             GalleryKind(name: "Agenda", words: "Today’s schedule, untimed tasks and a shortcut to this week.",
                         drawn: ["No time yet"]),
         ]
+        // On an unsigned build a configured kind stays empty, as the checks
+        // below say: its pages get one look each, and the walk ends without it.
+        let drawable = kinds.filter { !($0.configured && unsignedWidgets) }.map(\.name)
         var seen: Set<String> = []
         var drawn: Set<String> = []
         // A page is what it reads: a swipe that changes nothing has reached
@@ -193,13 +196,14 @@ final class WidgetsUITests: XCTestCase {
             }
             for kind in shown {
                 seen.insert(kind.name)
-                guard !drawn.contains(kind.name), try renderedText(matchesAnyOf: kind.drawn, timeout: 4) else { continue }
+                guard !drawn.contains(kind.name),
+                      try renderedText(matchesAnyOf: kind.drawn, timeout: drawable.contains(kind.name) ? 4 : 0) else { continue }
                 let other = try kind.unlike.isEmpty ? false : renderedText(matchesAnyOf: kind.unlike, timeout: 0)
                 if !other { drawn.insert(kind.name) }
             }
             snap("gallery-openlist-\(page)")
             let read = try recognizedText()
-            if seen.count == kinds.count && drawn.count == kinds.count || read == lastPage { break }
+            if seen.count == kinds.count && drawn.isSuperset(of: drawable) || read == lastPage { break }
             lastPage = read
             springboard.swipeLeft()
             sleep(3)
