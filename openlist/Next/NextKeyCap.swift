@@ -40,7 +40,7 @@ struct NXCap: View {
 /// Each reminder retires on this Mac after its action succeeds.
 @MainActor @Observable
 final class NXKeyHints {
-    enum Action: String { case row, capture, paste, complete, date, trash }
+    enum Action: String { case row, capture, complete, date, trash }
     enum Window: Equatable { case main, task(UUID) }
 
     private static let key = "hints.used"
@@ -65,7 +65,7 @@ final class NXKeyHints {
 
     /// The page line's reminders; ⌃Space only while it captures from any app.
     func pageActions(capturesAnywhere: Bool) -> [Action] {
-        [.row, .capture, .paste].filter { shows($0) && ($0 != .capture || capturesAnywhere) }
+        [.row, .capture].filter { shows($0) && ($0 != .capture || capturesAnywhere) }
     }
 
     func showsPage(capturesAnywhere: Bool) -> Bool { !pageActions(capturesAnywhere: capturesAnywhere).isEmpty }
