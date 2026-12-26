@@ -49,8 +49,9 @@ python3 Tools/prepare-ios-release.py 1.8 14            # version and an unused b
 python3 Tools/prepare-ios-release.py 1.8 14 --check    # again before uploading
 ```
 
-- If it's interrupted, run the same command. It keeps its work in
-  `~/Library/Application Support/OpenlistRelease`.
+- If it's interrupted, run the same command. It keeps the archive, the export and the logs
+  in `~/Library/Application Support/OpenlistRelease`. It deletes Xcode's `DerivedData`
+  there once the archive is stored, because nothing after that needs it.
 - To start before a merge, add `--candidate <commit>`. After the merge, `--check`
   accepts the build only if the files are identical.
 - If export fails with a cloud signing permission error, sign in to Xcode with an
