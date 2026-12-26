@@ -129,9 +129,6 @@ struct PadWorkspaceTests {
             #expect(gate.keys.isEmpty, "\(gate) takes no key")
         }
         #expect(PadKeyGate(isAvailable: true).keys == [Key.down, .up, .newTask], "New task works even without a row")
-        #expect(PadKeyGate(isAvailable: true, hasUndatedCard: true).keys == [Key.newTask, .trash])
-        #expect(PadKeyGate(isAvailable: true, isPresenting: true, hasUndatedCard: true).keys.isEmpty)
-        #expect(PadKeyGate(isAvailable: true, isTyping: true, hasUndatedCard: true).keys.isEmpty)
         #expect(PadKeyGate(isAvailable: true, hasRow: true, canChangeDate: true).keys.contains(.changeDate))
         #expect(Key.allCases.filter(PadKeyGate.wantsPriority) == [.down, .up])
     }

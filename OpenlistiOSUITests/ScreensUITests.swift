@@ -521,7 +521,7 @@ final class ScreensUITests: XCTestCase {
         snap(app, "triage-trashed")
         app.buttons["triage.snooze"].tap()
         expect(title, label: "Share the OKR draft with leads")
-        trash.tap()
+        app.typeKey("d", modifierFlags: [.command, .shift])
         XCTAssertTrue(app.staticTexts["Review complete"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["You went through 3 tasks."].exists)
         XCTAssertFalse(trash.exists)

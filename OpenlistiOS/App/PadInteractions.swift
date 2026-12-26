@@ -311,9 +311,6 @@ struct PadRowEntry: Hashable {
 final class PadKeys {
     /// The row the keys are on.
     var taskID: UUID?
-    /// No date supplies the action for its current card while it's on screen.
-    /// The card owns its transition, review progress and Undo.
-    var trashUndatedCard: (() -> Void)?
     /// Bumped to bring `taskID`'s row into view (`OLScreen`), by `revealID`.
     private(set) var reveals = 0
     private(set) var revealID: AnyHashable?
@@ -424,7 +421,6 @@ struct PadTaskKeys {
     let isAvailable: Bool
     /// The keys are on a row.
     let hasRow: Bool
-    let hasUndatedCard: Bool
     let move: (Int) -> Void
     let newTask: () -> Void
     let complete: () -> Void
@@ -455,7 +451,6 @@ struct PadKeyGate: Equatable {
     var isVoiceOverRunning = false
     var isTyping = false
     var hasRow = false
-    var hasUndatedCard = false
     var canChangeDate = false
 
     /// Nothing else could want the window's keys.
@@ -465,7 +460,6 @@ struct PadKeyGate: Equatable {
 
     var keys: [Key] {
         guard isInCharge else { return [] }
-        if hasUndatedCard { return [.newTask, .trash] }
         var keys: [Key] = [.down, .up, .newTask]
         guard hasRow else { return keys }
         keys += [.complete, .flag, .open, .trash, .clear]
@@ -485,12 +479,12 @@ struct PadKeyGate: Equatable {
     /// The gate as `window` stands now.
     @MainActor
     static func live(in window: UIWindow?, isAvailable: Bool, catcher: UIResponder? = nil, hasRow: Bool = false,
-                     hasUndatedCard: Bool = false, canChangeDate: Bool = false) -> PadKeyGate {
+                     canChangeDate: Bool = false) -> PadKeyGate {
         PadKeyGate(isAvailable: isAvailable, isPresenting: PadWindowState.isPresenting(in: window),
                    isMenuOpen: PadWindowState.isMenuOpen(in: window), isFocusing: PadWindowState.isFocusing(in: window),
                    isVoiceOverRunning: UIAccessibility.isVoiceOverRunning,
                    isTyping: PadWindowState.isTyping(in: window, except: catcher),
-                   hasRow: hasRow, hasUndatedCard: hasUndatedCard, canChangeDate: canChangeDate)
+                   hasRow: hasRow, canChangeDate: canChangeDate)
     }
 }
 
@@ -568,11 +562,9 @@ struct PadKeysHost: ViewModifier {
         let available = PadKeyGate.isAvailable(sheetUp: navigator.sheet != nil, coverUp: navigator.cover != nil,
                                                selecting: env.selection.isActive)
             && !keys.isEditingText && !navigator.windowIsCovered && !navigator.layerIsUp
-        let reviewing = navigator.visibleRoute == .triage(.undated)
         let commands = PadTaskKeys(
             isAvailable: available,
-            hasRow: !reviewing && keys.focusedRow != nil,
-            hasUndatedCard: reviewing && keys.trashUndatedCard != nil,
+            hasRow: keys.focusedRow != nil,
             move: { if free { keys.move($0) } },
             newTask: { if free { navigator.open(.capture(navigator.captureRequest)) } },
             complete: { complete() },
@@ -620,14 +612,9 @@ struct PadKeysHost: ViewModifier {
         env.actions.toggle(task)
     }
 
-    /// A No date card takes ⌘⌫. Elsewhere, ⌫ acts on the focused row.
+    /// ⌫: the row to Trash, with Undo; the keys go on to the row in its place.
     private func trash() {
-        guard free else { return }
-        if env.navigator.visibleRoute == .triage(.undated) {
-            keys.trashUndatedCard?()
-            return
-        }
-        guard let task else { return }
+        guard free, let task else { return }
         if env.actions.trash([task]) { env.haptics.play(.warning) }
     }
 }
@@ -763,7 +750,6 @@ final class PadKeyCatcherView: UIView {
     /// The gate as the window stands now.
     var gate: PadKeyGate {
         PadKeyGate.live(in: window, isAvailable: isActive, catcher: self, hasRow: commands?.hasRow == true,
-                        hasUndatedCard: commands?.hasUndatedCard == true,
                         canChangeDate: commands?.changeDate != nil)
     }
 
@@ -789,15 +775,11 @@ final class PadKeyCatcherView: UIView {
             case .open: [command(key, "\r", [], "Open", #selector(openRow))]
             case .changeDate: [command(key, "d", [], "Change date…", #selector(changeDate))]
             case .trash:
-                // Only a deliberately focused row takes plain Delete. A
-                // review card is always visible, so require Command there.
+                // Keep ⌘⌫ as an alias. Keyboards send either backspace or delete.
                 [UIKeyCommand.inputDelete, "\u{8}", "\u{7F}"].flatMap { input in
-                    let modified = command(key, input, .command, "Move to Trash", #selector(trash))
-                    if commands?.hasUndatedCard == true {
-                        return [input == UIKeyCommand.inputDelete ? modified : hidden(modified)]
-                    }
                     let plain = command(key, input, [], "Move to Trash", #selector(trash))
-                    return [input == UIKeyCommand.inputDelete ? plain : hidden(plain), hidden(modified)]
+                    return [input == UIKeyCommand.inputDelete ? plain : hidden(plain),
+                            hidden(command(key, input, .command, "Move to Trash", #selector(trash)))]
                 }
             case .clear: [command(key, UIKeyCommand.inputEscape, [], "Deselect", #selector(clear))]
             }

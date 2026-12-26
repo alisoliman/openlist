@@ -604,7 +604,7 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.inbox")
     }
 
-    func testCommandDeleteMovesOnlyTheCurrentUndatedCardToTrash() throws {
+    func testTrashShortcutMovesOnlyTheCurrentUndatedCard() throws {
         try requireIPad()
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "triage:undated"])
         app.launch()
@@ -616,18 +616,25 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertEqual(title.label, "Finish The Overstory")
         app.buttons["triage.day"].tap()
         XCTAssertTrue(app.buttons["dateSheet.tomorrow"].waitForExistence(timeout: 5))
-        app.typeKey(.delete, modifierFlags: .command)
+        app.typeKey("d", modifierFlags: [.command, .shift])
         app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(app.screen("dateSheet").waitForNonExistence(timeout: 5))
         XCTAssertEqual(title.label, "Finish The Overstory", "The picker owns the keyboard")
         XCTAssertTrue(app.buttons["triage.next"].wait(for: \.isEnabled, toEqual: true, timeout: 5))
-        app.typeKey(.delete, modifierFlags: .command)
+        app.typeKey("d", modifierFlags: [.command, .shift])
         XCTAssertTrue(app.screen("tray").staticTexts["Moved “Finish The Overstory” to Trash"].waitForExistence(timeout: 5))
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Start Piranesi", timeout: 5))
         XCTAssertEqual(app.descendants(matching: .any)["triage.position"].label, "2 of 3")
         app.buttons["tray.action"].tap()
         XCTAssertTrue(title.wait(for: \.label, toEqual: "Finish The Overstory", timeout: 5))
         XCTAssertFalse(app.buttons["triage.next"].isEnabled, "Trash never applied the draft day")
+        // After Undo and a tap, the menu must follow the new card.
+        app.buttons["triage.trash"].tap()
+        XCTAssertTrue(title.wait(for: \.label, toEqual: "Start Piranesi", timeout: 5))
+        app.typeKey("d", modifierFlags: [.command, .shift])
+        XCTAssertTrue(app.screen("tray").staticTexts["Moved “Start Piranesi” to Trash"].waitForExistence(timeout: 5))
+        XCTAssertTrue(title.wait(for: \.label, toEqual: "Share the OKR draft with leads", timeout: 5))
+        XCTAssertEqual(app.descendants(matching: .any)["triage.position"].label, "3 of 3")
     }
 
     /// ⋯ → Select tasks puts the page in selection: the + gives its place
