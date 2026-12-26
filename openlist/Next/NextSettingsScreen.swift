@@ -280,7 +280,8 @@ private struct NXSettingsGroups: View {
                 NXLabelSettings(title: groupTitle(.labels))
             }
             if tabs.contains(.agents) {
-                NXAgentSettings(title: groupTitle(.agents))
+                NXHandoffSettings()
+                NXAgentSettings(title: "AI clients")
             }
             if tabs.contains(.data) {
                 NXSettingsGroup(title: groupTitle(.data)) {

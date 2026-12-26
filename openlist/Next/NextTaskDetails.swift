@@ -247,10 +247,14 @@ struct NXTaskDetails: View {
                             TaskReminderStatus(block: task, attentionOnly: true)
                         }
                         .padding(.top, -6)
+                        // An empty note asks for nothing while an agent has the task.
+                        if !(task.note.isEmpty && env.handoffs.item(of: task) != nil) {
                         noteBox
                             .id(ContentReveal.Anchor.taskNote(task.id))
                             // Its `/` menu draws over what's under it.
                             .zIndex(1)
+                        }
+                        NXHandoffDetails(task: task)
                         NXDetailsSteps(task: task, place: place, revealedStep: $revealedStep)
                         NXDetailsFiles(task: task)
                         Spacer(minLength: 0)
@@ -277,7 +281,14 @@ struct NXTaskDetails: View {
                                    anchor: reveal.field == .note ? .center : .top)
                 }
             }
-            footer
+            if let handoff = env.handoffs.item(of: task) {
+                NXHandoffFooter(task: task, handoff: handoff)
+                    .disabled(workbench.closing[task.id] != nil)
+                    .opacity(workbench.closing[task.id] != nil ? 0.4 : 1)
+                    .animation(NXMotion.fade, value: workbench.closing[task.id] != nil)
+            } else {
+                footer
+            }
         }
         .background(NXTaskDetailsMark(role: .panel, clicks: clicks))
         // Files dropped anywhere on the details are kept with the task.
@@ -449,7 +460,10 @@ struct NXTaskDetails: View {
         let done = task.isCompleted || closing != nil
         let line = NXTaskTextView.metrics(.title).line
         return HStack(alignment: .top, spacing: 14) {
-            NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 24) {
+            NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 24,
+                       agent: env.handoffs.item(of: task)) {
+                // While an agent's on it, a click on its arc does nothing by accident.
+                if env.handoffs.item(of: task).map({ !$0.isYours }) == true { return }
                 workbench.toggle(task.id)
             }
             .help(done ? "Reopen  ⌘↵" : "Complete  ⌘↵")
@@ -495,7 +509,8 @@ struct NXTaskDetails: View {
             (.date, "D date", "D changes the date"),
             (.trash, "⌫ delete", "Delete moves to Trash"),
         ]
-        let shown = hints.filter { workbench.hints.shows($0.0, in: scope) }
+        // Beside Hand to there's room for one.
+        let shown = Array(hints.filter { workbench.hints.shows($0.0, in: scope) }.prefix(env.handoffs.offers(task) ? 1 : 3))
         let words = shown.map { $0.1 }.joined(separator: " · ")
         return HStack(spacing: 8) {
             Text(words)
@@ -518,6 +533,7 @@ struct NXTaskDetails: View {
             .buttonStyle(NXIconButtonStyle(size: 36, radius: 12))
             .help("Move to Trash  ⌫")
             .accessibilityLabel("Move to Trash")
+            NXHandButton(task: task)
             Button { startFocus() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "play.fill").font(.system(size: NXGlyph.sparkle))

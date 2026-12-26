@@ -167,7 +167,8 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     /// What's done of what Today holds, as the sidebar's ring counts it.
     func refreshProgress(animated: Bool) {
         guard let env, item != nil || dockIcon != nil else { return }
-        let progress = NXTodayProgress.of(TodayTasks(tasks: env.store.tasksInOutlineOrder(), now: .now))
+        let tasks = env.store.tasksInOutlineOrder(), today = TodayTasks(tasks: tasks, now: .now)
+        let progress = env.handoffs.own(NXTodayProgress.of(today), day: (today.main + today.tonight).map(\.id), all: tasks)
         let fraction = progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
         if let dockIcon, dockIcon.fraction != fraction {
             dockIcon.fraction = fraction
@@ -628,6 +629,9 @@ struct NXMenuBarPanel: View {
                 }
             }
             .animation(NXMotion.state(style), value: shown.map(\.id))
+            if !NXAgentsCorner.ids(env, inPanel: true).isEmpty {
+                NXAgentsCorner(open: actions.openTask).padding(.horizontal, -2).padding(.top, 10)
+            }
             NXMenuBarNewTask(draft: draft) { draft.add(to: env.workbench) }
                 .padding(EdgeInsets(top: 8, leading: 4, bottom: 0, trailing: 4))
         }
@@ -665,9 +669,14 @@ struct NXMenuBarContent {
                      workbench: Workbench, now: Date) -> NXMenuBarContent {
         let library = NextLibrary(lists: lists, sections: sections, labels: [], tasks: tasks)
         let today = TodayTasks(tasks: library.tasksInOutlineOrder(blocks: tasks), now: now)
-        let progress = NXTodayProgress.of(today)
+        let day = NXTodayProgress.of(today)
+        let progress = workbench.handoffs?.own(day, day: (today.main + today.tonight).map(\.id), all: library.tasks) ?? day
         let upNext = NXUpNext.make(schedule: schedule, tasks: library.tasks, workbench: workbench, now: now)
-        let rows = (today.main + today.tonight).filter { $0.id != upNext?.taskID }
+        // What's back first, and what agents have apart, under Agents.
+        let handoffs = workbench.handoffs
+        let back = handoffs?.back(among: library.tasks).filter { $0.id != upNext?.taskID } ?? []
+        let backIDs = Set(back.map(\.id))
+        let rows = back + (today.main + today.tonight).filter { $0.id != upNext?.taskID && handoffs?.isAway($0.id) != true && !backIDs.contains($0.id) }
         return NXMenuBarContent(fraction: progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total),
                                 upNext: upNext, rows: Array(rows.prefix(NXMenuBarPanel.rowLimit)),
                                 more: max(0, rows.count - NXMenuBarPanel.rowLimit))
@@ -815,22 +824,27 @@ private struct NXMenuBarRow: View {
     private var row: some View {
         let workbench = env.workbench
         let closing = workbench.closing[task.id]
-        return HStack(spacing: 10) {
+        let lines: CGFloat = env.handoffs.item(of: task)?.isYours == true ? 1 : 0
+        return HStack(alignment: lines > 0 ? .top : .center, spacing: 10) {
             // The window's own completion: the dwell, in which a second
             // click takes it back, then Undo. Made outside the window, it
             // leaves the window's selection as it was.
             NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing,
-                       title: task.displayTitle, size: 16) {
+                       title: task.displayTitle, size: 16, agent: env.handoffs.item(of: task)) {
                 if closing != nil { workbench.cancelClosing([task.id]) }
                 else { workbench.complete([task.id], clearsSelection: false) }
             }
+            .padding(.top, lines * 7)
             Button { actions.openTask(task.id) } label: {
                 HStack(spacing: 10) {
-                    Text(task.displayTitle)
-                        .font(.system(size: NXType.subhead))
-                        .foregroundStyle(closing != nil ? NX.textTertiary : NX.ink)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(task.displayTitle)
+                            .font(.system(size: NXType.subhead))
+                            .foregroundStyle(closing != nil ? NX.textTertiary : NX.ink)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if let handoff = env.handoffs.item(of: task) { NXHandoffSaid(handoff: handoff) }
+                    }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if task.includesTime, let due = task.dueDate {
                         Text(NXFormat.clock(due))
@@ -839,7 +853,7 @@ private struct NXMenuBarRow: View {
                             .foregroundStyle(NX.textSecondary)
                     }
                 }
-                .frame(height: 34)
+                .frame(height: env.handoffs.item(of: task)?.isYours == true ? 46 : 34)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -957,8 +971,12 @@ final class NXMenuBarDraft: NXCaptureDraft {
     @ObservationIgnored let store: Store
     @ObservationIgnored let settings: AppSettings
     var captureText = "" {
-        didSet { if captureText != oldValue { failure = nil } }
+        didSet {
+            if captureText != oldValue { failure = nil }
+            keepPastedAgents(from: oldValue)
+        }
     }
+    var captureReadsAgents: Bool { settings.handsOffTasks }
     var captureListID: UUID?
     let captureLabelID: UUID? = nil
     var spokenTasks: [SpokenTask] = []
@@ -977,6 +995,7 @@ final class NXMenuBarDraft: NXCaptureDraft {
     /// Return: adds what's typed, which the window takes in as its own
     /// captures, with Undo; the field empties for the next.
     func add(to workbench: Workbench) {
+        let agent = captureParse().first(.agent).flatMap { HandoffAgent(token: $0.raw) }
         switch addCapture() {
         case .untitled:
             return
@@ -985,6 +1004,7 @@ final class NXMenuBarDraft: NXCaptureDraft {
         case let .saved(block, opened):
             workbench.didQuickAdd(block, opened: opened)
             workbench.onScheduleReminders?([block.id])
+            if let agent { workbench.handoffs?.handOffFromOutside(block.id, to: agent) }
             clearCaptureText()
             // A typed date can send it past today.
             let isToday = block.dueDate.map { NXFormat.dayOffset($0, now: .now) == 0 } ?? false

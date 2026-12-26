@@ -1,0 +1,409 @@
+//
+//  HandoffCenter+T3.swift
+//  openlist
+//
+//  Agents Openlist starts itself, through T3 Code: starting one, following
+//  what it does, writing to it and stopping it.
+//
+
+import Foundation
+import SwiftUI
+
+enum T3State: Equatable {
+    case off, connecting, on
+    case failed(String)
+}
+
+/// An agent T3 Code has set up, and the models it offers, the first its choice.
+nonisolated struct T3Provider: Equatable, Sendable {
+    var id: String
+    var kind: String
+    var models: [Model]
+
+    struct Model: Equatable, Sendable {
+        var id: String
+        /// Options with a "low" setting, for a quick look at a task.
+        var efforts: [String]
+    }
+
+    var agent: HandoffAgent? {
+        switch kind {
+        case "claudeAgent": .claude
+        case "codex": .codex
+        default: nil
+        }
+    }
+}
+
+extension HandoffCenter {
+    // MARK: Connecting
+
+    /// Opens T3 Code's page, where the person approves Openlist.
+    func connectT3() {
+        guard t3State != .connecting else { return }
+        t3State = .connecting
+        Task {
+            do {
+                try await t3.connect(name: "Openlist") { [system] url in _ = system.open(url) }
+                t3State = .on
+                await refreshT3()
+                NSApp.activate(ignoringOtherApps: true)
+                for (id, handoff) in live where handoff.background { follow(id) }
+                lookSoon()
+            } catch {
+                t3State = .failed((error as? T3Failure)?.message ?? "T3 Code couldn’t connect Openlist. Try again.")
+            }
+        }
+    }
+
+    func disconnectT3() {
+        for task in followers.values { task.cancel() }
+        followers = [:]
+        looking?.cancel()
+        t3Providers = []
+        t3State = .off
+        Task { await t3.disconnect() }
+    }
+
+    /// Which agents T3 Code can start, and how far Openlist's approval goes.
+    func refreshT3() async {
+        guard t3.isConnected(at: system.now()) else {
+            if t3.credential != nil { t3State = .failed(T3Failure.signedOut.message) }
+            t3Providers = []
+            return
+        }
+        do {
+            let facts = try await t3.call("orchestrator_capabilities")
+            t3Providers = (facts["providers"] as? [[String: Any]] ?? []).compactMap { provider in
+                guard let id = provider["providerInstanceId"] as? String, let kind = provider["driverKind"] as? String,
+                      (provider["constraints"] as? [Any] ?? []).isEmpty else { return nil }
+                let models = (provider["models"] as? [[String: Any]] ?? []).compactMap { model -> T3Provider.Model? in
+                    guard let id = model["id"] as? String else { return nil }
+                    let efforts = (model["options"] as? [[String: Any]] ?? []).filter { ($0["values"] as? [Any] ?? []).contains { $0 as? String == "low" } }
+                    return T3Provider.Model(id: id, efforts: efforts.compactMap { $0["id"] as? String })
+                }
+                return models.isEmpty ? nil : T3Provider(id: id, kind: kind, models: models)
+            }
+            t3State = .on
+        } catch let failure as T3Failure where failure == .closed {
+            // It isn't open, which isn't a fault. What it had set up last still stands.
+            t3State = .on
+        } catch {
+            t3State = .failed((error as? T3Failure)?.message ?? "T3 Code had a problem.")
+        }
+    }
+
+    /// Whether Openlist can start the agent by itself, in the background.
+    func canStart(_ agent: HandoffAgent) -> Bool {
+        guard t3.isConnected(at: system.now()), t3.credential?.canStart == true else { return false }
+        return agent == .t3 || t3Providers.contains { $0.agent == agent }
+    }
+
+    // MARK: Starting
+
+    /// Starts the agent on its task, in a copy of the project of its own.
+    func launch(_ id: UUID) async {
+        guard let handoff = live[id], handoff.background, handoff.thread == nil, let task = store.block(id: id) else { return }
+        let choices = choices(for: task.listID) ?? lastChoices
+        do {
+            guard let facts = choices?.place?.facts() ?? (choices?.hasNoFolder == true ? HandoffPlace.Facts(path: "") : nil) else {
+                return fail(id, "Can’t find \(handoff.folderName ?? "its folder")")
+            }
+            var arguments: [String: Any] = ["title": HandoffText.oneLine(task.text, 120), "runtimeMode": "auto",
+                                            "outputSchema": HandoffResult.schema, "clientRequestId": "openlist-\(handoff.id.uuidString)"]
+            var isRepository = facts.isRepository
+            if facts.path.isEmpty {
+                arguments["scratch"] = true
+            } else {
+                let project = try await project(facts)
+                arguments["projectId"] = project.id
+                isRepository = isRepository || project.isRepository
+                var strategy: [String: Any] = ["type": isRepository ? "worktree" : "root"]
+                if isRepository, let branch = facts.branch { (strategy["baseRef"], strategy["startFromOrigin"]) = (branch, false) }
+                arguments["workspaceStrategy"] = strategy
+            }
+            if let selection = selection(for: handoff.agent) { arguments["modelSelection"] = selection }
+            let files = try await upload(task)
+            if !files.isEmpty { arguments["attachments"] = files }
+            let words = prompt(for: task, choices: choices).text
+            arguments["message"] = words
+            // Taken back while T3 Code was getting ready.
+            guard live[id]?.id == handoff.id else { return }
+            let started = try await t3.call("t3_thread_launch", arguments)
+            guard let threadID = started["threadId"] as? String else { throw T3Failure(message: "T3 Code didn’t say which chat it started.") }
+            var thread = Handoff.Thread(id: threadID, link: started["link"] as? String, runID: started["runId"] as? String)
+            thread.branch = nil
+            guard live[id]?.id == handoff.id else {
+                // Taken back in the meantime, so the agent stops again.
+                _ = try? await t3.call("t3_thread_interrupt", ["threadId": threadID, "stop": true])
+                return
+            }
+            live[id]?.thread = thread
+            live[id]?.prompt = words
+            save()
+            follow(id)
+        } catch let failure as T3Failure {
+            guard live[id]?.id == handoff.id else { return }
+            let need = switch failure.code {
+            case "unreachable": "T3 Code isn’t running"
+            case "signed_out": "Connect T3 Code again"
+            case "project_missing": failure.message
+            case "runtime_mode_escalation_denied", "capability_denied": "T3 Code won’t let Openlist start it"
+            default: "T3 Code couldn’t start it"
+            }
+            fail(id, need, detail: failure.code == "project_missing" ? nil : failure.message)
+        } catch {
+            fail(id, "T3 Code couldn’t start it")
+        }
+    }
+
+    /// T3 Code's project for the folder, made if it isn't there yet and the
+    /// person's approval goes that far.
+    func project(_ facts: HandoffPlace.Facts) async throws -> (id: String, isRepository: Bool) {
+        let path = URL(fileURLWithPath: facts.path).resolvingSymlinksInPath().path
+        func find() async throws -> (String, Bool)? {
+            var cursor: Int? = 0
+            while let page = cursor {
+                let reply = try await t3.call("t3_project_list", ["cursor": page, "limit": 100])
+                for project in reply["projects"] as? [[String: Any]] ?? [] {
+                    guard let id = project["id"] as? String, let root = project["workspaceRoot"] as? String,
+                          URL(fileURLWithPath: root).resolvingSymlinksInPath().path == path else { continue }
+                    return (id, project["repositoryIdentity"] is [String: Any])
+                }
+                cursor = reply["nextCursor"] as? Int
+            }
+            return nil
+        }
+        if let known = try await find() { return known }
+        let name = (facts.path as NSString).lastPathComponent
+        do {
+            let made = try await t3.call("t3_project_create", ["title": name, "workspaceRoot": facts.path, "createWorkspaceRootIfMissing": false])
+            if let id = made["id"] as? String { return (id, made["repositoryIdentity"] is [String: Any]) }
+        } catch let failure as T3Failure where failure.code == "invalid_request" {
+            if let known = try await find() { return known }
+        } catch let failure as T3Failure where ["capability_denied", "runtime_mode_escalation_denied"].contains(failure.code) {
+            // Adding a project takes Full access, which Openlist doesn't ask for.
+        }
+        throw T3Failure(code: "project_missing", message: "Add \(name) in T3 Code first")
+    }
+
+    /// The agent and its model by name: T3 Code refuses to start one without a default.
+    func selection(for agent: HandoffAgent, quick: Bool = false) -> [String: Any]? {
+        guard let provider = t3Providers.first(where: { $0.agent == agent }), let model = provider.models.first else { return nil }
+        var selection: [String: Any] = ["instanceId": provider.id, "model": model.id]
+        if quick, !model.efforts.isEmpty { selection["options"] = model.efforts.map { ["id": $0, "value": "low"] } }
+        return selection
+    }
+
+    private func upload(_ task: Block) async throws -> [[String: Any]] {
+        var sent: [[String: Any]] = []
+        for file in store.attachments(for: task.id).prefix(8) {
+            let isImage = ["image/png", "image/jpeg", "image/gif", "image/webp"].contains(file.contentType)
+            guard let data = HandoffFolder.read(MediaStore.shared.url(for: file.filename), limit: 10 * 1024 * 1024) else { continue }
+            let type = file.contentType.isEmpty ? "application/octet-stream" : file.contentType
+            let place = try await t3.call("t3_attachment_prepare_upload", ["upload": [
+                "type": isImage ? "image" : "file", "name": file.displayName, "mimeType": type, "sizeBytes": data.count,
+            ]])
+            guard let id = place["attachmentId"] as? String, let address = place["uploadUrl"] as? String else { continue }
+            try await t3.upload(data, to: address)
+            sent.append(["type": isImage ? "image" : "file", "id": id, "name": file.displayName, "mimeType": type, "sizeBytes": data.count])
+        }
+        return sent
+    }
+
+    /// An unsent chat in the right project, opened with the prompt in it, for
+    /// someone who'd rather press Return themselves.
+    func openThread(_ id: UUID, prompt: String, facts: HandoffPlace.Facts?) async {
+        guard let handoff = live[id], let task = store.block(id: id) else { return }
+        do {
+            var arguments: [String: Any] = ["title": HandoffText.oneLine(task.text, 120), "clientRequestId": "openlist-\(handoff.id.uuidString)"]
+            if let facts { arguments["projectId"] = try await project(facts).id } else { arguments["scratch"] = true }
+            let made = try await t3.call("t3_thread_launch", arguments)
+            guard let threadID = made["threadId"] as? String, let link = made["link"] as? String,
+                  let url = HandoffLink.thread(link, prompt: prompt), system.open(url) else { throw T3Failure(message: "T3 Code didn’t open.") }
+            live[id]?.thread = Handoff.Thread(id: threadID, link: link)
+            save()
+            follow(id)
+        } catch {
+            guard let url = HandoffLink.url(.t3, prompt: prompt, folder: nil, repository: facts?.repository), system.open(url) else {
+                return fail(id, "T3 Code didn’t open", detail: (error as? T3Failure)?.message)
+            }
+            // Opened without Openlist's connection, it can't say how it's going.
+            live[id]?.canReport = false
+        }
+    }
+
+    // MARK: Following
+
+    /// Reads a chat as it goes on, until the handoff is over. Closely while
+    /// the agent works, and now and then once it's the person's turn, who may
+    /// carry on in T3 Code itself.
+    func follow(_ id: UUID) {
+        guard live[id]?.thread != nil, followers[id] == nil else { return }
+        followers[id] = Task { [weak self] in
+            var trouble = 0
+            while !Task.isCancelled {
+                guard let self, let handoff = live[id], let thread = handoff.thread, isOn else { break }
+                do {
+                    try await catchUp(id, thread)
+                    trouble = 0
+                } catch let failure as T3Failure where failure.code == "signed_out" {
+                    t3State = .failed(failure.message)
+                    break
+                } catch let failure as T3Failure where failure.code == "thread_not_found" {
+                    fail(id, "The chat was closed")
+                    break
+                } catch is CancellationError {
+                    break
+                } catch {
+                    trouble += 1
+                }
+                guard let now = live[id], !Task.isCancelled else { break }
+                let pause: Double = trouble > 0 ? min(60, 5 * Double(trouble)) : now.isWorking ? (system.isInFront() ? followEvery : followEvery * 4) : followEvery * 10
+                // Comes back at once when the turn ends.
+                if now.isWorking, trouble == 0, let run = now.thread?.runID {
+                    let waited = try? await t3.call("t3_thread_wait", ["threadId": thread.id, "runId": run, "timeoutMs": Int(min(40, pause) * 1000)])
+                    if waited == nil { try? await Task.sleep(for: .seconds(pause)) }
+                } else {
+                    try? await Task.sleep(for: .seconds(pause))
+                }
+            }
+            self?.followers[id] = nil
+        }
+    }
+
+    private func catchUp(_ id: UUID, _ thread: Handoff.Thread) async throws {
+        let page = try await t3.call("t3_thread_read", ["threadId": thread.id, "view": "activity", "afterPosition": thread.position ?? -1,
+                                                        "limit": 60, "maxCharsPerItem": 800])
+        guard let facts = page["thread"] as? [String: Any], live[id]?.thread?.id == thread.id else { return }
+        let items = page["items"] as? [[String: Any]] ?? []
+        if let branch = facts["branch"] as? String { live[id]?.thread?.branch = branch }
+        if let run = facts["latestRunId"] as? String, run != live[id]?.thread?.runID {
+            // The person sent something in T3 Code, or this chat's prompt at last.
+            live[id]?.thread?.runID = run
+            if live[id]?.isWorking != true { say(id, .prompt) }
+        }
+        for item in items { if let line = Self.line(item) { say(id, .update, line) } }
+        if let next = page["nextPosition"] as? Int { live[id]?.thread?.position = next }
+        let pulls = (facts["pullRequests"] as? [[String: Any]] ?? []).compactMap { $0["url"] as? String }
+
+        let status = facts["status"] as? String ?? ""
+        switch status {
+        case "idle": return
+        case "completed": try await finish(id, thread, pulls)
+        case "failed":
+            let words = items.last { $0["type"] as? String == "error" }?["text"] as? String
+            let isPlan = words.map { $0.localizedCaseInsensitiveContains("usage limit") || $0.localizedCaseInsensitiveContains("rate limit") } ?? false
+            guard live[id]?.state != .stopped else { return }
+            fail(id, isPlan ? "Its plan is used up" : "Something went wrong", detail: words.map { HandoffText.oneLine($0) })
+        case "interrupted", "cancelled", "rolled_back":
+            if live[id]?.state != .stopped { say(id, .interrupted) }
+        default:
+            guard (facts["pendingRequestCount"] as? Int ?? 0) > 0 else {
+                if live[id]?.state == .needsYou { say(id, .carriesOn); carryOn(id) }
+                return
+            }
+            try await ask(id, thread, items)
+        }
+    }
+
+    /// Something in the chat waits for the person: a question Openlist can
+    /// pass on, or a permission only T3 Code can give.
+    private func ask(_ id: UUID, _ thread: Handoff.Thread, _ items: [[String: Any]]) async throws {
+        let open = try await t3.call("t3_pending_request", ["action": "list", "threadId": thread.id])
+        guard let request = (open["requestIds"] as? [String])?.first else {
+            guard live[id]?.asksPermission != true else { return }
+            let recent = items.last { $0["type"] as? String == "approval_request" }
+            let command = items.last { $0["type"] as? String == "command_execution" }?["commandInput"] as? String
+            var signal = signal(id, .asks, "Wants your OK in T3 Code")
+            signal?.command = (recent?["text"] as? String ?? command).map { HandoffText.summary($0) }
+            if let signal { hear(signal) }
+            return
+        }
+        guard live[id]?.thread?.requestID != request else { return }
+        let facts = try await t3.call("t3_pending_request", ["action": "read", "threadId": thread.id, "requestId": request])
+        guard let question = (facts["questions"] as? [[String: Any]])?.first, let key = question["id"] as? String else { return }
+        var signal = signal(id, .report, question["question"] as? String ?? key)
+        signal?.outcome = .question
+        signal?.answers = (question["options"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String }
+            .map { HandoffText.oneLine($0, HandoffText.answer) }.prefix(HandoffText.answers).map(\.self)
+        if let signal { hear(signal) }
+        live[id]?.thread?.requestID = request
+        live[id]?.thread?.questionID = key
+    }
+
+    private func finish(_ id: UUID, _ thread: Handoff.Thread, _ pulls: [String]) async throws {
+        guard live[id]?.isWorking == true || live[id]?.state == .opened else { return }
+        var wait: [String: Any] = ["threadId": thread.id, "timeoutMs": 1]
+        if let run = live[id]?.thread?.runID { wait["runId"] = run }
+        let ended = try await t3.call("t3_thread_wait", wait)
+        guard ended["timedOut"] as? Bool != true, let handoff = live[id] else { return }
+        if var report = HandoffResult.signal(ended["output"], agent: handoff.agent.rawValue, code: handoff.code, at: system.now()) {
+            report.links = Array(Set((report.links ?? []) + pulls)).sorted()
+            return hear(report)
+        }
+        // No result in the shape that was asked for: its last message stands in.
+        let page = try await t3.call("t3_thread_read", ["threadId": thread.id, "view": "messages", "limit": 5, "maxCharsPerItem": 6_000])
+        let last = (page["items"] as? [[String: Any]] ?? []).last { $0["type"] as? String == "assistant_message" }?["text"] as? String
+        var signal = signal(id, .ended, last.map { HandoffText.summary(HandoffLine.plain($0)) })
+        signal?.links = pulls
+        if let signal { hear(signal) }
+    }
+
+    private func signal(_ id: UUID, _ kind: HandoffSignal.Kind, _ text: String? = nil) -> HandoffSignal? {
+        live[id].map { HandoffSignal(at: system.now(), agent: $0.agent.rawValue, code: $0.code, kind: kind, text: text) }
+    }
+
+    private func say(_ id: UUID, _ kind: HandoffSignal.Kind, _ text: String? = nil) {
+        if let signal = signal(id, kind, text) { hear(signal) }
+    }
+
+    private func carryOn(_ id: UUID) {
+        guard live[id]?.state == .needsYou else { return }
+        live[id]?.carryOn("Going on", at: system.now())
+    }
+
+    /// A chat's item in a row's few words. Nil for what isn't news.
+    static func line(_ item: [String: Any]) -> String? {
+        let text = item["text"] as? String ?? ""
+        switch item["type"] as? String {
+        case "command_execution": return HandoffLine.update(tool: "Bash", input: ["command": item["commandInput"] as? String ?? String(text.trimmingPrefix("$ "))])
+        case "file_change":
+            let name = text.split(whereSeparator: \.isNewline).first.map(String.init) ?? ""
+            return HandoffLine.update(tool: "Edit", input: ["file_path": name])
+        case "file_search": return "Looking around the project"
+        case "web_search": return "Searching the web"
+        case "subagent": return "Working with a helper"
+        default: return nil
+        }
+    }
+
+    // MARK: Writing to it, and stopping it
+
+    /// Sends the person's words. The task is the agent's again at once, and
+    /// comes back with why if they couldn't be sent.
+    func send(_ words: String, for id: UUID, line: String) {
+        guard let handoff = live[id], let thread = handoff.thread else { return }
+        withAnimation(NXMotion.snappy) { live[id]?.carryOn(line, at: system.now()) }
+        save()
+        Task {
+            do {
+                if let request = thread.requestID, let question = thread.questionID {
+                    try await t3.call("t3_pending_request", ["action": "respond", "threadId": thread.id, "requestId": request, "answers": [question: words]])
+                } else {
+                    let sent = try await t3.call("t3_thread_send", ["threadId": thread.id, "message": words, "mode": "auto", "outputSchema": HandoffResult.schema])
+                    if let run = sent["runId"] as? String { live[id]?.thread?.runID = run }
+                }
+                followers.removeValue(forKey: id)?.cancel()
+                follow(id)
+            } catch {
+                fail(id, "Your message didn’t get there", detail: (error as? T3Failure)?.message)
+            }
+        }
+    }
+
+    func interrupt(_ handoff: Handoff) {
+        guard let thread = handoff.thread else { return }
+        Task { _ = try? await t3.call("t3_thread_interrupt", ["threadId": thread.id, "stop": true]) }
+    }
+}

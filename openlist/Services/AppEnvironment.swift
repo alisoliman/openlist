@@ -27,6 +27,8 @@ final class AppEnvironment {
     /// Open tasks in Spotlight and Siri, while Settings says so.
     @ObservationIgnored private(set) lazy var spotlight = SpotlightIndex(store: store, settings: settings)
     let workbench: Workbench
+    /// Tasks handed to coding agents, in beta (`Handoffs`).
+    let handoffs: HandoffCenter
     let libraryMaintenance: LibraryMaintenance?
     /// Takes widget clicks to their screen once the library and window are ready.
     let widgetLinks: WidgetLinkRouter
@@ -84,8 +86,10 @@ final class AppEnvironment {
     /// Whether Keyboard Shortcuts is open, which Help names Show or Hide.
     var isShowingShortcuts = false
 
+    /// `makeHandoffs` lets checks keep agents, and the folder shared with them, to themselves.
     init(context: ModelContext, sync: ICloudSyncMonitor,
-         libraryID: UUID? = nil, libraryStorage: LibraryRestoreStorage? = nil, libraryStartup: LibraryRestoreStorage.Startup? = nil) {
+         libraryID: UUID? = nil, libraryStorage: LibraryRestoreStorage? = nil, libraryStartup: LibraryRestoreStorage.Startup? = nil,
+         makeHandoffs: ((Store, AppSettings, Workbench) -> HandoffCenter)? = nil) {
         let store = Store(context: context)
         let settings = AppSettings()
         self.store = store
@@ -127,6 +131,10 @@ final class AppEnvironment {
             sources: .live(calendar: calendar, settings: settings, libraryID: libraryID))
         workbench = Workbench(store: store, navigator: navigator, settings: settings, calendar: calendar,
                               defaults: ReviewSession.defaults, restoresSidebar: Self.restoresPlace)
+        // As the two above, a restored copy's beside its store.
+        handoffs = makeHandoffs?(store, settings, workbench)
+            ?? HandoffCenter(store: store, settings: settings, workbench: workbench,
+                             fileURL: restoredFolder?.appendingPathComponent("Handoffs.json") ?? HandoffCenter.defaultURL)
         calendarNotifications = CalendarNotificationBridge(store: store, calendar: calendar, workbench: workbench)
         widgetLinks = WidgetLinkRouter(store: store, navigator: navigator, screens: workbench)
         widgetCommands = WidgetCommandProcessor(store: store, calendar: calendar, publisher: widgetPublisher, actions: workbench)
@@ -169,9 +177,12 @@ final class AppEnvironment {
                 navigator.closeTask()
             }
         }
-        store.onDidSave = { [weak widgetPublisher, weak calendar] in
+        handoffs.isAwaitingReview = { [weak mcp] in mcp?.agentChanges.change(for: $0) != nil }
+        workbench.handoffs = handoffs
+        store.onDidSave = { [weak widgetPublisher, weak calendar, weak handoffs] in
             widgetPublisher?.scheduleRefresh()
             calendar?.storeDidChange()
+            handoffs?.libraryChanged()
             NXMenuBarItem.shared.storeDidChange()
         }
         sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange() }
@@ -183,7 +194,10 @@ final class AppEnvironment {
                 MainActor.assumeIsolated {
                     self?.store.refreshAllReminders()
                     NotificationService.shared.reminders.refresh()
-                    if self?.hasBootstrapped == true { self?.widgetCommands.drainQueue() }
+                    if self?.hasBootstrapped == true {
+                        self?.widgetCommands.drainQueue()
+                        self?.handoffs.didBecomeActive()
+                    }
                 }
             }
         watchWidgetInputs()
@@ -819,6 +833,7 @@ final class AppEnvironment {
         WidgetCommandProcessor.adoptEarlierQueue()
         widgetCommands.listenForSignals()
         widgetCommands.drainQueue()
+        handoffs.activate()
     }
 
     private func refreshAfterRemoteChange() {
@@ -829,6 +844,7 @@ final class AppEnvironment {
         navigator.inboxListID = store.inboxList()?.id
         store.refreshAllReminders()
         calendar.storeDidChange()
+        handoffs.libraryChanged()
         NXMenuBarItem.shared.storeDidChange()
         // Another device's work on Focus's task, recorded or paused.
         workbench.syncFocusWithWork()

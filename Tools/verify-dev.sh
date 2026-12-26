@@ -25,6 +25,8 @@ for bundle, identifier in [(app, 'solimanali.openlist.dev'),
     groups = entitlements.get('com.apple.security.application-groups', [])
     require(not groups or groups == ['Y5UE64R7TQ.solimanali.openlist.dev'], 'Dev must never request the production App Group')
     require(entitlements.get('com.apple.security.app-sandbox') is True, 'Dev remains sandboxed')
+    shared = entitlements.get('com.apple.security.temporary-exception.files.home-relative-path.read-write')
+    require(shared == (['/.openlist-dev/'] if bundle == app else None), 'Dev shares only its own folder with agents, and its widget none')
     if bundle == app:
         require(info.get('CFBundleExecutable') == 'openlist-dev', 'distinct development executable')
         require(info.get('CFBundleIconName') == 'OpenlistDev' or info.get('CFBundleIconFile') == 'OpenlistDev', 'DEV-badged app icon')

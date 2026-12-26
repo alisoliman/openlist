@@ -424,6 +424,8 @@ final class Workbench {
     @ObservationIgnored private var shownRoute: AppRoute?
     /// The route `visibleIDs` was published on.
     @ObservationIgnored private var visibleRoute: AppRoute?
+    /// The tasks agents have, which the person's own pages leave out.
+    @ObservationIgnored weak var handoffs: HandoffCenter?
     /// Called after a user schedules tasks, once their changes have been saved.
     @ObservationIgnored var onScheduleReminders: (([UUID]) -> Void)?
 
@@ -826,6 +828,7 @@ final class Workbench {
         guard store.persistenceError == nil else { return }
         log.removeAll()
         clearedBatch = batchCounter
+        handoffs?.clearHistory()
         showTray("Cleared all activity history", icon: "clock.arrow.circlepath")
         undoRevision += 1
     }
@@ -839,6 +842,7 @@ final class Workbench {
     func resetLibrary() -> Bool {
         document?.commitLine()
         guard store.permanentlyResetLibrary() else { return false }
+        handoffs?.deleteEverything()
         ask.dismiss()
         newTaskRow = nil
         newTaskDraft.clear()

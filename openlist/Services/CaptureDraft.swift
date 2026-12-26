@@ -30,6 +30,8 @@ protocol NXCaptureDraft: AnyObject, Observable {
     /// Where what this card adds comes from, kept on each task: Mac quick
     /// capture's, with the browser page it attached. Nil by default.
     var captureSource: TaskSource? { get }
+    /// Whether `@claude` typed here hands the task to that agent. Never by default.
+    var captureReadsAgents: Bool { get }
 }
 
 /// What a capture card keeps beside its text and note: the note line open
@@ -46,6 +48,7 @@ struct CaptureAssist: Equatable {
 
 extension NXCaptureDraft {
     var captureSource: TaskSource? { nil }
+    var captureReadsAgents: Bool { false }
 
     var hasCaptureDraft: Bool {
         !captureText.isEmpty || !spokenTasks.isEmpty || !captureNote.isEmpty
@@ -62,7 +65,14 @@ extension NXCaptureDraft {
     /// label when one goes by that name, else the list it names, if any.
     func captureParse() -> CaptureParse {
         CaptureParse(captureText, parsesDates: settings.parsesNaturalLanguageDates, lists: captureLists,
-                     labels: store.allLabels().map(\.name), literals: captureAssist.literals)
+                     labels: store.allLabels().map(\.name), literals: captureAssist.literals, readsAgents: captureReadsAgents)
+    }
+
+    /// Only words someone typed hand a task off. An agent named in pasted
+    /// ones, which someone else may have written, stays in the title.
+    func keepPastedAgents(from old: String) {
+        guard captureReadsAgents else { return }
+        for raw in CaptureParse.pastedAgents(from: old, to: captureText) { keepAsText(raw) }
     }
 
     /// What Return saves, which the capture card's chips preview. A task with

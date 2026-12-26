@@ -33,6 +33,10 @@ SOURCE_ENTITLEMENTS = {
     # and transcribes on device. App-only, as calendar access is.
     AUDIO_INPUT: True,
     "com.apple.security.files.user-selected.read-write": True,
+    # Handing tasks to agents: the folders people choose, and one folder of
+    # Openlist's own that Claude Code's and Codex's hooks can reach (HandoffFolder).
+    "com.apple.security.files.bookmarks.app-scope": True,
+    "com.apple.security.temporary-exception.files.home-relative-path.read-write": ["/.openlist/"],
     "com.apple.security.network.client": True,
     # Quick capture asks the browser in front for its page's title and link
     # ("From Safari"), over Apple Events, which macOS has the person allow.

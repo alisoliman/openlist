@@ -534,7 +534,7 @@ struct NXDetailsSteps: View {
                 NXDetailsStepRow(row: row, place: place, parentID: task.id, revealedStep: $revealedStep)
                     .transition(NXMotion.appearing(NXMotion.row(style), style))
             }
-            if depth < OutlinePolicy.maximumDepth, !task.isCompleted {
+            if depth < OutlinePolicy.maximumDepth, !task.isCompleted, env.handoffs.item(of: task) == nil {
                 let offer = workbench.stepOffer
                 let automatic = rows.isEmpty && offer.offersSteps(for: task)
                 let showing = offer.shows(.task(task.id))
@@ -795,7 +795,7 @@ struct NXDetailsFiles: View {
                 .frame(height: 52)
                 .accessibilityElement(children: .combine)
             }
-            if attachments.isEmpty {
+            if attachments.isEmpty, env.handoffs.item(of: task) == nil {
                 Button { attach() } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "paperclip")
@@ -935,7 +935,7 @@ private struct NXDetailsHistoryLines: View {
         // "2 min" moves on while the card stays open.
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let lines = NXTaskHistory.lines(source: task.source, createdAt: task.createdAt, events: Array(events.prefix(limit)),
-                                            agentChange: change, listTitle: { library.list($0)?.displayTitle }, now: context.now)
+                                            agentChange: change, handoffs: env.handoffs.history(of: task.id), listTitle: { library.list($0)?.displayTitle }, now: context.now)
             let shown = showsAll ? lines : Array(lines.prefix(NXTaskHistory.recent))
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(shown) { line in
@@ -955,6 +955,7 @@ private struct NXDetailsHistoryLines: View {
                     // 13/1.4: the line box's leading between wrapped lines and, halved, around them.
                     .lineSpacing(NXType.body * 1.4 - NX.lineHeight(NXType.body))
                     .padding(.vertical, (NXType.body * 1.4 - NX.lineHeight(NXType.body)) / 2)
+                    .help(line.detail ?? "")
                     .accessibilityElement(children: .combine)
                     .transition(.opacity)
                 }

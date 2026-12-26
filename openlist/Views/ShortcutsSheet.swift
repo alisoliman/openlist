@@ -71,6 +71,10 @@ struct ShortcutsSheet: View {
             Shortcut(keys: "P", action: "\(NXCommandAction.planToday.title()), or take it off today"),
             Shortcut(keys: "F  !", action: "Flag or unflag"),
             Shortcut(keys: "L", action: "Move the rows to a list"),
+        ] + (env.handoffs.isOn ? [
+            Shortcut(keys: "H", action: "Hand the rows to an agent, or write to the one that has it"),
+            Shortcut(keys: "⇧H", action: "Hand off, and say how", spokenKeys: "Shift H"),
+        ] : []) + [
             Shortcut(keys: "↩", action: "In the Inbox, file as suggested"),
             Shortcut(keys: "1–9", action: "In the Inbox, file into a numbered list"),
             Shortcut(keys: "S  ⇧S", action: "In the Inbox, snooze the selected rows until tomorrow, next week"),

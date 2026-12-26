@@ -566,6 +566,8 @@ struct NXCheckbox: View {
     /// Spoken with the action, e.g. "Complete Buy milk".
     var title = ""
     var size: CGFloat = 16
+    /// how it's going with the agent that has it.
+    var agent: Handoff?
     var action: () -> Void
 
     var body: some View {
@@ -581,8 +583,11 @@ struct NXCheckbox: View {
                 Circle()
                     .strokeBorder(lineWidth: 1.5)
                     .animation(NX.ease(160)) {
-                        $0.foregroundStyle(filled ? .clear : NX.openRing)
+                        $0.foregroundStyle(filled || agent != nil ? .clear : NX.openRing)
                     }
+                if let agent {
+                    NXHandoffRing(handoff: agent, size: size).opacity(filled ? 0 : 1).animation(NX.ease(140), value: filled)
+                }
                 // The design's row tick: a 140ms fade and a spring.
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.6, weight: .heavy))

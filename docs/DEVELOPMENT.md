@@ -10,6 +10,7 @@ How to build Openlist, where things live, and how to check a change.
 - [Saved data](#saved-data)
 - [iCloud sync](#icloud-sync)
 - [MCP server](#mcp-server)
+- [Handing tasks to agents](#handing-tasks-to-agents)
 - [Review sessions](#review-sessions)
 - [App icon](#app-icon)
 - [Forks](#forks)
@@ -56,6 +57,7 @@ it compiles and that its metadata is right.
 | `openlist/Next` | The Mac interface. `Workbench` holds its state and actions |
 | `openlist/Editor` | The document editor for lists and notes |
 | `openlist/Planning` | Upcoming, shared by all platforms |
+| `openlist/Handoffs` | Handing tasks to coding agents ([how it works](#handing-tasks-to-agents)) |
 | `openlist/Views` | Menus, Quick capture's panel and older Mac views |
 | `OpenlistiOS` | The iPhone and iPad app |
 | `OpenlistWidget`, `OpenlistiOSWidget` | Widgets, the Live Activity and controls |
@@ -89,6 +91,7 @@ A few need more than the default setup:
 | --- | --- |
 | `run-voice-audio-checks.sh` | The speech model and Apple Intelligence. Plays recordings through both |
 | `run-cloud-sync-checks.sh` | A development-signed build and an iCloud account ([below](#icloud-sync)) |
+| `run-handoff-live-checks.sh` | Claude Code or Codex, signed in. Hands each a small task and uses a little of your plan |
 | `make-rich-text-fixtures.sh` | The iOS simulator. Rewrites the fixtures `rich-text-parity` reads |
 
 CI runs only what a change needs, as `Tools/ci-scope.py` decides from the files it
@@ -193,6 +196,36 @@ OPENLIST_DEV_CHECKS=1 ./Tools/run-mcp-checks.sh    # the Dev build's port and na
 Keep the versions and revisions in `Package.resolved` and the Xcode workspace's copy the
 same. After updating a dependency, refresh the bundled licences with
 `./Tools/update-mcp-notices.sh .build/checkouts`.
+
+## Handing tasks to agents
+
+[The feature](HANDOFFS.md) is in beta, behind `AppSettings.handsOffTasks`. `HandoffCenter` holds
+who has which task. It's a file on the Mac beside `AgentChanges.json`, not in the library, because
+a record type can't be taken out of iCloud's schema again.
+
+```text
+Claude Code, Codex                      Openlist
+  hooks  ─▶ openlist-mcp hook     ─┐
+  tools ◀─▶ openlist-mcp handoff ◀─┴─▶ ~/.openlist/handoffs ◀─▶ HandoffCenter
+T3 Code  ◀──── its MCP server on 127.0.0.1 ─────────────────▶ T3Client
+```
+
+- **The folder** holds the one task a handoff is about and a file for each signal, so agents can
+  report while Openlist is closed. `HandoffWire.swift` defines both and is compiled into
+  `openlist-mcp` too. The sandbox has an exception for this folder alone. Openlist Dev uses
+  `~/.openlist-dev`, and a review session a folder of its own inside it. None of this needs a
+  signing team.
+- **The plugins** are written by `HandoffPlugins` with this app's own path in them, and hold no code.
+- **The states** are a pure function, `Handoff.apply`.
+
+```sh
+./Tools/run-handoff-checks.sh                               # rules, then end to end with stand-ins
+OPENLIST_HANDOFF_SHOTS=build/handoff ./Tools/run-handoff-checks.sh    # with a picture of each step
+./Tools/run-handoff-live-checks.sh claude codex             # the real agents, on your own plans
+```
+
+The first drives the app's own window with real keys, the real `openlist-mcp`, events recorded from
+Claude Code and Codex, and a server that answers as T3 Code does. It starts no agent.
 
 ## Review sessions
 

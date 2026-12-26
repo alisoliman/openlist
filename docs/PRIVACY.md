@@ -1,6 +1,6 @@
 # Privacy policy
 
-Updated 22 December 2026. This policy covers Openlist for Mac, iPhone and iPad,
+Updated 26 December 2026. This policy covers Openlist for Mac, iPhone and iPad,
 maintained by Ali Soliman.
 
 **In short:** your tasks stay on your devices and in your own iCloud. Openlist has no
@@ -59,12 +59,23 @@ connected. It can change your library only if you allow that. What the client do
 what it reads, including sending it to its own provider, is covered by that client's
 policy. The tasks it changes are listed on this Mac until you keep or undo them.
 
+On the Mac, you can also [hand a task to Claude Code, Codex or T3 Code](HANDOFFS.md). That's
+in beta and off by default. The agent gets that task's title, note, subtasks, link and files,
+and nothing else from Openlist. What it does with them, including sending them to its own
+provider, is covered by its policy. If you turn on suggestions, the agent you choose reads the
+open tasks in lists you've given a folder, without their files.
+
+What an agent is doing, what it brings back, the folders you choose and T3 Code's sign-in stay
+on this Mac. Its steps are deleted when you're done with the task. So is the copy of the task
+it read, in the `.openlist` folder in your home folder. If you finish a task before the agent
+reports, Openlist waits for its result.
+
 ## Keeping and deleting
 
 - Deleting a task or list moves it to Trash, where it stays until you erase it.
 - Erasing doesn't remove history that mentions the task's title. On the Mac,
-  **Settings › Data and sync › Clear All Activity History…** clears Activity and each
-  task's history. The calendar's record of finished and timed work keeps titles until you
+  **Settings › Data and sync › Clear All Activity History…** clears Activity, each
+  task's history and what agents brought back for tasks you've finished. The calendar's record of finished and timed work keeps titles until you
   choose **Delete Everything…**.
 - **Delete Everything…**, in the same place, removes your whole library, on your other
   synced devices too. If iCloud is still downloading, let it finish first. What arrives
