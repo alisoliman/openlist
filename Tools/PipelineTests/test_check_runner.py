@@ -26,8 +26,11 @@ class CheckRunnerTests(unittest.TestCase):
         path.write_text('#!/bin/bash\nset -eu\n' + body + '\n')
         path.chmod(0o755)
 
-    def checks(self, *suites, jobs='2'):
+    def checks(self, *suites, jobs='2', keep_going=False):
         env = os.environ.copy()
+        env.pop('OPENLIST_CHECK_KEEP_GOING', None)
+        if keep_going:
+            env['OPENLIST_CHECK_KEEP_GOING'] = '1'
         if jobs is None:
             env.pop('OPENLIST_CHECK_JOBS', None)
         else:
@@ -87,6 +90,38 @@ class CheckRunnerTests(unittest.TestCase):
             self.assertIn('failed-fixture', result.stdout)
             self.assertIn(f'{failing} checks failed', result.stdout)
             self.assertFalse((self.root / 'should-not-start').exists())
+
+    def test_keep_going_runs_the_rest_and_names_what_failed(self):
+        self.script('today', 'echo broken-today\nexit 17')
+        self.script('mac-workflow', 'touch mac-workflow.ran')
+        self.script('editor', 'echo broken-editor\nexit 18')
+        self.script('task-text', 'touch task-text.ran')
+        for jobs in ('1', '2'):
+            with self.subTest(jobs=jobs):
+                result = self.checks('today', 'mac-workflow', 'editor', 'task-text', jobs=jobs, keep_going=True)
+                self.assertEqual(result.returncode, 17)
+                self.assertIn('broken-today', result.stdout)
+                self.assertIn('broken-editor', result.stdout)
+                self.assertTrue(result.stdout.endswith('Failed: today editor\nRerun what failed: ./Tools/check.sh today editor\n'))
+                for suite in ('mac-workflow', 'task-text'):
+                    (self.root / f'{suite}.ran').unlink()  # each ran once
+
+    def test_keep_going_stops_after_five_and_names_what_never_ran(self):
+        broken = ['logic', 'editor', 'capture', 'voice', 'trash', 'search']
+        for suite in broken:
+            self.script(suite, 'exit 9')
+        self.script('today', 'touch should-not-start')
+        result = self.checks(*broken, 'today', jobs='1', keep_going=True)
+        self.assertEqual(result.returncode, 9)
+        self.assertFalse((self.root / 'should-not-start').exists())
+        self.assertTrue(result.stdout.endswith('Not run, after 5 failures: search today\n'
+                                               'Rerun both: ./Tools/check.sh logic editor capture voice trash search today\n'), result.stdout)
+
+    def test_keep_going_says_nothing_more_when_all_pass(self):
+        self.script('logic', 'echo fine')
+        result = self.checks('logic', keep_going=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertNotIn('Failed', result.stdout)
 
     def test_serial_default_and_invalid_inputs(self):
         self.script('logic', 'echo first')

@@ -113,8 +113,10 @@ jobs:
         env:
           SUITES: ${{ needs.scope.outputs.suites }}
           OPENLIST_CHECK_JOBS: '2'
+          # One run shows everything that is broken, the release build below included.
+          OPENLIST_CHECK_KEEP_GOING: '1'
       - name: Build and verify Apple Silicon app and widget
-        if: needs.scope.outputs.release == 'true'
+        if: ${{ !cancelled() && needs.scope.outputs.release == 'true' }}
         run: ./Tools/build-release.sh 0.1.0 "$GITHUB_RUN_NUMBER"
       - name: Build log
         if: always() && needs.scope.outputs.release == 'true'
