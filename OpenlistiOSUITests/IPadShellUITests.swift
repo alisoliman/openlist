@@ -234,7 +234,19 @@ final class IPadShellUITests: XCTestCase {
         let add = app.buttons["pad.capture"]
         XCTAssertTrue(add.wait(for: \.label, toEqual: "New task", timeout: 5))
         XCTAssertTrue(app.buttons["column.close"].waitForNonExistence(timeout: 5))
+        // The sidebar and + live outside the tab stack. Wait for a row in
+        // Today's new stack to take input before sending the next command.
+        let todayTask = app.buttons["Close out Q2 retro actions"]
+        XCTAssertTrue(todayTask.wait(for: \.isHittable, toEqual: true, timeout: 10))
         app.typeKey("4", modifierFlags: .command)
+        guard list.wait(for: \.isSelected, toEqual: true, timeout: 10) else {
+            // Distinguish a lost key from a key that reset the Lists stack.
+            reviewShot(nil, "ipad-return-to-list", onFailure: true)
+            let stayed = sidebar("today", in: app).isSelected
+            let reset = sidebar("lists", in: app).isSelected
+            XCTFail("⌘4 did not restore Kyoto. Today selected \(stayed), Lists root selected \(reset), + says \(add.label)")
+            return
+        }
         app.waitForScreen("screen.list")
         app.waitForScreen("screen.taskDetail")
         expectTitle("Renew passports", in: app)
