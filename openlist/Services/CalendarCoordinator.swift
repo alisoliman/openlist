@@ -341,7 +341,11 @@ final class CalendarCoordinator {
     /// Works out again where the running work ends and what the calendar draws.
     func replan(now: Date = .now) {
         refreshActiveEstimate(now: now)
-        plannedDay = calendar.startOfDay(for: now)
+        let today = calendar.startOfDay(for: now)
+        // iPhone's Find reads the blocks, shows what's due today and has no
+        // clock of its own, so a new day counts as a change to them.
+        if plannedDay != today { withMutation(keyPath: \.visibleBlocks) {} }
+        plannedDay = today
         storeSchedulingSignature = schedulingSignature()
         refreshVisibleBlocks(now: now)
         if let nudge = overrunNudge, store.block(id: nudge.taskID)?.occurrenceID != nudge.occurrenceID || store.block(id: nudge.taskID)?.isCompleted != false {

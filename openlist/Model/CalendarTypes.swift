@@ -102,7 +102,9 @@ struct FixedBusyTime: Identifiable, Equatable, Sendable {
     var isAllDayHold: Bool { end.timeIntervalSince(start) >= 20 * 3600 }
 }
 
-struct PlannedBlock: Identifiable, Sendable {
+/// Equatable, so working out the calendar's blocks again, as every save does,
+/// redraws no page for them when they come out as they were.
+struct PlannedBlock: Identifiable, Equatable, Sendable {
     var id: String
     var taskID: UUID
     var occurrenceID: UUID
