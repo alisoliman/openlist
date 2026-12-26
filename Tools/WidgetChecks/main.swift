@@ -66,9 +66,12 @@ check(sample.firstWeekday == 2 && sample.weekStart == at(0, day: -2), "the sampl
 // MARK: - Snapshot file
 
 do {
-    let data = try WidgetSnapshotStore.encode(sample)
-    let decoded = try WidgetSnapshotStore.decode(data)
-    check(decoded == sample, "a snapshot survives an encode and decode round trip")
+    // ReviewSession gives this process its own App Group directory.
+    try Data("{".utf8).write(to: AppGroup.snapshotURL!)
+    check(WidgetSnapshotStore.read() == nil, "the widget ignores a truncated snapshot")
+    WidgetSnapshotStore.write(sample)
+    guard let decoded = WidgetSnapshotStore.read() else { fatalError("The replacement snapshot was unreadable") }
+    check(decoded == sample, "the next publication replaces the corrupt snapshot")
     check(abs(decoded.generatedAt.timeIntervalSince(sample.generatedAt)) < 1, "the write time survives the round trip")
     check(decoded.version == WidgetSnapshot.currentVersion, "new files carry the current version")
 
@@ -86,7 +89,6 @@ do {
           "a version 1 file keeps its counters")
     check(old.todayItems.isEmpty && old.lists.isEmpty, "rows in the old shape fall back to empty instead of failing the file")
     check(old.agenda.isEmpty && old.work == nil && old.accentHex == WidgetSnapshot.defaultAccentHex && old.appearance == "system" && !old.serifTitles, "fields a version 1 file lacks take their defaults, the system's appearance among them")
-    check((try? WidgetSnapshotStore.decode(Data("not json".utf8))) == nil, "a corrupt file is rejected")
 
     var later = sample
     later.generatedAt = sample.generatedAt.addingTimeInterval(3600)
