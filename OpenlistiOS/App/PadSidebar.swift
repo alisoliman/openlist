@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The iPad's sidebar (`Pad`, the Mac's `Main` without its traffic lights):
 /// a white card with Search, Today and its progress ring, Upcoming, Inbox
@@ -59,10 +60,10 @@ struct PadSidebar: View {
     // MARK: Places
 
     /// Today with the day's ring. The ring opens Activity, the row Today; it
-    /// moves on at midnight with the app's clock.
+    /// starts over with the day.
     private var todayRow: some View {
         let clock = env.clock
-        return TimelineView(.periodic(from: .now, by: 20)) { _ in
+        return PadDayView {
             let progress = TodayAgenda(tasks: library.tasks, closing: env.actions.closing, now: clock.now,
                                        calendar: env.settings.calendar).progress
             let fraction = progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0
@@ -227,6 +228,27 @@ struct PadSidebar: View {
             }
         }
         return .place(navigator.tab)
+    }
+}
+
+/// `content`, drawn again when the day may have changed: at midnight, told on
+/// waking to an iPad that slept through it, in another time zone or clock
+/// setting, and on coming to the front. A change to something `content` reads
+/// draws only `content` again, not the sidebar.
+private struct PadDayView<Content: View>: View {
+    @State private var dayChanges = 0
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        let _ = dayChanges
+        content()
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in dayChanges += 1 }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                dayChanges += 1
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                dayChanges += 1
+            }
     }
 }
 

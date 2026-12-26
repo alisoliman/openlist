@@ -21,6 +21,8 @@ final class AppEnvironment {
     let settings: AppSettings
     let sync: ICloudSyncMonitor
     let calendar: CalendarCoordinator
+    /// The day it is, for rows and counts that change only with it.
+    let day = NXCurrentDay()
     let mcp: MCPIntegration
     /// Edits another device's wrote over, and those not yet gone up to iCloud.
     let syncConflicts: SyncConflictLog

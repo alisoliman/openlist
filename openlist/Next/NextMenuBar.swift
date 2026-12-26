@@ -580,7 +580,7 @@ struct NXMenuBarPanel: View {
     let actions: NXMenuBarActions
 
     var body: some View {
-        // A 20s clock, as Today's: Up next and the rows move on with it.
+        // A 20s clock: Up next and the rows move on with it while it's open.
         TimelineView(.periodic(from: .now, by: 20)) { context in
             card(now: context.now)
         }

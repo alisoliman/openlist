@@ -225,10 +225,8 @@ struct NextResultsScreen: View {
     let kind: Kind
 
     var body: some View {
-        // The design's 20s clock: done-ago chips move on, and Today moves at midnight.
-        TimelineView(.periodic(from: .now, by: 20)) { context in
-            page(now: context.now)
-        }
+        // Done-ago chips move on with the page's clock, and Today moves at midnight.
+        NXPageClock { page(now: $0) }
     }
 
     private func page(now: Date) -> some View {

@@ -13,6 +13,7 @@ import SwiftUI
 struct NextInboxScreen: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
+    @Environment(\.nxMeetingsToFile) private var meetingsToFile
     @Environment(\.nextStyle) private var style
 
     static func countText(_ count: Int, meetings: Int = 0) -> String? {
@@ -21,10 +22,8 @@ struct NextInboxScreen: View {
     }
 
     var body: some View {
-        // A 20s clock: "2 h ago" and the suggested days move on with it.
-        TimelineView(.periodic(from: .now, by: 20)) { context in
-            page(now: context.now)
-        }
+        // "2 h ago" and the suggested days move on with the page's clock.
+        NXPageClock { page(now: $0) }
     }
 
     private func page(now: Date) -> some View {
@@ -36,7 +35,7 @@ struct NextInboxScreen: View {
         let suggestions = library.inboxSuggestions(for: captures, now: now)
         let canFile = staying.contains { suggestions[$0] != nil }
         // Meeting notes awaiting filing also keep the Inbox open.
-        let meetings = env.store.meetingsWaitingInInbox().count
+        let meetings = meetingsToFile
         return NXPageScroll(rowIDs: staying) {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
@@ -537,10 +536,9 @@ struct NextInboxDocumentScreen: View {
                     // The Turn into card draws over the Completed group.
                     .zIndex(1)
                     .onPreferenceChange(NXDocumentRowsKey.self) { documentRowIDs = $0 }
-                // The design's 20s clock, so Completed's done-ago chips move on.
-                TimelineView(.periodic(from: .now, by: 20)) { context in
-                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: inbox.id,
-                                                                        now: context.now))
+                // The page's clock, so Completed's done-ago chips move on.
+                NXPageClock { now in
+                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: inbox.id, now: now))
                 }
             }
             .nxBarePage()
