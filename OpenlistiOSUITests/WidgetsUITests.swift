@@ -51,9 +51,7 @@ final class WidgetsUITests: XCTestCase {
         reviewShot(nil, "island-compact")
 
         // Held, the island opens to the expanded presentation.
-        expandIsland()
-        XCTAssertTrue(springboard.buttons["Pause"].waitForExistence(timeout: 5), "The expanded island has Pause")
-        XCTAssertTrue(springboard.buttons["Done"].exists, "The expanded island has Done")
+        expandIsland(from: ring)
         try assertRenderedText(["Draft Q3 OKRs", "Pause", "Done"],
                                anyOf: ["round 1 of 4", "round 2 of 4", "round 3 of 4", "round 4 of 4"])
         reviewShot(nil, "island-expanded")
@@ -107,10 +105,7 @@ final class WidgetsUITests: XCTestCase {
 
         // Done, from the expanded island, completes the task in the app,
         // and the activity goes.
-        expandIsland()
-        let done = springboard.buttons["Done"].firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 5))
-        done.tap()
+        expandIsland(from: ring).tap()
         XCTAssertTrue(springboard.buttons["Pause"].waitForNonExistence(timeout: 60), "Done from the island ends it")
         reviewShot(nil, "island-done")
     }
@@ -357,8 +352,23 @@ final class WidgetsUITests: XCTestCase {
     }
 
     @MainActor
-    private func expandIsland() {
-        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.028)).press(forDuration: 1.2)
+    @discardableResult
+    private func expandIsland(from ring: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let island = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.028))
+        let pause = springboard.buttons["Pause"].firstMatch
+        let done = springboard.buttons["Done"].firstMatch
+        island.press(forDuration: 1.2)
+        // SpringBoard can expose the compact ring during the Home animation
+        // and ignore the hold. Only repeat the gesture if it stayed compact.
+        if !pause.waitForExistence(timeout: 3) {
+            if !done.exists, ring.exists {
+                print("The Focus island stayed compact after the first hold")
+                island.press(forDuration: 1.2)
+            }
+            XCTAssertTrue(pause.waitForExistence(timeout: 5), "The expanded island has Pause", file: file, line: line)
+        }
+        XCTAssertTrue(done.exists, "The expanded island has Done", file: file, line: line)
+        return done
     }
 
     @MainActor
