@@ -40,7 +40,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 DOCS = re.compile(r'(^|/)[^/]+\.md$|^docs/|^LICENSE$|^\.gitignore$|^\.github/(dependabot\.yml|ISSUE_TEMPLATE/\w+\.yml|workflows/retry\.yml)$')
 # Tested only on Linux, in the scope job. A full run takes no notice of the scope, so it can't test that.
-PIPELINE_TESTS = re.compile(r'^Tools/(PipelineTests/|ci-scope\.py$|ci_reuse\.py$|prepare-ios-release\.py$|check-changed\.sh$)')
+PIPELINE_TESTS = re.compile(r'^Tools/(PipelineTests/|ci-scope\.py$|ci_reuse\.py$|prepare-ios-release\.py$|clean-builds\.py$|check-changed\.sh$)')
 # CI's own definition: every job, every suite.
 CI = re.compile(r'^(\.github/workflows/ci\.yml|Tools/(ci-scope|ci_reuse)\.py)$')
 # Only the Mac app links the packages, and Tools/PipelineTests keeps Xcode's copy of the pins in step.

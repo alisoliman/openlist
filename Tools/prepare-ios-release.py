@@ -133,6 +133,8 @@ def prepare(folder, candidate, commit, check_only, xcode_export=False):
             staged = tmp / archive.name
             (staged / "OpenlistSource.json").write_text(json.dumps(archive_receipt(staged, candidate)))
             staged.rename(archive)
+        # About 500 MB that only archiving reads. A failed archive keeps it for the next try.
+        shutil.rmtree(folder / "DerivedData", ignore_errors=True)
         if not ipa.exists():
             source_receipt = archive / "OpenlistSource.json"
             if not source_receipt.is_file() or json.loads(source_receipt.read_text()) != archive_receipt(archive, candidate):
