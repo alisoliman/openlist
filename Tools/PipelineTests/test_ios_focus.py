@@ -50,7 +50,8 @@ class FocusedIOSTests(unittest.TestCase):
         (root / 'xcrun').write_text('''#!/bin/bash
 case "$1" in
     simctl) echo com.apple.CoreSimulator.SimRuntime.iOS-27-0 ;;
-    xcresulttool) cat results.json ;;
+    xcresulttool)
+        if [[ "$*" == *Restoration.xcresult* ]]; then cat scene.json; else cat results.json; fi ;;
     *) exit 1 ;;
 esac
 ''')
@@ -132,6 +133,18 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
         result = self.run_checks(root, '--test-without-building', OPENLIST_IOS_PART='1/3')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('OpenlistiOSTests ran no tests', result.stderr)
+
+        # A retry in the separate restoration invocation used to disappear
+        # from a green job's summary.
+        scene = dict(nodeType='Test Case', name=IPHONE.split('/')[1], nodeIdentifier=IPHONE,
+                     children=[dict(nodeType='Repetition', result=s) for s in ('Failed', 'Passed')])
+        (root / 'scene.json').write_text(json.dumps({'testNodes': [scene]}))
+        self.results(root, 'WidgetsUITests/testFocusLiveActivity')
+        result = self.run_checks(root, '--test-without-building', OPENLIST_IOS_PART='3/3')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('Passed only on its second run: ' + IPHONE, result.stdout)
+        self.assertIn('2 iOS tests completed', result.stdout)
+
         (root / 'build/ios/DerivedData/Build/Products/test.xctestrun').unlink()
         result = self.run_checks(root, '--test-without-building')
         self.assertNotEqual(result.returncode, 0)

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the iOS app, widget, share extension and both test bundles unsigned, runs the unit and
-# UI tests on a throwaway iOS 27 simulator, then checks the built bundles. No
+# UI tests on a throwaway iOS 27 simulator after verifying the built bundles. No
 # Apple account, signing or iCloud: the build is local-only
 # (ICLOUD_CONTAINER_ENVIRONMENT is empty) and tests run in review sessions.
 # CI builds once with --build-for-testing, then uses --test-without-building
@@ -192,39 +192,38 @@ bundles = {node['name']: node for plan in results['testNodes'] for node in plan.
            if node.get('nodeType', '').endswith('test bundle')}
 def repetitions(case):
     return [child for child in case.get('children', []) if child.get('nodeType') == 'Repetition']
-# Passed, or passed on the run it was given after failing once. An expected
-# failure counts only in WidgetsUITests, whose unsigned App Intents
-# (OPENLIST_UNSIGNED_WIDGETS above) it matches narrowly; anywhere else it
-# fails the check, so a new XCTExpectFailure can't quietly pass.
-EXPECTS_FAILURES = 'WidgetsUITests/'
+# Restrict the unsigned App Intent exceptions to the affected controls.
+UNSIGNED = {'WidgetsUITests/testWidgetGallery', 'WidgetsUITests/testSayTasksControl'}
+def result(case):
+    return (repetitions(case) or [case])[-1].get('result')
 def succeeded(case):
-    runs = repetitions(case)
-    ok = ('Passed', 'Expected Failure') if (case.get('nodeIdentifier') or '').startswith(EXPECTS_FAILURES) else ('Passed',)
-    return case.get('result') in ok or (bool(runs) and runs[-1].get('result') in ok)
+    if result(case) == 'Expected Failure':
+        return (case.get('nodeIdentifier') or '').split('(')[0] in UNSIGNED
+    return result(case) == 'Passed'
+
+checked = []
 if sys.argv[3] in ('', '3/3'):
     restoration = json.loads(Path(sys.argv[1]).with_name('restoration.json').read_text())
     isolated = [case for plan in restoration['testNodes'] for case in cases(plan)]
     require(len(isolated) == 1 and isolated[0]['name'].split('(')[0] == 'testThePlaceComesBackAfterTheSystemEndsTheApp'
-            and succeeded(isolated[0]), 'the isolated scene restoration test must pass')
-passed = 0
-retried = []
+            and result(isolated[0]) == 'Passed', 'the isolated scene restoration test must pass')
+    checked.extend(isolated)
 for name in sys.argv[2].split():
     ran = cases(bundles[name]) if name in bundles else []
     if sys.argv[4]:
         require([case.get('nodeIdentifier', '').split('(')[0] for case in ran] == [sys.argv[4]],
                 f'expected only {sys.argv[4]} in the diagnostic result')
     require(ran and all(succeeded(case) for case in ran), f'{name} ran no tests or did not pass')
-    passed += len(ran)
-    retried += [case.get('nodeIdentifier') or case['name'] for case in ran if len(repetitions(case)) > 1]
-# Each needed its second run: a flaky test, to be made deterministic.
-for case in retried:
-    print(f'Passed only on its second run: {case}')
-for name in sys.argv[2].split():
-    for case in cases(bundles.get(name, {})):
-        runs = repetitions(case)
-        if case.get('result') == 'Expected Failure' or (runs and runs[-1].get('result') == 'Expected Failure'):
-            print(f'An expected failure (unsigned widgets): {case.get("nodeIdentifier") or case["name"]}')
+    checked.extend(ran)
 
-again = f' ({len(retried)} on a second run)' if retried else ''
-print(f'{passed} iOS tests passed{again}.')
+retried = expected = 0
+for case in checked:
+    identifier = case.get('nodeIdentifier') or case['name']
+    if result(case) == 'Expected Failure':
+        expected += 1
+        print(f'An expected failure (unsigned widgets): {identifier}')
+    elif len(repetitions(case)) > 1:
+        retried += 1
+        print(f'Passed only on its second run: {identifier}')
+print(f'{len(checked)} iOS tests completed. {retried} passed on retry, {expected} expected failures.')
 PY
