@@ -116,7 +116,7 @@ Motion shows what changed. A screen isn't finished until its interactions move.
 | State changes: a chip, a selection, a list re-sorting | `snappy`, 0.3 s |
 | Sheets and panels | `smooth`, 0.35 s |
 | The completion tick and the lifted **+** | `bouncy`, and nothing else |
-| Timers and progress | Linear |
+| Timers and progress | Linear, but Focus's ring steps once a second during a round |
 | Press | Scale to 0.96 over 100 ms and back |
 | Hover, on the Mac | A well over 120 ms |
 
