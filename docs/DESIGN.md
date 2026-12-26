@@ -1,10 +1,14 @@
 # Design
 
-How Openlist looks, moves and behaves on the Mac, iPhone and iPad, in widgets
-and in the Live Activity. Read this before adding a screen, colour or animation.
+How Openlist looks, moves and reads on the Mac, iPhone and iPad, in widgets and
+in the Live Activity. It is the owner's taste, written down. Read it before you
+add or review a screen, a colour, a word or an animation.
+
+If this page doesn't settle a question of taste, show the owner before you ship.
 
 - **Artboards:** [`docs/design/artboards`](design/artboards) holds the design
-  for each screen. Comments in the code name them, such as "(`MacInbox`)".
+  for each screen. Comments in the code name them, such as "(`MacInbox`)". Where
+  an artboard and this page differ, this page is right.
 - **Mac code:** `openlist/Next/NextTheme.swift` (colour, type), `NextMotion.swift`
   and `NextKit.swift` (controls).
 - **iPhone and iPad code:** `SharediOS/OLTokens.swift` (colour) and
@@ -12,19 +16,69 @@ and in the Live Activity. Read this before adding a screen, colour or animation.
   component in Settings › Component gallery.
 - **Widget code:** `OpenlistWidget/Design/`.
 
+## The taste
+
+Calm, and light on the eye. Someone between commitments glances at the screen,
+sees the next thing to do, and nothing competes with it. Ink on a soft grey page
+does nearly all the work, and size, weight and space say what matters. Openlist
+is as restrained as Linear, as roomy as a page of notes, and feels like it came
+with the device.
+
+### Reach for
+
+- **Size, weight and space** to show what matters, before a colour, box or line.
+- **Ink for the main action.** One filled button on a screen. The rest are quiet.
+- **A row that says little:** the title on the left, and when on the right.
+- **The system's own controls,** menus and gestures, before you build one.
+- **A symbol alone** when its meaning is plain, with its name and key in the
+  tooltip and for VoiceOver.
+- **Changing things where they are.** Tap a date to move it. Drag the **+** to the
+  spot where the task belongs.
+- **Details on request.** History starts closed, optional detail goes in help, and
+  active filters stay visible after their controls close.
+- **A page, not a form.** A task is its title, one quiet line of facts, then room
+  to write.
+
+### Turn down
+
+| Not this | But this |
+| --- | --- |
+| An accent hue: lavender, gold, honey, ochre, cream | Ink |
+| Coloured symbols or tiles for places in the sidebar and dock | Ink. A list keeps its own colour |
+| Red for a planned day that has passed | The day, in grey. Red is for deadlines |
+| Priority levels | One flag |
+| Emoji as list icons | A progress ring, or a symbol in the list's colour |
+| Glass on the page itself | Glass on what floats over it |
+| Serif or rounded titles, SF Mono for times | SF, with tabular digits |
+| Badges, states and names crowding a row | The title, its date and its deadline |
+| A label that repeats the screen, or a subtitle that describes it | Nothing, or a fact: a count, a date |
+| "Are you sure?" | Do it, and offer Undo |
+| Notes above a task's date and list | Those facts first, then the notes |
+| A text box that is always there, or a search button on each page | **+**, **⌘K**, or pull down |
+| Uneven dividers, or a menu that looks like plain text | One hairline, and arrows on the menu |
+
+### Judge a screen
+
+1. **Look for half a second.** What you saw first should be what the screen is for.
+2. **Cover each thing in turn.** If nothing is lost, take it out.
+3. **Read every word.** Cut what repeats the screen, explains it or fills space.
+4. **Compare it with its neighbours** and with the same screen on the other device:
+   the same margins, order and words.
+5. **Try it for real:** dark, larger text, Increase Contrast, Reduce Motion, and the
+   keyboard alone.
+
 ## Principles
 
 - **Today comes first.** A screen shows what's needed now. Everything else waits
   in its list.
-- **One accent, and it's ink.** Colour means something: a list's own colour, a
-  calendar's, or red for a deadline. Nothing else has a hue.
-- **One of each thing.** One flag instead of priority levels, one **+** that adds
-  wherever you are, one word per action on every platform.
-- **Glass only on what floats:** the dock, toolbars, panels and toasts.
+- **Colour means something:** a list's or label's own colour, a calendar's, or red
+  for a deadline. Nothing else has a hue, apart from the small green cloud that says
+  iCloud is up to date.
+- **One of each thing.** One flag, one **+** that adds wherever you are, one word per
+  action on every platform.
 - **Everything can be undone.** Actions happen at once and offer Undo. Only
   permanent deletion asks first.
-- **Say it once.** A row doesn't repeat its group's heading, and a subtitle
-  states a fact (a count, a date) instead of describing the page.
+- **Say it once.** A row doesn't repeat its group's heading.
 
 ## Planning model
 
@@ -71,7 +125,7 @@ A list is drawn as a progress ring in its own colour. A symbol can replace the
 ring. Emoji saved by earlier versions stay in the data so they sync, but aren't
 drawn. The Inbox is a tray in ink.
 
-## Tokens
+## Colour
 
 Views use role tokens, never a colour value. The Mac's are in `NX`
 (`NextTheme.swift`). The iPhone's are `OL` (`OLTokens.swift`), and
@@ -83,7 +137,7 @@ python3 Tools/derive-design-tokens.py --report    # each token's worst contrast
 python3 Tools/derive-design-tokens.py --markdown  # every token in a table
 ```
 
-The main roles:
+The main roles, with the iPhone's values. The Mac's are the same or a step away:
 
 | Role | Light | Dark | Use |
 | --- | --- | --- | --- |
@@ -124,9 +178,26 @@ System fonts throughout. Times, timers and counters use SF with tabular digits
 The iPhone's roles are in `OLFont` and follow Dynamic Type. The Mac's are in
 `NXType`, and `Tools/run-type-scale-checks.sh` rejects literal sizes in views.
 
-## Toggles
+## Space and shape
 
-Use the system switch in the ink. The Flagged switch is the exception, in red.
+Let space separate things. Use a hairline when it can't, and a card only for
+something raised off the page. A heading, its rows and its **+** share the same edges.
+
+| | iPhone and iPad | Mac |
+| --- | --- | --- |
+| Page margin | 24 for words and rows, 20 for cards | 36 |
+| Widest page | 760 | 1,280 for tasks, 1,120 elsewhere |
+| Widest column of text | 760 | 640 |
+| Gap between groups | 24 | |
+| Corners | 22 on cards, 16 on notes, pills fully round | 22 on the sidebar, 9 to 11 on rows |
+
+The dock and the **+** are 60 pt high. The numbers are in `OLMetrics` on iPhone and
+iPad and `NXShellMetrics` on the Mac.
+
+## Switches
+
+In the ink, Flagged's too. iPhone and iPad use the system switch. The Mac draws its
+own, `NXSwitch`, so On stays clear in dark mode.
 
 ## Motion
 
@@ -166,7 +237,8 @@ than animating directly, and this follows.
 ## Getting around
 
 - **iPhone:** a floating dock with Today, Upcoming, Inbox, Calendar and Lists, and
-  **+** beside it. Tap **+** to type, hold it to speak, or drag it to the spot
+  **+** beside it. The dock shows symbols alone, with an ink outline round the one
+  you're on. Tap **+** to type, hold it to speak, or drag it to the spot
   where the task belongs. Pull any page down to search. Swipe a row right for its
   date and left to select it.
 - **Mac:** Today, Inbox, Upcoming and Calendar sit above your lists in the
@@ -191,8 +263,11 @@ Every change keeps these:
 
 ## Words
 
+Plain and short, as you'd say it to a friend.
+
 - A button says what it does: "Move to Trash", "Start Focus".
+- A heading names the thing: "Nothing planned". No questions, no filler, no
+  exclamation marks.
 - Mac menus and buttons use Title Case. iPhone and iPad use sentence case.
-- No exclamation marks, no questions as headings, no filler.
 - Errors say what happened and what to do next.
 - Dates and times follow the device's locale.
