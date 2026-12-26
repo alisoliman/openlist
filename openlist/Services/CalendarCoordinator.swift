@@ -510,7 +510,21 @@ final class CalendarCoordinator {
                         activeBoundary = nextBoundary(for: task, at: now)
                     }
                     lastObservedAt = now
-                    if now.timeIntervalSince(session.lastHeartbeatAt) >= 60 { store.heartbeatWorkSession(session, now: now) }
+                    if now.timeIntervalSince(session.lastHeartbeatAt) >= 60 {
+                        // It also saves what an earlier save couldn't, and the
+                        // calendar follows no save made during a tick.
+                        let carriesEdits = store.hasUnsavedChanges
+                        store.heartbeatWorkSession(session, now: now)
+                        if carriesEdits, !store.hasUnsavedChanges { needsPlan = true }
+                        // Started outside its hours or in a meeting, it's drawn
+                        // by the clock (`workingBlock`), which no save tells of:
+                        // up to now, then to where its hours let it run.
+                        if activeBoundary == nil,
+                           workingBlock(placed: store.calendarPlannedBlocks, now: now)?.end != visibleBlocks.first(where: { $0.isActive })?.end {
+                            refreshVisibleBlocks(now: now)
+                            onWidgetStateChange?()
+                        }
+                    }
                     updateFinishNudge(task: task, now: now)
                     extendActiveWork(task: task, now: now)
                 }

@@ -59,9 +59,59 @@ func checkWorkCompanion() throws {
     check(planner.activeSession?.startedAt == date(14, 20), "and from the moment it was started")
     planner.tick(now: date(14, 20, 45), checkClockGap: false)
     check(planner.activeSession != nil && planner.workExtension == nil && planner.workConflict == nil, "past its estimate outside hours, work simply keeps recording")
+    check(planner.visibleBlocks.first { $0.isActive }?.end == date(14, 20, 45), "and each heartbeat draws it up to now")
     planner.stopWorking(now: date(14, 20, 50))
     check(planner.trackedMinutes(for: first, now: date(14, 21)) == 50, "work outside hours records every minute until Stop")
     first.isCompleted = true; fixture.save(); planner.tick(now: date(14, 20, 50), checkClockGap: false)
     check(planner.resumableTask == nil, "external completion invalidates stale Resume")
+
+    // Started before its list's hours, it has them to end in once they begin.
+    let standUp = FixedBusyTime(id: "stand-up", title: "Stand-up", start: date(15, 9, 10), end: date(15, 9, 30))
+    let early = CalendarCoordinator(store: fixture, defaults: preferences,
+                                    externalCalendars: ExternalCalendarSource(defaults: preferences, fixtureBusyTimes: [standUp]))
+    let agenda = Block(kind: .task, text: "Read the agenda", listID: first.listID)
+    agenda.schedulingEstimateMinutes = 30
+    fixture.context.insert(agenda); fixture.save()
+    early.bootstrap(now: date(15, 8, 50), monitorsEnabled: false)
+    check(early.start(task: agenda, now: date(15, 8, 50)) && early.visibleBlocks.first { $0.isActive }?.end == date(15, 9, 20),
+          "work started before the hours is drawn to its estimate")
+    var changes = 0
+    early.onWidgetStateChange = { changes += 1 }
+    early.tick(now: date(15, 8, 55), checkClockGap: false)
+    check(changes == 0, "a heartbeat that draws nothing new leaves the widgets alone")
+    early.tick(now: date(15, 9, 1), checkClockGap: false)
+    check(early.visibleBlocks.first { $0.isActive }?.end == standUp.start && changes == 1, "and to the next meeting once they begin")
+    early.stopWorking(now: date(15, 9, 5))
     withExtendedLifetime(lifetime) {}
+}
+
+/// A slot given while the disk is full is saved by the running work's next
+/// heartbeat, and drawn then.
+func checkHeartbeatAfterFailedSave() throws {
+    let lifetime = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)])
+    defer { withExtendedLifetime(lifetime) {} }
+    var isFull = false
+    let fixture = Store(context: lifetime.mainContext) {
+        if isFull { throw CocoaError(.fileWriteOutOfSpace) }
+        try $0.save()
+    }
+    fixture.bootstrap()
+    let preferences = UserDefaults(suiteName: "openlist.heartbeat.checks.\(UUID().uuidString)")!
+    let planner = CalendarCoordinator(store: fixture, defaults: preferences,
+                                      externalCalendars: ExternalCalendarSource(defaults: preferences, fixtureBusyTimes: []))
+    let memo = Block(kind: .task, text: "Write the memo", listID: fixture.inboxList()!.id)
+    let parcel = Block(kind: .task, text: "Fetch the parcel", listID: memo.listID)
+    fixture.context.insert(memo); fixture.context.insert(parcel); fixture.save()
+    planner.bootstrap(now: date(), monitorsEnabled: false)
+    var now = date()
+    fixture.onDidSave = { planner.storeDidChange(now: now) }
+    check(planner.start(task: memo, now: now), "work is running as the disk fills up")
+    isFull = true
+    fixture.setPlacement(for: parcel, start: date(14, 15), end: date(14, 16))
+    check(fixture.hasUnsavedChanges, "a slot given then can't be saved")
+    isFull = false
+    now = date(14, 9, 1)
+    planner.tick(now: now, checkClockGap: false)
+    check(!fixture.hasUnsavedChanges && planner.visibleBlocks.contains { $0.taskID == parcel.id },
+          "once there's room, the next heartbeat saves it and the calendar draws it")
 }
