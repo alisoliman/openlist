@@ -723,22 +723,29 @@ final class IPadShellUITests: XCTestCase {
 
         app.buttons["today.options"].tap()
         app.buttons["Group by list"].tap()
-        XCTAssertTrue(saved.waitForExistence(timeout: 5))
-        // Read the labels and their frames from one layout. A live XCTest
+        // Read the row and headings from the same layout. A live XCTest
         // query for every property used to rescan the entire window.
-        let taskTop = saved.frame.minY
         var elements = try app.snapshot().children
+        var completedTop: CGFloat?
         var shortcuts: [String: CGFloat] = [:]
         var labels: [(name: String, frame: CGRect)] = []
         while let element = elements.popLast() {
             if element.identifier.hasPrefix("sidebar.list.") { shortcuts[element.label] = element.frame.maxX }
             if element.elementType == .staticText { labels.append((element.label, element.frame)) }
+            if element.elementType == .button, element.label == title,
+               (element.value as? String)?.hasPrefix("Completed") == true {
+                completedTop = element.frame.minY
+            }
             elements += element.children
         }
+        let taskTop = try XCTUnwrap(completedTop, "Grouping keeps the completed repeat on Today")
         let list = "Weekend in Kyoto"
         let sidebarEdge = try XCTUnwrap(shortcuts[list])
         let headers = labels.filter { $0.frame.minX > sidebarEdge && shortcuts[$0.name] != nil }
-        let header = try XCTUnwrap(headers.first { $0.name == list }, "Grouped under Weekend in Kyoto")
+        // Kyoto also has a Tonight group further down. Accessibility
+        // traversal order need not match the order on the screen.
+        let first = headers.filter { $0.name == list }.min { $0.frame.minY < $1.frame.minY }
+        let header = try XCTUnwrap(first, "Grouped under Weekend in Kyoto")
         XCTAssertGreaterThan(taskTop, header.frame.maxY, "Under its list")
         let between = headers.filter { $0.frame.minY > header.frame.maxY && $0.frame.maxY < taskTop }
         XCTAssertTrue(between.isEmpty, "Unexpected list headings above the row: \(between.map(\.name))")
