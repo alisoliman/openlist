@@ -395,7 +395,10 @@ final class IPadShellUITests: XCTestCase {
         let back = app.buttons["capture.backToTask"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         let dateTitle = app.staticTexts[title]
+        XCTAssertTrue(back.isHittable)
+        XCTAssertGreaterThanOrEqual(back.frame.width, 44)
         XCTAssertGreaterThanOrEqual(dateTitle.frame.minX, back.frame.maxX)
+        snapshot("ipad-task-date")
         back.tap()
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         XCTAssertEqual(field.value as? String, title)
@@ -796,10 +799,8 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(plus.waitForExistence(timeout: 5), "The + is back as the selection ends")
     }
 
-    /// A held row's menu on the iPad is the phone's lifted row's
-    /// (`PhoneLongPress`), as the system's: Today, Tonight, Tomorrow and
-    /// More…, Move to list…, Flag, Start focus, Copy link, Move to Trash.
-    func testAHeldRowsMenuIsTheLifts() throws {
+    /// One date action opens the same sheet as the row's date.
+    func testSecondaryClickOpensTaskActions() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
@@ -809,22 +810,24 @@ final class IPadShellUITests: XCTestCase {
         let row = app.buttons["Close out Q2 retro actions"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.press(forDuration: 1.2)
-        for item in ["Today", "Tonight", "Tomorrow", "More…", "Move to list…", "Flag", "Start focus", "Copy link",
+        for item in ["Change date…", "Move to list…", "Flag", "Start focus", "Copy link",
                      "Move to Trash"] {
             XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "The menu offers \(item)")
         }
         XCTAssertFalse(app.buttons["Plan for today"].exists)
         XCTAssertFalse(app.buttons["Start working"].exists)
-        app.buttons["Tomorrow"].firstMatch.tap()
+        XCTAssertFalse(app.buttons["Tonight"].exists)
+        XCTAssertFalse(app.buttons["Tomorrow"].exists)
+        snapshot("ipad-task-menu")
+        app.buttons["Change date…"].firstMatch.tap()
+        XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5))
+        snapshot("ipad-change-date")
+        app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Moved'")).firstMatch
             .waitForExistence(timeout: 5), "Moved, with Undo")
-        XCTAssertTrue(row.waitForNonExistence(timeout: 5), "Tomorrow's now, off Today")
-
-        // More… opens the date sheet on it.
-        XCTAssertTrue(app.buttons["Complete Reserve the Nishiki market tour"].waitForExistence(timeout: 5))
-        app.buttons["Reserve the Nishiki market tour"].press(forDuration: 1.2)
-        app.buttons["More…"].firstMatch.tap()
-        XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5), "More… opens the date sheet")
+        XCTAssertTrue(row.waitForNonExistence(timeout: 5), "The task moved off Today")
+        app.buttons["tray.action"].tap()
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Undo restores the task to Today")
     }
 
     /// ⋯ → Search beside the sidebar opens the sidebar's own Search, the

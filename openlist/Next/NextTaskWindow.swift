@@ -125,12 +125,7 @@ private struct NXTaskWindowKeys: NSViewRepresentable {
             // Only this window's own panel: another task's window has its own.
             let panelHere = workbench.datePanel.map { NXDatePanelAnchor.shows($0.anchor, inTaskWindowOf: taskID) } ?? false
             if panelHere {
-                if event.keyCode == 53 { workbench.closeDatePanel(); return true }
-                guard !editing, flags.isEmpty, workbench.datePanel?.byKey == true else { return false }
-                if let digit = Int(chars), (1...7).contains(digit) { workbench.pickDatePanelDay(digit); return true }
-                if event.keyCode == 51 || event.keyCode == 117 { workbench.clearDatePanel(); return true }
-                if chars == "d" { workbench.closeDatePanel(); return true }
-                return false
+                return NextKeyHandler.handleDatePanel(event, workbench: workbench, editing: editing)
             }
             guard !editing, !event.isARepeat else { return false }
             if flags == .command, event.keyCode == 36 || event.keyCode == 76 {

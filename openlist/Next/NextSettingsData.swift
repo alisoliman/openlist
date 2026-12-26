@@ -42,18 +42,23 @@ struct NXICloudDetails: View {
                 .disabled(!state.isEnabled)
                 if let error = env.store.syncPreparationError { problem("Files need attention", error) }
                 if let error = env.sync.pushRegistrationError { problem("Background updates", error) }
-                VStack(alignment: .leading, spacing: 6) {
-                    NXCapsTitle(text: "How iCloud sync works")
-                    Group {
-                        Text("Use the same Apple Account on each device. Transfers run automatically on Apple's schedule, not immediately. Deletions sync too.")
-                        Text("macOS can postpone background transfers on low battery, even while charging. Keep this Mac connected to power until its battery recovers if the initial sync is waiting.")
-                        Text("Appearance, shortcuts and other app preferences stay on each device. Attachments are imported copies; reattach a file to sync edits made in another app.")
+                if state.isEnabled {
+                    Text("Deletions sync across devices using the same Apple Account. Preferences stay on each device.")
+                        .font(.system(size: NXType.callout))
+                        .foregroundStyle(NX.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    DisclosureGroup("Sync tips") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("iCloud schedules transfers automatically. Low battery can delay them, even while charging.")
+                            Text("Reattach files you edit in other apps to sync the changes.")
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 4)
                     }
                     .font(.system(size: NXType.callout))
-                    .foregroundStyle(NX.textTertiary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(NX.textSecondary)
                 }
-                .padding(.top, 4)
             }
             .padding(.vertical, 10)
         }
@@ -94,31 +99,29 @@ struct NXDataSettings: View {
         let export = env.workbench.export
         // Export every list counts its lists here, with Cancel, once it takes a moment.
         let exporting = export.flatMap { $0.isEveryList && $0.isShown ? $0 : nil }
-        NXSettingsGroup(title: "Data") {
-            NXSettingRow(label: "Your data",
-                         hint: "\(Self.count(lists.count, "list")) · \(Self.count(tasks.count, "task")), \(completed) completed · \(Self.count(blocks.count - tasks.count, "other line"))")
-            NXSettingRow(label: "Export every list as Markdown",
-                         hint: exporting?.progress
-                             ?? "Writes one Markdown file per list, its images and attachments in an assets folder beside it. A list with nested lists becomes one folder holding them all. Existing files are kept.") {
+        NXSettingsGroup(title: "Library") {
+            NXSettingRow(label: "Contents") {
+                NXSettingStatus(text: "\(Self.count(lists.count, "list")) · \(Self.count(tasks.count, "task")), \(completed) done · \(Self.count(blocks.count - tasks.count, "other line"))")
+            }
+            NXSettingRow(label: "Export all lists as Markdown", hint: exporting?.progress ?? "") {
                 if let exporting {
                     ProgressView().controlSize(.small)
                     Button("Cancel") { exporting.cancel() }
                 } else {
                     Button("Export…") { env.workbench.exportEveryList() }
                         .disabled(export != nil)
+                        .help("Saves each list with its attachments. Nested lists share a folder. Existing files are kept.")
                 }
             }
             if let library = env.libraryMaintenance {
                 NXLibraryBackupRows(library: library)
             }
-            NXSettingRow(label: "Activity history",
-                         hint: "Clears Activity’s Changes and completion heatmap, and each task’s history, on this Mac and, when connected, in iCloud. Tasks are kept.") {
-                Button("Clear All Activity History…", role: .destructive) {
+            NXSettingRow(label: "Activity history", hint: "Clears history on all synced devices. Keeps your tasks.") {
+                Button("Clear History…", role: .destructive) {
                     isConfirmingClearHistory = true
                 }
             }
-            NXSettingRow(label: "Reset",
-                         hint: "Permanently removes all lists, tasks, labels, and Trash. With iCloud enabled, this also deletes them on your other devices. This cannot be undone.") {
+            NXSettingRow(label: "Reset library", hint: "Permanently deletes this library and Trash on all synced devices.") {
                 Button("Delete Everything…", role: .destructive) {
                     isConfirmingReset = true
                 }
@@ -128,15 +131,15 @@ struct NXDataSettings: View {
         }
         .sheet(isPresented: $isConfirmingClearHistory) {
             NXConfirmationSheet(title: "Clear all activity history?",
-                                message: "This removes every change in Activity, the completion heatmap and each task’s history, including older events, on synced devices. Your tasks are kept.",
+                                message: "This clears Activity, the completion heatmap and every task’s history on this Mac and all synced devices. Your tasks are kept.",
                                 confirm: "Clear History") { env.workbench.clearActivityHistory() }
         }
         .background {
             // A second sheet, on a view of its own.
             Color.clear.sheet(isPresented: $isConfirmingReset) {
                 NXConfirmationSheet(title: "Delete everything?",
-                                    message: "All lists, tasks, notes and labels will be permanently removed. These deletions also sync to iCloud and your other devices when connected. Backups and daily snapshots on this Mac are kept.",
-                                    confirm: "Delete") { reset() }
+                                    message: "All lists, tasks, notes, labels and Trash will be deleted from this Mac and all synced devices. You can’t undo this. Backups and daily snapshots on this Mac are kept.",
+                                    confirm: "Delete Everything") { reset() }
             }
         }
     }
@@ -172,11 +175,11 @@ private struct NXLibraryBackupRows: View {
     var body: some View {
         let failure = library.error ?? library.pendingQuitError
         VStack(spacing: 0) {
-            NXSettingRow(label: "Library backup and restore",
+            NXSettingRow(label: "Manual backup",
                          hint: library.isBusy ? "Working with library…"
                              : failure ?? library.status
-                             ?? "A complete, unencrypted package of your library, history and files. Keep it somewhere private. Markdown export remains available for readable documents.",
-                         hintColor: failure != nil && !library.isBusy ? NX.redText : NX.textTertiary, selectable: true) {
+                             ?? "Includes history and files. Keep this unencrypted copy private.",
+                         hintColor: failure != nil && !library.isBusy ? NX.redText : NX.textSecondary, selectable: true) {
                 if library.isBusy { ProgressView().controlSize(.small) }
                 HStack(spacing: 6) {
                     Button("Back Up Library…") {
@@ -192,22 +195,23 @@ private struct NXLibraryBackupRows: View {
             }
             if library.isLocalRestore {
                 NXSettingRow(label: "Restored library · Local only",
-                             hint: "This copy does not synchronize with iCloud. Your original library is retained separately.") {
+                             hint: "iCloud sync is off. The original library is kept separately.") {
                     Button("Return to Original Library…") { confirmsReturn = true }
                         .disabled(library.isBusy || library.hasPendingRestore)
                 }
             }
             if library.hasPendingRestore {
                 NXSettingRow(label: "Restore pending",
-                             hint: "If quitting was stopped by a save error, save your changes and quit again, or cancel the pending restore.") {
+                             hint: "Save your changes, then quit to finish the restore.") {
                     HStack(spacing: 6) {
                         Button("Quit Openlist") { library.requestQuit() }
                         Button("Cancel Pending Restore") { library.cancelPending() }
                     }
                 }
             }
-            NXSettingRow(label: "Recovery files", hint: "Your original library and the recovery backups a restore keeps") {
-                Button("Show Recovery Files") { library.showRecoveryFiles() }
+            NXSettingRow(label: "Recovery files") {
+                Button("Show in Finder") { library.showRecoveryFiles() }
+                    .help("Show the original library and backups kept during a restore.")
             }
         }
         .sheet(isPresented: Binding(get: { library.preview != nil }, set: { if !$0 { library.preview = nil } }),
@@ -220,7 +224,7 @@ private struct NXLibraryBackupRows: View {
             // A second sheet, on a view of its own.
             Color.clear.sheet(isPresented: $confirmsReturn) {
                 NXConfirmationSheet(title: "Return to the original library?",
-                                    message: "Open Openlist again after it quits. The original library and its preferences will return, including its previous iCloud behaviour. This restored copy will be retained separately; its changes are not merged into the original.",
+                                    message: "Reopen Openlist to return to your original library, preferences and iCloud settings. Changes in this restored copy stay separate.",
                                     confirm: "Return to Original and Quit", isDestructive: false) {
                     Task { await library.returnToOriginal() }
                 }
@@ -320,11 +324,11 @@ private struct LibraryRestorePreview: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(NX.card, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 10, style: .continuous), NX.border))
-            Text("This replaces the library shown on this Mac with a local-only restored copy. It does not replace, reset or merge your iCloud library. Your original library and a recovery backup are kept.")
+            Text("This Mac will use a local copy. Your iCloud library stays unchanged. Openlist keeps your original library and a recovery backup.")
                 .font(.system(size: NXType.body))
                 .foregroundStyle(NX.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Text("Open Openlist again after it quits to finish. Library preferences will be restored; permissions and connections stay on this Mac. Any open work session will be paused at its last recorded time.")
+            Text("Reopen Openlist to finish. Library preferences are restored. Permissions and connections stay on this Mac. Active sessions pause at their last recorded time.")
                 .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textTertiary)
                 .fixedSize(horizontal: false, vertical: true)

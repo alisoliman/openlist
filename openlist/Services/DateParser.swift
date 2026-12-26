@@ -135,8 +135,7 @@ enum DateParser {
         var words = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
             .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
         guard !words.isEmpty else { return nil }
-        // No day at all, as the Mac panel's ⌫ gives: the iPhone's sheet has
-        // no × for it, so it's typed.
+        // The typed equivalents of Clear Date and Clear Deadline.
         if ["no date", "none", "clear"].contains(words) { return .unscheduled }
         let today = calendar.startOfDay(for: reference)
 

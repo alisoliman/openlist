@@ -45,8 +45,9 @@ struct SettingsScreen: View {
             SettingsCard {
                 SettingsLine("Appearance", symbol: "paintpalette", value: settings.appearance == .system ? "Auto" : settings.appearance.title,
                              identifier: "settings.appearance") { navigator.open(.settingsPage(.appearance)) }
-                SettingsLine("Swipe actions", symbol: "hand.raised", value: swipeSummary, first: false,
+                SettingsLine("Swipe actions", symbol: "hand.raised", value: env.taskSwipes.summary, first: false,
                              identifier: "settings.swipes") { navigator.open(.settingsPage(.swipes)) }
+                    .accessibilityValue(env.taskSwipes.instructions)
             }
             .padding(.top, 14)
             SettingsCard {
@@ -60,13 +61,13 @@ struct SettingsScreen: View {
                 WeekStartMenu(selection: $settings.firstWeekday)
                 SettingsSwitchLine("Events on Today", symbol: "calendar.day.timeline.left", first: false,
                                    identifier: "settings.todayEvents", isOn: $showsTodayEvents)
-                    .accessibilityHint("Your calendars’ events for the day, above Today’s tasks. A busy day folds after the next three.")
+                    .accessibilityHint("Shows calendar events above today’s tasks.")
                 SettingsLine("Labels", symbol: "tag", value: "\(library.labels.count)", first: false,
                              identifier: "settings.labels") { navigator.open(.settingsPage(.labels)) }
                 SettingsSwitchLine("Auto-save voice tasks", symbol: "mic", first: false, identifier: "settings.afterVoiceCapture",
                                    isOn: Binding(get: { settings.afterVoiceCapture == .saveAutomatically },
                                                  set: { settings.afterVoiceCapture = $0 ? .saveAutomatically : .reviewBeforeSaving }))
-                    .accessibilityHint("Tasks you say are added without a review first. Drafts already waiting stay for review.")
+                    .accessibilityHint("Skips review for new voice tasks. Existing drafts stay in review.")
             }
             .padding(.top, 14)
             SettingsCard {
@@ -75,11 +76,11 @@ struct SettingsScreen: View {
                              identifier: "settings.sync") { navigator.open(.settingsPage(.sync)) }
                 SettingsSwitchLine("Spotlight and Siri", symbol: "magnifyingglass", first: false, identifier: "settings.spotlight",
                                    isOn: $settings.indexesTasksInSpotlight)
-                    .accessibilityHint("Open tasks show in Spotlight and Siri’s suggestions, on this iPhone only.")
+                    .accessibilityHint("Shows open tasks in search and suggestions on this device only.")
                 SettingsLine("Export as Markdown", symbol: "square.and.arrow.up", first: false, identifier: "settings.export",
                              action: export)
-                SettingsLine("Backups", symbol: "clock.arrow.circlepath", value: env.sync.state.isEnabled ? "iCloud" : "Off",
-                             first: false, identifier: "settings.backups") { navigator.open(.settingsPage(.backups)) }
+                SettingsLine("Backups", symbol: "clock.arrow.circlepath", first: false,
+                             identifier: "settings.backups") { navigator.open(.settingsPage(.backups)) }
                 SettingsLine("Trash", symbol: "trash", value: trashCount == 0 ? nil : "\(trashCount)", first: false,
                              identifier: "settings.trash") { navigator.open(.trash) }
                     .accessibilityValue(trashCount == 0 ? "Empty" : "\(trashCount) \(trashCount == 1 ? "item" : "items")")
@@ -101,17 +102,11 @@ struct SettingsScreen: View {
         }
     }
 
-    /// "Date · Done": what each of a row's swipe shortcuts does.
-    private var swipeSummary: String {
-        env.taskSwipes.summary
-    }
-
     private var trashCount: Int {
         trashedBlocks.count { $0.trashID == $0.id } + trashedLists.count { $0.trashID == $0.id }
     }
 
-    /// "Openlist · open source", which opens the privacy policy, help
-    /// and the source.
+    /// Version, privacy, help and source code.
     private var footer: some View {
         Menu {
             Text(Self.versionNumber)
@@ -121,14 +116,14 @@ struct SettingsScreen: View {
                 .accessibilityIdentifier("settings.support")
             Link(destination: ProjectLinks.repository) { Label("Source code", systemImage: "chevron.left.forwardslash.chevron.right") }
         } label: {
-            Text("Openlist · open source")
+            Text("About Openlist")
                 .font(OLFont.meta)
                 .foregroundStyle(OL.muted)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(.rect)
         }
         .buttonStyle(OLPressStyle())
-        .accessibilityHint("Privacy policy, help and the source")
+        .accessibilityHint("Version, privacy policy, help and source code")
         .accessibilityIdentifier("settings.about")
     }
 
@@ -155,8 +150,7 @@ struct SettingsScreen: View {
     }
 }
 
-/// How iCloud stands, in a word for the row ("Synced" in green) and in a
-/// sentence for its page.
+/// A short state for the row, plus the last transfer or a reason to act.
 struct SyncWords {
     let short: String
     let tint: Color?
@@ -164,28 +158,35 @@ struct SyncWords {
 
     @MainActor
     init(_ state: ICloudSyncState, now: Date) {
-        guard state.isEnabled else {
+        if let reason = state.unavailableReason {
             short = "Off"
             tint = nil
-            detail = state.unavailableReason ?? "iCloud sync is off on this device."
+            detail = reason
             return
         }
+        let last = [state.lastUpload, state.lastDownload].compactMap(\.self).max()
         if state.isOffline {
             short = "Offline"
             tint = nil
         } else if state.hasProblem {
             short = "Needs attention"
             tint = OL.danger
+        } else if state.account == .checking {
+            short = "Checking…"
+            tint = nil
         } else if !state.activeOperations.isEmpty {
             short = "Syncing…"
             tint = nil
         } else {
-            short = "Synced"
-            tint = OL.synced
+            short = last == nil ? "On" : "Synced"
+            tint = last == nil ? nil : OL.synced
         }
-        let last = [state.lastUpload, state.lastDownload].compactMap(\.self).max()
-        detail = [state.detail, last.map { "Last synced \(CompactText.ago($0, now: now))." }].compactMap(\.self)
-            .joined(separator: " ")
+        let lastSync = last.map { "Last synced \(CompactText.ago($0, now: now))." }
+        if state.isOffline || state.hasProblem {
+            detail = [state.detail, lastSync].compactMap(\.self).joined(separator: " ")
+        } else {
+            detail = lastSync ?? "Changes sync through your Apple Account."
+        }
     }
 }
 
@@ -296,32 +297,7 @@ private struct WeekStartMenu: View {
                 }
             }
         } label: {
-            HStack(spacing: 12) {
-                SettingsGlyph(symbol: "calendar.badge.clock")
-                ViewThatFits(in: .horizontal) {
-                    HStack {
-                        Text("Week starts on").foregroundStyle(OL.ink)
-                        Spacer(minLength: 8)
-                        Text(value).foregroundStyle(OL.muted)
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Week starts on").foregroundStyle(OL.ink)
-                        Text(value).foregroundStyle(OL.muted)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(OL.muted)
-            }
-            .font(.callout)
-            .multilineTextAlignment(.leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
-            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
-            .contentShape(.rect)
-            .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
-            .overlay(alignment: .top) { Rectangle().fill(OL.line).frame(height: 1) }
+            SettingsMenuLabel(title: "Week starts on", symbol: "calendar.badge.clock", value: value, first: false)
         }
         .buttonStyle(OLRowPressStyle())
         .accessibilityLabel("Week starts on")
@@ -380,78 +356,42 @@ struct SettingsGlyph: View {
     }
 }
 
-/// A neutral glyph tile that scales with its row's text.
-struct SettingsTile: View {
-    let symbol: String
-    var icon: OLIcon?
-    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 30
-
-    static func symbol(_ symbol: String) -> SettingsTile { SettingsTile(symbol: symbol) }
-
-    var body: some View {
-        let side = min(self.side, 44)
-        Group {
-            if let icon { OLIconView(icon: icon, size: side * 0.6) }
-            else { Image(systemName: symbol).font(.system(size: side * 0.5, weight: .semibold)) }
-        }
-        .foregroundStyle(OL.ink)
-        .frame(width: side, height: side)
-        .background(OL.sunken, in: RoundedRectangle(cornerRadius: side * 0.27, style: .continuous))
-        .accessibilityHidden(true)
-    }
-}
-
-/// A row of Settings: its tile, the title and its value or control, 52 pt
-/// at least; a value too long to sit beside the title goes under it whole,
-/// as it does at the accessibility sizes.
-struct SettingsRow<Trailing: View>: View {
+/// A setting chosen from a menu, with the current value under the
+/// title when the two don't fit side by side.
+struct SettingsMenuLabel: View {
     let title: String
-    let tile: SettingsTile
-    var separator: OLSeparator
-    @ViewBuilder var trailing: Trailing
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    init(_ title: String, tile: SettingsTile, separator: OLSeparator = .none, @ViewBuilder trailing: () -> Trailing) {
-        self.title = title
-        self.tile = tile
-        self.separator = separator
-        self.trailing = trailing()
-    }
+    let symbol: String
+    let value: String
+    let first: Bool
 
     var body: some View {
         HStack(spacing: 12) {
-            tile
-            if dynamicTypeSize.isAccessibilitySize {
-                stacked(spacing: 8)
-            } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        titleLabel
-                        trailing
-                    }
-                    stacked(spacing: 4)
+            SettingsGlyph(symbol: symbol)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Text(title).foregroundStyle(OL.ink)
+                    Spacer(minLength: 0)
+                    Text(value).foregroundStyle(OL.muted)
                 }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).foregroundStyle(OL.ink)
+                    Text(value).foregroundStyle(OL.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(OL.muted)
+                .accessibilityHidden(true)
         }
-        .padding(.vertical, 10)
+        .font(.callout)
+        .multilineTextAlignment(.leading)
         .padding(.horizontal, 16)
-        .frame(minHeight: 52)
-        .overlay(alignment: .top) { OLSeparatorLine(separator: separator) }
-    }
-
-    private func stacked(spacing: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: spacing) {
-            titleLabel
-            trailing
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var titleLabel: some View {
-        Text(title)
-            .font(OLFont.rowTitle)
-            .foregroundStyle(OL.ink)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+        .contentShape(.rect)
+        .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
+        .overlay(alignment: .top) { if !first { Rectangle().fill(OL.line).frame(height: 1) } }
     }
 }
 
@@ -497,12 +437,6 @@ struct PlanHoursScreen: View {
                 .padding(.top, 14)
             section("Personal", hours: $personal)
                 .padding(.top, 20)
-            Text("Planning puts work tasks in work hours on weekdays, and personal ones in personal hours.")
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
         }
         .onAppear {
             guard original == nil else { return }
@@ -535,6 +469,7 @@ struct PlanHoursScreen: View {
                 .labelsHidden()
         }
         .padding(.horizontal, 16)
+        .padding(.vertical, 6)
         .frame(minHeight: 48)
         .overlay(alignment: .top) { if !first { Rectangle().fill(OL.line).frame(height: 1) } }
     }

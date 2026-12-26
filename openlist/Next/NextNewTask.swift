@@ -80,7 +80,7 @@ final class NXNewTaskDraft: NXCaptureDraft {
     private var period: PlanningPeriod?
     /// The Flag button's flag, besides a typed `!`.
     var flagged = false
-    /// The deadline the date panel set, its Deadline row on.
+    /// The day set on the date panel's Deadline tab.
     var deadline: Date?
     /// When the date panel planned it, over the row's own day.
     var picked: TaskWhen?
@@ -458,8 +458,7 @@ extension Workbench {
                                  someday: place.route == .someday)
     }
 
-    /// The date panel for the row's task: its day, or with `deadline` its
-    /// Deadline row on, hanging from the chip or button that opened it.
+    /// The new task's date panel, anchored to the date or deadline control.
     func openNewTaskDatePanel(deadline: Bool) {
         guard shownNewTask != nil else { return }
         datePanelAnchor = nil
