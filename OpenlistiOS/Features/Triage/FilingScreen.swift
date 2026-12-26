@@ -165,6 +165,9 @@ struct FilingScreen: View {
                           list: list, when: when, canFile: canFile, picksDate: $picksDate,
                           picksList: $picksList, snooze: { snooze(card, mode: mode) },
                           file: { file(card, mode: mode) }, trash: trash)
+            // A button moving along with the finger must not also receive
+            // a tap when a pull ends, even if the pull falls short.
+            .disabled(drag != nil)
             .offset(offset)
             .rotationEffect(.degrees(style.reduceMotion ? 0 : Double(offset.width / 24)), anchor: .bottom)
             .background(alignment: .top) {

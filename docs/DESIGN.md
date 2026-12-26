@@ -171,6 +171,11 @@ and example row. **Add your first task** opens the normal editor for Today.
 **Skip to Today** and cancelling the editor both leave the library empty.
 Calendar access is optional and is requested only after a person chooses it.
 
+<p>
+  <img src="images/iphone-welcome.jpg" width="220" alt="The iPhone welcome screen with a practice task and a choice to add a first task or skip">
+  <img src="images/iphone-empty-today.jpg" width="220" alt="An empty Today on iPhone with a button to add a task">
+</p>
+
 An empty page pairs a small ink drawing with a short explanation and a useful
 next step. **Add a task** uses the page's list or date. For example, on
 [an empty Today](images/mac-empty-today.png), it opens a task for today.

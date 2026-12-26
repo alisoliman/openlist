@@ -95,7 +95,7 @@ final class FirstsUITests: XCTestCase {
         app.buttons["inbox.capture"].tap()
         app.waitForScreen("screen.capture")
         XCTAssertEqual(app.buttons["capture.dueDate"].value as? String, "None")
-        app.screen("screen.capture").swipeDown()
+        app.swipeCaptureDown()
         app.waitForScreenToClose("screen.capture")
         app.dock("lists").tap()
         app.waitForScreen("screen.lists")
