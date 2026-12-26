@@ -9,20 +9,23 @@ import time
 
 
 # The four whole-app harnesses have their own containers and preferences.
-# Keep their large Swift compilations, SDK type checks and SwiftPM's nested
-# build parallelism apart. They account for about half the full run.
-LARGE = {'widget-workbench', 'today', 'next-pages', 'mac-workflow',
-         'ios-core', 'mcp', 'mcp-helper'}
+# Keep their large Swift compilations and SwiftPM's nested build
+# parallelism apart. They account for about half the full run.
+LARGE = {'widget-workbench', 'today', 'next-pages', 'mac-workflow', 'mcp'}
 
 # Either worker can take pure computations and suites with private fixtures
 # once its own queue is empty. This also balances partially covered releases.
 # New suites, window tests and the related migration fixtures stay serial
 # with one another until their isolation has been checked.
-ISOLATED = {'type-scale', 'scheduling', 'calendar-persistence', 'calendar-runtime',
+# Workers take them in this order. The two long ones go first, or one could be
+# left running alone at the end. ios-core only type-checks; mcp-helper has its
+# own folder and lets the system pick its ports.
+ISOLATED = ['ios-core', 'mcp-helper',
+            'type-scale', 'scheduling', 'calendar-persistence', 'calendar-runtime',
             'calendar-layout', 'logic', 'block-selection', 'drag-payload', 'duplication',
             'reusable-copy', 'fragment', 'export', 'export-integration', 'lifecycle',
             'visibility', 'search', 'widget', 'inbox-navigation', 'sync', 'sync-conflict',
-            'widget-snapshot', 'widget-action', 'signing'}
+            'widget-snapshot', 'widget-action', 'signing']
 
 
 def main(suites):
@@ -30,7 +33,7 @@ def main(suites):
     output = threading.Lock()
     large = [suite for suite in suites if suite in LARGE]
     small = [suite for suite in suites if suite not in LARGE and suite not in ISOLATED]
-    shared = [suite for suite in suites if suite in ISOLATED]
+    shared = sorted((suite for suite in suites if suite in ISOLATED), key=ISOLATED.index)
 
     def run_group(group):
         while True:
