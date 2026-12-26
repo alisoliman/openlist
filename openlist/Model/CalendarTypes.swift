@@ -112,7 +112,9 @@ struct ScheduleTask: Identifiable, Sendable {
     }
 }
 
-struct FixedBusyTime: Identifiable, Sendable {
+/// Equatable, so a look at the calendars can tell whether anything changed:
+/// whatever a screen reads of a meeting has to be kept here.
+struct FixedBusyTime: Identifiable, Equatable, Sendable {
     var id: String
     var title: String
     var start: Date

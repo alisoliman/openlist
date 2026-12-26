@@ -965,6 +965,7 @@ try checkWorkCompanion()
 try checkManualMoveFeedback()
 try checkReadOnlyRecovery()
 try checkWorkPresencePolicy()
+try checkClock()
 
 /// Work a relaunch paused ("Openlist restarted") is still there to resume
 /// after the next relaunch: the first saves it, as a pause in the app does.

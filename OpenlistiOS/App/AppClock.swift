@@ -15,7 +15,7 @@ import SwiftUI
 nonisolated struct AppClock: Sendable {
     private let read: @Sendable () -> Date
     /// Whether the time is a fixture's rather than the system's. The calendar's
-    /// 15-second ticks read the system clock, so a pinned clock runs without them.
+    /// own ticks read the system clock, so a pinned clock runs without them.
     let isPinned: Bool
 
     init(isPinned: Bool, _ read: @escaping @Sendable () -> Date) {
