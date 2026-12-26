@@ -111,9 +111,10 @@ def run(command, project, environment, shared):
     finally:
         close(pid, fd)
     if AGENT == 'codex' and chat:
-        subprocess.run(['codex', 'delete', chat], input=b'y\n', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
+        subprocess.run(['codex', 'delete', '--force', chat], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30)
     if AGENT == 'claude':
-        # Its record of this temporary folder's chat.
+        # What it keeps of this temporary folder: the chat, the prompt and that the folder is trusted.
+        subprocess.run(['claude', 'purge', '--yes', str(project)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=60)
         shutil.rmtree(Path.home() / '.claude' / 'projects' / re.sub(r'[^A-Za-z0-9]', '-', str(project)), ignore_errors=True)
     if not signals:
         print(said[-1500:])
