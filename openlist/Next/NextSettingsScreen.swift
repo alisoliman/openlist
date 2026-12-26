@@ -45,7 +45,8 @@ enum NXSettingsTab: String, CaseIterable, Identifiable {
 struct NextSettingsWindow: View {
     @Environment(AppEnvironment.self) private var env
     /// The pane last shown, which the window opens on again.
-    @AppStorage("settings.pane", store: ReviewSession.defaults) private var tab: NXSettingsTab = .general
+    @AppStorage(Self.paneKey, store: ReviewSession.defaults) private var tab: NXSettingsTab = .general
+    static let paneKey = "settings.pane"
     @Namespace private var well
 
     var body: some View {

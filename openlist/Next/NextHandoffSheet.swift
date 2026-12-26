@@ -370,6 +370,8 @@ struct NXConnectOffer: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
                 env.handoffs.closeSheet()
+                // Settings opens on the pane it was last on.
+                ReviewSession.defaults.set(NXSettingsTab.agents.rawValue, forKey: NextSettingsWindow.paneKey)
                 env.workbench.go(.settings)
             } label: {
                 Text("Connect…").font(.system(size: NXType.body, weight: .semibold))

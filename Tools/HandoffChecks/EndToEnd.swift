@@ -389,6 +389,30 @@ func runEndToEnd() throws {
     t3("allowed", ["title": "Stop the widget flickering in dark mode"])
     stage.wait("allowed there, it goes on") { handoffs.live[flicker.id]?.isWorking == true }
 
+    // The keyboard goes on from the page into Agents, and every place knows.
+    workbench.navigator.closeTask(); workbench.focusID = milk.id; stage.spin(0.2)
+    stage.press("j")
+    check(workbench.focusID == NXAgentsCorner.ids(env).first, "J after the last row goes into Agents")
+    stage.press("return", then: 0.4)
+    check(workbench.inspectedTaskID == NXAgentsCorner.ids(env).first, "Return opens it")
+    stage.press("k", then: 0.3)
+    check(workbench.focusID == workbench.visibleIDs.last, "and K goes back to the page")
+    workbench.navigator.closeTask(); stage.spin(0.2)
+    workbench.go(.list(lantern.id)); stage.spin(0.6)
+    check(workbench.visibleIDs.contains(export.id) && NXAgentsCorner.ids(env).isEmpty, "its list keeps the row in place, so Agents leaves it out")
+    stage.picture("list")
+    workbench.go(.calendar); stage.spin(0.6)
+    check(Set(NXAgentsCorner.ids(env)) == [export.id, flicker.id], "elsewhere Agents has them all")
+    workbench.go(.today); stage.spin(0.5)
+    let panel = NXMenuBarContent.make(tasks: workbench.drawnLibrary.tasks, lists: store.allLists(), sections: store.allSections(),
+                                      schedule: NXUpNext.schedule(env: env, meetings: WidgetSnapshotSources.MeetingCache(), now: Date()), workbench: workbench, now: Date())
+    check(!panel.rows.contains { $0.id == export.id } && NXAgentsCorner.ids(env, inPanel: true).count == 2, "the menu bar's panel keeps them under Agents too")
+    let commands = { (id: UUID) -> [NXCommandAction] in
+        workbench.focusID = id
+        return NXCommandPanel.sections(env: env, library: workbench.drawnLibrary, overlays: NXOverlayState()).flatMap(\.items).compactMap { if case .action(let action) = $0 { action } else { nil } }
+    }
+    check(commands(notes.id).contains(.handOff) && !commands(export.id).contains(.handOff), "⌘K offers it, but not for a task an agent has")
+
     // Its result, while the person is in the middle of something.
     workbench.navigator.closeTask()
     stage.press("n", then: 0.4)
@@ -432,7 +456,7 @@ func runEndToEnd() throws {
     stage.wait("T3 Code restarting doesn't lose it") { handoffs.live[notes.id]?.updates.last?.text == "Editing RELEASE_NOTES.md" }
 
     // The agent may complete it, if the task is as it was.
-    handoffs.live[notes.id]?.agentCompletes = true
+    handoffs.live[notes.id]?.choices.agentCompletes = true
     t3("finish", ["title": "Write the 0.9 release notes", "output": ["outcome": "finished", "summary": "They're in RELEASE_NOTES.md.", "answers": [], "links": [], "follow_ups": []]])
     stage.wait("it finished, so Openlist ticks the task off") { workbench.closing[notes.id] != nil || store.block(id: notes.id)?.isCompleted == true }
     workbench.undoLast(); stage.spin(0.8)
@@ -521,6 +545,19 @@ func runEndToEnd() throws {
     check(settled.contains("Should #label show done tasks too? Done ones too") && settled.contains("What should the empty result say? No tasks with that label") && settled.contains("- Add labels to the search index"), "with the answers and the plan in what it's told")
     store.setText("Make the widget prettier", for: store.block(id: widget.id)!)
     check(handoffs.brief(for: store.block(id: widget.id)!) == nil, "a task that has changed is no longer suggested as it was")
+
+    // MARK: Dark, and Settings
+    if shots != nil {
+        workbench.inspect(search.id)
+        stage.window.appearance = NSAppearance(named: .darkAqua)
+        stage.window.contentView = NSHostingView(rootView: RootView().environment(env).modelContainer(model).preferredColorScheme(.dark))
+        stage.spin(1); stage.picture("dark")
+        stage.window.appearance = nil
+        ReviewSession.defaults.set("agents", forKey: NextSettingsWindow.paneKey)
+        stage.window.contentView = NSHostingView(rootView: NextSettingsWindow().environment(env).modelContainer(model).preferredColorScheme(.light))
+        stage.spin(1); stage.picture("settings")
+        stage.show(model); workbench.navigator.closeTask()
+    }
 
     // MARK: Back from it, all the same
     t3("revoke")

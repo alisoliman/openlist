@@ -284,7 +284,7 @@
 			);
 			target = 0A1051000000000000000021 /* OpenlistiOSWidget */;
 		};
-		0A1051000000000000000092 /* Exceptions for "openlist" folder in "openlist-mcp" target */ = {
+		4D4350480000000000000020 /* Exceptions for "openlist" folder in "openlist-mcp" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Handoffs/HandoffLine.swift,
@@ -299,7 +299,7 @@
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
 				0A1051000000000000000090 /* Exceptions for "openlist" folder in "OpenlistiOS" target */,
-				0A1051000000000000000092 /* Exceptions for "openlist" folder in "openlist-mcp" target */,
+				4D4350480000000000000020 /* Exceptions for "openlist" folder in "openlist-mcp" target */,
 			);
 			path = openlist;
 			sourceTree = "<group>";

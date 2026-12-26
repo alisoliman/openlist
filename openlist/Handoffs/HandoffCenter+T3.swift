@@ -104,9 +104,8 @@ extension HandoffCenter {
     /// Starts the agent on its task, in a copy of the project of its own.
     func launch(_ id: UUID) async {
         guard let handoff = live[id], handoff.background, handoff.thread == nil, let task = store.block(id: id) else { return }
-        let choices = choices(for: task.listID) ?? lastChoices
         do {
-            guard let facts = choices?.place?.facts() ?? (choices?.hasNoFolder == true ? HandoffPlace.Facts(path: "") : nil) else {
+            guard let facts = handoff.choices.place?.facts() ?? (handoff.choices.place == nil ? HandoffPlace.Facts(path: "") : nil) else {
                 return fail(id, "Can’t find \(handoff.folderName ?? "its folder")")
             }
             var arguments: [String: Any] = ["title": HandoffText.oneLine(task.text, 120), "runtimeMode": "auto",
@@ -125,7 +124,7 @@ extension HandoffCenter {
             if let selection = selection(for: handoff.agent) { arguments["modelSelection"] = selection }
             let files = try await upload(task)
             if !files.isEmpty { arguments["attachments"] = files }
-            let words = prompt(for: task, choices: choices).text
+            let words = prompt(for: task, choices: handoff.choices, background: true).whole
             arguments["message"] = words
             // Taken back while T3 Code was getting ready.
             guard live[id]?.id == handoff.id else { return }
@@ -288,16 +287,20 @@ extension HandoffCenter {
         let pulls = (facts["pullRequests"] as? [[String: Any]] ?? []).compactMap { $0["url"] as? String }
 
         let status = facts["status"] as? String ?? ""
+        let run = facts["latestRunId"] as? String ?? ""
+        // Each turn's end is heard once, whatever the person has done since.
+        if ["completed", "failed", "interrupted", "cancelled", "rolled_back"].contains(status) {
+            guard live[id]?.thread?.endedRunID != run else { return }
+            live[id]?.thread?.endedRunID = run
+        }
         switch status {
         case "idle": return
         case "completed": try await finish(id, thread, pulls)
         case "failed":
             let words = items.last { $0["type"] as? String == "error" }?["text"] as? String
             let isPlan = words.map { $0.localizedCaseInsensitiveContains("usage limit") || $0.localizedCaseInsensitiveContains("rate limit") } ?? false
-            guard live[id]?.state != .stopped else { return }
             fail(id, isPlan ? "Its plan is used up" : "Something went wrong", detail: words.map { HandoffText.oneLine($0) })
-        case "interrupted", "cancelled", "rolled_back":
-            if live[id]?.state != .stopped { say(id, .interrupted) }
+        case "interrupted", "cancelled", "rolled_back": say(id, .interrupted)
         default:
             guard (facts["pendingRequestCount"] as? Int ?? 0) > 0 else {
                 if live[id]?.state == .needsYou { say(id, .carriesOn); carryOn(id) }
@@ -333,11 +336,18 @@ extension HandoffCenter {
     }
 
     private func finish(_ id: UUID, _ thread: Handoff.Thread, _ pulls: [String]) async throws {
-        guard live[id]?.isWorking == true || live[id]?.state == .opened else { return }
         var wait: [String: Any] = ["threadId": thread.id, "timeoutMs": 1]
         if let run = live[id]?.thread?.runID { wait["runId"] = run }
-        let ended = try await t3.call("t3_thread_wait", wait)
-        guard ended["timedOut"] as? Bool != true, let handoff = live[id] else { return }
+        let ended: [String: Any]
+        do { ended = try await t3.call("t3_thread_wait", wait) } catch {
+            // Heard again next time.
+            live[id]?.thread?.endedRunID = nil
+            throw error
+        }
+        guard ended["timedOut"] as? Bool != true, let handoff = live[id] else {
+            live[id]?.thread?.endedRunID = nil
+            return
+        }
         if var report = HandoffResult.signal(ended["output"], agent: handoff.agent.rawValue, code: handoff.code, at: system.now()) {
             report.links = Array(Set((report.links ?? []) + pulls)).sorted()
             return hear(report)

@@ -140,10 +140,12 @@ nonisolated struct HandoffHello: Codable, Equatable, Sendable {
 nonisolated struct HandoffFolder: Sendable {
     let root: URL
 
+    /// The person's home folder. In the sandbox `NSHomeDirectory` is the app's own.
+    static var home: String { getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { String(cString: $0) } ?? NSHomeDirectory() }
+
     /// `~/.openlist`, or `~/.openlist-dev` for Openlist Dev, as in the
     /// sandbox exceptions (`Config`). A review session has a folder of its own there.
     static func shared(session: String? = nil) -> HandoffFolder {
-        let home = getpwuid(getuid()).flatMap { $0.pointee.pw_dir }.map { String(cString: $0) } ?? NSHomeDirectory()
         #if OPENLIST_DEV
         let name = ".openlist-dev"
         #else

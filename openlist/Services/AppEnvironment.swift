@@ -178,6 +178,7 @@ final class AppEnvironment {
             }
         }
         handoffs.isAwaitingReview = { [weak mcp] in mcp?.agentChanges.change(for: $0) != nil }
+        handoffs.onChange = { NXMenuBarItem.shared.storeDidChange() }
         workbench.handoffs = handoffs
         store.onDidSave = { [weak widgetPublisher, weak calendar, weak handoffs] in
             widgetPublisher?.scheduleRefresh()

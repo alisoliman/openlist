@@ -172,6 +172,7 @@ private struct NXAgentsRow: View {
     var body: some View {
         if let task = env.store.block(id: id), let handoff = env.handoffs.item(id) {
             let open = env.navigator.openTaskID == id && action == nil
+            let focused = env.workbench.focusID == id && action == nil
             let yours = handoff.isYours
             Button { if let action { action(id) } else { env.workbench.inspect(id) } } label: {
                 HStack(alignment: .top, spacing: 10) {
@@ -193,7 +194,7 @@ private struct NXAgentsRow: View {
                     // Open, it's white and ringed, as an open row is on a page.
                     let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
                     ZStack {
-                        shape.fill(hovering && !open ? NX.hoverWell : .clear).animation(NXMotion.hover, value: hovering)
+                        shape.fill((hovering || focused) && !open ? NX.hoverWell : .clear).animation(NXMotion.hover, value: hovering)
                         shape.fill(NX.rowRaised).overlay(shape.strokeBorder(NX.ink, lineWidth: 1.5)).opacity(open ? 1 : 0)
                     }
                 }

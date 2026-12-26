@@ -607,8 +607,10 @@ private struct NXDetailsStepRow: View {
         let closing = workbench.closing[task.id]
         let done = task.isCompleted || closing != nil
         HStack(spacing: 12) {
-            NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 18) {
-                workbench.toggle(task.id)
+            // A step can be with an agent by itself.
+            let handoff = env.handoffs.item(of: task)
+            NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 18, agent: handoff) {
+                if handoff.map({ !$0.isYours }) == true { open(task.id) } else { workbench.toggle(task.id) }
             }
             .help(done ? "Reopen" : "Complete")
             Button { open(task.id) } label: {

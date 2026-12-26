@@ -48,7 +48,7 @@ struct HandoffPlugins {
     }
 
     private func quoted(_ path: String) -> String {
-        let home = HandoffFolder.shared().root.deletingLastPathComponent().deletingLastPathComponent().path
+        let home = HandoffFolder.home
         let short = path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
         return short.contains(where: { " '\"$`\\()&;".contains($0) }) ? "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'" : short
     }

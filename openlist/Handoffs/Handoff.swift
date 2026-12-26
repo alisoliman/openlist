@@ -81,11 +81,12 @@ nonisolated struct Handoff: Codable, Identifiable, Equatable, Sendable {
     var background: Bool
     var handedOffAt: Date
     var code: HandoffCode
-    /// The folder's name, for people. Its path stays with the list's choices.
-    var folderName: String?
-    var opensPullRequest = false
+    /// How this one was handed off. The list's choices may have moved on since.
+    var choices: HandoffChoices
+    var opensPullRequest: Bool { background && choices.opensPullRequest }
     /// Openlist completes the task when the agent says it finished.
-    var agentCompletes = false
+    var agentCompletes: Bool { choices.agentCompletes }
+    var folderName: String? { choices.place?.name }
     /// It can say how it's going: connected, or heard from since.
     var canReport = true
     /// What the agent was told, while the handoff lasts.
@@ -131,6 +132,8 @@ nonisolated struct Handoff: Codable, Identifiable, Equatable, Sendable {
         var questionID: String?
         /// The last item read, to go on from.
         var position: Int?
+        /// The last turn whose end has been heard, so each is heard once.
+        var endedRunID: String?
         var branch: String?
     }
 
@@ -142,7 +145,8 @@ nonisolated struct Handoff: Codable, Identifiable, Equatable, Sendable {
     private var reported = false
     private var reportedSincePrompt = false
 
-    init(taskID: UUID, occurrenceID: UUID, agent: HandoffAgent, background: Bool, at now: Date, code: HandoffCode = .make()) {
+    init(taskID: UUID, occurrenceID: UUID, agent: HandoffAgent, background: Bool, at now: Date, code: HandoffCode = .make(), choices: HandoffChoices? = nil) {
+        self.choices = choices ?? HandoffChoices(agent: agent, background: background)
         self.taskID = taskID
         self.occurrenceID = occurrenceID
         self.agent = agent
@@ -180,7 +184,7 @@ nonisolated struct Handoff: Codable, Identifiable, Equatable, Sendable {
             if now.timeIntervalSince(newest) > Self.quietAfter, newest > .distantPast {
                 return "No word since \(HandoffWords.time(newest, now: now))"
             }
-            return updates.last?.text ?? "Starts in a moment"
+            return updates.last?.text ?? (thread == nil ? "Starts in a moment" : "Getting started")
         case .needsYou, .stopped: return need ?? "Needs you"
         case .back: return "Ready to check"
         }

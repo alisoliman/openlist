@@ -53,16 +53,22 @@ extension HandoffCenter {
     /// the newest.
     func nextToRead() -> Block? {
         let now = system.now()
+        let tomorrow = Calendar.current.startOfDay(for: now).addingTimeInterval(86_400)
         let active = ActiveTaskPolicy(hierarchy: store.listHierarchy())
-        let day = Calendar.current.startOfDay(for: now)
-        let tasks = store.allLists().filter { choices(for: $0.id)?.place != nil }.flatMap { store.blocks(inList: $0.id) }.filter { task in
-            task.isTask && !task.isCompleted && task.parentID.flatMap { store.block(id: $0) }?.isTask != true && active.includes(task)
-                && now.timeIntervalSince(task.updatedAt) > Self.settledAfter && refusal(task) == nil && workbench?.closing[task.id] == nil
-        }.sorted { a, b in
-            let (x, y) = (a.dueDate.map { $0 < day.addingTimeInterval(86_400) } ?? false, b.dueDate.map { $0 < day.addingTimeInterval(86_400) } ?? false)
-            return x != y ? x : a.updatedAt > b.updatedAt
+        var found: [(task: Block, isToday: Bool)] = []
+        for list in store.allLists() where choices(for: list.id)?.place != nil {
+            // Each list is read once, however many tasks it has.
+            let blocks = store.blocks(inList: list.id)
+            let index = BlockTree.childIndex(of: blocks), tasks = Set(blocks.lazy.filter(\.isTask).map(\.id))
+            for task in blocks where task.isTask && !task.isCompleted && !task.text.isEmpty && active.includes(task) {
+                guard live[task.id] == nil, workbench?.closing[task.id] == nil, now.timeIntervalSince(task.updatedAt) > Self.settledAfter,
+                      task.parentID.map({ !tasks.contains($0) }) ?? true else { continue }
+                let below = Self.subtasks(of: task, index)
+                guard briefs[task.id]?.given != Self.given(task, below), !below.contains(where: { live[$0.block.id] != nil }) else { continue }
+                found.append((task, task.dueDate.map { $0 < tomorrow } ?? false))
+            }
         }
-        return tasks.first { briefs[$0.id]?.given != given($0) && outsideSource($0) == nil }
+        return found.sorted { $0.isToday != $1.isToday ? $0.isToday : $0.task.updatedAt > $1.task.updatedAt }.first { outsideSource($0.task) == nil }?.task
     }
 
     /// Reads one task at a time, while the person is about and there's room in the day.

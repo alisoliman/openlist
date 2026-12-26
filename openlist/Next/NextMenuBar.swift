@@ -33,6 +33,8 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     private(set) var draft: NXMenuBarDraft?
     /// The ring as drawn, and where it's heading.
     private(set) var drawnFraction = 0.0
+    /// How many tasks agents have brought back, as last drawn.
+    private var drawnCalls = 0
     private var targetFraction = 0.0
     private var tween: Timer?
     /// Focus's clock, each second while Focus is on.
@@ -175,6 +177,12 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             NSApp.dockTile.display()
         }
         guard item != nil else { return }
+        // Something an agent brought back shows as a dot, for when no window's open.
+        let calls = env.handoffs.yours
+        if calls != drawnCalls {
+            drawnCalls = calls
+            draw()
+        }
         // Reinstalling the item can interrupt a tween. Always settle the
         // new image, even when the target itself hasn't changed.
         guard !animated || abs(fraction - targetFraction) > 0.0001 else { return }
@@ -205,18 +213,19 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     /// The ring and, during Focus, the time left beside it.
     private func draw() {
         guard let button = item?.button, let env else { return }
-        button.image = Self.ringImage(fraction: drawnFraction)
+        button.image = Self.ringImage(fraction: drawnFraction, calls: drawnCalls > 0)
         let percent = Int((targetFraction * 100).rounded())
+        let agents = drawnCalls == 0 ? "" : drawnCalls == 1 ? ", 1 task back from an agent" : ", \(drawnCalls) tasks back from agents"
         if let focus = env.workbench.focus {
             let now = Date.now
             let clock = focus.clock(at: now)
             button.attributedTitle = NSAttributedString(string: " " + Self.timeLeft(clock, at: now), attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular),
             ])
-            button.setAccessibilityLabel("Openlist, Today \(percent)% done, Focus \(clock.spoken(at: now))")
+            button.setAccessibilityLabel("Openlist, Today \(percent)% done\(agents), Focus \(clock.spoken(at: now))")
         } else {
             button.attributedTitle = NSAttributedString(string: "")
-            button.setAccessibilityLabel("Openlist, Today \(percent)% done")
+            button.setAccessibilityLabel("Openlist, Today \(percent)% done\(agents)")
         }
         #if DEBUG
         writeReviewFrame()
@@ -231,7 +240,8 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     /// The Today ring at 15pt (MacMenuBar): a 2pt ring of radius 5.5 round a
     /// pie of radius 2.5 filled to `fraction` from twelve o'clock, as
     /// `NXProgressRing` draws every ring; a template, so the menu bar inks it.
-    static func ringImage(fraction: Double) -> NSImage {
+    /// With `calls`, a dot at its corner says an agent needs the person.
+    static func ringImage(fraction: Double, calls: Bool = false) -> NSImage {
         let fraction = min(1, max(0, fraction))
         let image = NSImage(size: NSSize(width: 15, height: 15), flipped: false) { rect in
             NSColor.black.set()
@@ -239,6 +249,13 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             let ring = NSBezierPath(ovalIn: NSRect(x: centre.x - 5.5, y: centre.y - 5.5, width: 11, height: 11))
             ring.lineWidth = 2
             ring.stroke()
+            if calls {
+                let dot = NSRect(x: rect.maxX - 6, y: rect.maxY - 6, width: 6, height: 6)
+                NSGraphicsContext.current?.compositingOperation = .clear
+                NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
+                NSGraphicsContext.current?.compositingOperation = .sourceOver
+                NSBezierPath(ovalIn: dot).fill()
+            }
             guard fraction > 0 else { return true }
             if fraction >= 1 {
                 NSBezierPath(ovalIn: NSRect(x: centre.x - 2.5, y: centre.y - 2.5, width: 5, height: 5)).fill()

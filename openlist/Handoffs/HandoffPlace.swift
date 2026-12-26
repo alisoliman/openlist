@@ -15,6 +15,12 @@ nonisolated struct HandoffPlace: Codable, Equatable, Hashable, Sendable {
 
     var name: String { (path as NSString).lastPathComponent }
 
+    /// "~/Dev/lantern", from the person's own home folder rather than the sandbox's.
+    var shortPath: String {
+        let home = HandoffFolder.home
+        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    }
+
     init(path: String, bookmark: Data? = nil) {
         self.path = path
         self.bookmark = bookmark

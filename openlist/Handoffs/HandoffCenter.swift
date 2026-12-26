@@ -48,6 +48,8 @@ final class HandoffCenter {
     @ObservationIgnored let shared: HandoffFolder
     @ObservationIgnored let t3: T3Client
     @ObservationIgnored private let fileURL: URL?
+    /// Who has what has changed, for what's drawn outside the window.
+    @ObservationIgnored var onChange: () -> Void = {}
     /// A task an agent changed through MCP, waiting for the person's review.
     @ObservationIgnored var isAwaitingReview: (UUID) -> Bool = { _ in false }
 
@@ -98,6 +100,7 @@ final class HandoffCenter {
     @ObservationIgnored private var news: Task<Void, Never>?
     @ObservationIgnored private var untold: [UUID] = []
     @ObservationIgnored private var isListening = false
+    @ObservationIgnored private var givens: [UUID: Handoff.Given] = [:]
     /// How often a working agent's chat is read, in seconds, and how long a
     /// look waits for the library to settle. Shorter in checks.
     @ObservationIgnored var followEvery = 3.0
@@ -166,6 +169,9 @@ final class HandoffCenter {
         return (progress.done, progress.total + back - day.count(where: isAway))
     }
 
+    /// How many wait for the person, for the menu bar's ring.
+    var yours: Int { isOn ? live.values.count { $0.isYours && store.block(id: $0.taskID)?.isCompleted == false } : 0 }
+
     /// "Claude Code is still on one task.", once the person's own day is done.
     var stillOn: String? {
         let away = away.compactMap { live[$0] }
@@ -224,15 +230,27 @@ final class HandoffCenter {
 
     func subtasks(of task: Block) -> [(block: Block, depth: Int)] {
         guard let listID = task.listID else { return [] }
-        let index = BlockTree.childIndex(of: store.blocks(inList: listID))
+        return Self.subtasks(of: task, BlockTree.childIndex(of: store.blocks(inList: listID)))
+    }
+
+    static func subtasks(of task: Block, _ index: [UUID?: [Block]]) -> [(block: Block, depth: Int)] {
         func below(_ id: UUID, _ depth: Int) -> [(block: Block, depth: Int)] {
             (index[id] ?? []).flatMap { child in (child.isTask ? [(child, depth)] : []) + below(child.id, child.isTask ? depth + 1 : depth) }
         }
         return below(task.id, 0)
     }
 
+    /// The task's words as an agent gets them. Kept until the library changes,
+    /// because a row asks each time it's drawn.
     func given(_ task: Block) -> Handoff.Given {
-        Handoff.Given(title: task.text, note: task.note, subtasks: subtasks(of: task).map { ($0.block.isCompleted ? "x " : "  ") + $0.block.text })
+        if let known = givens[task.id], known.title == task.text, known.note == task.note { return known }
+        let given = Self.given(task, subtasks(of: task))
+        givens[task.id] = given
+        return given
+    }
+
+    static func given(_ task: Block, _ subtasks: [(block: Block, depth: Int)]) -> Handoff.Given {
+        Handoff.Given(title: task.text, note: task.note, subtasks: subtasks.map { ($0.block.isCompleted ? "x " : "  ") + $0.block.text })
     }
 
     /// Where a task's words came from, when that may not be the person: a web
@@ -362,7 +380,7 @@ final class HandoffCenter {
     private func present(_ tasks: [Block], _ choices: HandoffChoices, reason: HandoffSheet.Reason?, wantsSentence: Bool, above: Bool = false) {
         workbench?.closeDatePanel()
         var sheet = HandoffSheet(ids: tasks.map(\.id), choices: choices, reason: reason, wantsSentence: wantsSentence, isAbove: above)
-        if case .outsideWords = reason { sheet.words = tasks.map { prompt(for: $0, choices: choices).text }.joined(separator: "\n\n\n") }
+        if case .outsideWords = reason { sheet.words = tasks.map { prompt(for: $0, choices: choices, background: runsInBackground(choices)).whole }.joined(separator: "\n\n\n") }
         if tasks.count == 1, let first = brief(for: tasks[0])?.open.first { sheet.answer = HandoffAnswer(first) }
         // Its row says where it is, if the page has it.
         sheetAnchor = .zero
@@ -432,10 +450,7 @@ final class HandoffCenter {
         let now = system.now()
         let background = runsInBackground(choices)
         let made = tasks.map { task in
-            var handoff = Handoff(taskID: task.id, occurrenceID: task.occurrenceID, agent: choices.agent, background: background, at: now)
-            handoff.folderName = choices.place?.name
-            handoff.opensPullRequest = background && choices.opensPullRequest
-            handoff.agentCompletes = choices.agentCompletes
+            var handoff = Handoff(taskID: task.id, occurrenceID: task.occurrenceID, agent: choices.agent, background: background, at: now, choices: choices)
             handoff.canReport = background || isConnected(choices.agent)
             handoff.given = given(task)
             return handoff
@@ -575,10 +590,9 @@ final class HandoffCenter {
     /// The agent's own window, with the prompt ready for the person to send.
     private func openWindow(_ id: UUID) {
         guard var handoff = live[id], let task = store.block(id: id) else { return }
-        let choices = choices(for: task.listID) ?? lastChoices
         guard let target = HandoffLink.targets(for: handoff.agent).first(where: installed.contains) else { return fail(id, "Can’t find \(handoff.agent.name)") }
-        let facts = choices?.place?.facts()
-        let prompt = prompt(for: task, choices: choices, code: handoff.canReport && handoff.agent != .t3 ? handoff.code : nil)
+        let facts = handoff.choices.place?.facts()
+        let prompt = prompt(for: task, choices: handoff.choices, background: false, code: handoff.canReport && handoff.agent != .t3 ? handoff.code : nil)
         let (text, isShortened) = prompt.made
         handoff.prompt = text
         live[id] = handoff
@@ -596,21 +610,19 @@ final class HandoffCenter {
     }
 
     /// What this task's agent is told, by the way it goes.
-    func prompt(for task: Block, choices: HandoffChoices?, code: HandoffCode? = nil) -> (text: String, whole: String, made: (text: String, isShortened: Bool)) {
+    func prompt(for task: Block, choices: HandoffChoices, background: Bool, code: HandoffCode? = nil) -> (whole: String, made: (text: String, isShortened: Bool)) {
         var prompt = HandoffPrompt(title: task.text, note: task.note)
         prompt.subtasks = subtasks(of: task).map { HandoffPrompt.Subtask(title: $0.block.text, isDone: $0.block.isCompleted, depth: $0.depth) }
         prompt.parent = task.parentID.flatMap { store.block(id: $0) }.flatMap { $0.isTask ? $0.text : nil }
         prompt.link = task.source?.url
-        let background = choices.map(runsInBackground) ?? false
         // Only files the agent can really get are named.
         if background || code != nil { prompt.files = store.attachments(for: task.id).prefix(8).map(\.displayName) }
         prompt.settled = settled(task)
         let reporting: HandoffPrompt.Reporting = background
-            ? .background(leaves: choices?.place?.facts()?.isRepository != true ? .files : choices?.opensPullRequest == true ? .pullRequest : .branch)
+            ? .background(leaves: choices.place?.facts()?.isRepository != true ? .files : choices.opensPullRequest ? .pullRequest : .branch)
             : code.map { .tools($0) } ?? .lastMessage
-        let limit = background ? nil : HandoffLink.targets(for: choices?.agent ?? .claude).first(where: installed.contains)?.limit
-        let whole = prompt.text(reporting).text
-        return (whole, whole, prompt.text(reporting, limit: limit))
+        let limit = background ? nil : HandoffLink.targets(for: choices.agent).first(where: installed.contains)?.limit
+        return (prompt.text(reporting).text, prompt.text(reporting, limit: limit))
     }
 
     /// Puts the one task where its agent can read it, and keeps it up to date.
@@ -796,14 +808,14 @@ final class HandoffCenter {
         let isOpen = handoff.need != "The chat was closed"
         if isOpen, let app = handoff.chatApp, system.bringForward(app) { return }
         guard installed.contains(.claudeTerminal), UUID(uuidString: chat) != nil else { return }
-        _ = system.open(HandoffLink.url(.claudeTerminal, prompt: "/resume \(chat)", folder: choices(for: store.block(id: id)?.listID)?.place?.facts()?.path)!)
+        if let url = HandoffLink.url(.claudeTerminal, prompt: "/resume \(chat)", folder: handoff.choices.place?.facts()?.path) { _ = system.open(url) }
     }
 
     // MARK: What agents say
 
     /// Reads what the agents' hooks and tools left, in the order it happened.
     func drain() {
-        guard let names = try? FileManager.default.contentsOfDirectory(at: shared.inbox, includingPropertiesForKeys: nil) else { return }
+        guard let names = try? FileManager.default.contentsOfDirectory(at: shared.inbox, includingPropertiesForKeys: nil), !names.isEmpty else { return }
         for file in names.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }).prefix(2_000) where file.pathExtension == "json" {
             if let data = HandoffFolder.read(file, limit: HandoffFolder.signalLimit), let signal = try? JSONDecoder().decode(HandoffSignal.self, from: data) {
                 hear(signal)
@@ -900,6 +912,7 @@ final class HandoffCenter {
     /// The library changed: a task may be done, gone or different, here or on
     /// another device whose Openlist knows nothing about handoffs.
     func libraryChanged() {
+        givens = [:]
         guard isOn, !live.isEmpty || !past.isEmpty || settings.suggestsHandoffs else { return }
         reconciling?.cancel()
         reconciling = Task { [weak self] in
@@ -941,9 +954,11 @@ final class HandoffCenter {
             }
             publish(id)
         }
-        // A completion just undone puts the handoff back where it was.
-        for (index, handoff) in past.enumerated().reversed() where handoff.ending == .completed && live[handoff.taskID] == nil {
-            guard let ended = handoff.endedAt, now.timeIntervalSince(ended) < 60 * 60, let task = store.block(id: handoff.taskID), !task.isCompleted,
+        // A completion just undone puts the handoff back where it was. Only the
+        // last hour's, which are the newest, so this stays quick.
+        for (index, handoff) in past.enumerated().reversed() {
+            guard let ended = handoff.endedAt, now.timeIntervalSince(ended) < 60 * 60 else { break }
+            guard handoff.ending == .completed, live[handoff.taskID] == nil, let task = store.block(id: handoff.taskID), !task.isCompleted,
                   task.occurrenceID == handoff.occurrenceID else { continue }
             var again = past.remove(at: index)
             again.reopen()
@@ -952,10 +967,14 @@ final class HandoffCenter {
             publish(again.taskID)
             if again.background { follow(again.taskID) }
         }
-        past.removeAll { store.blockIncludingTrash(id: $0.taskID) == nil }
-        briefs = briefs.filter { store.block(id: $0.key).map { !$0.isCompleted } == true }
         save()
         lookSoon()
+    }
+
+    /// Forgets what belongs to tasks that are gone for good.
+    private func forgetErased() {
+        past.removeAll { store.blockIncludingTrash(id: $0.taskID) == nil }
+        briefs = briefs.filter { store.block(id: $0.key).map { !$0.isCompleted } == true }
     }
 
     // MARK: Agents on this Mac
@@ -999,6 +1018,7 @@ final class HandoffCenter {
         tidy()
         listen()
         drain()
+        forgetErased()
         reconcile()
         for (id, handoff) in live where handoff.background {
             if handoff.thread == nil, handoff.state == .working { Task { await launch(id) } } else { follow(id) }
@@ -1018,11 +1038,11 @@ final class HandoffCenter {
     /// Turned off: nothing shows and nothing new starts. Agents that are
     /// working carry on, and what they do is there when it's turned on again.
     func deactivate() {
+        // Handed off a moment ago and not started: it stays the person's.
+        takeBack(Array(waiting), quietly: true)
         for task in followers.values { task.cancel() }
         followers = [:]
-        looking?.cancel()
-        looking = nil
-        reading = nil
+        stopLooking()
         sheet = nil
         beat?.cancel()
     }
@@ -1081,6 +1101,7 @@ final class HandoffCenter {
 
     /// Soon, together with whatever else is changing.
     func save() {
+        onChange()
         saving?.cancel()
         saving = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(400))

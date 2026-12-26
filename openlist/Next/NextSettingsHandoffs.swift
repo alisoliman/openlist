@@ -173,7 +173,7 @@ struct NXHandoffSettings: View {
         let current = settings.suggestsHandoffs ? handoffs.suggestingAgent : nil
         let hint = agents.isEmpty ? "Needs T3 Code connected, to start the agent in the background."
             : current == nil ? "An agent reads your tasks ahead of time and marks the ones it could do."
-            : "\(current!.name) reads tasks in lists with a folder and marks the ones it could do. It can’t change anything, and you always start the work yourself. It has read \(handoffs.looksToday) of \(HandoffCenter.looksADay) today."
+            : "\(current!.name) reads tasks in lists with a folder and marks the ones it could do. You always start the work. \(handoffs.looksToday) of \(HandoffCenter.looksADay) read today."
         return NXSettingMenu(label: "Suggest tasks to hand off", hint: hint, value: current?.name ?? "Off",
                              entries: nxChoices([nil] + agents.map(Optional.some), selection: Binding(get: { current }, set: { agent in
                                  settings.suggestsHandoffs = agent != nil
@@ -190,7 +190,7 @@ struct NXHandoffSettings: View {
             env.store.list(id: id).map { ($0, choices) }
         }.sorted { $0.list.displayTitle.localizedStandardCompare($1.list.displayTitle) == .orderedAscending }
         ForEach(known, id: \.list.id) { item in
-            NXSettingRow(label: item.list.displayTitle, hint: item.choices.place.map { "\(item.choices.agent.name) works in \($0.path)" } ?? "\(item.choices.agent.name), with no folder") {
+            NXSettingRow(label: item.list.displayTitle, hint: item.choices.place.map { "\(item.choices.agent.name) works in \($0.shortPath)" } ?? "\(item.choices.agent.name), with no folder") {
                 Button("Forget") { env.handoffs.forgetFolder(of: item.list.id) }
                     .help("The next handoff from this list asks where to work")
                     .accessibilityLabel("Forget how \(item.list.displayTitle) hands off")
