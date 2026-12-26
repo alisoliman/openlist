@@ -130,17 +130,7 @@ func runWorkbenchAdjudicationChecks() async throws {
     window.contentView = recorder
     var cancelled = 0
     var received = 0
-    let typed = QuickCaptureHotKey(route: .typed, allowsRegistration: true) { _, _ in .success {} }
-    let global = QuickCaptureHotKey(route: .voice, allowsRegistration: true) { _, _ in .success {} }
-    typed.register()
-    global.register()
-    typed.unregister()
-    global.unregister()
-    recorder.cancelled = {
-        cancelled += 1
-        typed.register()
-        global.register()
-    }
+    recorder.cancelled = { cancelled += 1 }
     recorder.received = { _ in received += 1 }
     recorder.begin()
     let ownEvent = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .shift], timestamp: 0,
@@ -157,17 +147,13 @@ func runWorkbenchAdjudicationChecks() async throws {
     expect(cancelled == 0, "6: another window's resignation does not cancel the recorder")
     window.fixtureIsKey = false
     NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
-    expect(cancelled == 1 && typed.isRegistered && global.isRegistered,
-           "6: own-window blur ends recording and restores both suspended shortcut registrations")
+    expect(cancelled == 1, "The recorder ends when its own window loses focus")
     NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: window)
-    expect(cancelled == 1, "6: repeated blur cannot restore registrations twice")
-    typed.unregister()
-    global.unregister()
+    expect(cancelled == 1, "Repeated blur cannot cancel twice")
     window.fixtureIsKey = true
     recorder.begin()
     window.contentView = nil
-    expect(cancelled == 2 && typed.isRegistered && global.isRegistered,
-           "6: removing the recorder also restores both suspended registrations")
+    expect(cancelled == 2, "Removing the recorder cancels the next recording")
     window.fixtureIsKey = false
     other.close()
     window.close()

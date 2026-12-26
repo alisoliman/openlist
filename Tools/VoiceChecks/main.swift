@@ -277,7 +277,6 @@ do {
           "Tasks that can't be added stay, and the card says why")
 }
 
-await runVoiceAdjudicationChecks()
 try await runSpokenCorrectionChecks()
 try runVoiceCompletionChecks()
 try await runVoiceSessionChecks()

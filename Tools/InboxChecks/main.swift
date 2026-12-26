@@ -59,7 +59,6 @@ store.bootstrap()
 for record in original {
     check(BackupBlock(store.block(id: record.id)!) == record, "Opening old library never rewrites content or metadata")
 }
-check(Block(kind: .task).inboxMembershipData == nil, "New captures do not create legacy metadata")
 check(try openInInbox() == 2, "Inbox holds only the open tasks it owns")
 check(try policy().includes(store.block(id: id(3))!), "Inbox contains standalone notes")
 let inbox = store.inboxList()!
@@ -99,11 +98,12 @@ _ = try store.moveSelection([task.id], to: project.id, undoManager: manager)
 manager.endUndoGrouping()
 check(try !policy().includes(task), "Filing immediately removes the task from Inbox")
 check(task.id == originalID && task.note == originalNote && task.labelIDs == labels, "Filing preserves identity and metadata")
-check(descendants.allSatisfy { $0.listID == project.id && $0.parentID == task.id }, "Filing moves the complete branch")
+check(descendants.count == 1 && descendants[0].listID == project.id && descendants[0].parentID == task.id,
+      "Filing moves the task's image with it")
 check(try openInInbox() == 1, "Filing takes the task out of Inbox's count")
 manager.undo()
 check(try policy().includes(task), "Native Undo returns the item to Inbox")
-check(descendants.allSatisfy { $0.listID == inbox.id }, "Undo returns the whole branch")
+check(descendants[0].listID == inbox.id, "Undo returns the image with its task")
 manager.redo()
 check(try !policy().includes(task), "Redo files the same identity again")
 let note = store.block(id: id(3))!

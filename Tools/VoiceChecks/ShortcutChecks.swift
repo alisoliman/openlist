@@ -1,3 +1,5 @@
+import AppKit
+import Carbon
 import Foundation
 
 @MainActor
@@ -7,7 +9,8 @@ func runVoiceShortcutChecks() {
     defer { defaults.removePersistentDomain(forName: suite) }
     let settings = AppSettings(defaults: defaults)
     check(!settings.voiceCaptureHotKeyEnabled, "The global voice shortcut is opt-in on every device and build")
-    check(settings.voiceCaptureShortcut == .defaultVoice, "Control-Shift-Option-Space is the initial voice combination")
+    check(settings.voiceCaptureShortcut == CaptureShortcut(keyCode: 49, modifiers: [.control, .shift, .option]),
+          "Control-Shift-Option-Space is the initial voice combination")
     settings.voiceCaptureHotKeyEnabled = true
     settings.voiceCaptureShortcut = CaptureShortcut(keyCode: 40, modifiers: [.control, .command], keyLabel: "K")
     let restored = AppSettings(defaults: defaults)
@@ -37,11 +40,47 @@ func runVoiceShortcutChecks() {
     check(CaptureShortcut(keyCode: 40, modifiers: [.control, .command]).validationFailure == nil,
           "A user can choose another modified typing key")
 
+    // Use the input-source binding, independent of this Mac's shortcuts.
+    let nextSource = CaptureShortcut(keyCode: 49, modifiers: [.control, .option])
+    func symbolic(_ enabled: Bool) -> [String: Any] {
+        [kHISymbolicHotKeyCode as String: 49,
+         kHISymbolicHotKeyModifiers as String: controlKey | optionKey,
+         kHISymbolicHotKeyEnabled as String: enabled]
+    }
+    check(QuickCaptureHotKey.validationFailure(for: .defaultVoice, systemHotKeys: [symbolic(true)], mainMenu: nil) == nil,
+          "The default avoids the macOS input-source binding")
+    settings.voiceCaptureShortcut = nextSource
+    check(AppSettings(defaults: defaults).voiceCaptureShortcut == nextSource,
+          "A saved custom Control-Option-Space binding is never silently replaced")
+
+    let menu = NSMenu(title: "Fixture")
+    let parent = NSMenuItem(title: "File", action: nil, keyEquivalent: "")
+    let submenu = NSMenu(title: "File")
+    parent.submenu = submenu
+    menu.addItem(parent)
+    let item = NSMenuItem(title: "Fixture command", action: nil, keyEquivalent: "k")
+    item.keyEquivalentModifierMask = [.control, .command]
+    submenu.addItem(item)
+    let menuShortcut = CaptureShortcut(keyCode: 40, modifiers: [.control, .command], keyLabel: "k")
+    check(QuickCaptureHotKey.validationFailure(for: menuShortcut, systemHotKeys: [], mainMenu: menu) == .menuCollision,
+          "Nested menu equivalents remain reserved even while disabled")
+    item.keyEquivalentModifierMask = [.shift, .command]
+    check(QuickCaptureHotKey.validationFailure(for: menuShortcut, systemHotKeys: [], mainMenu: menu) == nil,
+          "Another menu modifier combination does not collide")
+    item.keyEquivalent = "K"
+    item.keyEquivalentModifierMask = [.command]
+    let uppercase = CaptureShortcut(keyCode: 40, modifiers: [.shift, .command], keyLabel: "k")
+    check(QuickCaptureHotKey.validationFailure(for: uppercase, systemHotKeys: [], mainMenu: menu) == .menuCollision,
+          "Uppercase menu equivalents also reserve Shift")
+
+    var systemKeys: [[String: Any]] = []
     var registered: [CaptureShortcut] = []
     var released = 0
     var failure: QuickCaptureHotKey.Failure?
     var triggers = 0
-    let hotKey = QuickCaptureHotKey(route: .voice, allowsRegistration: true) { shortcut, identifier in
+    let hotKey = QuickCaptureHotKey(route: .voice, allowsRegistration: true, validation: {
+        QuickCaptureHotKey.validationFailure(for: $0, systemHotKeys: systemKeys, mainMenu: nil)
+    }) { shortcut, identifier in
         check(identifier == 2, "Voice registrations use a distinct Carbon hotkey ID")
         registered.append(shortcut)
         if let failure { return .failure(failure) }
@@ -71,6 +110,16 @@ func runVoiceShortcutChecks() {
     hotKey.unregister()
     hotKey.trigger()
     check(!hotKey.isRegistered && hotKey.failure == nil && triggers == 1, "Disabling unregisters and suppresses late triggers")
+
+    systemKeys = [symbolic(false)]
+    hotKey.register(nextSource)
+    check(hotKey.isRegistered && registered.last == nextSource, "A disabled system binding is available")
+    let registrations = registered.count, releases = released
+    systemKeys = [symbolic(true)]
+    hotKey.register(nextSource)
+    check(!hotKey.isRegistered && hotKey.failure == .invalid(.systemCollision)
+          && registered.count == registrations && released == releases + 1,
+          "An enabled binding releases the old registration and prevents a new one")
 
     let fixture = QuickCaptureHotKey(route: .voice, allowsRegistration: false) { _, _ in
         preconditionFailure("A review fixture must never call the real hotkey registration backend")
