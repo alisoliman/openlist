@@ -99,9 +99,10 @@ extension EmptyPage {
              action: Action(title: addTask, id: "inbox.capture", addsItem: true, perform: add), compact: compact)
     }
 
-    static func lists(add: @escaping () -> Void) -> Self {
-        Self(scene: .lists, title: "Make your first list",
-             message: "Keep related tasks and notes together, like groceries or plans for a trip.",
+    static func lists(hasArchived: Bool = false, add: @escaping () -> Void) -> Self {
+        Self(scene: .lists, title: hasArchived ? "No active lists" : "Make your first list",
+             message: hasArchived ? "Open Done to find your archived lists."
+                 : "Keep related tasks and notes together, like groceries or plans for a trip.",
              action: Action(title: newList, id: "lists.create", addsItem: true, perform: add))
     }
 

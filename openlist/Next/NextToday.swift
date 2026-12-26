@@ -806,6 +806,7 @@ private struct NXTodayRuns: View {
                         .padding(.top, 14)
                 } else {
                     EmptyPage.today(first: library.tasks.isEmpty) { workbench.newTask() }
+                        .modifier(NXWaitForFirstImport())
                         .padding(.top, 18)
                 }
             } else if workbench.groupsTodayByList {

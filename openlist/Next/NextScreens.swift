@@ -91,8 +91,9 @@ struct NextListScreen: View {
                     NXListDescription(list: list, editing: $describing)
                     // A list just made, named and still empty, gets steps
                     // suggested from its name on this Mac (PhoneDraft).
+                    let showingSteps = workbench.stepOffer.shows(.list(list.id))
                     let offersSteps = !list.isSystemInbox && !list.isEffectivelyArchived && !list.title.isEmpty && !renaming
-                        && ((tasks.isEmpty && list.createdAt > .now.addingTimeInterval(-3600)) || workbench.stepOffer.shows(.list(list.id)))
+                        && ((tasks.isEmpty && list.createdAt > .now.addingTimeInterval(-3600)) || showingSteps)
                     if offersSteps {
                         NXStepOfferCard(target: .list(list.id), title: list.title) { workbench.addSuggestedStep($0, to: .list(list.id)) }
                             .frame(maxWidth: 640, alignment: .leading)
@@ -100,9 +101,8 @@ struct NextListScreen: View {
                             .padding(.bottom, 8)
                     }
                     NXDocumentOutline(list: list, tasksOnly: tasksOnly)
-                        // The steps on offer say what's here, not the empty
-                        // list's words.
-                        .environment(\.nxStepsOffered, offersSteps)
+                        // A request can end without suggestions, or the model may be unavailable.
+                        .environment(\.nxStepsOffered, offersSteps && showingSteps)
                         // The Turn into card draws over the Completed group.
                         .zIndex(1)
                         .onPreferenceChange(NXDocumentRowsKey.self) { documentRowIDs = $0 }

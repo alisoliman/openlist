@@ -425,6 +425,7 @@ private struct NXInboxNotes: View {
         let lines = Self.lines(in: blocks.filter { $0.modelContext != nil && !$0.isDeleted })
         if lines.isEmpty && showsEmpty {
             EmptyPage.inbox { env.workbench.newTask() }
+                .modifier(NXWaitForFirstImport())
                 .padding(.top, 12)
                 .transition(.opacity.animation(NXMotion.fade.delay(0.08)))
         } else if !lines.isEmpty {

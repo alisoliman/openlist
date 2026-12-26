@@ -116,14 +116,17 @@ private struct NXDocumentLines: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            if rows.isEmpty && !tasksOnly && newTask == nil {
+            if rows.isEmpty && newTask == nil {
                 if list.isEffectivelyArchived {
                     EmptyPage.archivedList(unarchive: list.isArchived ? { workbench.setArchived(false, for: list) } : nil)
-                } else if stepsOffered || !blocks.isEmpty {
+                } else if stepsOffered || blocks.contains(where: \.isTask) {
                     // Suggested steps and the completed group already give the page context.
                     Button(EmptyPage.addTask, systemImage: "plus") { workbench.newTask() }
                         .buttonStyle(NXPanelButtonStyle(kind: .secondary))
                         .help("New task  ⌘N")
+                } else if list.isSystemInbox {
+                    EmptyPage.inbox { workbench.newTask() }
+                        .modifier(NXWaitForFirstImport())
                 } else {
                     EmptyPage.list { workbench.newTask() }
                 }

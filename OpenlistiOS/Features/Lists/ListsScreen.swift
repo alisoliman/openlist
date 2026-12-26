@@ -35,7 +35,7 @@ struct ListsScreen: View {
                 let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top),
                                     count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
                 if lists.isEmpty {
-                    EmptyPage.lists { makesList = true }
+                    EmptyPage.lists(hasArchived: !library.archived.isEmpty) { makesList = true }
                         .padding(.top, OLMetrics.headerGap)
                 } else {
                     LazyVGrid(columns: columns, spacing: 12) {
@@ -112,9 +112,6 @@ extension NextLibrary {
         }
         return figures
     }
-
-    /// Nothing in it yet but the Inbox every library starts with.
-    var isEmptyLibrary: Bool { tasks.isEmpty && archived.isEmpty && lists.allSatisfy(\.isSystemInbox) }
 }
 
 extension PhoneEnvironment {

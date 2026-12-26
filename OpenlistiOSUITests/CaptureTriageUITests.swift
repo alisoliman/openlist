@@ -229,7 +229,7 @@ final class CaptureTriageUITests: XCTestCase {
         app.dismissTray()
         XCTAssertFalse(app.buttons["inbox.triage"].exists)
         XCTAssertTrue(app.screen("inbox.empty").waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["All clear!"].exists)
+        XCTAssertTrue(app.staticTexts["Inbox is clear"].exists)
         snap(app, "inbox-empty")
         app.buttons["inbox.capture"].tap()
         app.waitForScreen("screen.capture")

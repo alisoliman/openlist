@@ -127,6 +127,7 @@ struct NextListsGallery: View {
                 }
                 if shelves.isEmpty {
                     EmptyPage.lists { workbench.createList() }
+                        .modifier(NXWaitForFirstImport())
                         .padding(.top, 18)
                 }
                 if !library.tasks.isEmpty || !library.archived.isEmpty {

@@ -65,6 +65,10 @@ struct NextLibrary {
     func label(_ id: UUID) -> TaskLabel? { labelsByID[id] }
 
     var inbox: TaskList? { lists.first(where: \.isSystemInbox) }
+
+    /// The automatic Inbox alone doesn't mean a library has arrived from iCloud.
+    var isEmptyLibrary: Bool { tasks.isEmpty && archived.isEmpty && lists.allSatisfy(\.isSystemInbox) }
+
     /// Lists you can file into: everything except Inbox.
     var destinations: [TaskList] { lists.filter { !$0.isSystemInbox } }
 

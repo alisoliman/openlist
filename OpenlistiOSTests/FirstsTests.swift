@@ -29,10 +29,6 @@ struct FirstsTests {
         #expect(!PhoneEnvironment.isNewLibrary(new.store), "A list made isn't a new library")
     }
 
-    /// Signed in to iCloud on a new device or after a reinstall, the
-    /// library may be on its way: First launch waits for the first import,
-    /// shows if it brings nothing, never if it brings the library, and goes
-    /// if the library arrives while it's up.
     @Test func welcomeOpensTodayCaptureWithoutCreatingAnExampleTask() throws {
         let phone = try TestPhone()
         phone.env.finishWelcome(addingTask: true)
@@ -50,6 +46,8 @@ struct FirstsTests {
         #expect(PhoneEnvironment.isNewLibrary(phone.store))
     }
 
+    /// First launch waits for the first import and steps aside if a
+    /// library arrives while the welcome is on screen.
     @Test func firstLaunchWaitsForICloudsFirstImport() throws {
         let pending = try TestPhone(bootstrap: false)
         pending.store.bootstrap()

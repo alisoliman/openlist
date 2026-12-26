@@ -64,6 +64,7 @@ struct NextUpcomingScreen: View {
                     if groups.isEmpty {
                         if workbench.shownNewTask == nil {
                             UpcomingEmpty(plan: plan, filters: $workbench.upcomingFilters, first: library.tasks.isEmpty) { workbench.newTask() }
+                                .modifier(NXWaitForFirstImport())
                                 .padding(.top, 28)
                         }
                     } else {
