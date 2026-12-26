@@ -49,13 +49,14 @@ func runBulkTrashChecks(at directory: URL) throws {
     try store.persistChanges()
     let original = try records()
     let originalFile = BackupAttachment(file)
-    var removed = Set<UUID>()
-    store.onEditorBlocksRemoved = { removed.formUnion($0) }
+    var removed: [UUID] = []
+    store.onEditorBlocksRemoved = { removed.append(contentsOf: $0) }
     grouped(undo) {
         let succeeded = store.trashBlocks([other, child, parent, other], undoManager: undo)
         check(succeeded, "Multi-list bulk Delete succeeds with repeated and parent-child selection")
     }
-    check(removed == [parent.id, child.id, other.id], "Bulk Delete reports every removed descendant exactly once")
+    check(removed.count == 3 && Set(removed) == [parent.id, child.id, other.id],
+          "Bulk Delete reports every removed descendant exactly once")
     let entries = try store.trashEntries()
     check(Set(entries.map(\.id)) == [parent.id, other.id] && child.trashID == parent.id,
           "Selected parent owns child once while each other-list root has its own recovery entry")
