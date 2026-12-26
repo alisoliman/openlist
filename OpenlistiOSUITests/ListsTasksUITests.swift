@@ -190,8 +190,7 @@ final class ListsTasksUITests: XCTestCase {
         app.buttons["upcoming.earlier"].tap()
         XCTAssertTrue(carried.waitForNonExistence(timeout: 5))
 
-        let jump = app.buttons["upcoming.jump"]
-        jump.tap()
+        app.pageBarButton("upcoming.jump").tap()
         let tomorrow = app.buttons["Tomorrow"]
         XCTAssertTrue(tomorrow.waitForExistence(timeout: 5))
         snapshot(app, "upcoming-date-menu", fullScreen: true)
@@ -203,22 +202,28 @@ final class ListsTasksUITests: XCTestCase {
         XCTAssertTrue(booking.waitForExistence(timeout: 5))
         XCTAssertTrue(friday.waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["upcoming.clear"].exists)
-        XCTAssertTrue(jump.isHittable, "The compact bar keeps Jump to date")
-        XCTAssertGreaterThan(booking.frame.minY, jump.frame.maxY)
+        // The large and compact bars host separate copies of the menu.
+        // Resolve the visible one again after the page scrolls.
+        let menus = app.buttons.matching(identifier: "upcoming.jump")
+        let compactJump = app.pageBarButton("upcoming.jump")
+        XCTAssertTrue(compactJump.wait(for: \.isHittable, toEqual: true, timeout: 5),
+                      "The compact bar keeps Jump to date. Menu frames \(menus.allElementsBoundByIndex.map(\.frame)), booking \(booking.frame)")
+        XCTAssertGreaterThan(booking.frame.minY, compactJump.frame.maxY)
         XCTAssertGreaterThanOrEqual(friday.frame.minY, booking.frame.maxY)
         XCTAssertLessThan(friday.frame.maxY, app.dock("upcoming").frame.minY)
         snapshot(app, "upcoming-date-jump")
 
         app.pickFromMenu("upcoming.jump", "Carried over")
         XCTAssertTrue(carried.waitForExistence(timeout: 5), "The jump opens a folded section")
-        XCTAssertGreaterThanOrEqual(carried.frame.minY, jump.frame.maxY)
+        XCTAssertGreaterThanOrEqual(carried.frame.minY, app.pageBarButton("upcoming.jump").frame.maxY)
         XCTAssertLessThan(carried.frame.maxY, app.dock("upcoming").frame.minY)
         app.pickFromMenu("upcoming.jump", "Back to top")
         XCTAssertFalse(app.buttons["upcoming.date"].exists, "Jumping does not open filters")
         app.openUpcomingFilters()
         app.pickFromMenu("upcoming.date", "Today")
         XCTAssertTrue(app.buttons["upcoming.date"].label.contains("Today"))
-        XCTAssertFalse(jump.exists, "One section has no other headings to visit")
+        XCTAssertTrue(menus.firstMatch.waitForNonExistence(timeout: 5),
+                      "One section has no other headings to visit")
         app.buttons["upcoming.clear"].firstMatch.tap()
         app.pickFromMenu("upcoming.jump", "Tomorrow")
         app.buttons["Book the ryokan"].tap()
