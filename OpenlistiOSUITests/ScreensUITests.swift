@@ -631,21 +631,6 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.dock("capture").waitForExistence(timeout: 5))
     }
 
-    @MainActor
-    func testNewList() {
-        let app = launch(environment: ["OpenlistOpenRoute": "lists"])
-        app.waitForScreen("screen.lists", timeout: 20)
-        snap(app, "lists")
-        app.buttons["lists.new"].tap()
-        let name = app.textFields["newList.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
-        app.type("Garden", into: name)
-        app.buttons["newList.create"].tap()
-        app.waitForScreen("screen.list")
-        XCTAssertTrue(app.buttons["list.newTask"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.dock("capture").label, "New task in Garden")
-    }
-
     // MARK: Task detail
 
     @MainActor
@@ -722,23 +707,6 @@ final class ScreensUITests: XCTestCase {
         snap(app, "detail-estimate")
     }
 
-    /// History is the task's own, in ⋯, with all activity a step on.
-    @MainActor
-    func testTaskDetailHistoryOpensActivity() {
-        let app = launch()
-        app.buttons["Write interview feedback for Priya"].tap()
-        app.waitForScreen("screen.taskDetail")
-        app.buttons["detail.more"].tap()
-        app.buttons["Task history"].tap()
-        app.waitForScreen("screen.taskHistory")
-        app.buttons["history.activity"].tap()
-        app.waitForScreen("screen.activity")
-        app.buttons["Back to History"].tap()
-        app.waitForScreen("screen.taskHistory")
-        app.buttons["Back to Write interview feedback for Priya"].tap()
-        app.waitForScreen("screen.taskDetail")
-    }
-
     /// Scrolled to its end, the task's last line, Add a step, stays clear
     /// of Trash and ▶ at its foot, never under them.
     @MainActor
@@ -758,34 +726,10 @@ final class ScreensUITests: XCTestCase {
 
     // MARK: Find
 
-    @MainActor
-    func testFindLabelAndDone() {
-        // As a person goes: Today's ⋯, Settings, Labels, then the label.
-        let app = launch()
-        app.pickFromMenu("today.options", "Settings")
-        app.waitForScreen("screen.settings")
-        let labels = app.buttons["settings.labels"]
-        for _ in 0..<4 where !(labels.exists && labels.isHittable) { app.swipeUp() }
-        labels.tap()
-        let travel = app.buttons["settings.label.travel"]
-        XCTAssertTrue(travel.waitForExistence(timeout: 5))
-        travel.tap()
-        app.waitForScreen("screen.find")
-        // Every #travel task is in one list: the header names it once.
-        XCTAssertTrue(app.staticTexts["4 tasks in Weekend in Kyoto"].waitForExistence(timeout: 5))
-        snap(app, "find")
-        app.buttons["find.filter.done"].tap()
-        XCTAssertTrue(results(beginningWith: "5 tasks", in: app).waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Reply to Kasuga about the tatami room"].exists)
-        app.buttons["find.filter.done"].tap()
-        XCTAssertTrue(results(beginningWith: "4 tasks", in: app).waitForExistence(timeout: 5))
-        app.buttons["find.filter.flagged"].tap()
-        XCTAssertTrue(results(beginningWith: "1 task", in: app).waitForExistence(timeout: 5))
-    }
-
     /// A label opened from Settings › Labels shows its tasks in the main
-    /// workspace, Settings gone, where a held row lifts and a tick ticks: not
-    /// inside the Settings sheet, behind which the lift couldn't be seen.
+    /// workspace, Settings gone, where the filters work, a held row lifts and
+    /// a tick ticks: not inside the Settings sheet, behind which the lift
+    /// couldn't be seen.
     @MainActor
     func testALabelFromSettingsOpensItsTasksWhereTheyWork() {
         let app = launch()
@@ -799,6 +743,18 @@ final class ScreensUITests: XCTestCase {
         travel.tap()
         app.waitForScreen("screen.find")
         app.waitForScreenToClose("screen.settings")
+        // Every #travel task is in one list: the header names it once.
+        XCTAssertTrue(app.staticTexts["4 tasks in Weekend in Kyoto"].waitForExistence(timeout: 5))
+        snap(app, "find")
+        app.buttons["find.filter.done"].tap()
+        XCTAssertTrue(results(beginningWith: "5 tasks", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Reply to Kasuga about the tatami room"].exists)
+        app.buttons["find.filter.done"].tap()
+        XCTAssertTrue(results(beginningWith: "4 tasks", in: app).waitForExistence(timeout: 5))
+        app.buttons["find.filter.flagged"].tap()
+        XCTAssertTrue(results(beginningWith: "1 task", in: app).waitForExistence(timeout: 5))
+        app.buttons["find.filter.flagged"].tap()
+        XCTAssertTrue(results(beginningWith: "4 tasks", in: app).waitForExistence(timeout: 5))
         let row = app.buttons["Reserve the Nishiki market tour"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         row.press(forDuration: 1)

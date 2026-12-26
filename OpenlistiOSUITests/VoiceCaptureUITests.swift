@@ -80,22 +80,6 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Buy compost"].exists)
     }
 
-    func testUndoToastDoesNotBlockImmediateTabChange() {
-        let app = launch(route: "settings", transcript: "Water the ferns\nBuy compost")
-        chooseAutomaticSave(app)
-        app.buttons["settings.done"].tap()
-        app.waitForScreenToClose("screen.settings")
-        app.dock("capture").press(forDuration: 0.7)
-        app.waitForScreen("screen.voice").buttons["voice.stop"].tap()
-        app.waitForScreenToClose("screen.voice")
-        XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 5))
-        app.buttons["tray.action"].tap()
-        // No delay: the outgoing toast must not catch the next dock tap.
-        assertInboxCount(6, app: app)
-        XCTAssertFalse(app.buttons["Water the ferns"].exists)
-        XCTAssertFalse(app.buttons["Buy compost"].exists)
-    }
-
     func testAutomaticSaveOneTaskOnlyOnce() {
         let app = launch(route: "settings")
         chooseAutomaticSave(app)
@@ -111,6 +95,19 @@ final class VoiceCaptureUITests: XCTestCase {
         app.swipeCaptureDown()
         app.waitForScreenToClose("screen.capture")
         XCTAssertTrue(app.waitForInboxToFile(7))
+        // Undone on Today, so the task goes while its row is on the page.
+        // Then the Inbox at once: the outgoing toast must not catch the tap.
+        app.dock("today").tap()
+        XCTAssertTrue(app.waitForScreen("screen.today").buttons["Water the ferns"].exists)
+        app.buttons["tray.action"].tap()
+        app.openInbox()
+        XCTAssertTrue(app.waitForInboxToFile(6))
+        XCTAssertFalse(app.buttons["Water the ferns"].exists)
+        // Cancelled while it listens, what it heard is never saved.
+        app.dock("capture").press(forDuration: 0.7)
+        app.waitForScreen("screen.voice").buttons["voice.cancel"].tap()
+        app.waitForScreenToClose("screen.voice")
+        assertInboxCount(6, app: app)
     }
 
     func testReviewMultipleTasksDoesNotSaveBeforeAdd() {
@@ -159,25 +156,6 @@ final class VoiceCaptureUITests: XCTestCase {
         assertInboxCount(7, app: app)
         XCTAssertTrue(app.buttons["Water the ferns"].exists)
         XCTAssertFalse(app.buttons["Keep typing this task"].exists)
-    }
-
-    func testCancelWhileListeningNeverSavesInAutomaticMode() {
-        let app = launch(route: "settings")
-        chooseAutomaticSave(app)
-        app.buttons["settings.done"].tap()
-        app.waitForScreenToClose("screen.settings")
-        app.dock("capture").press(forDuration: 0.7)
-        app.waitForScreen("screen.voice").buttons["voice.cancel"].tap()
-        app.waitForScreenToClose("screen.voice")
-        assertInboxCount(6, app: app)
-    }
-
-    func testVoicePreferenceSurvivesRelaunch() {
-        let app = launch(route: "settings")
-        chooseAutomaticSave(app)
-        app.launch()
-        app.waitForScreen("screen.settings")
-        XCTAssertEqual(app.switches["settings.afterVoiceCapture"].value as? String, "1")
     }
 
     private func launch(route: String = "today", transcript: String = "Water the ferns") -> XCUIApplication {

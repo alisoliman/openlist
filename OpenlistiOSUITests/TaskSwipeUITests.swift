@@ -109,6 +109,9 @@ final class TaskSwipeUITests: XCTestCase {
     @MainActor
     func testSwipeSettingsChangeWhatEachSideDoes() {
         let app = launch("settings")
+        // The relaunch below checks that this switch is kept too.
+        let voice = app.switches["settings.afterVoiceCapture"]
+        voice.tap()
         app.openSwipeSettings()
         let right = app.buttons["settings.swipe.right"], left = app.buttons["settings.swipe.left"]
         reveal(left, in: app)
@@ -122,6 +125,7 @@ final class TaskSwipeUITests: XCTestCase {
 
         app.launch()
         app.waitForScreen("screen.settings", timeout: 30)
+        XCTAssertEqual(voice.value as? String, "1", "The voice switch survives a relaunch")
         let summary = app.buttons["settings.swipes"].value as? String ?? ""
         XCTAssertTrue(summary.contains("Swipe right on a task to flag or unflag it"))
         XCTAssertTrue(summary.contains("Swipe left on a task to move it to Trash"))
