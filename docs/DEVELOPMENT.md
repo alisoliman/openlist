@@ -121,7 +121,9 @@ OPENLIST_IOS_TEST=IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay ./To
 Scripts that use a simulator wait for each other, across checkouts too, and start only
 with 5 GB of disk free and, on a Mac with less than 32 GB of memory, no other simulator
 booted. A script of your own can join in with `source Tools/ios-simulator.sh` and
-`take_simulator_turn || exit 1`.
+`take_simulator_turn || exit 1`. To test by hand, start your simulator with that file's
+`boot_simulator <udid>`, which leaves out the services of iOS that Openlist doesn't use.
+If the app starts to use one, such as Photos, remove it from the list there.
 
 **Sharing code with the Mac.** The iPhone app compiles the Mac's models, store and
 services. `Tools/iOS/shared-sources.txt` lists them. To share another file, add a line
