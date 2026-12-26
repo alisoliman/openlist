@@ -78,13 +78,6 @@ struct ListWidgetIntent: WidgetConfigurationIntent {
 
     @Parameter(title: "Show completed", default: false)
     var showsCompleted: Bool
-
-    init() {}
-
-    init(list: ListEntity?, showsCompleted: Bool = false) {
-        self.list = list
-        self.showsCompleted = showsCompleted
-    }
 }
 
 extension ListSelection {

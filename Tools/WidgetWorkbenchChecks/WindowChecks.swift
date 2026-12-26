@@ -6,7 +6,6 @@ import Foundation
 // open through Back and handing their task to a window of its own, and
 // Delete everything leaving no page it took away in the history. Last, as Delete everything empties the library.
 
-@MainActor
 func runWindowWorkbenchChecks() {
     _ = NSApplication.shared
     let navigator = workbench.navigator

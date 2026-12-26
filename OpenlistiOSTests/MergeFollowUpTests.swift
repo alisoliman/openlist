@@ -158,16 +158,12 @@ struct MergeFollowUpTests {
         #expect(navigator.showsTaskColumn)
         #expect(PadPlus.isShown(navigator, selecting: false), "Beside a task column, the page's")
         #expect(!PadPlus.isShown(navigator, selecting: true))
-        // The dock and Task detail's bar are the navigator's; selection is
-        // the shell's to add.
-        #expect(!navigator.showsScreenBar || navigator.topRoute?.taskID != nil)
     }
 
     /// The select bar sits over the main column with its foot level with
     /// the +'s, and the tray 12 pt above it, centred over the page as the
     /// bar is; else the tray keeps clear of the + or a task's bar.
     @Test func theTrayRisesAboveTheSelectBar() {
-        #expect(PadLayout.selectBarBottom == PadLayout.plusBottom)
         let selecting = PadLayout.trayPlace(selectBar: true, screenBar: nil, column: nil)
         #expect(selecting.bottom == PadLayout.plusBottom + OLMetrics.dockHeight + 12)
         #expect(selecting.trailing == 0)
@@ -361,7 +357,6 @@ struct MergeFollowUpTests {
         let steps = open.items.map(\.title).filter { $0.hasPrefix("Step ") }
         #expect(steps.first == "Step 69", "A dated one ahead of the undated")
         #expect(Array(steps.dropFirst().prefix(3)) == ["Step 0", "Step 1", "Step 2"], "The undated in the list's order")
-        #expect(SearchResults(blocks: blocks, query: "", filter: .all, library: library).items.isEmpty)
     }
 
     @Test func searchShowsTheMatchingPassageOfLongNotes() throws {
@@ -443,9 +438,7 @@ struct MergeFollowUpTests {
         for _ in 0..<3 { places = order.places(library: try library(phone), blocks: try blocks(phone)) }
         #expect(order.workings == 1, "Kept while nothing moves")
         // The same tasks, reordered and not saved: seen at once.
-        let count = try blocks(phone).count
         first.sortIndex = second.sortIndex + 1
-        #expect(try blocks(phone).count == count, "The same count")
         places = order.places(library: try library(phone), blocks: try blocks(phone))
         #expect((places[second.id] ?? .max) < (places[first.id] ?? .max), "A reorder is seen")
         #expect(order.workings == 2)

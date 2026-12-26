@@ -66,8 +66,6 @@ struct OLIconButton: View {
     }
 
     let symbol: String
-    /// One of the mockups' own glyphs, drawn in place of `symbol`.
-    var icon: OLIcon?
     let label: String
     var kind: Kind = .plain
     var size: Size = .regular
@@ -89,13 +87,6 @@ struct OLIconButton: View {
         self.action = action
     }
 
-    /// A button drawing one of the mockups' own glyphs.
-    init(icon: OLIcon, label: String, kind: Kind = .plain, size: Size = .regular, iconSize: CGFloat? = nil,
-         tint: Color? = nil, action: @escaping () -> Void) {
-        self.init("", label: label, kind: kind, size: size, iconSize: iconSize, tint: tint, action: action)
-        self.icon = icon
-    }
-
     var body: some View {
         Button(action: action) {
             glyph
@@ -114,15 +105,11 @@ struct OLIconButton: View {
     }
 
     @ViewBuilder private var glyph: some View {
-        if let icon {
-            OLIconView(icon: icon, size: scaledIcon)
-        } else {
             // A glyph that changes (star to filled star, play to pause)
             // morphs into the next rather than swapping.
             Image(systemName: symbol)
                 .font(.system(size: scaledIcon, weight: size == .regular ? .medium : .semibold))
                 .contentTransition(.symbolEffect(.replace))
-        }
     }
 
     /// The icon's own size at the default text size, growing with the text

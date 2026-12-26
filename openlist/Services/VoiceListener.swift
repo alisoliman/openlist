@@ -134,8 +134,6 @@ final class VoiceListener {
     private(set) var tentative = ""
     /// The microphone's loudness, 0 to 1, for a level meter.
     private(set) var level: Double = 0
-    /// The locale the words are read in, once listening.
-    private(set) var locale: Locale?
 
     /// What was heard, once listening ends with no failure; empty when nothing was.
     @ObservationIgnored var onStop: ((String) -> Void)?
@@ -277,39 +275,13 @@ final class VoiceListener {
     }
 
     #if DEBUG && os(macOS)
-    /// A fixture's voice, for recordings of the Mac's listening card: a level
-    /// that rises and falls like speech and, with
-    /// `OpenlistVoiceFixturePace` (seconds a word), its words said one at
-    /// a time, each line settling once it's all said.
+    /// A fixture's voice: a level that rises and falls like speech.
     private func playFixture(run: Int) {
-        let pace = Double(ProcessInfo.processInfo.environment["OpenlistVoiceFixturePace"] ?? "") ?? 0
-        let lines = pace > 0 ? (confirmed + tentative).components(separatedBy: "\n").filter { !$0.isEmpty } : []
-        if pace > 0 {
-            confirmed = ""
-            tentative = ""
-        }
         Task { [weak self] in
             let start = Date()
-            var line = 0, word = 0
-            var next = start.addingTimeInterval(pace)
             while let self, self.run == run, self.state == .listening {
                 let t = Date().timeIntervalSince(start)
-                let speaking = pace <= 0 || line < lines.count
-                self.level = speaking ? max(0, min(1, 0.45 + 0.3 * sin(t * 9) + 0.2 * sin(t * 23 + 1))) : 0.05
-                if pace > 0, line < lines.count, Date() >= next {
-                    let words = lines[line].split(separator: " ")
-                    word += 1
-                    if word > words.count {
-                        self.confirmed += lines[line] + "\n"
-                        self.tentative = ""
-                        line += 1
-                        word = 0
-                        next = Date().addingTimeInterval(pace * 3)
-                    } else {
-                        self.tentative = words.prefix(word).joined(separator: " ")
-                        next = Date().addingTimeInterval(pace)
-                    }
-                }
+                self.level = max(0, min(1, 0.45 + 0.3 * sin(t * 9) + 0.2 * sin(t * 23 + 1)))
                 try? await Task.sleep(for: .milliseconds(40))
             }
         }
@@ -324,7 +296,6 @@ final class VoiceListener {
             guard let module = await VoiceModule.make(for: locale) else { return fail(.unsupportedLanguage, run: run) }
             try await install(module, run: run)
             guard self.run == run else { return }
-            self.locale = module.locale
 
             let analyzer = SpeechAnalyzer(modules: [module.module],
                                           options: SpeechAnalyzer.Options(priority: .userInitiated, modelRetention: .lingering))
@@ -590,13 +561,6 @@ private enum VoiceModule {
         switch self {
         case let .speech(transcriber): transcriber
         case let .dictation(transcriber): transcriber
-        }
-    }
-
-    var locale: Locale? {
-        switch self {
-        case let .speech(transcriber): transcriber.selectedLocales.first
-        case let .dictation(transcriber): transcriber.selectedLocales.first
         }
     }
 

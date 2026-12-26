@@ -254,9 +254,6 @@ final class NXTaskTextView: NSTextView {
 
     var metrics: Metrics { Self.metrics(role) }
 
-    /// The card's line boxes, `size × line-height`.
-    static func lineBox(_ role: NXTaskText.Role) -> CGFloat { metrics(role).lineBox }
-
     static func leading(_ role: NXTaskText.Role) -> CGFloat { metrics(role).leading }
 
     /// `text` with each line break a space, as the list document's paste

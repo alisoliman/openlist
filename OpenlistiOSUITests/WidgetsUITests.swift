@@ -348,7 +348,6 @@ final class WidgetsUITests: XCTestCase {
         sleep(2)
         snap("control-gallery-search")
         try requireNamedElement("Say tasks", in: [springboard])
-        try assertRenderedText(["Say tasks"])
         snap("control-gallery-say-tasks")
         XCUIDevice.shared.press(.home)
         sleep(1)
@@ -465,7 +464,6 @@ final class WidgetsUITests: XCTestCase {
 
     private func normalizeText(_ text: String) -> String {
         text.lowercased()
-            .replacingOccurrences(of: "\\s*/\\s*", with: "/", options: .regularExpression)
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
     }

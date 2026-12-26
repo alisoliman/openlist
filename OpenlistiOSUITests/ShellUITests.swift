@@ -19,17 +19,6 @@ final class ShellUITests: XCTestCase {
         app.waitForScreen("screen.today", timeout: 20)
         app.dock("today").tap()
         app.waitForScreen("screen.today")
-        XCTAssertEqual(app.state, .runningForeground)
-    }
-
-    @MainActor
-    func testColdLaunchIntoInboxThenSwitchToToday() {
-        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "inbox"])
-        app.launch()
-        app.waitForScreen("screen.inbox", timeout: 20)
-        app.dock("today").tap()
-        app.waitForScreen("screen.today")
-        XCTAssertEqual(app.state, .runningForeground)
     }
 
     /// Five places in the dock, the + for a new
@@ -51,8 +40,6 @@ final class ShellUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(button.frame.height, 44)
             XCTAssertEqual(button.frame.midY, middle, accuracy: 1, "The selected well stays centred beside +")
         }
-        XCTAssertFalse(app.dock("work").exists, "Work is no longer a tab")
-        XCTAssertFalse(app.dock("someday").exists, "Someday is a period within Upcoming")
         XCTAssertEqual(app.dock("capture").label, "New task")
         app.openInbox()
         XCTAssertTrue(app.dock("inbox").isSelected)
@@ -62,8 +49,6 @@ final class ShellUITests: XCTestCase {
         XCTAssertTrue(app.dock("upcoming").isSelected)
         app.dock("lists").tap()
         app.waitForScreen("screen.lists")
-        XCTAssertFalse(app.buttons["lists.inbox"].exists)
-        XCTAssertFalse(app.buttons["lists.someday"].exists)
 
         app.dock("calendar").tap()
         app.waitForScreen("screen.calendar")

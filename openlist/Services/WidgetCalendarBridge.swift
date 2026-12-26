@@ -59,7 +59,7 @@ extension WidgetSnapshotSources {
     /// Meetings and task blocks overlapping `interval`, filtered as the
     /// Calendar screen draws them: events of 20 hours or more are all-day
     /// busy time rather than meetings. Meetings are read for the interval
-    /// itself, since the week starts before today, where the planner's own
+    /// itself, since the week starts before today, where the calendar's own
     /// range doesn't reach.
     static func agenda(in interval: DateInterval, coordinator: CalendarCoordinator,
                        meetings cache: MeetingCache = MeetingCache()) -> [WidgetSnapshot.AgendaEvent] {

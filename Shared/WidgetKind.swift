@@ -21,6 +21,4 @@ nonisolated enum WidgetKind {
     /// Kinds that draw the day's plan and the work session. Today names
     /// what's next, so it follows the plan too.
     static let plan = [upNext, agenda, today]
-    /// Kinds that draw tasks, counts, lists and completions.
-    static let data = [today, quickAdd, lists, activity]
 }

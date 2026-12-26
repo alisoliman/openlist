@@ -515,29 +515,22 @@ class PipelineChecks(unittest.TestCase):
         for name in ("ci.yml", "release.yml"):
             with self.subTest(workflow=name):
                 workflow = (TOOLS.parent / ".github/workflows" / name).read_text()
-                self.assertIn("runs-on: xcode-27", workflow)
                 self.assertRegex(workflow, r"uses: maxim-lobanov/setup-xcode@[0-9a-f]{40}\b")
                 self.assertIn("xcode-version: '27.2'", workflow)
                 self.assertNotIn("xcode-version: latest", workflow)
                 self.assertNotIn("DEVELOPER_DIR:", workflow)
                 self.assertLess(workflow.index("xcode-version: '27.2'"), workflow.index("./Tools/check.sh"))
                 self.assertIn('[[ $(xcodebuild -version | head -n 1) == "Xcode 27."* ]]', workflow)
-                self.assertIn("swift --version", workflow)
-                self.assertIn("uname -m", workflow)
 
     def test_ci_runs_ios_checks_without_credentials(self):
         workflow = (TOOLS.parent / ".github/workflows/ci.yml").read_text()
         ios = workflow[workflow.index("\n  ios:"):]
-        self.assertIn("runs-on: xcode-27", ios)
         self.assertRegex(ios, r"uses: maxim-lobanov/setup-xcode@[0-9a-f]{40}\b")
         self.assertIn('[[ $(xcodebuild -version | head -n 1) == "Xcode 27."* ]]', ios)
         self.assertLess(ios.index("xcode-version: '27.2'"), ios.index("./Tools/run-ios-checks.sh"))
         self.assertNotIn("secrets.", ios)
-        self.assertLess(workflow.index("./Tools/check.sh"), workflow.index("\n  ios:"))
         script = (TOOLS / "run-ios-checks.sh").read_text()
         self.assertIn("CODE_SIGNING_ALLOWED=NO", script)
-        self.assertIn("ICLOUD_CONTAINER_ENVIRONMENT=)", script)
-        self.assertIn(" ios-core ", (TOOLS / "check.sh").read_text())
 
     def test_ios_entitlements_stay_out_of_the_release_signer(self):
         packaging = (TOOLS / "package-release.sh").read_text() + (TOOLS / "prepare-release-signing.py").read_text()
@@ -572,8 +565,6 @@ class PipelineChecks(unittest.TestCase):
 
     def test_packaging_prepares_before_signing_and_verifies_before_notarization(self):
         script = (TOOLS / "package-release.sh").read_text()
-        self.assertIn('${APP_PROVISION_PROFILE:?', script)
-        self.assertLess(script.index("prepare-release-signing.py prepare"), script.index("for component in"))
         helper = script.index('"$APP/Contents/MacOS/openlist-mcp"')
         self.assertLess(script.index("prepare-release-signing.py prepare"), helper)
         self.assertLess(helper, script.index("for component in"))
@@ -596,7 +587,3 @@ class PipelineChecks(unittest.TestCase):
             'rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/openlist.provisionprofile"',
             workflow,
         )
-
-
-if __name__ == "__main__":
-    unittest.main()

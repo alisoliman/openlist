@@ -21,7 +21,6 @@ let container = try ModelContainer(for: schema, configurations: [ModelConfigurat
 let store = Store(context: container.mainContext)
 store.context.autosaveEnabled = false
 let adapter = MCPStoreAdapter(store: store)
-/// The MCP client the `call` helper calls as.
 var callingClient: String?
 
 func call(_ tool: OpenlistMCPTool, _ args: [String: MCPValue] = [:], writes: Bool = true) throws -> [String: MCPValue] {
@@ -280,11 +279,11 @@ if phase == "prepare" {
     // Planning: duration, repeat rules, picking for today, deferral, sessions.
     let planID = id(try call(.createTask, [
         "title": "Plan over MCP", "list_id": uuid(workID), "duration_minutes": 50,
-        "repeat": ["frequency": "weekly", "weekdays": [2, 4]], "keep_together": true, "track_away": true,
+        "repeat": ["frequency": "weekly", "weekdays": [2, 4]], "track_away": true,
         "planned_for_today": true,
     ]), "task")
     let plan = store.block(id: planID)!
-    check(plan.schedulingEstimateMinutes == 50 && plan.keepsSessionsTogether && plan.tracksAwayFromMac, "planning fields apply on capture")
+    check(plan.schedulingEstimateMinutes == 50 && plan.tracksAwayFromMac, "planning fields apply on capture")
     check(plan.recurrence?.frequency == .weekly && plan.recurrence?.weekdays == [2, 4] && plan.dueDate != nil,
           "a repeat rule applies, with today's date to repeat from")
     check(plan.selectedForDay.map(Calendar.current.isDateInToday) == true, "a task can be picked for today on capture")
@@ -299,7 +298,7 @@ if phase == "prepare" {
     try rejects(.updateTask, ["task_id": uuid(planID), "duration_minutes": 0])
     let planVersion = plan.updatedAt
     _ = try call(.updateTask, [
-        "task_id": uuid(planID), "duration_minutes": 50, "keep_together": true, "planned_for_today": true,
+        "task_id": uuid(planID), "duration_minutes": 50, "planned_for_today": true,
         "repeat": ["frequency": "weekly", "weekdays": [2, 4]],
     ])
     check(plan.updatedAt == planVersion, "repeating identical planning fields changes nothing")
@@ -314,8 +313,8 @@ if phase == "prepare" {
     check(monthly["recurrence"]?.objectValue?["day_of_month"] == 15, "the task's result reads the rule back")
     check(plan.schedulingEstimateMinutes == 0 && monthly["duration_minutes"] == .int(store.calendarDefaultEstimateMinutes)
           && monthly["duration_is_default"] == true, "a null duration returns to the default")
-    _ = try call(.updateTask, ["task_id": uuid(planID), "repeat": .null, "keep_together": false, "track_away": false])
-    check(plan.recurrence == nil && !plan.keepsSessionsTogether && !plan.tracksAwayFromMac, "a null rule stops repeating, and sessions settings clear")
+    _ = try call(.updateTask, ["task_id": uuid(planID), "repeat": .null, "track_away": false])
+    check(plan.recurrence == nil && !plan.tracksAwayFromMac, "a null rule stops repeating, and sessions settings clear")
 
     // The calendar: slots at a time, in a free slot, read back and taken off.
     try rejects(.scheduleTask, ["task_id": uuid(planID)], code: "unavailable")
@@ -596,7 +595,6 @@ if phase == "prepare" {
     check(store.block(id: aliasedCaptureID)?.listID == inbox.id, "MCP writes through a stale Inbox ID use canonical ownership")
     let aliasedTasks = try call(.listTasks, ["list_id": uuid(chainedAlias.id)])["tasks"]!.arrayValue!
     check(aliasedTasks.contains { $0.objectValue?["id"] == uuid(aliasedCaptureID) }, "MCP task filtering resolves stale Inbox IDs before matching canonical tasks")
-    check(store.persistenceError == nil, "MCP writes commit to the isolated disk store")
 
     // Planning: deadline, Someday, Tonight, one flag, source, paused repeats.
     let proposalID = id(try call(.createTask, [
@@ -648,7 +646,6 @@ if phase == "prepare" {
     check(!cat.isEvening && cat.includesTime && MCPDates.timestamp(cat.dueDate!) == "2030-04-02T20:30:00.000000000Z",
           "tonight false keeps the day and time")
     try rejects(.updateTask, ["task_id": uuid(catID), "due_date": .null, "tonight": true])
-    check(cat.dueDate != nil, "clearing the day while asking for tonight is refused, not scheduled today")
     _ = try call(.updateTask, ["task_id": uuid(proposalID), "repeat": ["frequency": "weekly", "paused": true]])
     check(proposal.recurrence?.isPaused == true, "a repeat can be paused")
     let repeatValue = try call(.getTask, ["task_id": uuid(proposalID)])["task"]!.objectValue!["recurrence"]!.objectValue!

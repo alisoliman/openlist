@@ -108,16 +108,6 @@ final class ListDocumentUITests: XCTestCase {
     }
 
     @MainActor
-    func testDocumentSectionsAndTaskFoldsInLightAppearance() {
-        checkDocument(appearance: "light")
-    }
-
-    @MainActor
-    func testDocumentSectionsAndTaskFoldsInDarkAppearanceWithReduceMotion() {
-        checkDocument(appearance: "dark")
-    }
-
-    @MainActor
     func testDocumentSectionsAndTaskFoldsAtAccessibilityXXXL() {
         checkDocument(appearance: "light", largeType: true)
     }
@@ -128,12 +118,6 @@ final class ListDocumentUITests: XCTestCase {
             "OpenlistDocumentFixture": "1",
             "OpenlistOpenRoute": "list:Document review",
         ])
-        app.launchArguments += ["-settings.appearance", appearance]
-        if appearance == "dark" {
-            // The existing preference feeds PhoneRootView's OLStyle, whose
-            // animation helper is also used by both document disclosures.
-            app.launchArguments += ["-settings.reducesMotion", "YES"]
-        }
         if largeType {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }

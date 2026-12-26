@@ -148,6 +148,5 @@ struct OLSelectionHint: View {
             .padding(.horizontal, OLMetrics.contentInset)
             .padding(.top, 18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityIdentifier("select.hint")
     }
 }

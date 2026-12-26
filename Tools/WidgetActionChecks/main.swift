@@ -424,11 +424,9 @@ open(.list(UUID()))
 check(navigator.route == .inbox && unavailable == 1, "a missing list leaves the window where it is, and says so")
 
 
-navigator.isSearchOpen = true
 open(.task(deposit.id))
 check(navigator.route == .list(home.id) && navigator.openTaskID == deposit.id && navigator.contentReveal?.taskID == deposit.id,
       "a task link opens its list and inspects the task, as an item link does")
-check(!navigator.isSearchOpen, "closing ⌘K first")
 // A widget lists subtasks under folded parents and, with Show completed,
 // done tasks, which the page may be hiding: the link shows its path.
 let folder = task("Pack for Kyoto")

@@ -104,12 +104,6 @@ extension Store {
         save()
     }
 
-    func setKeepTogether(_ value: Bool, for block: Block) {
-        block.keepsSessionsTogether = value
-        block.touch()
-        save()
-    }
-
     func setTracksAway(_ value: Bool, for block: Block) {
         block.tracksAwayFromMac = value
         block.touch()
@@ -382,7 +376,7 @@ extension Store {
             return intervals.enumerated().map { index, interval in
                 PlannedBlock(id: "completed-\(record.id.uuidString)-\(index)", taskID: record.taskID,
                              occurrenceID: record.occurrenceID, start: interval.span.start, end: interval.span.end,
-                             isPinned: false, placementID: nil, conflicts: [],
+                             isPinned: false, placementID: nil,
                              completionID: record.id, titleSnapshot: record.title, isTimeTracked: tracked,
                              keepsSlot: interval.keepsSlot)
             }

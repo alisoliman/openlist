@@ -242,12 +242,9 @@ do {
     let draft = Draft(store: store, settings: AppSettings(defaults: defaults))
 
     // Several wait as rows and file together.
-    draft.captureText = ""
-    draft.captureListID = inbox.id
     let said = [heard("Pay the ryokan deposit on my Kyoto trip list, it's urgent."), heard("Buy oat milk tomorrow."),
                 heard("Send the invoice on the work list, takes 20 minutes.")]
     draft.spokenTasks = said
-    check(draft.captureText.isEmpty && draft.spokenTasks.count == 3, "Several tasks heard wait for Return together")
     guard case let .savedSeveral(blocks, _, failure) = draft.addCapture() else { preconditionFailure("Return adds the tasks heard") }
     check(failure == nil && draft.spokenTasks.isEmpty && blocks.map(\.text) == ["Pay the ryokan deposit", "Buy oat milk", "Send the invoice"],
           "Every task heard is added, in the order said")

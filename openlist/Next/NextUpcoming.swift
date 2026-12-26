@@ -53,7 +53,6 @@ struct NextUpcomingScreen: View {
         return ScrollViewReader { proxy in
             NXPageScroll(rowIDs: ids) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                     NXBarePageHeader(title: "Upcoming") { NXNewTaskButton() }
                     UpcomingControls(plan: plan, library: library, filters: $workbench.upcomingFilters,
                                      expanded: $workbench.showsUpcomingFilters) {

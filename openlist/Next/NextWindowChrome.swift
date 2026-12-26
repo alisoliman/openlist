@@ -113,12 +113,10 @@ final class NXWindowChrome {
         }
         isPlacing = true
         defer { isPlacing = false }
-        // A title bar as tall as the lights need keeps them inside it, so they still take clicks.
         var bar = container.frame
         bar.size.height = containerHeight
         bar.origin.y = frameView.isFlipped ? 0 : frameView.bounds.height - containerHeight
         if container.frame != bar { container.frame = bar }
-        // Keep the system's spacing; move the group and centre it on the bar.
         let windowHeight = frameView.bounds.height
         var isDropped = false
         for (index, button) in buttons.enumerated() {

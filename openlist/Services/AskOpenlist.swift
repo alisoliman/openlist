@@ -82,13 +82,11 @@ final class AskOpenlist {
         """
 }
 
-/// Which tasks the model asks for.
 @Generable
 nonisolated enum AskedState: String, Sendable {
     case open, done, any
 }
 
-/// The span of days the model asks about.
 @Generable
 nonisolated enum AskedWhen: String, Sendable {
     case today, tonight, tomorrow, thisWeek, nextWeek, overdue, someday, anyTime

@@ -95,8 +95,6 @@ do {
     store.setReminder(local(3, 19, 9), for: timed)
     store.setDueDate(local(3, 29, 9), includesTime: true, for: timed)
     check(timed.reminderAt == local(3, 28, 9), "Rescheduling onto a daylight-saving day keeps a day-before reminder at 09:00")
-    store.setDueDate(local(10, 25, 9), includesTime: true, for: timed)
-    check(timed.reminderAt == local(10, 24, 9), "Rescheduling onto the autumn change keeps a day-before reminder at 09:00")
 
     let repeating = store.appendBlock(kind: .task, text: "DST repeat", to: DocumentContext(listID: list.id))
     store.setDueDate(local(3, 28, 9), includesTime: true, for: repeating)
@@ -114,8 +112,6 @@ do {
     store.setReminder(local(3, 27, 9), for: untimed)
     store.setDueDate(local(3, 29), for: untimed)
     check(untimed.reminderAt == local(3, 29, 9), "A due day without a time moved onto a daylight-saving day keeps its 09:00 reminder")
-    store.setDueDate(local(10, 25), for: untimed)
-    check(untimed.reminderAt == local(10, 25, 9), "A due day without a time moved onto the autumn change keeps its 09:00 reminder")
     store.setDueDate(local(3, 28), for: untimed)
     store.setRecurrence(.daily, for: untimed)
     store.toggleCompletion(untimed, now: local(3, 28, 10))

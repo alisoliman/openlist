@@ -383,13 +383,11 @@ struct EditorLineHistory {
 }
 
 private struct EditorLabelRecord: Equatable {
-    var id: UUID
     var name: String
     var accent: String
     var sortIndex: Double
     var createdAt: Date
     init(_ label: TaskLabel) {
-        id = label.id
         name = label.name
         accent = label.accentRaw
         sortIndex = label.sortIndex
@@ -730,7 +728,6 @@ extension Store {
             }
         }
         save()
-        refreshAllReminders()
         undoManager.registerUndo(withTarget: self) { [weak undoManager] store in
             guard let undoManager else { return }
             store.restoreEditorEdit(from: desired, to: source, media: retained, name: name, undoManager: undoManager)

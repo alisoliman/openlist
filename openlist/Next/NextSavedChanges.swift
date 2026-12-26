@@ -14,7 +14,6 @@ struct NXSavedFact {
     /// The change that saved it; nil for history saved before batches and
     /// for a list document line's, which the log records a line each.
     var batch: UUID?
-    /// The event's kind.
     var kind: String
     /// Events of one batch with the same key share a row; nil shares none.
     var key: String?

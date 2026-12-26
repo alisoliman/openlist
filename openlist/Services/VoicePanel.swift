@@ -16,7 +16,6 @@ import SwiftUI
 ///
 /// A non-activating panel: it takes ↵ and esc without making Openlist the
 /// active app, and the app you were in keeps its place.
-@MainActor
 final class VoicePanel: NSObject, NSWindowDelegate {
     static let shared = VoicePanel()
 
@@ -78,10 +77,10 @@ final class VoicePanel: NSObject, NSWindowDelegate {
     /// key that started it stops it). Returns whether it started.
     @discardableResult
     func start(_ trigger: NXVoiceDraft.Trigger, destination: NXVoiceDraft.Destination, anchor: Anchor = .screen,
-               typing: NXVoiceDraft.Typing = .quickCapture, source: VoiceListener.Source = .capture) -> Bool {
+               typing: NXVoiceDraft.Typing = .quickCapture) -> Bool {
         guard let draft else { return false }
         let wasOpen = draft.isOpen && draft.added == nil
-        guard draft.start(trigger, destination: destination, typing: typing, source: source) else { return false }
+        guard draft.start(trigger, destination: destination, typing: typing) else { return false }
         if !wasOpen || panel?.isVisible != true { self.anchor = anchor }
         show()
         return true
@@ -90,10 +89,10 @@ final class VoicePanel: NSObject, NSWindowDelegate {
     /// ⌥⌘R and File ▸ New Tasks by Voice… (`AppEnvironment.presentVoiceCapture`),
     /// and a mic in the window: over the main window, filing into the page
     /// on show; again while listening, stops.
-    func startInWindow(source: VoiceListener.Source = .capture, destination: NXVoiceDraft.Destination? = nil) {
+    func startInWindow(destination: NXVoiceDraft.Destination? = nil) {
         guard let env else { return }
         start(.key("⌥⌘R"), destination: destination ?? env.workbench.voiceDestination(),
-              anchor: Self.mainWindow().map { .window($0) } ?? .screen, typing: .window, source: source)
+              anchor: Self.mainWindow().map { .window($0) } ?? .screen, typing: .window)
     }
 
     /// Type instead, from "Openlist can't hear you": the typed field of
@@ -321,7 +320,6 @@ private final class VoiceHostPanel: NSPanel {
 
 /// The menu bar's dot and mic while voice capture listens, which a click
 /// stops. AppKit's own status item, so the scenes don't redraw as it pulses.
-@MainActor
 final class NXVoiceStatusItem: NSObject {
     static let shared = NXVoiceStatusItem()
     private weak var draft: NXVoiceDraft?

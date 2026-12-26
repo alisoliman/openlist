@@ -58,23 +58,6 @@ nonisolated struct WidgetState: Equatable, Sendable {
     func isClosing(_ item: WidgetSnapshot.Item) -> Bool {
         closing.contains(item.occurrenceID)
     }
-
-    func dueText(for item: WidgetSnapshot.Item) -> String {
-        WidgetFormat.dueText(for: item, now: now, calendar: calendar)
-    }
-
-    /// Today's rows: late work, then the rest of today, each in the app's
-    /// order, `limit` in all. Late work leaves two rows to today's when there
-    /// are that many, so a long backlog never pushes the day's own work out
-    /// of the large widget's sections. A row keeps its section while it is
-    /// being ticked off, so the rows don't reshuffle before the app settles it.
-    func todaySections(limit: Int = .max) -> (late: [WidgetSnapshot.Item], rest: [WidgetSnapshot.Item]) {
-        let late = snapshot.todayItems.filter { $0.isOverdue(at: now, calendar: calendar) }
-        let rest = snapshot.todayItems.filter { !$0.isOverdue(at: now, calendar: calendar) }
-        let lateShown = min(late.count, max(0, limit - min(2, rest.count)))
-        return (Array(late.prefix(lateShown)), Array(rest.prefix(max(0, limit - lateShown))))
-    }
-
     /// "2 of 9 done": today's completions against everything due by today.
     var todayProgress: (done: Int, total: Int) {
         let done = snapshot.completedTodayCount

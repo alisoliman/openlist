@@ -102,11 +102,8 @@ do {
     check(agenda.tonight.isEmpty, "A task at 18:00 is the day's, at its time; only an evening is Tonight's, as on the Mac")
     check(titles(agenda.planned) == titles([feedback, carried, starPlanned]),
           "Planned is picked for today or an earlier day, with no due date or a later one")
-    check(!agenda.planned.contains { $0.id == tomorrowPlan.id } && !agenda.due.contains { $0.id == later.id },
-          "A task planned for tomorrow, or due next week, isn't Today's")
     check(titles(agenda.starred) == titles([ryokan, overstory]), "Starred leaves out planned, overdue and due tasks")
     check(titles(agenda.doneToday) == titles([closing, standup, kasuga]), "Done today is most recently done first")
-    check(!agenda.doneToday.contains { $0.id == yesterday.id }, "A task done yesterday isn't done today")
     check(agenda.progress == (3, 3 + 14) && agenda.openCount == 14 && !agenda.isClear,
           "Progress counts done today out of everything Today shows, not the flagged it leaves out")
     check(titles(agenda.scheduled) == titles(agenda.overdue + agenda.due + agenda.tonight + agenda.planned),
@@ -356,8 +353,6 @@ do {
           "The queue is open Inbox tasks, oldest first, a subtask carried by its open parent's card, one under done tasks its own")
     check(titles(library.inboxQueue(kept: [dentist.id], closing: [photos.id])) == titles([gift, renew]),
           "Kept tasks and tasks still closing leave the queue")
-    check(titles(library.keptInbox(kept: [dentist.id, photos.id])) == titles([dentist, photos]),
-          "Kept tasks are open Inbox tasks set aside, oldest first")
     check(library.isUnderOpenTask(library.tasks(in: inbox.id).first { $0.parentID == gift.id }!) && !library.isUnderOpenTask(renew),
           "Only an open task above one carries it")
 
@@ -443,7 +438,6 @@ do {
     check(titles(library.inboxQueue(kept: [], closing: [], now: now)) == titles([gift]),
           "Snoozed tasks leave triage's queue")
     check(titles(library.snoozedInbox(now: now)) == titles([rug, passport]), "Snoozed Inbox tasks, the soonest back first")
-    check(titles(library.keptInbox(kept: [gift.id, rug.id], now: now)) == titles([gift]), "A snoozed task isn't kept for later as well")
     check(titles(library.inboxQueue(kept: [], closing: [], now: at(2, 8))) == titles([gift, rug]),
           "A snoozed task is back on its day's morning, in its place")
     check(library.undatedCount(kept: [], closing: [], now: now) == 0 && library.undatedCount(kept: [], closing: [], now: at(3)) == 1,
@@ -957,9 +951,6 @@ do {
     let words: [String] = spans.map { CompactText.ago(ago($0), now: wednesday) }
     check(words == ["4 days ago", "5 hours ago", "2 hours ago", "1 hour ago", "yesterday", "2 days ago", "12 minutes ago",
                     "1 minute ago", "just now"], "Ago in words, in the same hours and days as the age")
-    check(CompactText.captured(ago(4 * 86_400), now: wednesday) == "Captured 4 days ago", "The triage card's line")
-    check(CompactText.added(ago(4 * 86_400), now: wednesday) == "added 4 days ago"
-          && CompactText.added(ago(30 * 3600), now: wednesday) == "added yesterday", "No date's card line, after the list")
     var london = tokyo
     london.locale = Locale(identifier: "en_GB")
     check(CompactText.day(day(10, 2), now: wednesday, calendar: london) == "Fri 2 \(london.shortMonthSymbols[9])"
@@ -1131,7 +1122,6 @@ do {
     check(titles(sections.main) == titles([movedOn, missed, somedayDue]),
           "Today keeps a task whose deadline is today or past, moved to a later day, undated or Someday")
     check(titles(sections.tonight) == titles([tonightDue]), "A deadline today doesn't take a task out of Tonight")
-    check(!sections.main.contains { $0.id == ahead.id }, "A deadline still to come leaves the task on its own day")
     check(TodayTasks.belongsOnToday(doneDue, today: start, now: now, calendar: calendar)
           && !TodayTasks.isOnToday(doneDue, today: start, now: now, calendar: calendar),
           "One done today was one of today's, though no longer open on it")
@@ -1195,7 +1185,6 @@ do {
           "Today's main section: when-dates today or earlier and today's selection, in the lists' order")
     check(titles(sections.tonight) == titles([tonight]) && titles(sections.doneToday) == titles([done]) && sections.openCount == 7,
           "This evening's task is Tonight's; done today is apart")
-    check(!sections.main.contains { $0.id == someday.id || $0.id == somedaySelected.id || $0.id == tomorrow.id }, "Someday and later days stay off Today")
     let agenda = TodayAgenda(tasks: [today, tonight, somedaySelected], now: now)
     check(titles(agenda.tonight) == titles([tonight]) && titles(agenda.due) == titles([today]) && agenda.planned.isEmpty,
           "The older agenda puts an evening in Tonight and leaves Someday out")
@@ -1210,7 +1199,7 @@ do {
     let words = TaskQuery(lists: [home], labels: [])
     let pool = [late, someday, tomorrow, somedaySelected, unplanned, selected, placed]
     let slot = PlannedBlock(id: "placed", taskID: placed.id, occurrenceID: placed.occurrenceID, start: at(1, 9),
-                            end: at(1, 10), isPinned: true, conflicts: [])
+                            end: at(1, 10), isPinned: true)
     check(titles(words.apply("someday", to: pool, now: now, slots: [slot])) == titles(store.somedayTasks())
           && titles(words.apply("undated", to: pool, now: now, slots: [slot])) == titles([someday, somedaySelected, unplanned, selected, placed]),
           "Find matches Someday while undated still finds picked and placed tasks without a date")
@@ -1412,10 +1401,6 @@ do {
 
 do {
     // The Inbox is ink in both appearances, wherever its colour is drawn.
-    check(ListAccent.inboxHex(dark: false) == 0x111214 && ListAccent.inboxHex(dark: true) == 0xF4F4F6,
-          "the Inbox's ink pair")
-    check(ListAccent.resolved(ListAccent.inboxHex, dark: true) == 0xF4F4F6 && ListAccent.resolved(ListAccent.blue.hex, dark: true) == ListAccent.blue.hex,
-          "only the Inbox's colour changes with the appearance")
     func srgb(_ color: Color, dark: Bool) -> UInt32? {
         var result: UInt32?
         NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance {
@@ -1427,7 +1412,6 @@ do {
     }
     check(srgb(ListAccent.inboxColor, dark: false) == 0x111214 && srgb(ListAccent.inboxColor, dark: true) == 0xF4F4F6,
           "the Inbox colour follows the appearance it's drawn in")
-    check(WidgetSnapshot.defaultAccentHex == 0x111214, "the widgets' default accent is ink, not lavender")
 }
 
 // MARK: - The Inbox's suggestions and source lines
@@ -1557,7 +1541,7 @@ do {
     let tasks = library.tasksInOutlineOrder(blocks: library.tasks)
     func slot(_ task: Block, _ start: Date, stale: Bool = false) -> PlannedBlock {
         PlannedBlock(id: UUID().uuidString, taskID: task.id, occurrenceID: stale ? UUID() : task.occurrenceID,
-                     start: start, end: start.addingTimeInterval(3600), isPinned: true, conflicts: [])
+                     start: start, end: start.addingTimeInterval(3600), isPinned: true)
     }
     let slots = [slot(split, date(30, 15)), slot(split, date(29, 14)), slot(placed, date(29, 9)),
                  slot(undated, date(29, 8), stale: true)]

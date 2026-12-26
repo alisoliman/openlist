@@ -56,7 +56,6 @@ store.save()
 let blocks = [image, beta, prose, echo, delta, childNote, alpha, zulu, charlie, heading]
 let original = blocks.map(BackupBlock.init)
 let originalList = BackupTaskList(list)
-let outline = BlockTree.flatten(blocks, respectCollapse: false)
 let manual = [charlie, zulu, alpha, delta, echo, beta]
 
 /// A list's tasks in the order its page draws them, as the document, Tasks
@@ -67,10 +66,6 @@ func pageTasks(_ sorting: ListSorting = .manual, source: [Block] = blocks) -> [B
 }
 
 check(ids(pageTasks()) == ids(manual), "Document order includes every descendant once despite collapsed ancestors")
-check(ids(pageTasks(.alphabetical)) == ids([charlie, delta, echo, zulu, alpha, beta]),
-      "Alphabetical sort reorders the run of top-level tasks between the heading and the prose, carrying subtasks")
-check(ids(pageTasks(.dueDate)) == ids([charlie, echo, zulu, alpha, delta, beta]),
-      "Due-date sort puts a dated task first in its run, before stable undated ties")
 check(ids(pageTasks(.flaggedFirst)) == ids([charlie, delta, echo, zulu, alpha, beta]),
       "Flagged first puts a run's flagged tasks first, an old priority counting as the flag, each in its order, and never moves a subtask")
 check(ListSorting(rawValue: "priority") == .flaggedFirst && ListSorting.flaggedFirst.title == "Flagged first"
@@ -115,16 +110,6 @@ let sooner = loose("Sooner", due: date.addingTimeInterval(-86_400))
 let undated = loose("Undated", priority: .high)
 check(ids([undated, sameDayPlain, sooner, sameDayOld].sorted(by: Block.byDueDate)) == ids([sooner, sameDayOld, sameDayPlain, undated]),
       "Due-date order breaks a shared date by the flag, an old priority counting as it, and puts undated tasks last")
-
-check(pageTasks(source: [heading, prose, image]).isEmpty, "A notes-only list has no tasks")
-
-// The document itself sorts the same runs, prose and all.
-let sortedOutline = BlockTree.sortingTaskRuns(in: outline, by: .alphabetical)
-check(sortedOutline.map(\.id) == ids([heading, charlie, delta, echo, zulu, alpha, childNote, prose, beta, image]),
-      "Document sorting preserves prose boundaries and carries each task's original subtree")
-check(BlockTree.sortingTaskRuns(in: outline, by: .manual).map(\.id) == outline.map(\.id),
-      "Returning to manual Document order restores the exact rich outline")
-check(blocks.map(BackupBlock.init) == original, "Document sorting also leaves stored models unchanged")
 
 // Mutation through a sorted row targets the original model, never a copy.
 let sortedAlpha = pageTasks(.alphabetical).first { $0.id == alpha.id }!

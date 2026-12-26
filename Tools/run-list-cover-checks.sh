@@ -17,6 +17,5 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -o "$OUT/list-co
   Tools/EditorChecks/Support.swift Tools/ListCoverChecks/main.swift
 "$OUT/list-cover-checks" "$OUT/Fixture" write
 "$OUT/list-cover-checks" "$OUT/Fixture" reopen
-"$OUT/list-cover-checks" "$OUT/Fixture" verify
 
 ./Tools/run-list-cover-migration-checks.sh

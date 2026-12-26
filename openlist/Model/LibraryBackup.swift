@@ -65,18 +65,6 @@ nonisolated struct LibraryBackup: Codable, Equatable, Sendable {
     var taskCount: Int { blocks.filter { $0.kindRaw == BlockKind.task.rawValue }.count }
     var recordCount: Int { lists.count + blocks.count + sections.count + labels.count + attachments.count + activity.count + workSessions.count + completions.count + placements.count }
 
-    @MainActor func insert(into context: ModelContext) {
-        lists.forEach { context.insert($0.model()) }
-        blocks.forEach { context.insert($0.model()) }
-        sections.forEach { context.insert($0.model()) }
-        labels.forEach { context.insert($0.model()) }
-        attachments.forEach { context.insert($0.model()) }
-        activity.forEach { context.insert($0.model()) }
-        workSessions.forEach { context.insert($0.model()) }
-        completions.forEach { context.insert($0.model()) }
-        placements.forEach { context.insert($0.model()) }
-    }
-
     /// Version 1 had no queue membership. Preserve nil so the ownership-aware
     /// migration classifies legacy tasks only after the restored library opens.
     mutating func upgradeToCurrentVersion() throws {
@@ -99,12 +87,6 @@ nonisolated struct LibraryBackup: Codable, Equatable, Sendable {
         }
         if version < 5, lists.contains(where: { $0.parentListID != nil }) {
             throw LibraryBackupError.invalid("An older backup contains unsupported list ownership.")
-        }
-        if version < 6, blocks.contains(where: \.hasVersion6Fields) {
-            throw LibraryBackupError.invalid("An older backup contains unsupported deadline, Someday, Tonight or source data.")
-        }
-        if version < 7, lists.contains(where: \.hasVersion7Fields) {
-            throw LibraryBackupError.invalid("An older backup contains unsupported meeting notes.")
         }
         version = Self.currentVersion
     }

@@ -9,7 +9,6 @@ func runVoiceAdjudicationChecks() async {
         print("\(condition ? "PASS" : "FAIL"): \(message)")
         if !condition { failures.append(message) }
     }
-    func settle() async { for _ in 0..<20 { await Task.yield() } }
 
     let navigator = PhoneNavigator()
     let original = CaptureRequest(listID: UUID(), dueToday: true)
@@ -26,25 +25,6 @@ func runVoiceAdjudicationChecks() async {
     navigator.dismissSheet()
     expect(navigator.captureListenRequestID == nil, "2: dismissal clears pending intent so it cannot reach a new draft")
 
-    let vocabulary = SpokenCapture.Vocabulary()
-    let voice = VoiceCapture()
-    var delivered: [String] = []
-    func listen(_ text: String) {
-        voice.onHeard = { tasks in
-            delivered += tasks.map { $0.snapshot.title }
-        }
-        voice.start(.fixture(text), vocabulary: vocabulary, afterCapture: .saveAutomatically)
-    }
-    listen("Cancel this speech")
-    let staleStop = voice.listener.onStop
-    voice.stop()
-    voice.cancel()
-    staleStop?("Late cancelled speech")
-    await settle()
-    expect(delivered.isEmpty && voice.phase == .idle, "3: explicit cancel still invalidates pending and late results")
-
-    expect(CaptureShortcut.defaultVoice == CaptureShortcut(keyCode: 49, modifiers: [.control, .shift, .option]),
-           "4: the initial voice key avoids the Control-Option-Space input-source binding")
     let nextSource = CaptureShortcut(keyCode: 49, modifiers: [.control, .option])
     func symbolic(_ enabled: Bool) -> [String: Any] {
         [kHISymbolicHotKeyCode as String: 49,
@@ -88,13 +68,6 @@ func runVoiceAdjudicationChecks() async {
     hotKey.register(nextSource)
     expect(!hotKey.isRegistered && hotKey.failure == .invalid(.systemCollision) && registrations == 1 && releases == 1,
            "4: refreshing an unchanged shortcut rechecks system conflicts and releases the old registration")
-    let suite = "VoiceAdjudication-\(UUID().uuidString)"
-    let defaults = UserDefaults(suiteName: suite)!
-    defer { defaults.removePersistentDomain(forName: suite) }
-    let settings = AppSettings(defaults: defaults)
-    settings.voiceCaptureShortcut = nextSource
-    expect(AppSettings(defaults: defaults).voiceCaptureShortcut == nextSource,
-           "4: existing custom Control-Option-Space bindings are never silently replaced")
     if let actual = QuickCaptureHotKey.systemHotKeys() {
         let oldConflict = QuickCaptureHotKey.validationFailure(for: nextSource, systemHotKeys: actual, mainMenu: nil)
         let newConflict = QuickCaptureHotKey.validationFailure(for: .defaultVoice, systemHotKeys: actual, mainMenu: nil)

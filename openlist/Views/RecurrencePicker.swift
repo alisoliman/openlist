@@ -146,7 +146,6 @@ struct RecurrencePicker: View {
         .accessibilityValue(spoken)
     }
 
-    /// A pill that says when it is the current choice.
     private func pill(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
         NXPickerPill(isOn: isOn, action: action) { Text(title) }
             .accessibilityAddTraits(isOn ? .isSelected : [])

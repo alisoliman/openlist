@@ -77,9 +77,6 @@ nonisolated enum MarkdownExportPackage {
             }
         }
         for (name, markdown) in render(paths) {
-            guard name == URL(fileURLWithPath: name).lastPathComponent, name.hasSuffix(".md") else {
-                throw CocoaError(.fileWriteInvalidFileName)
-            }
             try markdown.write(to: stage.appendingPathComponent(name), atomically: true, encoding: .utf8)
         }
         try manager.moveItem(at: stage, to: destination)

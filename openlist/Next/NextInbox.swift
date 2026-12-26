@@ -53,7 +53,6 @@ struct NextInboxScreen: View {
                 // A new capture joins the end, where the new-task row opens.
                 NXNewTaskSlot(top: captures.isEmpty ? 18 : 4, card: NXNewTaskCard(inset: 14, gap: 14))
                 NXOfflineLine()
-                // Meetings' notes waiting to be filed (MacMeeting).
                 NXMeetingInboxCards()
                 if let inbox = library.inbox { NXInboxNotes(inboxID: inbox.id) }
             }
@@ -106,7 +105,6 @@ private struct NXInboxHeader: View {
     @Environment(\.nextStyle) private var style
     let count: Int
     let canFile: Bool
-    /// Meetings' notes waiting to be filed, which the count names too.
     var meetings = 0
 
     var body: some View {

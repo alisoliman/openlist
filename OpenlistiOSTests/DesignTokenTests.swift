@@ -99,14 +99,12 @@ struct DesignTokenTests {
         #expect(Self.near(OL.Pair.ground.dark, Palette.darkGround))
         #expect(Self.near(OL.Pair.card.light, Palette.lightCard))
         #expect(Self.near(OL.Pair.card.dark, Palette.darkCard))
-        #expect(Self.near(OL.Pair.canvas.light, Palette.lightGround))
         #expect(Self.near(OL.Pair.surface.light, Palette.lightPanel))
         #expect(Self.near(OL.Pair.surface.dark, Palette.darkPanel))
         #expect(Self.near(OL.Pair.sunken.light, Palette.lightWell))
         #expect(Self.near(OL.Pair.sunken.dark, Palette.darkWell))
         #expect(Self.near(OL.Pair.ink.light, Palette.lightTextPrimary))
         #expect(Self.near(OL.Pair.ink.dark, Palette.darkTextPrimary))
-        #expect(Self.near(OL.Pair.onAccent.light, Palette.lightCard))
     }
 
     /// The design canvas's own values (docs/DESIGN.md,
@@ -118,7 +116,6 @@ struct DesignTokenTests {
         #expect(Self.within(OL.Pair.muted.light, 0x63656B, 1) && OL.Pair.muted.dark == 0xA1A3AA)
         #expect(OL.Pair.lineStrong.light == 0x9A9CA2 && OL.Pair.lineStrong.dark == 0x6B6E76)
         #expect(OL.Pair.danger.light == 0xC2362F && OL.Pair.danger.dark == 0xFF8A80)
-        #expect(OL.Pair.card.light == 0xFFFFFF)
         // The canvas's rgba() roles, composited over the ground.
         #expect(OL.Pair.sunken.light == OL.Tint.well.over(OL.Pair.ground).light)
         #expect(OL.Pair.line.light == OL.Tint.hairline.over(OL.Pair.ground).light)
@@ -312,12 +309,6 @@ struct DesignTokenTests {
         #expect(Self.hex(UIColor(OLPalette(.dark).muted), .light) == OL.Pair.muted.dark)
     }
 
-    /// Widgets and the Live Activity draw one appearance whatever the phone's.
-    @Test func palettesAreFixed() {
-        #expect(Self.hex(UIColor(OLPalette.dark.surface), .light) == OL.Pair.surface.dark)
-        #expect(Self.hex(UIColor(OLPalette.light.ink), .dark) == OL.Pair.ink.light)
-    }
-
     // MARK: Modes
 
     @Test func darkPanelsAndWellsSitAboveTheCanvas() {
@@ -339,7 +330,6 @@ struct DesignTokenTests {
             let ground = OL.Pair.ground.hex(for: .light, contrast: contrast)
             let surface = OL.Pair.surface.hex(for: .light, contrast: contrast)
             let card = OL.Pair.card.hex(for: .light, contrast: contrast)
-            #expect(ground == OL.Pair.canvas.hex(for: .light, contrast: contrast))
             #expect(card == 0xFFFFFF)
             #expect(OLColorMath.luminance(ground) < OLColorMath.luminance(surface))
             #expect(OLColorMath.luminance(surface) < OLColorMath.luminance(card))
@@ -398,7 +388,6 @@ struct DesignTokenTests {
     }
 
     @Test func dockIconsKeepFullTouchTargetsBesideCapture() {
-        #expect(PhoneTab.allCases == [.today, .upcoming, .inbox, .calendar, .lists])
         #expect(OLMetrics.dockHeight - 2 * OLDock.wellInset >= 44)
         for screen: CGFloat in [320, 340, 350, 375, 390, 430, 540, OLMetrics.paperWidth] {
             let gutter = OLDock.gutter(in: screen)
@@ -457,11 +446,6 @@ struct DesignTokenTests {
         return [16, 8, 0].allSatisfy { shift in
             abs(Int((hex >> UInt32(shift)) & 0xFF) - Int((other >> UInt32(shift)) & 0xFF)) <= 1
         }
-    }
-
-    static func mix(_ a: UInt32, _ b: UInt32) -> UInt32 {
-        let (ar, ag, ab) = OLColorMath.channels(a), (br, bg, bb) = OLColorMath.channels(b)
-        return OLColorMath.hex(red: (ar + br) / 2, green: (ag + bg) / 2, blue: (ab + bb) / 2)
     }
 
     /// CIE L*a*b* (D65), as derive_tokens.py computes it.

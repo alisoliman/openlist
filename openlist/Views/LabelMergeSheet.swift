@@ -95,8 +95,6 @@ struct LabelMergeSheet: View {
         .fixedSize(horizontal: false, vertical: true)
         .presentationBackground(NX.card)
         .tint(style.controlTint)
-        // A sheet over the Settings page, outside the Next shell's style.
-        .environment(\.nextStyle, style)
         .onAppear {
             destinationID = destinations.first?.id
             refreshPlan()

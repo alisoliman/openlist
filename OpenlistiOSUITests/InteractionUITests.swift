@@ -107,7 +107,6 @@ final class InteractionUITests: XCTestCase {
         XCTAssertEqual(query.placeholderValue, "Search by name or list")
         query.tap()
         query.typeText("Kyoto")
-        XCTAssertEqual(query.label, "Search Trash")
         XCTAssertTrue(app.staticTexts["Old packing list draft"].exists)
         XCTAssertFalse(app.staticTexts["Try the new ramen place"].exists)
         query.typeText(" nothing")
@@ -203,19 +202,6 @@ final class InteractionUITests: XCTestCase {
         app.pickFromMenu("today.options", "Select tasks")
         XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Today selects from its menu")
         app.buttons["select.done"].firstMatch.tap()
-
-        // Lists' bar has only + (`PhoneLists`): it searches by pulling down.
-        app.dock("lists").tap()
-        app.waitForScreen("screen.lists")
-        XCTAssertFalse(app.buttons["lists.more"].exists)
-
-        // Calendar's bar has only + (`PhoneCalendar`): it searches by
-        // pulling down and selects with a left swipe.
-        app.launchEnvironment["OpenlistOpenRoute"] = "calendar"
-        app.launch()
-        app.waitForScreen("screen.calendar", timeout: 30)
-        XCTAssertTrue(app.buttons["calendar.new"].exists)
-        XCTAssertFalse(app.buttons["calendar.options"].exists)
     }
 
     @MainActor

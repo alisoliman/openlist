@@ -44,7 +44,6 @@ nonisolated struct TaskWhen: Hashable, Sendable {
         TaskWhen(date: calendar.startOfDay(for: day))
     }
 
-    /// `day` at `hour`:`minute`.
     static func day(_ day: Date, hour: Int, minute: Int = 0, calendar: Calendar = .current) -> TaskWhen {
         guard let moment = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: calendar.startOfDay(for: day))
         else { return .day(day, calendar: calendar) }
@@ -62,7 +61,6 @@ nonisolated struct TaskWhen: Hashable, Sendable {
         evening(of: now, calendar: calendar)
     }
 
-    /// The evening of `day`.
     static func evening(of day: Date, calendar: Calendar = .current) -> TaskWhen {
         TaskWhen(date: calendar.startOfDay(for: day), isEvening: true)
     }
@@ -108,7 +106,6 @@ nonisolated struct TaskWhen: Hashable, Sendable {
 
     // MARK: Reading it
 
-    /// Whether it has a day.
     var hasDay: Bool { date != nil }
 
     /// A plain planned day adds nothing beside the very same deadline.
@@ -118,7 +115,6 @@ nonisolated struct TaskWhen: Hashable, Sendable {
         return calendar.isDate(date, inSameDayAs: deadline)
     }
 
-    /// The start of its day.
     func day(calendar: Calendar = .current) -> Date? { date.map(calendar.startOfDay(for:)) }
 
     /// Calendar days from `now`'s day to its day; negative for an earlier day.

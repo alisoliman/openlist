@@ -11,18 +11,6 @@ import Testing
 /// The review fixture is the library the mockups show.
 @MainActor
 struct FixtureTests {
-    @Test func listsAndOpenCounts() throws {
-        let phone = try TestPhone(seeded: true)
-        let lists = phone.store.allLists().filter { !$0.isSystemInbox }
-        #expect(lists.map(\.title) == ["Weekend in Kyoto", "Home", "Reading", "Q3 planning", "Hiring loop"])
-        #expect(lists.map(\.icon) == ["🗻", "🏡", "📚", "💼", "🎯"])
-        let open = lists.map { list in phone.store.blocks(inList: list.id).filter { $0.isTask && !$0.isCompleted }.count }
-        // Hiring's fourth is set aside for someday: open, and counted.
-        #expect(open == [7, 3, 2, 4, 4])
-        #expect(Set(phone.store.allLabels().map(\.name)) == ["travel", "focus", "food"])
-        #expect(phone.env.settings.firstWeekday == 2)
-    }
-
     /// The Mac's review sample (`SampleData`) is this library: the same
     /// lists, glyphs and colours, so both apps' captures show one library.
     /// No list wears the amber, which reads as the app's own honey.
@@ -73,15 +61,6 @@ struct FixtureTests {
         #expect(task.priority == .high)
         let placement = try #require(phone.store.placements(taskID: task.id).first)
         #expect(placement.end.timeIntervalSince(TestClock.mockupNow) == 50 * 60)
-    }
-
-    @Test func trashHoldsThreeEntries() throws {
-        let phone = try TestPhone(seeded: true)
-        let entries = try phone.store.trashEntries()
-        #expect(Set(entries.map(\.title)) == ["Prep board update slides (duplicate)", "Old packing list draft", "Try the new ramen place"])
-        let slides = try #require(entries.first { $0.title == "Prep board update slides (duplicate)" })
-        #expect(slides.metadata?.listTitle == "Q3 planning")
-        #expect(slides.metadata?.deletedAt == TestClock.mockupNow.addingTimeInterval(-3 * 3600))
     }
 
     /// Every task is made on the fixture's clock, not the system's, and

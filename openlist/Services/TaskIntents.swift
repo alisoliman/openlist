@@ -49,13 +49,6 @@ struct AddTasksIntent: AppIntent {
         }
     }
 
-    init() {}
-
-    init(text: String, list: TaskListEntity? = nil) {
-        self.text = text
-        self.list = list
-    }
-
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<[String]> & ProvidesDialog {
         guard let store = TaskIntentHost.library?() else { throw TaskIntentError.libraryUnavailable }

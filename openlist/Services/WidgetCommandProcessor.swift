@@ -20,7 +20,6 @@ protocol WidgetTaskActions: AnyObject {
     /// Starts recording `id`, or resumes it when it is the paused work,
     /// without opening the Work panel.
     func startWorkFromWidget(_ id: UUID, now: Date)
-    /// Pauses the running work.
     func pauseWorkFromWidget(now: Date)
     /// Writes the window's tick of `id` straight away when the row is still
     /// in its completion dwell, so a widget tap on the same row finds it done
@@ -52,7 +51,6 @@ final class WidgetCommandProcessor {
     private let actions: any WidgetTaskActions
     /// Runs before anything is applied: an intent can be what launched the app.
     var prepare: () -> Void = {}
-    private var isListening = false
 
     init(store: Store, calendar: CalendarCoordinator, publisher: WidgetSnapshotPublisher, actions: any WidgetTaskActions) {
         self.store = store
@@ -123,8 +121,6 @@ final class WidgetCommandProcessor {
 
     /// Drains the queue whenever the extension signals that it added to it.
     func listenForSignals() {
-        guard !isListening else { return }
-        isListening = true
         CFNotificationCenterAddObserver(
             CFNotificationCenterGetDarwinNotifyCenter(),
             Unmanaged.passUnretained(self).toOpaque(),

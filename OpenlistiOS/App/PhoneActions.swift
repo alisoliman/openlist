@@ -476,7 +476,6 @@ final class PhoneActions {
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
         changes.registerUndo(withTarget: store) { store in
-            MainActor.assumeIsolated {
                 let blocks = ids.compactMap { store.block(id: $0) }
                 if !blocks.isEmpty { _ = store.trashBlocks(blocks, puttingBack: recoveries) }
                 for list in ids.compactMap({ store.list(id: $0) }) { _ = store.trashList(list) }
@@ -485,7 +484,6 @@ final class PhoneActions {
                     if let list = PhoneActions.trashedLists(in: store).first(where: { $0.id == id }) { list.trashMetadataData = data }
                 }
                 store.save()
-            }
         }
         changes.endUndoGrouping()
         report(restoredLabel(ids), icon: "arrow.uturn.backward", tone: .success, changes: changes)
@@ -567,9 +565,7 @@ final class PhoneActions {
         perform(text, icon: icon == nil ? "paintpalette" : symbol?.systemName ?? "circle", tone: .accent) { [store] changes in
             store.setAppearance(icon: icon, accent: accent, for: list)
             changes.registerUndo(withTarget: store) { store in
-                MainActor.assumeIsolated {
                     store.setAppearance(icon: icon.map { _ in before.icon }, accent: accent.map { _ in before.accent }, for: list)
-                }
             }
             return true
         }
@@ -641,9 +637,7 @@ final class PhoneActions {
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
         changes.registerUndo(withTarget: store) { store in
-            MainActor.assumeIsolated {
                 for id in ids.reversed() { _ = store.discardCapturedTask(id: id) }
-            }
         }
         changes.endUndoGrouping()
         guard report(text ?? (blocks.count == 1 ? "Added to \(place)" : "Added \(blocks.count) tasks to \(place)"),
@@ -659,11 +653,9 @@ final class PhoneActions {
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
         changes.registerUndo(withTarget: store) { store in
-            MainActor.assumeIsolated {
                 guard let block = store.block(id: id) else { return }
                 store.deleteBlock(block)
                 store.save()
-            }
         }
         changes.endUndoGrouping()
         if report("Added heading “\(heading.displayTitle)”", icon: "number", tone: .accent, changes: changes) {
@@ -719,7 +711,6 @@ final class PhoneActions {
         let tasks = placed.map(\.task)
         changes.beginUndoGrouping()
         changes.registerUndo(withTarget: store) { [calendar, clock] store in
-            MainActor.assumeIsolated {
                 for placement in store.placements() where ids.contains(placement.id) { store.removePlacement(placement) }
                 for task in tasks {
                     for slot in replaced[task.id] ?? [] {
@@ -727,7 +718,6 @@ final class PhoneActions {
                     }
                 }
                 calendar.replan(now: clock.now)
-            }
         }
         changes.endUndoGrouping()
         let start = first.placement.start
@@ -764,10 +754,8 @@ final class PhoneActions {
             for placement in placements { store.removePlacement(placement) }
             calendar.replan(now: clock.now)
             changes.registerUndo(withTarget: store) { store in
-                MainActor.assumeIsolated {
                     for slot in saved { store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned) }
                     calendar.replan(now: clock.now)
-                }
             }
             return true
         }
@@ -807,7 +795,6 @@ final class PhoneActions {
             let placed = placement.id
             calendar.replan(now: clock.now)
             changes.registerUndo(withTarget: store) { store in
-                MainActor.assumeIsolated {
                     for placement in store.placements(taskID: task.id) where placement.id == placed && placed != moved {
                         store.removePlacement(placement)
                     }
@@ -816,7 +803,6 @@ final class PhoneActions {
                                            placementID: slot.id == moved ? moved : nil)
                     }
                     calendar.replan(now: clock.now)
-                }
             }
             return true
         } failure: {
@@ -1314,7 +1300,6 @@ extension PhoneActions: WidgetTaskActions {
     }
 
     func pauseWorkFromWidget(now: Date) {
-        guard calendar.activeSession != nil else { return }
         calendar.pause(now: now)
     }
 

@@ -10,7 +10,6 @@
 import AppKit
 import SwiftUI
 
-/// Settings' panes, the window's sidebar.
 enum NXSettingsTab: String, CaseIterable, Identifiable {
     case general, hours, notifications, labels, agents, data
 
@@ -90,11 +89,6 @@ struct NextSettingsWindow: View {
         .onChange(of: env.libraryMaintenance?.revealsSnapshotSetting, initial: true) { _, reveals in
             if reveals == true { tab = .data }
         }
-        .onChange(of: env.workbench.settingsPane, initial: true) { _, pane in
-            guard let pane else { return }
-            tab = pane
-            env.workbench.settingsPane = nil
-        }
     }
 
     /// A pane in the sidebar: 34pt, its symbol and name, the one chosen on
@@ -160,7 +154,6 @@ extension NX {
     static let settingsWindow = dynamic(light: 0xFAF9F8, dark: 0x0E0F12, increasedLight: 0xFFFFFF, increasedDark: 0x16171B)
 }
 
-/// One of Settings' panes: its title and rows, scrolling in the pane.
 struct NextSettingsPane: View {
     let tab: NXSettingsTab
 
@@ -200,7 +193,6 @@ struct NextSettingsScreen: View {
     }
 }
 
-/// The groups of the panes asked for.
 private struct NXSettingsGroups: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -328,7 +320,6 @@ private struct NXSettingsGroups: View {
         expanded = expanded == detail ? nil : detail
     }
 
-    /// Planning's estimate for tasks without their own.
     private var defaultEstimate: Binding<Int> {
         Binding(get: { env.workbench.defaultEstimate }, set: { minutes in
             var updated = env.calendar.preferences
@@ -372,8 +363,6 @@ private struct NXSettingsGroups: View {
     }
 }
 
-/// Light, Dark and Auto, the design's segments: the one chosen on white
-/// with a shadow, sliding to the next.
 private struct NXAppearanceSegments: View {
     @Environment(\.nextStyle) private var style
     @Binding var selection: AppSettings.Appearance
@@ -415,7 +404,6 @@ extension NX {
     static let segmentThumb = dynamic(light: 0xFFFFFF, dark: 0x3A3B41, increasedLight: 0xFFFFFF, increasedDark: 0x4A4B51)
 }
 
-/// A shortcut as the design's key cap: 28pt on a well, 600 13.
 struct NXKeyCap: View {
     let text: String
     var dimmed = false

@@ -16,7 +16,6 @@ import SwiftUI
 /// Escape, ⌘W and clicking or switching away close it too, but keep what was
 /// typed for the next Quick Capture for a few minutes, as Spotlight keeps its
 /// query, all selected, so typing over it starts afresh.
-@MainActor
 final class QuickCapturePanel: NSObject, NSWindowDelegate {
     static let shared = QuickCapturePanel()
 
@@ -272,24 +271,6 @@ final class QuickCapturePanel: NSObject, NSWindowDelegate {
         panel.delegate = self
         return panel
     }
-
-    #if DEBUG
-    /// A review session's typing, for photographs of the card with its tokens.
-    /// "…|⌥" ends with ⌥ pressed, which takes the attached page off.
-    func reviewType(_ typed: String) {
-        let presses = typed.hasSuffix("|⌥")
-        let text = presses ? String(typed.dropLast(2)) : typed
-        Task { @MainActor [weak self] in
-            for end in text.indices.dropFirst() + [text.endIndex] {
-                self?.draft?.captureText = String(text[..<end])
-                try? await Task.sleep(for: .milliseconds(70))
-            }
-            guard presses else { return }
-            try? await Task.sleep(for: .seconds(1.2))
-            self?.draft?.toggleFrontPage()
-        }
-    }
-    #endif
 
     // MARK: NSWindowDelegate
 

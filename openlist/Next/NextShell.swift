@@ -49,10 +49,6 @@ struct NextShell: View {
                 // With no sidebar to hold them, the traffic lights sit on the toolbar.
                 .environment(\.nxTrafficLightsInset, showsSidebar || chrome.isFullScreen ? 0 : chrome.trailingEdge)
         }
-        #if DEBUG
-        // A review script's drag, lifted over the window as a drag's card is.
-        .overlay(alignment: .topLeading) { NXReviewLiftLayer() }
-        #endif
         // Under ⌘K the window blurs, and its panel floats over all of it.
         .blur(radius: env.navigator.isSearchOpen && style.slides ? 2 : 0)
         .animation(NX.ease(180), value: env.navigator.isSearchOpen)
@@ -401,7 +397,6 @@ struct NXPage<Content: View>: View {
         NXPageScroll(rowIDs: rowIDs, topMargin: 26, footerRoom: bottomPadding) {
             NXReadingColumnView(measure: measure.map { $0 + 80 }) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                     content()
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -785,7 +780,6 @@ struct NXEmptyState: View {
 /// the glyph large in a soft tile, what the page is for, and how things come
 /// to it, centred.
 struct NXCentredEmpty: View {
-    @Environment(\.nextStyle) private var style
     let icon: String
     let title: String
     let detail: String
@@ -845,28 +839,3 @@ struct NXDashedEmpty: View {
             .onAppear { withAnimation(NX.ease(240)) { shown = true } }
     }
 }
-
-#if DEBUG
-/// The card a review script's drag lifts (`Workbench.reviewLift`), where it
-/// holds it in the window, as the system draws a drag's image.
-private struct NXReviewLiftLayer: View {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
-
-    var body: some View {
-        let lift = env.workbench.reviewLift
-        ZStack(alignment: .topLeading) {
-            if let lift {
-                NXDragCard(title: lift.ids.first.flatMap { env.store.block(id: $0) }?.displayTitle ?? "", count: lift.ids.count)
-                    .fixedSize()
-                    .position(lift.point)
-                    .transition(.opacity)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .animation(NXMotion.state(style), value: lift?.point)
-        .animation(NXMotion.state(style), value: lift == nil)
-        .allowsHitTesting(false)
-    }
-}
-#endif

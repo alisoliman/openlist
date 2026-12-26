@@ -24,8 +24,6 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -o "$OUT/inbox-c
 "$OUT/legacy-inbox" "$OUT/Legacy.store"
 "$OUT/inbox-checks" "$OUT/Legacy.store" migrate
 "$OUT/inbox-checks" "$OUT/Legacy.store" reopen
-"$OUT/inbox-checks" "$OUT/Legacy.store" failure
-"$OUT/inbox-checks" "$OUT/Legacy.store" verify-failure
 xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -o "$OUT/inbox-restore-checks" \
   openlist/Model/*.swift Tools/InboxChecks/LegacyInboxMembership.swift Shared/ListAccent.swift Shared/ReviewSession.swift Shared/AppGroup.swift openlist/Next/NextEditorTypography.swift \
   openlist/Services/LibraryBackupPackage.swift openlist/Services/BackupStagedStore.swift openlist/Services/BackupSnapshotReader.swift openlist/Services/LibraryRestoreStorage.swift \

@@ -41,7 +41,6 @@ let phase = CommandLine.arguments[2]
 let configuration = ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
 let container = try ModelContainer(for: schema, configurations: [configuration])
 let store = Store(context: container.mainContext)
-store.context.autosaveEnabled = false
 
 func blocks(_ target: Store = store) throws -> [Block] { try target.context.fetch(FetchDescriptor<Block>()) }
 func exactLabel(_ id: UUID, _ target: Store = store) -> TaskLabel? { target.allLabels().first { $0.id == id } }

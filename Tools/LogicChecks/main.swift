@@ -63,8 +63,6 @@ do {
 
 // MARK: - DateParser
 
-print("── DateParser ──")
-
 do {
     let parsed = DateParser.parse("buy milk tomorrow", reference: reference)
     let d = day(parsed.date)
@@ -174,8 +172,6 @@ do {
 
 // MARK: - RecurrenceEngine
 
-print("── RecurrenceEngine ──")
-
 func date(_ y: Int, _ m: Int, _ d: Int, _ h: Int = 9) -> Date {
     var c = DateComponents()
     c.year = y; c.month = m; c.day = d; c.hour = h
@@ -276,8 +272,6 @@ do {
 }
 
 // MARK: - Regressions found by code review
-
-print("── Regressions ──")
 
 do {
     // A decimal in a title must not be read as a date.
@@ -402,8 +396,6 @@ do {
 
 // MARK: - Recurrence descriptions
 
-print("── Recurrence display ──")
-
 check(Recurrence.daily.displayText == "Every day", "daily text", Recurrence.daily.displayText)
 check(Recurrence.weekdaysOnly.displayText == "Every weekday", "weekday text", Recurrence.weekdaysOnly.displayText)
 check(
@@ -432,8 +424,6 @@ do {
 
 // MARK: - Change log writes
 
-print("── Change log writes ──")
-
 do {
     // A list document line written from 0 s to 12 s saves its one entry as
     // it ends, and the log records "Added" then. Its saved history is the
@@ -459,8 +449,6 @@ do {
 }
 
 // MARK: - Saved changes
-
-print("── Saved changes ──")
 
 do {
     // Newest first, as Changes reads saved history.
@@ -640,8 +628,6 @@ do {
 }
 
 // MARK: - Planning dates
-
-print("── Planning dates ──")
 
 // The design's own moment: Saturday 5 December 2026, 13:42, as the date
 // panel and capture artboards are drawn. A fixed English calendar keeps the
@@ -828,7 +814,6 @@ do {
 
 // MARK: - Summary
 
-print("")
 if failures == 0 {
     print("✅ \(checks) checks passed")
 } else {

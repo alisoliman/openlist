@@ -169,7 +169,6 @@ final class HTTPListener: Sendable {
 
 private final class WireLimitHandler: ChannelInboundHandler {
     typealias InboundIn = ByteBuffer
-    typealias InboundOut = ByteBuffer
 
     private let limit: Int
     private var received = 0

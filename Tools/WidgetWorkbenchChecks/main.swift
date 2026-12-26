@@ -142,11 +142,4 @@ try await runWorkbenchAdjudicationChecks()
 try await runVoiceWorkbenchChecks()
 runWindowWorkbenchChecks()
 
-// The details card has the design's width: the width an older build kept
-// for the details it let you drag goes.
-defaults.set(610.0, forKey: "nextDetailsWidth")
-_ = Workbench(store: store, navigator: Navigator(defaults: defaults), settings: settings, calendar: coordinator,
-              defaults: defaults)
-check(defaults.object(forKey: "nextDetailsWidth") == nil, "the details' old dragged width is let go")
-
 print("✅ \(checks) widget workbench checks passed")

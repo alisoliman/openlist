@@ -147,17 +147,10 @@ final class FnHoldMonitor {
         guard allowsRegistration else {
             uninstall()
             status = .reviewSession
-            #if DEBUG
-            // A review session's look at the switch's other states, for screenshots.
-            if let forced = ProcessInfo.processInfo.environment["OpenlistFnHoldStatus"] {
-                status = ["denied": .denied, "on": .on, "failed": .failed][forced] ?? status
-            }
-            #endif
             return
         }
         var allowed = permitted()
         if !allowed, asks { allowed = request() }
-        // Whether it's granted or revoked later, it shows once Openlist is back in front.
         watchActivation()
         guard allowed else {
             uninstall()

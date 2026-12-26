@@ -468,8 +468,6 @@ workbench.addSuggestedStep("Book flights", to: .task(trip.id))
 check(store.children(of: trip.id, listID: home.id).map(\.text) == ["Book flights"], "a kept step becomes the task's step")
 workbench.addSuggestedStep("Water the herbs", to: .list(home.id))
 check(store.children(of: nil, listID: home.id).last?.text == "Water the herbs", "and a list's, a task at its end")
-check(StepSuggester.suggestsSteps(forTask: "Plan the Vienna trip") && !StepSuggester.suggestsSteps(forTask: "Call the bakery"),
-      "a title that reads like a project gets steps; a single action doesn't")
 
 // MARK: - Meeting notes
 
@@ -754,7 +752,7 @@ let oneAndPill = CalendarFreeTime.day((0..<3).map { DayItem(id: "o\($0)", top: 0
 check(oneAndPill.frames.count == 1 && oneAndPill.frames.values.allSatisfy(\.shared), "one column beside a pill is compact too")
 let blockAt = { (id: String, task: UUID, minute: Int) in
     PlannedBlock(id: id, taskID: task, occurrenceID: UUID(), start: todayStart.addingTimeInterval(Double(minute) * 60),
-                 end: todayStart.addingTimeInterval(Double(minute + 30) * 60), isPinned: false, placementID: UUID(), conflicts: [])
+                 end: todayStart.addingTimeInterval(Double(minute + 30) * 60), isPinned: false, placementID: UUID())
 }
 let shownTask = UUID(), pilledTask = UUID()
 check(NextCalendarScreen.blockRows([blockAt("shown", shownTask, 600), blockAt("pilled", pilledTask, 600)], from: todayStart,
@@ -893,39 +891,6 @@ check(session.unsaved == nil && session.phase == .starting && recordingNamed != 
       "a new recording lets go of the last one's unsaved notes")
 session.saveNotes = nil
 session.stopForQuit()
-
-// MARK: - Agent undo, each kind
-
-let agentLog = AgentChangeLog(store: store, fileURL: nil)
-let addedByAgent = task("Book a room for the spring kickoff")
-agentLog.record(.added, taskID: addedByAgent.id, title: addedByAgent.text, agent: "Claude", before: nil, after: AgentTaskState(addedByAgent))
-check(agentLog.undo(agentLog.change(for: addedByAgent.id)!.id) && store.block(id: addedByAgent.id) == nil, "Undo takes an added task away")
-let finishedByAgent = task("Send the agenda")
-let openState = AgentTaskState(finishedByAgent)
-store.toggleCompletion(finishedByAgent)
-store.save()
-agentLog.record(.completed, taskID: finishedByAgent.id, title: finishedByAgent.text, agent: "Claude", before: openState,
-                after: AgentTaskState(finishedByAgent))
-check(agentLog.undo(agentLog.change(for: finishedByAgent.id)!.id) && !finishedByAgent.isCompleted, "Undo reopens a task it completed")
-let trashedByAgent = task("Old draft")
-let liveState = AgentTaskState(trashedByAgent)
-_ = store.trashBlocks([trashedByAgent])
-agentLog.record(.trashed, taskID: trashedByAgent.id, title: trashedByAgent.text, agent: "Claude", before: liveState, after: nil,
-                trashID: store.blockIncludingTrash(id: trashedByAgent.id)?.trashID)
-check(agentLog.undo(agentLog.change(for: trashedByAgent.id)!.id) && store.block(id: trashedByAgent.id) != nil, "Undo restores a task it trashed")
-let editedByAgent = task("Draft the outline")
-let titled = AgentTaskState(editedByAgent)
-store.setText("Draft the workshop outline", for: editedByAgent)
-store.save()
-agentLog.record(.edited, taskID: editedByAgent.id, title: editedByAgent.text, agent: "Claude", before: titled, after: AgentTaskState(editedByAgent))
-check(agentLog.undo(agentLog.change(for: editedByAgent.id)!.id) && editedByAgent.text == "Draft the outline", "Undo puts an edit back")
-let movedA = task("Pack"), movedB = task("Print tickets")
-for moved in [movedA, movedB] {
-    let before = AgentTaskState(moved)
-    store.setDueDate(tuesday, for: moved)
-    agentLog.record(.moved, taskID: moved.id, title: moved.text, agent: "Claude", before: before, after: AgentTaskState(moved))
-}
-check(agentLog.undoAll() == 2 && agentLog.review == nil && movedA.dueDate == nil && movedB.dueDate == nil, "Undo all puts every change back")
 
 // MARK: - A kept step's beat
 
@@ -1319,12 +1284,6 @@ workbench.selection = [returned.id]
 workbench.scheduleTonight([returned.id])
 check(workbench.selection == [returned.id], "Tonight that moves nothing leaves the selection")
 workbench.selection = []
-var doneCommandState = NXCommandState(targets: [returned])
-doneCommandState.canSchedule = workbench.canSchedule([returned])
-var openCommandState = NXCommandState(targets: [cleaning])
-openCommandState.canSchedule = workbench.canSchedule([cleaning])
-check(!NXCommandAction.today.isEnabled(doneCommandState) && NXCommandAction.today.isEnabled(openCommandState),
-      "⌘K and the Task menu offer a done task no date to change, and an open one its dates")
 
 // MARK: - Quitting
 

@@ -78,8 +78,6 @@ enum ListAccent: String, Codable, CaseIterable, Sendable, Identifiable {
             return NSColor(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
                            blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
         })
-        #else
-        Color(hex: inboxHex)
         #endif
     }
 

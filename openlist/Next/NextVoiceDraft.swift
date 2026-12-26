@@ -108,10 +108,6 @@ final class NXVoiceDraft {
     private(set) var sent: [Row] = []
     /// Why the tasks weren't all added; they stay for another try.
     private(set) var saveFailure: String?
-    #if DEBUG
-    /// A review session's pointer over a row, which shows its ×.
-    var reviewHoverRow: Int?
-    #endif
 
     /// Rows kept from before this run of listening (saying more), which
     /// the new words don't read again.
@@ -194,7 +190,6 @@ final class NXVoiceDraft {
         let resumes = isOpen && added == nil && !rows.isEmpty
         if !resumes {
             rows = []
-            kept = []
             self.destination = destination
             self.typing = typing
             added = nil
@@ -253,9 +248,6 @@ final class NXVoiceDraft {
     func discard() {
         let wasListening = isListening
         voice.cancel()
-        rows = []
-        kept = []
-        pending = ""
         saveFailure = nil
         close()
         if wasListening { listeningEnded() }

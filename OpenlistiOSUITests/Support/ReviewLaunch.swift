@@ -181,7 +181,6 @@ extension XCUIApplication {
         return element
     }
 
-    /// Waits until `identifier`'s screen has gone.
     func waitForScreenToClose(_ identifier: String, timeout: TimeInterval = 10,
                               file: StaticString = #filePath, line: UInt = #line) {
         let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: screen(identifier))

@@ -75,7 +75,6 @@ struct NXListPageHeader: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // New task (⌘N), then MacList's share, link and ⋯, in one capsule.
             NXListPageControls(list: list, addsTasks: !list.isEffectivelyArchived)
         }
         .padding(.bottom, NXShellMetrics.titleOffset)

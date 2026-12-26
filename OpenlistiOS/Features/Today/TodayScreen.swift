@@ -118,7 +118,6 @@ enum TodayPageRow: Identifiable {
     }
 }
 
-/// One list's rows on Today grouped by list.
 struct TodayListGroup: Identifiable {
     let listID: UUID?
     var rows: [TodayPageRow]
@@ -469,7 +468,6 @@ private struct TodayPage: View {
         }
     }
 
-    /// The ⋯ menu: View options, then Activity and Settings.
     private var viewOptions: some View {
         let navigator = env.navigator
         return Menu {

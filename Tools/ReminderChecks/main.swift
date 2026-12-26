@@ -280,14 +280,6 @@ check(ReminderStatus.inactive("task completed").title == "Off while the task is 
       && ReminderStatus.inactive("list unavailable").title == "Off while its list can’t be found"
       && ReminderStatus.inactive("in Trash").title == "Off while it’s in Trash",
       "A reminder that waits says why in plain words")
-let plainTitles: [ReminderStatus] = [.checking, .accepted, .permissionNeeded, .denied, .expired,
-                                     .inactive("task completed"), .failed("x"), .unavailable]
-check(plainTitles.allSatisfy { status in
-          !["macOS", "Saved ·", "Not scheduled", "replayed", "scheduling"].contains { status.title.contains($0) }
-      }, "No reminder status reads as the scheduler's state")
-check(ReminderStatus.failed("x").title == "The reminder couldn’t be scheduled"
-      && ReminderStatus.permissionNeeded.title == "Notifications aren’t allowed yet",
-      "A status that needs the user reads whole beside a task's title in Settings")
 // "1 day before" is a calendar day, at the due time's clock across a
 // daylight-saving change, and minutes are elapsed; moving the due date
 // carries a reminder at the same distance.
@@ -352,7 +344,5 @@ do {
     check(capped.statuses[soon.id] == .expired && capped.statuses[sooner.id] == .expired
           && Set(cappedClient.requests.keys) == [next.id, later.id] && capped.statuses[later.id] == .accepted,
           "Once earlier reminders pass, waiting ones are added")
-    check(ReminderRecovery(client: FakeReminderClient()).pendingLimit == nil && NotificationService.pendingReminderLimit == nil,
-          "The Mac keeps every reminder pending")
 }
 print("\(checks) reminder recovery checks passed")

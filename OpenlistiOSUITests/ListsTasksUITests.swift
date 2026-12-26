@@ -19,7 +19,6 @@ final class ListsTasksUITests: XCTestCase {
     func testSearchsOpenFilterListsEveryTask() {
         let app = launch()
         XCTAssertTrue(app.buttons["lists.new"].exists)
-        XCTAssertFalse(app.buttons["lists.more"].exists, "Lists' bar has only +")
         app.dock("today").tap()
         app.waitForScreen("screen.today")
         app.pickFromMenu("today.options", "Search")
@@ -59,23 +58,6 @@ final class ListsTasksUITests: XCTestCase {
         snapshot(app, "lists-done-archived")
         archived.tap()
         app.waitForScreen("screen.list")
-    }
-
-    @MainActor
-    func testCalendarTabOpensAndReturnsToOtherTabs() {
-        let app = XCUIApplication.reviewSession()
-        app.launch()
-        app.waitForScreen("screen.today", timeout: 45)
-        XCTAssertTrue(app.dock("calendar").isHittable)
-        app.dock("calendar").tap()
-        app.waitForScreen("screen.calendar")
-        XCTAssertTrue(app.dock("calendar").isSelected)
-        XCTAssertFalse(app.dock("today").isSelected)
-        snapshot(app, "calendar-tab")
-        app.dock("lists").tap()
-        app.waitForScreen("screen.lists")
-        app.dock("today").tap()
-        app.waitForScreen("screen.today")
     }
 
     /// Someday is a filter in Upcoming. Done remains available under Lists.

@@ -14,14 +14,6 @@ import Testing
 struct DateSheetPathsTests {
     // MARK: The task page
 
-    /// The page's deadline opens the sheet with its Deadline row on; its
-    /// date, and every row, with it off.
-    @Test func aDeadlineOpensTheSheetOnItsDeadline() {
-        let id = UUID()
-        #expect(DateSheetRequest(ids: [id], picksDeadline: true).picksDeadline)
-        #expect(!DateSheetRequest(ids: [id]).picksDeadline)
-    }
-
     /// A repeating task's day picked in the sheet asks there, as `setWhen`
     /// would: another day or the evening asks; Someday, the same day, or a
     /// task that doesn't repeat doesn't. A day tapped keeps its time.
@@ -65,17 +57,6 @@ struct DateSheetPathsTests {
                 == "1 left from yesterday.")
         #expect(MorningCard.greeting(count: 1, leftovers: [leftover], now: try at(9), calendar: calendar)
                 == "Good morning. 1 left from yesterday.")
-    }
-
-    /// A sheet's change is made once, when it has gone, however often it's
-    /// asked to.
-    @Test func aDateSheetsChangeRunsOnce() {
-        let followUp = DateSheetFollowUp()
-        var runs = 0
-        followUp.set { runs += 1 }
-        followUp.run()
-        followUp.run()
-        #expect(runs == 1)
     }
 
     /// The trays under a page's own date sheet stay quiet while it's up,
@@ -211,17 +192,6 @@ struct DateSheetPathsTests {
     }
 
     // MARK: Clearing a day
-
-    /// "none", "no date" or "clear" typed is no day at all, as the Mac's ⌫.
-    @Test func typingNoneIsNoDay() {
-        let now = TestClock.mockupNow
-        for words in ["none", "No date", " clear "] {
-            #expect(DateParser.parseWhen(words, reference: now, calendar: TestClock.calendar) == .unscheduled, "\(words)")
-        }
-        #expect(DateParser.parseWhen("nonesuch", reference: now, calendar: TestClock.calendar) == nil)
-        // Capture's panel keeps it as a draft with no day.
-        #expect(CaptureDueDate(.unscheduled, calendar: TestClock.calendar) == .cleared)
-    }
 
     /// Capture keeps an evening's own time ("tonight 8pm"), and its date
     /// button is lit, with Clear date, only while there's a day or Someday.

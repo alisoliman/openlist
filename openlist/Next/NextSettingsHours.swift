@@ -3,7 +3,7 @@
 //  openlist
 //
 //  Work and Personal hours, opened beneath their Calendar rows, and the rest
-//  of planning: the minimum session and connected calendars.
+//  of planning: connected calendars.
 //
 
 import AppKit
@@ -156,8 +156,6 @@ private struct NXOverrideEditor: View {
                 Text("\(category.title) hours on")
                     .font(.system(size: NXType.body, weight: .medium))
                     .foregroundStyle(NX.ink)
-                // The shared date pill, which darkens under the pointer as
-                // the From and To pills beside it do.
                 NXDatePill(label: "Date", date: draft.date, isOpen: picksDate) { picksDate.toggle() }
                     .popover(isPresented: $picksDate, arrowEdge: .bottom) {
                         CalendarMonthPicker(selection: draft.date, calendar: env.settings.calendar) { date in
@@ -185,7 +183,6 @@ private struct NXOverrideEditor: View {
         }
         .padding(.vertical, 10)
         .overlay(alignment: .top) { NXHairline(NX.border) }
-        // Return saves and Escape cancels.
         .background { NXEditorKeys(onReturn: save, onEscape: cancel) }
     }
 }
@@ -321,7 +318,6 @@ private struct NXWindowsEditor: View {
     }
 
     private func setEnd(_ index: Int, _ minute: Int) {
-        guard windows.indices.contains(index) else { return }
         windows[index].endMinute = minute == 0 ? 1440 : max(windows[index].startMinute + 1, minute)
     }
 }
@@ -370,21 +366,14 @@ private struct NXRemoveButton: View {
 
 // MARK: - Planning
 
-/// The minimum session and the macOS calendars planning works around.
+/// The macOS calendars planning works around.
 struct NXPlanningSettings: View {
     @Environment(AppEnvironment.self) private var env
     @State private var isConnecting = false
 
     var body: some View {
         let external = env.calendar.externalCalendars
-        let minimum = env.calendar.preferences.minimumSessionMinutes
         NXSettingsGroup(title: "Planning") {
-            NXSettingMenu(label: "Minimum session",
-                          value: "\(minimum) min",
-                          // Every 5 minutes up to 2 hours.
-                          entries: nxChoices(nxPresets(Array(stride(from: 5, through: 120, by: 5)), including: minimum),
-                                             selection: minimumSession) { "\($0) minutes" })
-                .help("Shorter tasks can still fit in shorter slots.")
             NXSettingRow(label: "Calendars", hint: external.error ?? external.authorizationDescription,
                          hintColor: external.error == nil ? NX.textSecondary : NX.amberText) {
                 if external.isConnected {
@@ -420,13 +409,5 @@ struct NXPlanningSettings: View {
                 }
             }
         }
-    }
-
-    private var minimumSession: Binding<Int> {
-        Binding(get: { env.calendar.preferences.minimumSessionMinutes }, set: { minutes in
-            var updated = env.calendar.preferences
-            updated.minimumSessionMinutes = minutes
-            env.calendar.updatePreferences(updated)
-        })
     }
 }

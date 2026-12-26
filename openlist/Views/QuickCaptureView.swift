@@ -444,7 +444,6 @@ private struct QuickCaptureKeys: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(perform: perform, undo: undo) }
 
-    @MainActor
     final class Coordinator {
         var perform: (QuickCaptureKey) -> Bool
         var undo: (() -> Void)?

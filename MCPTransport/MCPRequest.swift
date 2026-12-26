@@ -29,7 +29,6 @@ actor MCPRequest {
     }
 
     func respond(to request: HTTPRequest) async -> HTTPResponse {
-        guard !cancelled, !registry.isStopping else { return unavailable() }
         if let error = RequestValidation.envelope(request) {
             return error
         }
@@ -46,15 +45,10 @@ actor MCPRequest {
             return try await self.invoke(parameters)
         }
         do {
-            guard !cancelled, !registry.isStopping else { return unavailable() }
             let sessions = configuration.sessions
             try await server.start(transport: transport, initializeHook: { @Sendable [weak self] info, _ in
                 await self?.issue(sessions.register(info.name))
             })
-            guard !cancelled, !registry.isStopping else {
-                await cancel()
-                return unavailable()
-            }
             let response = await transport.handleRequest(request)
             await cancel()
             guard let issuedSession else { return response }
@@ -119,10 +113,6 @@ actor MCPRequest {
         } onCancel: {
             task.cancel()
         }
-    }
-
-    private func unavailable() -> HTTPResponse {
-        .error(statusCode: 503, .internalError("MCP endpoint is stopping"))
     }
 }
 

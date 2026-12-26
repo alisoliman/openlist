@@ -277,7 +277,6 @@ enum MarkdownExporter {
     /// writes for it. `false`, after saying why in the window's notice, when
     /// it couldn't.
     @MainActor
-    @discardableResult
     static func copyToPasteboard(list: TaskList, store: Store) -> Bool {
         do {
             let content = try markdown(for: list, store: store)

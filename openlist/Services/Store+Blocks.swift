@@ -3,11 +3,6 @@
 //  openlist
 //
 
-#if os(macOS)
-import AppKit
-#else
-import UIKit
-#endif
 import Foundation
 import SwiftData
 
@@ -60,13 +55,11 @@ extension Store {
         return block
     }
 
-    /// Where a new child lands among its parent's existing children.
     enum ChildPosition {
         case first
         case last
     }
 
-    /// Inserts a new block as a child of `parent`.
     @discardableResult
     func insertChild(
         kind: BlockKind = .task,
@@ -291,7 +284,6 @@ extension Store {
         return true
     }
 
-    /// The attributed content for a block, decoded and styled for its kind.
     func attributedContent(of block: Block) -> NSAttributedString {
         RichTextCodec.decode(
             block.richData,
