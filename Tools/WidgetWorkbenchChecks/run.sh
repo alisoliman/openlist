@@ -8,7 +8,7 @@ harness=$2
 shift 2
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
-BUILD=${OPENLIST_WORKBENCH_BUILD:-$OUT}
+BUILD=${OPENLIST_CHECK_BUILD:-$OUT}
 SUPPORT=Tools/WidgetWorkbenchChecks/Support.swift
 FLAGS=(-wmo -swift-version 6 -default-isolation MainActor -suppress-warnings -DDEBUG
     -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault

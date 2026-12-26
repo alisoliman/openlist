@@ -56,7 +56,7 @@ fi
             uuidgen.write_text('#!/bin/sh\ncat /proc/sys/kernel/random/uuid\n')
             uuidgen.chmod(0o755)
         self.env = dict(os.environ, PATH=f'{self.root}{os.pathsep}{os.environ["PATH"]}')
-        self.env.pop('OPENLIST_WORKBENCH_BUILD', None)
+        self.env.pop('OPENLIST_CHECK_BUILD', None)
         self.env.pop('OpenlistFixtureNow', None)
 
     def invoke(self, *args, jobs='2', fail='', expected=0):

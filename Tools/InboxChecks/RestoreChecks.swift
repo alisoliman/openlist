@@ -46,8 +46,11 @@ try check(!model.isConfiguration(withName: nil, compatibleWithStoreMetadata: met
 
 if phase == "restore" {
     let read = try reader.readClosedStore(at: originalURL, settings: expected.settings, createdAt: expected.createdAt)
-    try check(read == expected, "Private migration retains every DTO field, UUID, rich content, history and calendar source record")
-    try check(read.blocks.allSatisfy { $0.inboxMembershipData == nil }, "Private migration leaves all old membership fields nil")
+    try check(read == expected, "Private migration retains every field, including legacy Inbox membership, history and calendar records")
+    if CommandLine.arguments.contains("--with-cover") {
+        try check(read.lists.contains { $0.coverData?.count == 1_048_631 && $0.coverPresentationRaw == "hidden" },
+                  "Pre-nesting private read preserves the third external cover payload")
+    }
     try check(read.attachments.first?.contentData?.count == 2_097_163 && read.blocks.contains { $0.mediaData?.count == 1_048_601 }, "Large external image and attachment bytes survive private migration")
     try check(try files(in: originalDirectory) == originalFiles, "Private migration leaves original database, WAL, payloads and snapshot unchanged")
     let scratch = root.appendingPathComponent("Scratch")

@@ -27,11 +27,11 @@ case "$JOBS" in
     1|2) ;;
     *) echo "OPENLIST_CHECK_JOBS must be 1 or 2" >&2; exit 2 ;;
 esac
-# Share a compilation only inside this check selection. The Workbench suites
-# stay in the same queue so a second suite never sees a partial build.
-OPENLIST_WORKBENCH_BUILD=$(mktemp -d)
-trap 'rm -rf "$OPENLIST_WORKBENCH_BUILD"' EXIT
-export OPENLIST_WORKBENCH_BUILD
+# Share builds only within this selection. The Workbench suites run on the
+# large worker and the migration suites on the other, each group in order.
+OPENLIST_CHECK_BUILD=$(mktemp -d)
+trap 'rm -rf "$OPENLIST_CHECK_BUILD"' EXIT
+export OPENLIST_CHECK_BUILD
 if [[ $JOBS == 2 ]]; then
     set -- "${SUITES[@]}"
     if [[ -n $VERSION ]]; then set -- --build "$VERSION" "$BUILD_NUMBER" "$@"; fi
