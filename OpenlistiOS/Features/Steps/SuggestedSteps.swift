@@ -350,8 +350,7 @@ struct SuggestedStepsCard: View {
     }
 }
 
-/// "✦ Suggested from the title · on this iPhone", its ✦ pulsing while the
-/// steps are on their way.
+/// The sparkle pulses while the device is suggesting steps.
 struct SuggestedStepsHeader: View {
     let waiting: Bool
 
@@ -360,13 +359,14 @@ struct SuggestedStepsHeader: View {
             Image(systemName: "sparkle")
                 .font(.system(size: 12, weight: .semibold))
                 .symbolEffect(.pulse, isActive: waiting)
-            Text("Suggested from the title · on this iPhone")
+            Text("Suggested from the title · on this \(SyncConflictLog.currentDevice)")
         }
         .font(OLFont.meta.weight(.semibold))
         .foregroundStyle(OL.muted)
         .frame(minHeight: 20)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(waiting ? "Suggesting steps from the title, on this iPhone" : "Suggested from the title, on this iPhone")
+        .accessibilityLabel(waiting ? "Suggesting steps from the title, on this \(SyncConflictLog.currentDevice)"
+                                    : "Suggested from the title, on this \(SyncConflictLog.currentDevice)")
         .accessibilityIdentifier("draft.header")
     }
 }

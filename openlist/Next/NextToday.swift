@@ -715,7 +715,7 @@ private struct NXUpNextRow: ViewModifier {
             let id = task.id
             let deadline = task.deadline.map { TaskDeadline.label($0, now: now) }
             content
-                .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? workbench.selectedVisibleIDs : [id]) }
+                .contextMenu { NXTaskMenu(ids: workbench.menuTargets(for: id), surface: .upNext) }
                 .modifier(NXRowDrag(id: id, isEnabled: true))
                 .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
                 .accessibilityElement(children: .ignore)
@@ -1134,7 +1134,7 @@ struct NXTodayRow: View {
         .onHover { hovering = $0 }
         .onTapGesture { workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift) }
         .simultaneousGesture(TapGesture(count: 2).onEnded { workbench.inspect(id) })
-        .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? workbench.selectedVisibleIDs : [id]) }
+        .contextMenu { NXTaskMenu(ids: workbench.menuTargets(for: id), surface: narrow ? .compact : .row) }
         .modifier(NXRowDrag(id: id, isEnabled: true))
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
         .onChange(of: open) { _, isOpen in if !isOpen { hovering = false } }
@@ -1186,7 +1186,7 @@ struct NXTodayRow: View {
                             .nxToolKey("F")
                         }
                         Menu {
-                            NXTaskMenu(ids: workbench.selection.contains(task.id) ? workbench.selectedVisibleIDs : [task.id])
+                            NXTaskMenu(ids: workbench.menuTargets(for: task.id), surface: narrow ? .compact : .row)
                         } label: {
                             Image(systemName: "ellipsis").font(.system(size: NXGlyph.row))
                         }

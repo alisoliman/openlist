@@ -315,7 +315,11 @@ if phase == "delete" {
 } else if phase == "failure" {
     let list = store.createList(title: "Failures", icon: "🧯")
     let task = store.appendBlock(kind: .task, text: "Atomic task", to: DocumentContext(listID: list.id))
-    let attachment = Attachment(blockID: task.id, filename: "shared.dat", displayName: "Shared", contentType: "application/octet-stream", byteCount: 4, contentData: Data("safe".utf8))
+    let session = WorkSession(task: task, deviceID: "fixture", startedAt: .now.addingTimeInterval(-30))
+    context.insert(session)
+    // Trash copies a file-only attachment into the store before saving.
+    let attachment = Attachment(blockID: task.id, filename: "shared.dat", displayName: "Shared", contentType: "application/octet-stream", byteCount: 4)
+    _ = try MediaStore.shared.materialize(filename: attachment.filename, data: Data("safe".utf8))
     context.insert(attachment)
     try store.persistChanges()
     let failing = Store(context: context, commitContext: { _ in throw CocoaError(.fileWriteOutOfSpace) })
@@ -324,6 +328,11 @@ if phase == "delete" {
     try check(!failing.trashBlocks([task]), "Rejected save reports deletion failure")
     try check(failedClosures.isEmpty, "Failed deletion leaves details and command owner open")
     try check(!task.isTrashed && store.block(id: task.id) != nil, "Failed deletion rolls back active state")
+    try check(session.endedAt == nil && session.lastHeartbeatAt == session.startedAt && session.pauseReason == nil,
+              "Failed deletion leaves the work session running")
+    try check(attachment.contentData == nil && MediaStore.shared.readFile(filename: attachment.filename) == Data("safe".utf8),
+              "Failed deletion leaves the attachment in its original file")
+    try check(!failing.hasUnsavedChanges, "Rolled back deletion leaves no changes for the next action to save")
     try check(failing.trashError != nil, "Failed deletion has actionable error")
     try check(store.trashBlocks([task]), "Deletion remains retryable")
     try check(task.trashMetadata?.listIcon == "🧯" && task.trashMetadata?.listTitle == "Failures",

@@ -14,19 +14,24 @@ import SwiftUI
 /// button would: the highlight behind a control on a clear background, or
 /// `lift` for one drawn on an opaque fill, such as a card (Pointing devices ›
 /// Standard pointers and effects). A label that isn't a rectangle gives its
-/// shape as `.contentShape(.hoverEffect, …)`, so the effect takes that shape.
+/// shape as `.contentShape(.hoverEffect, …)`. A button drawing its own
+/// highlight opts out of the system effect with `hover: nil`.
 struct OLPressStyle: ButtonStyle {
     var scale: CGFloat = OLStyle.pressScale
-    var hover: HoverEffect = .highlight
+    var hover: HoverEffect? = .highlight
     @Environment(\.olStyle) private var style
     @Environment(\.isEnabled) private var isEnabled
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+    @ViewBuilder func makeBody(configuration: Configuration) -> some View {
+        let label = configuration.label
             .scaleEffect(configuration.isPressed && !style.reduceMotion ? scale : 1)
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
             .animation(style.animation(OLStyle.press), value: configuration.isPressed)
-            .hoverEffect(hover, isEnabled: isEnabled)
+        if let hover {
+            label.hoverEffect(hover, isEnabled: isEnabled)
+        } else {
+            label.hoverEffectDisabled()
+        }
     }
 }
 

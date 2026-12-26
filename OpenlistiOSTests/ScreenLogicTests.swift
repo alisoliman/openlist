@@ -455,6 +455,38 @@ struct ScreenLogicTests {
         #expect(phone.env.triage(for: .inbox) === phone.env.triage)
     }
 
+    @Test func trashingAnUndatedCardMovesItsBranchAndUndoReturnsItInPlace() throws {
+        let phone = try TestPhone(seeded: true)
+        let env = phone.env
+        let session = env.undatedTriage
+        let task = try #require(phone.task("Finish The Overstory"))
+        let listID = task.listID
+        let child = phone.store.insertChild(text: "Read the last chapter", of: task, at: .last)
+        func queue() throws -> [Block] {
+            try library(phone).undatedQueue(blocks: blocks(phone), triage: session, closing: [], now: env.now)
+        }
+        let original = try queue().map(\.id)
+        #expect(original.first == task.id)
+        #expect(!original.contains(child.id))
+
+        let decider = TriageDecider(env: env, mode: .undated)
+        #expect(decider.trash(task))
+        #expect(env.tray.message?.text == "Moved “Finish The Overstory” to Trash")
+        #expect(env.haptics.lastPlayed == .warning)
+        #expect(task.trashID == task.id && child.trashID == task.id)
+        #expect(try phone.store.trashEntries().first { $0.id == task.id }?.subtaskCount == 1)
+        #expect(!task.isCompleted && task.dueDate == nil)
+        #expect(try queue().map(\.id) == Array(original.dropFirst()))
+        #expect(session.reviewed(queue: try queue()) == 1)
+        #expect(env.triage.finished.isEmpty)
+
+        env.tray.performAction()
+        #expect(task.trashID == nil && task.listID == listID)
+        #expect(child.trashID == nil && child.parentID == task.id)
+        #expect(try queue().map(\.id) == original)
+        #expect(session.reviewed(queue: try queue()) == 0)
+    }
+
     /// A day from a No date card dates it in one step, which takes it off the
     /// pass; Undo puts it back. Later sets a card aside until it's reviewed
     /// again, and Already done leaves the pass as it dwells.

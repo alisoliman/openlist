@@ -29,12 +29,14 @@ struct CaptureScreen: View {
     @State private var dueDate = CaptureDueDate.automatic
     @State private var deadline: Date?
     @State private var draftDay: CaptureDraft.DefaultDay?
-    /// The date sheet's panel, shown in the sheet in place of the field.
-    @State private var showsDatePanel = false
+    // The keyboard may still be leaving as the calendar opens. Give each
+    // view its own height so an outgoing field can't shrink the calendar.
+    @State private var captureHeight: CGFloat = 236
+    @State private var datePanelHeight: CGFloat?
+    private var showsDatePanel: Bool { datePanelHeight != nil }
     @State private var confirmsDiscard = false
     /// Added or discarded: nothing is left to keep for later.
     @State private var isFinished = false
-    @State private var height: CGFloat = 236
     /// Every list, found by name, for the toolbar's list button.
     @State private var picksList = false
     /// Voice (`PhoneVoice`), over the sheet.
@@ -66,9 +68,9 @@ struct CaptureScreen: View {
     /// Whether the field has the keyboard: a UIKit text view, which
     /// `@FocusState` can't follow.
     @State private var isFocused = false
+    @State private var padNoteFocused = false
+    @State private var fieldPosition = ScrollPosition(edge: .top)
     @FocusState private var noteFocused: Bool
-    /// The calendar's meetings, for the date panel's busy dots.
-    @State private var meetings = WidgetSnapshotSources.MeetingCache()
 
     init(request: CaptureRequest, draft: CaptureDraft? = nil, spoken: [SpokenTask] = []) {
         self.request = request
@@ -93,39 +95,39 @@ struct CaptureScreen: View {
     var body: some View {
         let parse = parse(text)
         let snapshot = snapshot(parse)
-        // At the accessibility sizes the field, its line and the toolbar can
-        // be taller than the room over the keyboard: the sheet scrolls,
-        // rather than cutting off what's under them.
-        let scrolls = dynamicTypeSize.isAccessibilitySize && !showsDatePanel
+        // A sheet at accessibility sizes scrolls as a whole. A popover
+        // keeps its toolbar at the bottom and scrolls the fields above it.
+        let scrolls = !env.navigator.usesSidebar && dynamicTypeSize.isAccessibilitySize && !showsDatePanel
         Group {
             if showsDatePanel {
                 ScrollView {
-                    // Only while it's up: going, the field measures the sheet,
-                    // and two measures at once would chase each other.
                     datePanel(parse, snapshot: snapshot)
-                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if showsDatePanel { height = $0 } }
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if showsDatePanel { datePanelHeight = $0 } }
                 }
-                .frame(idealHeight: height)
+                .frame(idealHeight: datePanelHeight)
                 .scrollBounceBehavior(.basedOnSize)
                 .transition(.opacity)
             } else if scrolls {
                 ScrollView {
                     capture(parse, snapshot: snapshot)
-                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !showsDatePanel { height = $0 } }
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { captureHeight = $0 }
                 }
                 // As tall as what it holds, as far as there's room.
-                .frame(idealHeight: height)
+                .frame(idealHeight: captureHeight)
                 .scrollBounceBehavior(.basedOnSize)
                 .transition(.opacity)
             } else {
                 capture(parse, snapshot: snapshot)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) {
+                        // A popover measures just the fields above its pinned toolbar.
+                        if !env.navigator.usesSidebar { captureHeight = $0 }
+                    }
                     .transition(.opacity)
             }
         }
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !scrolls && !showsDatePanel { height = $0 } }
         // A sheet as tall as what it holds; a popover takes that height
         // itself, and ignores this.
-        .presentationDetents([.height(height)])
+        .presentationDetents([.height(datePanelHeight ?? captureHeight)])
         // A swipe down, often meant only to lower the keyboard, would throw
         // away what's typed, so it asks first rather than springing back
         // without a word.
@@ -205,11 +207,48 @@ struct CaptureScreen: View {
     /// The field, what it understood, the lists it could name, a note and
     /// the toolbar; or the lines pasted, waiting as rows.
     private func capture(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
-        let tight = dynamicTypeSize.isAccessibilitySize
+        let compactNote = env.navigator.usesSidebar && writesNote
+        return VStack(alignment: .leading, spacing: 0) {
+            if env.navigator.usesSidebar {
+                ScrollView {
+                    fields(parse, snapshot: snapshot)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { captureHeight = $0 }
+                }
+                .frame(idealHeight: captureHeight)
+                .scrollBounceBehavior(.basedOnSize)
+                .scrollPosition($fieldPosition)
+                // The note can grow after taking focus, and the keyboard
+                // can shrink the viewport after the note appears.
+                .onScrollGeometryChange(for: CGFloat.self) {
+                    max(0, $0.contentSize.height - $0.containerSize.height)
+                } action: { _, bottom in
+                    if padNoteFocused { fieldPosition.scrollTo(y: bottom) }
+                }
+                .onChange(of: padNoteFocused) {
+                    if padNoteFocused { fieldPosition.scrollTo(edge: .bottom) }
+                }
+                .onChange(of: isFocused, initial: true) {
+                    if isFocused { fieldPosition.scrollTo(edge: .top) }
+                }
+            } else {
+                fields(parse, snapshot: snapshot)
+            }
+            toolbar(parse, snapshot: snapshot)
+                .padding(.top, dynamicTypeSize.isAccessibilitySize || compactNote ? 8 : 14)
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 18)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .animation(style.fading(OLStyle.snappy), value: completion?.options.map(\.id))
+    }
+
+    private func fields(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
         return VStack(alignment: .leading, spacing: 0) {
             // At the largest text sizes the sheet scrolls, where a swipe down
             // scrolls it too: Cancel says plainly how to put it away.
-            if tight {
+            if dynamicTypeSize.isAccessibilitySize && !env.navigator.usesSidebar {
                 Button("Cancel", action: cancel)
                     .buttonStyle(.olLink())
                     .padding(.leading, -10)
@@ -230,17 +269,28 @@ struct CaptureScreen: View {
                         .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -6)))
                 }
                 if writesNote {
-                    TextField("Note", text: $note, prompt: Text("Note").foregroundStyle(OL.muted), axis: .vertical)
-                        .font(OLFont.note)
-                        .foregroundStyle(OL.ink)
-                        .lineLimit(1...4)
-                        .focused($noteFocused)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 10)
-                        .frame(minHeight: 44)
-                        .background(OL.sunken, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                        .padding(.top, 12)
-                        .accessibilityIdentifier("capture.note")
+                    Group {
+                        if env.navigator.usesSidebar {
+                            // Share the title's UIKit focus handoff after the mic
+                            // sheet. Fit the note field above a landscape keyboard
+                            // and scroll longer notes inside it.
+                            CaptureTextView(text: $note, isFocused: $padNoteFocused, prompt: "Note",
+                                            runs: [], textStyle: .subheadline,
+                                            lineLimit: dynamicTypeSize.isAccessibilitySize ? 2 : 4, onReturn: nil)
+                        } else {
+                            TextField("Note", text: $note, prompt: Text("Note").foregroundStyle(OL.muted), axis: .vertical)
+                                .font(OLFont.note)
+                                .foregroundStyle(OL.ink)
+                                .lineLimit(1...4)
+                                .focused($noteFocused)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .frame(minHeight: 44)
+                    .background(OL.sunken, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .padding(.top, env.navigator.usesSidebar && !dynamicTypeSize.isAccessibilitySize ? 8 : 12)
+                    .accessibilityIdentifier("capture.note")
                 }
                 if let added {
                     HStack(spacing: 8) {
@@ -271,14 +321,7 @@ struct CaptureScreen: View {
                     .padding(.top, 12)
                     .accessibilityIdentifier("capture.saveError")
             }
-            toolbar(parse, snapshot: snapshot)
-                .padding(.top, tight ? 8 : 14)
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 18)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(style.fading(OLStyle.snappy), value: completion?.options.map(\.id))
     }
 
     // MARK: Toolbar
@@ -292,6 +335,12 @@ struct CaptureScreen: View {
         // Someday, as the artboard draws it: not once the day is cleared.
         let dated = Self.showsDate(snapshot)
         return HStack(spacing: 4) {
+          if dynamicTypeSize.isAccessibilitySize && env.navigator.usesSidebar {
+            // Keep Cancel in reach even when the fields need to scroll.
+            tool(label: "Cancel", identifier: "capture.cancel", on: false) {
+                Image(systemName: "xmark")
+            } action: { cancel() }
+          }
           if makesHeading {
             Label("Heading", systemImage: "number")
                 .font(.footnote.weight(.semibold))
@@ -303,7 +352,8 @@ struct CaptureScreen: View {
             } action: {
                 isFocused = false
                 noteFocused = false
-                showsDatePanel = true
+                padNoteFocused = false
+                datePanelHeight = DatePanel.initialHeight
             }
             .accessibilityValue(dateValue(snapshot))
             // No × for it on the canvas: VoiceOver's actions, or "none"
@@ -326,24 +376,28 @@ struct CaptureScreen: View {
                 Image(systemName: "doc.plaintext")
             } action: {
                 writesNote.toggle()
-                noteFocused = writesNote
-                if !writesNote { isFocused = true }
+                if env.navigator.usesSidebar {
+                    isFocused = !writesNote
+                    padNoteFocused = writesNote
+                } else {
+                    noteFocused = writesNote
+                    if !writesNote { isFocused = true }
+                }
             }
           }
             // The ✓ at the bar's end, for a heading as for a task.
             Spacer(minLength: 4)
           if !makesHeading {
-            Button { listen() } label: {
+            Button(action: listen) {
                 Image(systemName: "mic")
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(OL.ink)
                     .frame(width: 40, height: 40)
                     .background(OL.sunken, in: .circle)
-                    .contentShape(.hoverEffect, .circle)
                     .padding(2)
-                    .contentShape(.circle)
+                    .contentShape(.rect)
             }
-            .buttonStyle(OLPressStyle())
+            .olShapeButton(.circle, inset: 2)
             .accessibilityLabel("Speak")
             .accessibilityHint("Listens for a task, its steps and a note.")
             .accessibilityIdentifier("capture.voice")
@@ -353,14 +407,13 @@ struct CaptureScreen: View {
             } label: {
                 Image(systemName: "checkmark")
                     .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(canAdd ? OL.onAccent : OL.lineStrong)
+                    .foregroundStyle(canAdd ? OL.onAccent : OL.muted)
                     .frame(width: 40, height: 40)
                     .background(canAdd ? OL.accent : OL.sunken, in: .circle)
-                    .contentShape(.hoverEffect, .circle)
                     .padding(2)
-                    .contentShape(.circle)
+                    .contentShape(.rect)
             }
-            .buttonStyle(OLPressStyle())
+            .olShapeButton(.circle, inset: 2, color: OL.onAccent.opacity(0.14))
             .disabled(!canAdd)
             .keyboardShortcut(.return, modifiers: .command)
             .animation(style.fading(OLStyle.snappy), value: canAdd)
@@ -383,12 +436,10 @@ struct CaptureScreen: View {
             glyph()
                 .font(.system(size: 18, weight: .regular))
                 .foregroundStyle(on ? OL.ink : OL.icon)
-                .frame(width: 40, height: 40)
-                .contentShape(.hoverEffect, .circle)
-                .padding(2)
-                .contentShape(.circle)
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
         }
-        .buttonStyle(OLPressStyle())
+        .olShapeButton(.circle, inset: 2)
         .accessibilityLabel(label)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier(identifier)
@@ -426,10 +477,8 @@ struct CaptureScreen: View {
         let when = TaskWhen(date: snapshot.date, includesTime: snapshot.includesTime, isEvening: snapshot.isEvening,
                             isSomeday: snapshot.isSomeday)
         return DatePanel(title: parse.title.isEmpty ? "New task" : parse.title,
-                         current: when.label(now: now, calendar: calendar),
-                         when: when, deadline: deadline,
-                         busy: PhoneDateSheet.busy(env: env, meetings: meetings, now: now, calendar: calendar),
-                         now: now, calendar: calendar) { change in
+                         selection: TaskDateSelection(when: when, deadline: deadline, calendar: calendar),
+                         now: now, calendar: calendar, back: closeDatePanel) { change in
             switch change {
             case let .when(picked, keepsTime):
                 var picked = picked
@@ -443,23 +492,11 @@ struct CaptureScreen: View {
             env.haptics.play(.selection)
             closeDatePanel()
         }
-        .overlay(alignment: .topLeading) {
-            Button { closeDatePanel() } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(OL.muted)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
-                    .contentShape(.hoverEffect, .circle)
-            }
-            .buttonStyle(OLPressStyle())
-            .padding(.leading, 12)
-            .accessibilityLabel("Back to the task")
-        }
+        .padding(.bottom, env.navigator.usesSidebar ? 12 : 0)
     }
 
     private func closeDatePanel() {
-        showsDatePanel = false
+        datePanelHeight = nil
         isFocused = true
     }
 
@@ -733,12 +770,14 @@ struct CaptureScreen: View {
         .accessibilityIdentifier("capture.field")
     }
 
-    /// The empty field's line: what can be typed, shown rather than said. A
-    /// real task with a day and one of the person's own lists
+    /// The phone sheet shows a day and one of the person's own lists
     /// (the shortest name, so the line stays short), all in the prompt's
     /// grey, as the Mac's Quick Add draws it: tinted tokens would read as
     /// words already typed. Typed, the tokens take their colours.
-    private var example: String {
+    private var example: String? {
+        // Keep the actual destination under the iPad field unambiguous,
+        // including when the window narrows and the popover becomes a sheet.
+        guard UIDevice.current.userInterfaceIdiom != .pad else { return nil }
         let list = library.destinations.filter { !$0.isSystemInbox }.min { $0.displayTitle.count < $1.displayTitle.count }
         let day = env.settings.parsesNaturalLanguageDates ? " fri 9am" : ""
         return "Pay the water bill\(day)" + (list.map { " @" + $0.displayTitle } ?? "")
@@ -920,11 +959,10 @@ struct CaptureScreen: View {
                 Capsule(style: .continuous)
                     .fill(first ? (hex.map { OLColorPair.color($0).opacity(0.12) } ?? OL.sunken) : OL.sunken)
             }
-            .contentShape(.hoverEffect, Capsule(style: .continuous))
             .padding(.vertical, 5)
             .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(OLPressStyle())
+        .olShapeButton(Capsule(style: .continuous), inset: 5, edges: .vertical)
         .padding(.vertical, -5)
     }
 
@@ -988,6 +1026,7 @@ struct CaptureScreen: View {
             draftDay = nil
             env.navigator.captureDraft = nil
             noteFocused = false
+            padNoteFocused = false
             isFocused = true
         } catch {
             failed("Couldn’t add the task. Try again.")

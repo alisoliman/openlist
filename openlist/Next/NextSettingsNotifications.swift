@@ -10,34 +10,36 @@ import SwiftUI
 
 struct NXNotificationSettings: View {
     @Environment(AppEnvironment.self) private var env
+    let title: String
     private var recovery: ReminderRecovery { NotificationService.shared.reminders }
 
     var body: some View {
         @Bindable var calendar = env.calendar
         let accepted = recovery.statuses.values.filter { $0 == .accepted }.count
         let expired = recovery.statuses.values.filter { $0 == .expired }.count
-        NXSettingsGroup(title: "Notifications",
-                        footer: "Saved reminder times are kept even when scheduling fails. Expired reminders are never replayed. macOS acceptance does not guarantee visible presentation through Focus or system notification settings.") {
-            NXSettingRow(label: "Notifications", hint: recovery.isSimulated ? "Simulated authorization" : recovery.authorization.title) {
+        NXSettingsGroup(title: title) {
+            NXSettingRow(label: "Permission") {
+                NXSettingStatus(text: recovery.isSimulated ? "Simulated" : recovery.authorization.title)
                 if recovery.authorization == .denied {
-                    Button("Open Notification Settings…", action: openNotificationSettings)
+                    Button("Open Settings…", action: openNotificationSettings)
                 } else if recovery.authorization == .notDetermined {
                     Button("Allow Notifications") { Task { _ = await recovery.requestPermission() } }
                         .disabled(recovery.isRequestingAuthorization)
                 }
             }
+            .help("Focus and system settings can silence alerts.")
             if let error = recovery.libraryReadError ?? recovery.authorizationError ?? recovery.recoveryError {
                 NXSettingRow(label: "Reminders need attention", hint: error, hintColor: NX.amberText, selectable: true)
             }
-            NXSettingRow(label: "Reminders",
-                         hint: recovery.isSimulated
-                             ? "\(accepted) simulated pending reminders. \(expired) expired. No macOS notifications are scheduled or displayed."
-                             : "\(accepted) pending \(accepted == 1 ? "reminder" : "reminders") accepted by macOS. \(expired) expired.") {
-                Button(recovery.isRefreshing ? "Checking…" : "Retry Future Reminders") {
+            NXSettingRow(label: "Reminders", hint: recovery.isSimulated ? "No alerts in this preview." : "") {
+                NXSettingStatus(text: "\(accepted) pending · \(expired) expired")
+                Button(recovery.isRefreshing ? "Checking…" : "Retry") {
                     env.store.refreshAllReminders()
                     recovery.refresh(retryFailures: true)
                 }
                 .disabled(recovery.isRefreshing)
+                .accessibilityLabel(recovery.isRefreshing ? "Checking reminders" : "Retry future reminders")
+                .help("Retries future reminders only. Saved times are kept if scheduling fails.")
             }
             ForEach(recovery.intents.values.filter { recovery.statuses[$0.id]?.needsRecovery == true }
                 .sorted { $0.date == $1.date ? $0.id.uuidString < $1.id.uuidString : $0.date < $1.date }) { intent in
@@ -49,9 +51,8 @@ struct NXNotificationSettings: View {
                     if let status { ReminderRecoveryActions(taskID: intent.id, status: status) }
                 }
             }
-            NXSettingToggle(label: "Notify me about planned work",
-                            hint: "While Openlist is in the background. Suggestions stay quiet in the app, and time never starts automatically.",
-                            isOn: $calendar.workNotificationsEnabled)
+            NXSettingToggle(label: "Notify me about planned work", isOn: $calendar.workNotificationsEnabled)
+                .help("Alerts appear in the background. Starting a session is always up to you.")
         }
         .task { env.store.refreshAllReminders(); recovery.refresh() }
     }

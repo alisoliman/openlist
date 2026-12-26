@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftData
+import SwiftUI
 @testable import OpenlistWorkbench
 
 // The Mac's working surfaces through the app's own Workbench: the Calendar's
@@ -939,21 +940,31 @@ check(beat.shows(.task(vienna.id)) && beat.steps.count == 1, "nor does × on the
 beat.settle(beat.steps[0].id)
 check(!beat.shows(.task(vienna.id)), "then it settles and the offer ends")
 
-// MARK: - The due picker's typed phrase
+// MARK: - The date panel's typed phrase
 
-// "tonight" typed in the Schedule popover is the evening, as its Tonight
-// pill and the date panel set it, not a bare day.
+func enterDatePhrase(_ text: String, on task: Block) -> Bool {
+    workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id))
+    guard let request = workbench.datePanel else { return false }
+    guard let input = NXDatePhrase(text, request: request, now: .now, calendar: .current) else {
+        workbench.closeDatePanel()
+        return false
+    }
+    workbench.applyDatePanel(input.when, recurrence: input.recurrence)
+    spin(0.1)
+    return true
+}
+
 let cleaning = task("Collect the dry cleaning")
 cleaning.dueDate = at(2026, 12, 1, 15)
 cleaning.includesTime = true
 store.save()
-check(DueDatePicker.commit("tonight", to: cleaning.id, workbench: workbench), "the picker takes a typed tonight")
+check(enterDatePhrase("tonight", on: cleaning), "the picker takes a typed tonight")
 check(cleaning.isEvening && !cleaning.includesTime && cleaning.dueDate == Calendar.current.startOfDay(for: .now),
       "typed tonight plans it for this evening, its time given up, as the Tonight pill does")
 check(cleaning.when == .tonight(), "the same when the pill sets")
 undoManager.undo()
 check(!cleaning.isEvening && cleaning.includesTime && cleaning.dueDate == at(2026, 12, 1, 15), "one Undo puts its old time back")
-check(DueDatePicker.commit("tomorrow at 6pm every week", to: cleaning.id, workbench: workbench)
+check(enterDatePhrase("tomorrow at 6pm every week", on: cleaning)
       && !cleaning.isEvening && cleaning.includesTime && cleaning.recurrence?.frequency == .weekly,
       "a day, a time and a repeat typed are all set")
 let again = DateParser.parse("tomorrow at 6pm every week")
@@ -967,7 +978,7 @@ check(workbench.setWhen([cleaning.id], to: again.when!, recurrence: again.recurr
       "the same when and repeat again is no Undo step, and no toast")
 undoManager.undo()
 check(cleaning.recurrence == nil && cleaning.dueDate == at(2026, 12, 1, 15), "in one step")
-check(!DueDatePicker.commit("whenever", to: cleaning.id, workbench: workbench) && cleaning.dueDate == at(2026, 12, 1, 15),
+check(!enterDatePhrase("whenever", on: cleaning) && cleaning.dueDate == at(2026, 12, 1, 15),
       "words that name no day change nothing")
 // Its chip says what it'll set: the evening as the date panel names it.
 check(NXFormat.typedWhen(DateParser.parse("tonight").when!) == "Tonight", "typed tonight previews as Tonight, not today's date")
@@ -975,21 +986,20 @@ check(NXFormat.typedWhen(.tonight(), repeat: "Every day") == "Tonight · Every d
 check(NXFormat.typedWhen(TaskWhen(date: at(2026, 12, 1, 15), includesTime: true))
       == NXFormat.typedSchedule(at(2026, 12, 1, 15), includesTime: true), "any other day as before")
 
-// A done task's date isn't changed from the Mac's schedule popover either: the
-// schedule popover opens on Repeat with Due turned off, in the date
-// panel's words, and a phrase for it is refused rather than seeming set.
+check(!enterDatePhrase("tomorrow every week and some prose", on: cleaning) && cleaning.recurrence == nil,
+      "a repeat rule cannot turn a partially understood phrase into a save")
+
+// A completed task has no date editor.
 let returned = task("Return the library books")
 returned.dueDate = at(2026, 12, 1)
 store.toggleCompletion(returned)
 store.save()
 check(returned.isCompleted, "(a done task)")
-check(!DueDatePicker.commit("tonight", to: returned.id, workbench: workbench) && !returned.isEvening
+check(!enterDatePhrase("tonight", on: returned) && !returned.isEvening
       && returned.dueDate == at(2026, 12, 1), "a phrase for a done task is refused and changes nothing")
 check(workbench.setWhen([returned.id], to: .tonight()).isEmpty, "nor does the date panel's move")
-check(TaskSchedulePicker.dueRefusal(for: returned) == "A done task has no date to change."
-      && TaskSchedulePicker.opening(.due, for: returned) == .repeatRule, "the popover's Due is off for it, and says why")
-check(TaskSchedulePicker.dueRefusal(for: cleaning) == nil && TaskSchedulePicker.opening(.due, for: cleaning) == .due
-      && TaskSchedulePicker.opening(.labels, for: cleaning) == .due, "and on for an open one")
+check(workbench.datePanel == nil && !Workbench.isSchedulable(returned) && Workbench.isSchedulable(cleaning),
+      "dates stay unavailable to completed tasks, even from a keyboard command")
 // Nor do T, M, Due Today and Tomorrow, Clear Due Date, or a date set
 // outright; their commands are off for done tasks alone.
 workbench.schedule([returned.id], offset: 0)
@@ -1439,6 +1449,47 @@ paletteEnv.workbench.focusID = cleaning.id
 let openActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibrary, overlays: overlays).flatMap(\.items)
 check([.today, .tomorrow, .someday, .changeDate, .deadline, .planToday, .moveToList].allSatisfy { openActions.contains(.action($0)) },
       "and an open one its dates, plan and lists")
+
+// Exercise the actual native menu, including what a row intentionally leaves
+// to its own controls. An edit to the palette must not grow the row menu.
+func taskMenu(_ tasks: [Block], _ surface: NXTaskMenu.Surface, session: PlannedBlock? = nil,
+              library: NextLibrary = paletteLibrary) -> [String] {
+    let menu = NSHostingMenu(rootView: NXTaskMenu(ids: tasks.map(\.id), surface: surface, session: session)
+        .environment(paletteEnv).environment(\.nextLibrary, library))
+    return menu.items.filter { !$0.isSeparatorItem }.map(\.title)
+}
+let rowMenu = taskMenu([cleaning], .row)
+check(rowMenu == ["Start Focus", "Open in New Window", "Move to List", "Copy Link", "Duplicate", "Move to Trash"],
+      "a row with date and flag buttons offers only its six secondary actions: \(rowMenu)")
+let compactMenu = taskMenu([cleaning], .compact)
+check(compactMenu.filter { !rowMenu.contains($0) } == ["Change Date…", "Flag"],
+      "a compact row provides one way into the picker and a flag: \(compactMenu)")
+let cardSurface = NXListRowRole.head(last: false).menuSurface(for: cleaning, narrow: true)
+check(taskMenu([cleaning], cardSurface) == compactMenu.filter { $0 != "Change Date…" },
+      "the head of a list card has its own date chip and keeps Flag in its menu")
+check(taskMenu([cleaning], .upNext) == compactMenu.filter { $0 != "Start Focus" },
+      "Up next already lets you start focus")
+check(taskMenu([cleaning], .meeting) == compactMenu.filter { $0 != "Move to List" },
+      "meeting notes already offer File")
+check(taskMenu([cleaning], .calendar) == ["Start Focus", "Open in New Window", "Copy Link"],
+      "a calendar block keeps placement and removal on the calendar")
+var previousSession = blockAt("previous", cleaning.id, 600)
+previousSession.completionID = UUID()
+check(taskMenu([cleaning], .calendar, session: previousSession) == ["Open in New Window", "Copy Link"],
+      "a completed session never starts focus on the next occurrence")
+var finishedSession = blockAt("finished", returned.id, 630)
+finishedSession.completionID = UUID()
+finishedSession.occurrenceID = returned.occurrenceID
+check(taskMenu([returned], .calendar, session: finishedSession) == ["Reopen", "Open in New Window", "Copy Link"],
+      "the completed occurrence still offers the calendar's Reopen")
+check(taskMenu([cleaning], .row, library: NextLibrary(lists: [home], sections: [], labels: [], tasks: [cleaning]))
+        == rowMenu.filter { $0 != "Move to List" }, "no submenu for a move to the same list")
+let completedMenu = taskMenu([returned], .compact)
+check(completedMenu == ["Reopen", "Open in New Window", "Move to List", "Copy Link", "Duplicate", "Move to Trash"],
+      "a completed row has no date or focus command: \(completedMenu)")
+let mixedMenu = taskMenu([cleaning, returned], .row)
+check(mixedMenu == ["Mark 1 as Done", "Reopen 1", "Change Date…", "Flag", "Move to List", "Move 2 Tasks to Trash"],
+      "selection commands name the affected counts and exclude single-task actions: \(mixedMenu)")
 
 // A list page's document undoes into the workbench's, whatever window is key.
 let pageEditor = OutlineEditor.forPage(document: DocumentContext(listID: home.id), sorting: .manual, env: paletteEnv)

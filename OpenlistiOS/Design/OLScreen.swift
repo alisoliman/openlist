@@ -124,7 +124,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
         .safeAreaPadding(.bottom, dockRoom > 0 ? dockRoom + 16 : isPadPage ? plusRoom : 0)
         // In the iPad's main column the page starts under the sidebar's top
         // (`PadLayout.mainTop`), and scrolls up under the status bar.
-        .safeAreaPadding(.top, isPadPage ? PadLayout.mainTop : 0)
+        .safeAreaPadding(.top, pageTopInset)
         // Rows going under the dock fade into the page over the 48 pt above
         // its top, so none rests half legible under its glass or peeks
         // between the bar and the +.
@@ -191,18 +191,22 @@ struct OLScreen<TopBar: View, Content: View>: View {
         scrolls && (titleMark != nil || back != nil) ? bar : .rest
     }
 
+    // Title markers are measured inside the page. The iPad's extra top
+    // inset scrolls away before the large title reaches the compact bar.
+    private var pageTopInset: CGFloat { isPadPage ? PadLayout.mainTop : 0 }
+
     /// How far the page scrolls before the compact bar comes up: until the
     /// top bar's foot would pass under it (the way back's, or on a page with
     /// none, its title's, which sits in the top bar or under it).
     private var barOffset: CGFloat {
-        (back?.bottom ?? titleMark?.bottom).map { max(1, $0 - OLCompactBar.height) } ?? .infinity
+        (back?.bottom ?? titleMark?.bottom).map { max(1, pageTopInset + $0 - OLCompactBar.height) } ?? .infinity
     }
 
     /// Before the bar shows the title too: until the large title is more
     /// than half under it, so a page that can't scroll it wholly away still
     /// names itself.
     private var titleOffset: CGFloat {
-        titleMark.map { max(1, $0.middle - OLCompactBar.height) } ?? .infinity
+        titleMark.map { max(1, pageTopInset + $0.middle - OLCompactBar.height) } ?? .infinity
     }
 
     /// An opaque edge keeps scrolling rows from showing beneath the dock.
