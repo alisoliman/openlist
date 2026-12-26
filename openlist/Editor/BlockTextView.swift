@@ -220,6 +220,8 @@ struct BlockTextView: NSViewRepresentable {
         var signature: ContentSignature?
         /// Guards against re-entrant model writes while we restyle the storage.
         private var isApplyingExternalChange = false
+        /// Set while `reformat` changes the text, whose caller reports the edit.
+        var isReformatting = false
         /// Set while the text view hands its own edit to the model.
         private var isReportingEdit = false
         private var lastFocusToken: Int?
@@ -357,7 +359,7 @@ struct BlockTextView: NSViewRepresentable {
         // MARK: NSTextViewDelegate
 
         func textDidChange(_ notification: Notification) {
-            guard !isApplyingExternalChange,
+            guard !isApplyingExternalChange, !isReformatting,
                   let view = notification.object as? BlockNSTextView,
                   let storage = view.textStorage
             else { return }
@@ -365,8 +367,10 @@ struct BlockTextView: NSViewRepresentable {
             // Markdown prefixes convert the whole block before anything is stored.
             let wasInsertion = storage.length > previousLength
             previousLength = storage.length
+            // Undo that brings a delimiter back mustn't format it again.
+            let isTyped = !view.isPasting && view.undoManager.map { $0.isUndoing || $0.isRedoing } != true
 
-            if parent.convertsPrefixes, !view.isPasting, let rule = MarkdownInputRules.matchBlockPrefix(
+            if parent.convertsPrefixes, isTyped, let rule = MarkdownInputRules.matchBlockPrefix(
                 in: storage,
                 caret: view.selectedRange().location,
                 wasInsertion: wasInsertion,
@@ -377,7 +381,12 @@ struct BlockTextView: NSViewRepresentable {
             }
 
             // Inline rules such as **bold** fire on the closing delimiter.
-            if !view.isPasting, MarkdownInputRules.applyInlineRules(in: storage, view: view, kind: parent.kind) {
+            if isTyped, view.selectedRange().length == 0,
+               let styled = MarkdownInputRules.inlineStyle(in: storage, caret: view.selectedRange().location, kind: parent.kind) {
+                view.reformat(styled.range, as: styled.text)
+                view.setSelectedRange(NSRange(location: styled.range.location + styled.text.length, length: 0))
+                // Reset typing attributes so continued typing is unstyled.
+                view.typingAttributes = RichTextCodec.baseAttributes(for: parent.kind)
                 view.invalidateIntrinsicContentSize()
             }
 
@@ -839,8 +848,12 @@ final class BlockNSTextView: NSTextView {
         } else if blockKind != .code, let data = pasteboard.data(forType: fragment),
                   let content = try? DocumentFragment.decode(data) {
             // Its Markdown would write list markers and indents into the line.
-            insertText(Self.lineTexts(of: content), replacementRange: selectedRange())
-            return
+            // Content of only images has no text to put in the selection's place.
+            let text = Self.lineTexts(of: content)
+            if !text.isEmpty {
+                insertText(text, replacementRange: selectedRange())
+                return
+            }
         }
         native()
     }
@@ -1002,6 +1015,18 @@ final class BlockNSTextView: NSTextView {
     /// the menu would format, or ask again, behind the sheet.
     private var isUnderSheet: Bool { window?.attachedSheet != nil }
 
+    /// Replaces `range` as an edit of its own, which Undo takes back by
+    /// itself. A change made straight to the storage registers nothing, and
+    /// leaves the typing before it undoing over the wrong characters.
+    func reformat(_ range: NSRange, as text: NSAttributedString) {
+        coordinator?.isReformatting = true
+        defer { coordinator?.isReformatting = false }
+        breakUndoCoalescing()
+        guard shouldChangeText(in: range, replacementString: text.string) else { return }
+        textStorage?.replaceCharacters(in: range, with: text)
+        didChangeText()
+    }
+
     /// Mutates the selected range and pushes the result back to the model.
     private func applyFormatting(_ body: (NSMutableAttributedString, NSRange) -> Void) {
         guard let storage = textStorage else { return }
@@ -1011,7 +1036,7 @@ final class BlockNSTextView: NSTextView {
         let mutable = NSMutableAttributedString(attributedString: storage)
         body(mutable, range)
 
-        storage.setAttributedString(mutable)
+        reformat(range, as: mutable.attributedSubstring(from: range))
         setSelectedRange(range)
         if let coordinator {
             coordinator.recordLocalEdit(storage, kind: blockKind)
