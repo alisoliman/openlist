@@ -81,6 +81,8 @@ COMMON=(-project openlist.xcodeproj -scheme OpenlistiOS -configuration Debug
     -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates
     CODE_SIGNING_ALLOWED=NO ICLOUD_CONTAINER_ENVIRONMENT=)
 if [[ -n "${OPENLIST_SPM_DIR:-}" ]]; then COMMON+=(-clonedSourcePackagesDirPath "$OPENLIST_SPM_DIR"); fi
+source Tools/local-build.sh
+COMMON+=(${LOCAL_BUILD[@]+"${LOCAL_BUILD[@]}"})
 SECONDS=0
 xcodebuild "${COMMON[@]}" build-for-testing > "$OUT/build.log" 2>&1 || { tail -100 "$OUT/build.log"; exit 1; }
 echo "Built the app and its tests in $((SECONDS / 60)) min $((SECONDS % 60)) s"
