@@ -193,17 +193,6 @@ final class TodayScheduleUITests: XCTestCase {
     /// The screen now, attached to the test and, with a folder given, saved.
     @MainActor
     private func snap(_ app: XCUIApplication, _ name: String) {
-        // Let springs and the tray settle.
-        usleep(800_000)
-        let shot = app.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = "\(appearance)-\(name)"
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(appearance)-\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
+        reviewShot(app, "\(appearance)-\(name)", settle: 800_000)
     }
 }

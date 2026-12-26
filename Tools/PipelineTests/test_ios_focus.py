@@ -70,11 +70,11 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
             'import sys\nfrom pathlib import Path\nPath("verified").write_text(sys.argv[1])\n')
         return root
 
-    def results(self, root, ui_test, *, unit=False):
-        def bundle(name, test):
+    def results(self, root, ui_test, *, unit=False, ui_result='Passed'):
+        def bundle(name, test, result='Passed'):
             return dict(nodeType='UI test bundle' if 'UI' in name else 'Unit test bundle', name=name, children=[
-                dict(nodeType='Test Case', nodeIdentifier=test, result='Passed')])
-        bundles = [bundle('OpenlistiOSUITests', ui_test)]
+                dict(nodeType='Test Case', nodeIdentifier=test, result=result)])
+        bundles = [bundle('OpenlistiOSUITests', ui_test, ui_result)]
         if unit:
             bundles.append(bundle('OpenlistiOSTests', 'Unit/testExample'))
         (root / 'results.json').write_text(json.dumps({'testNodes': [dict(children=bundles)]}))
@@ -144,6 +144,15 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('Passed only on its second run: ' + IPHONE, result.stdout)
         self.assertIn('2 iOS tests completed', result.stdout)
+
+        self.results(root, 'WidgetsUITests/testSayTasksControl()', ui_result='Expected Failure')
+        result = self.run_checks(root, '--test-without-building', OPENLIST_IOS_PART='3/3')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('1 expected failure.', result.stdout)
+        self.results(root, 'WidgetsUITests/testWidgetGallery()', ui_result='Expected Failure')
+        result = self.run_checks(root, '--test-without-building', OPENLIST_IOS_PART='3/3')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('OpenlistiOSUITests ran no tests or did not pass', result.stderr)
 
         (root / 'build/ios/DerivedData/Build/Products/test.xctestrun').unlink()
         result = self.run_checks(root, '--test-without-building')

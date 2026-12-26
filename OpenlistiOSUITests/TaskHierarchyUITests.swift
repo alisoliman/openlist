@@ -22,7 +22,7 @@ final class TaskHierarchyUITests: XCTestCase {
         let tonight = today.descendants(matching: .any)["today.tonight"]
         XCTAssertTrue(tonight.exists)
         XCTAssertLessThan(tonight.frame.minY, deposit.frame.minY, "It's this evening's")
-        snapshot(app, "today-subtasks")
+        reviewShot(app, "today-subtasks")
 
         deposit.tap()
         app.waitForScreen("screen.taskDetail")
@@ -54,7 +54,7 @@ final class TaskHierarchyUITests: XCTestCase {
         XCTAssertGreaterThan(child.frame.minX, parent.frame.minX)
         XCTAssertGreaterThan(child.frame.minY, parent.frame.minY)
         XCTAssertEqual(inbox.buttons["inbox.triage"].label, "File 6 tasks")
-        snapshot(app, "inbox-expanded-subtasks")
+        reviewShot(app, "inbox-expanded-subtasks")
         app.dock("upcoming").tap()
         app.waitForScreen("screen.upcoming")
         app.buttons["upcoming.period.someday"].tap()
@@ -70,14 +70,6 @@ final class TaskHierarchyUITests: XCTestCase {
         app.waitForScreen("screen.taskDetail")
         XCTAssertEqual(app.textFields["detail.title"].value as? String, childTitle)
         XCTAssertTrue(app.buttons["detail.parent"].label.contains(parentTitle))
-    }
-
-    @MainActor
-    private func snapshot(_ app: XCUIApplication, _ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
     }
 
     @MainActor

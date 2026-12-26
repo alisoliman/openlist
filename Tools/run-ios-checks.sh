@@ -143,10 +143,11 @@ run_tests() {
     # Keep case progress visible with BSD sed on macOS and GNU sed in the pipeline tests.
     local buffer=-l
     if [[ $OSTYPE == linux* ]]; then buffer=-u; fi
-    # The build is unsigned: the system resolves none of the widget
-    # extension's App Intents, so WidgetsUITests expects the control's crash
-    # and the List's empty preview here, and nowhere else.
-    TEST_RUNNER_OPENLIST_UNSIGNED_WIDGETS=1 xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$UDID" "$@" \
+    # Unsigned widgets can't resolve their configuration intents. Only the
+    # Say tasks control has a matching expected crash. Skip review screenshots
+    # unless an explicit export folder was provided. Keep failure diagnostics.
+    TEST_RUNNER_OPENLIST_SKIP_REVIEW_SHOTS=1 TEST_RUNNER_OPENLIST_UNSIGNED_WIDGETS=1 \
+        xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$UDID" "$@" \
         -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
         -collect-test-diagnostics never \
         -resultBundlePath "$OUT/$bundle.xcresult" test-without-building 2>&1 | tee -a "$OUT/test.log" \
@@ -192,13 +193,11 @@ bundles = {node['name']: node for plan in results['testNodes'] for node in plan.
            if node.get('nodeType', '').endswith('test bundle')}
 def repetitions(case):
     return [child for child in case.get('children', []) if child.get('nodeType') == 'Repetition']
-# Restrict the unsigned App Intent exceptions to the affected controls.
-UNSIGNED = {'WidgetsUITests/testWidgetGallery', 'WidgetsUITests/testSayTasksControl'}
 def result(case):
     return (repetitions(case) or [case])[-1].get('result')
 def succeeded(case):
     if result(case) == 'Expected Failure':
-        return (case.get('nodeIdentifier') or '').split('(')[0] in UNSIGNED
+        return (case.get('nodeIdentifier') or '').split('(')[0] == 'WidgetsUITests/testSayTasksControl'
     return result(case) == 'Passed'
 
 checked = []
@@ -225,5 +224,5 @@ for case in checked:
     elif len(repetitions(case)) > 1:
         retried += 1
         print(f'Passed only on its second run: {identifier}')
-print(f'{len(checked)} iOS tests completed. {retried} passed on retry, {expected} expected failures.')
+print(f"{len(checked)} iOS tests completed. {retried} passed on retry, {expected} expected failure{'s' if expected != 1 else ''}.")
 PY

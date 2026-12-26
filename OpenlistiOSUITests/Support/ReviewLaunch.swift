@@ -11,6 +11,29 @@ private enum ReviewLaunchState {
     static var hasResolvedInitialProcess = false
 }
 
+extension XCTestCase {
+    /// Xcode and explicit exports keep the review pictures. The command-line
+    /// checks only need failure diagnostics and images used by assertions.
+    @MainActor
+    func reviewShot(_ app: XCUIApplication?, _ name: String, settle: UInt32 = 0, onFailure: Bool = false) {
+        let env = ProcessInfo.processInfo.environment
+        let folder = env["OPENLIST_SHOTS_DIR"] ?? ""
+        guard onFailure || !folder.isEmpty || env["OPENLIST_SKIP_REVIEW_SHOTS"] != "1" else { return }
+        if settle > 0 { usleep(settle) }
+        // Use the entire display for system UI and rotated iPad windows.
+        let shot = app?.screenshot() ?? XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if !folder.isEmpty {
+            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? shot.pngRepresentation.write(to: url)
+        }
+    }
+}
+
 extension XCUIApplication {
     /// The mockups' moment, which the app's fixture is written for
     /// (OpenlistiOS/Fixtures/PhoneFixture.swift).
@@ -56,6 +79,7 @@ extension XCUIApplication {
             // iOS would, so even this setup leaves SpringBoard's scene intact.
             app.launchEnvironment = ["OpenlistReviewSession": "UITest-\(UUID().uuidString)"]
             app.activate()
+            XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10))
             app.terminateAfterGoingHome()
             ReviewLaunchState.hasResolvedInitialProcess = true
         } else {
@@ -81,7 +105,13 @@ extension XCUIApplication {
     /// Used only when checking restoration of an actual background scene.
     func terminateAfterGoingHome(file: StaticString = #filePath, line: UInt = #line) {
         XCUIDevice.shared.press(.home)
-        guard wait(for: .runningBackgroundSuspended, timeout: 10) || state == .runningBackground else {
+        // The scene is saved on entering the background. Give the app time
+        // to suspend, but XCTest can keep the process running indefinitely.
+        if wait(for: .runningBackground, timeout: 10) {
+            _ = wait(for: .runningBackgroundSuspended, timeout: 3)
+        }
+        let background = state
+        guard background == .runningBackground || background == .runningBackgroundSuspended else {
             XCTFail("The app must be in the background before the system ends it", file: file, line: line)
             return
         }
@@ -143,8 +173,7 @@ extension XCUIApplication {
     @discardableResult
     func waitForInboxToFile(_ count: Int, timeout: TimeInterval = 5) -> Bool {
         let label = count == 1 ? "File 1 task" : "File \(count) tasks"
-        let said = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: buttons["inbox.triage"])
-        return XCTWaiter().wait(for: [said], timeout: timeout) == .completed
+        return buttons["inbox.triage"].wait(for: \.label, toEqual: label, timeout: timeout)
     }
 
     /// Today's hours: Calendar, then today's name, which zooms into them.
@@ -184,12 +213,12 @@ extension XCUIApplication {
     /// Waits until `identifier`'s screen has gone.
     func waitForScreenToClose(_ identifier: String, timeout: TimeInterval = 10,
                               file: StaticString = #filePath, line: UInt = #line) {
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: screen(identifier))
-        guard XCTWaiter().wait(for: [gone], timeout: timeout) != .completed else { return }
+        let element = screen(identifier)
+        if element.waitForNonExistence(timeout: timeout) { return }
         // A dismissed sheet can linger in the accessibility tree after it has
         // left the screen (a CI recording showed Today while Capture still
         // "existed" ten seconds on); what can't be touched has closed.
-        XCTAssertFalse(screen(identifier).isHittable, "\(identifier) is still open", file: file, line: line)
+        XCTAssertFalse(element.isHittable, "\(identifier) is still open", file: file, line: line)
     }
 
     /// Finish the review day's rows and its planned sessions. Up next is

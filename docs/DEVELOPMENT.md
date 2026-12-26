@@ -128,6 +128,9 @@ OPENLIST_IOS_TEST=IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay ./To
 To repeat tests on the same revision, run the script with `--build-for-testing`
 once, then use `--test-without-building` with each `OPENLIST_IOS_PART`
 (`1/3`, `2/3`, `3/3` or `ipad`). Rebuild after changing source or tests.
+The script skips optional review pictures and their animation delays. It keeps
+failure diagnostics and checks the pixels in widget tests. Run in Xcode for
+review attachments or set `TEST_RUNNER_OPENLIST_SHOTS_DIR` to an export folder.
 
 CI checks the app and extensions before sharing the build with the test jobs.
 On the [affected runner image](https://github.com/actions/runner-images/issues/15553)

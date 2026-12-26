@@ -45,25 +45,24 @@ final class WidgetsUITests: XCTestCase {
         sleep(2)
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(springboard.wait(for: .runningForeground, timeout: 10))
-        sleep(2)
-        snap("island-compact")
         // The compact ring tells VoiceOver the round, as the minimal island's does.
         let ring = springboard.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Focus · round'")).firstMatch
-        XCTAssertTrue(ring.waitForExistence(timeout: 5), "The compact island's ring reads as Focus and its round")
+        XCTAssertTrue(ring.waitForExistence(timeout: 10), "The compact island's ring reads as Focus and its round")
+        reviewShot(nil, "island-compact")
 
         // Held, the island opens to the expanded presentation.
         expandIsland()
-        snap("island-expanded")
-        XCTAssertTrue(springboard.buttons["Pause"].waitForExistence(timeout: 3), "The expanded island has Pause")
+        XCTAssertTrue(springboard.buttons["Pause"].waitForExistence(timeout: 5), "The expanded island has Pause")
         XCTAssertTrue(springboard.buttons["Done"].exists, "The expanded island has Done")
         try assertRenderedText(["Draft Q3 OKRs", "Pause", "Done"],
                                anyOf: ["round 1 of 4", "round 2 of 4", "round 3 of 4", "round 4 of 4"])
+        reviewShot(nil, "island-expanded")
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
         sleep(1)
 
         // Notification Center draws the Lock Screen presentation.
         openNotificationCenter()
-        snap("lock-live-activity")
+        reviewShot(nil, "lock-live-activity")
         // The first activity asks once whether Openlist may show them; the
         // card moves down as the question goes, so let it settle.
         // Later, the system asks again whether to keep allowing them.
@@ -83,7 +82,7 @@ final class WidgetsUITests: XCTestCase {
         pause.tap()
         XCTAssertTrue(springboard.buttons["Resume"].waitForExistence(timeout: 60), "Pause from the card pauses the work")
         try assertRenderedText(["Paused", "Resume"])
-        snap("lock-live-activity-paused")
+        reviewShot(nil, "lock-live-activity-paused")
         springboard.buttons["Resume"].firstMatch.tap()
         XCTAssertTrue(springboard.buttons["Pause"].waitForExistence(timeout: 60), "Resume from the card resumes it")
 
@@ -101,7 +100,7 @@ final class WidgetsUITests: XCTestCase {
         let resume = springboard.buttons["End the break and resume"].firstMatch
         XCTAssertTrue(resume.waitForExistence(timeout: 60), "On a break the card offers Resume, which ends it")
         try assertRenderedText(["Break", "Resume", "Done"])
-        snap("lock-live-activity-break")
+        reviewShot(nil, "lock-live-activity-break")
         resume.tap()
         XCTAssertTrue(springboard.buttons["Pause"].waitForExistence(timeout: 60), "Resume on a break ends it from the card")
         closeNotificationCenter()
@@ -112,10 +111,8 @@ final class WidgetsUITests: XCTestCase {
         let done = springboard.buttons["Done"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         done.tap()
-        let ended = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"),
-                                              object: springboard.buttons["Pause"])
-        XCTAssertEqual(XCTWaiter().wait(for: [ended], timeout: 60), .completed, "Done from the island ends it")
-        snap("island-done")
+        XCTAssertTrue(springboard.buttons["Pause"].waitForNonExistence(timeout: 60), "Done from the island ends it")
+        reviewShot(nil, "island-done")
     }
 
     /// The Home Screen gallery's Openlist widgets, each with its name and
@@ -123,7 +120,7 @@ final class WidgetsUITests: XCTestCase {
     /// ("5 done today"), Up next with what's next and never that, Quick add
     /// with "3 to file", Activity's
     /// "6-day streak", the List's Side projects and the Agenda's "No time
-    /// yet". Every page is walked, so each kind's sizes are seen.
+    /// yet". Stop once every available preview has rendered.
     @MainActor
     func testWidgetGallery() throws {
         let app = XCUIApplication.reviewSession()
@@ -135,7 +132,7 @@ final class WidgetsUITests: XCTestCase {
         // An empty spot on the Home Screen: a long press starts editing.
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).press(forDuration: 1.6)
         sleep(1)
-        snap("home-editing")
+        reviewShot(nil, "home-editing")
         let edit = springboard.buttons["Edit"]
         if edit.waitForExistence(timeout: 3) {
             edit.tap()
@@ -145,20 +142,17 @@ final class WidgetsUITests: XCTestCase {
         } else if springboard.buttons["Add Widget"].exists {
             springboard.buttons["Add Widget"].tap()
         }
-        sleep(2)
-        snap("gallery")
         let search = springboard.searchFields.firstMatch
-        guard search.waitForExistence(timeout: 5) else {
+        guard search.waitForExistence(timeout: 7) else {
             XCTFail("The Home Screen widget gallery did not open. \(springboard.debugDescription)")
             return
         }
+        reviewShot(nil, "gallery")
         search.tap()
         search.typeText("Openlist")
-        sleep(2)
-        snap("gallery-search")
-        try requireNamedElement("Openlist", in: [springboard]).tap()
-        // Previews draw a moment after each page settles.
-        sleep(4)
+        let openlist = try requireNamedElement("Openlist", in: [springboard])
+        reviewShot(nil, "gallery-search")
+        openlist.tap()
         try requireNamedElement("Add Widget", in: [springboard])
 
         // The artboard's day, which the gallery draws around the real clock:
@@ -179,6 +173,9 @@ final class WidgetsUITests: XCTestCase {
             GalleryKind(name: "Agenda", words: "Today’s schedule, untimed tasks and a shortcut to this week.",
                         drawn: ["No time yet"]),
         ]
+        // Unsigned builds can't resolve the List's configuration intent.
+        // Its gallery entry is required on every build, its preview on signed ones.
+        let previews = Set(kinds.filter { !$0.configured || !unsignedWidgets }.map(\.name))
         var seen: Set<String> = []
         var drawn: Set<String> = []
         // A page is what it reads: a swipe that changes nothing has reached
@@ -188,32 +185,27 @@ final class WidgetsUITests: XCTestCase {
             // The page on show, not one peeking in from beside it.
             let screen = springboard.frame
             let shown = kinds.filter { kind in
+                if seen.contains(kind.name), drawn.contains(kind.name) || !previews.contains(kind.name) { return false }
                 let words = springboard.staticTexts[kind.words].firstMatch
                 return words.exists && screen.contains(CGPoint(x: words.frame.midX, y: words.frame.midY))
             }
             for kind in shown {
                 seen.insert(kind.name)
-                guard !drawn.contains(kind.name), try renderedText(matchesAnyOf: kind.drawn, timeout: 4) else { continue }
+                guard previews.contains(kind.name), try renderedText(matchesAnyOf: kind.drawn, timeout: 4) else { continue }
                 let other = try kind.unlike.isEmpty ? false : renderedText(matchesAnyOf: kind.unlike, timeout: 0)
                 if !other { drawn.insert(kind.name) }
             }
-            snap("gallery-openlist-\(page)")
+            reviewShot(nil, "gallery-openlist-\(page)")
+            if seen.count == kinds.count && drawn == previews { break }
             let read = try recognizedText()
-            if seen.count == kinds.count && drawn.count == kinds.count || read == lastPage { break }
+            if read == lastPage { break }
             lastPage = read
             springboard.swipeLeft()
             sleep(3)
         }
         for kind in kinds {
             XCTAssertTrue(seen.contains(kind.name), "The gallery offers \(kind.name), with its words")
-            if kind.configured, unsignedWidgets {
-                // A configurable widget's preview goes through its App
-                // Intent, which the system won't resolve for an unsigned
-                // build: it may stay empty here, and draws signed.
-                XCTExpectFailure("\(kind.name)'s intent doesn't resolve on an unsigned build", options: .nonStrict()) {
-                    XCTAssertTrue(drawn.contains(kind.name), "\(kind.name) draws the artboard's day: one of \(kind.drawn)")
-                }
-            } else {
+            if previews.contains(kind.name) {
                 XCTAssertTrue(drawn.contains(kind.name), "\(kind.name) draws the artboard's day: one of \(kind.drawn)")
             }
         }
@@ -233,13 +225,13 @@ final class WidgetsUITests: XCTestCase {
         openNotificationCenter()
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).press(forDuration: 1.6)
         sleep(2)
-        snap("lock-customize")
+        reviewShot(nil, "lock-customize")
         for title in ["Customize", "Lock Screen"] {
             let button = springboard.buttons[title]
             if button.waitForExistence(timeout: 3) {
                 button.tap()
                 sleep(2)
-                snap("lock-customize-\(title.lowercased().replacingOccurrences(of: " ", with: "-"))")
+                reviewShot(nil, "lock-customize-\(title.lowercased().replacingOccurrences(of: " ", with: "-"))")
             }
         }
         // PosterBoard exposes the visible ADD WIDGETS row by this identifier,
@@ -249,36 +241,36 @@ final class WidgetsUITests: XCTestCase {
         let lockApps = [posterboard, springboard]
         let addWidgets = posterboard.buttons.matching(identifier: "grouped-widgets-reticle-view").firstMatch
         guard addWidgets.waitForExistence(timeout: 20) else {
-            snap("lock-missing-add-widgets")
+            reviewShot(nil, "lock-missing-add-widgets", onFailure: true)
             XCTFail("The Lock Screen editor must expose its widget row. \(posterboard.debugDescription)")
             return
         }
         let widgetFrame = addWidgets.frame
         guard widgetFrame.width > 0, widgetFrame.height > 0,
               springboard.frame.contains(widgetFrame) else {
-            snap("lock-add-widgets-offscreen")
+            reviewShot(nil, "lock-add-widgets-offscreen", onFailure: true)
             XCTFail("The widget row must be fully on screen before tapping: \(widgetFrame)")
             return
         }
-        snap("lock-add-widgets-before-tap")
+        reviewShot(nil, "lock-add-widgets-before-tap")
         if addWidgets.isHittable {
             addWidgets.tap()
         } else {
             addWidgets.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
         sleep(2)
-        snap("lock-gallery")
+        reviewShot(nil, "lock-gallery")
         var openlist = namedElement("Openlist", in: lockApps)
         for _ in 0..<4 where openlist == nil {
             posterboard.swipeUp()
             sleep(1)
             openlist = namedElement("Openlist", in: lockApps)
         }
-        snap("lock-gallery-scrolled")
+        reviewShot(nil, "lock-gallery-scrolled")
         try XCTUnwrap(openlist, "Openlist must be present in the Lock Screen widget gallery. \(posterboard.debugDescription)").tap()
         sleep(2)
         try requireNamedElement("Openlist", in: lockApps)
-        snap("lock-gallery-openlist")
+        reviewShot(nil, "lock-gallery-openlist")
         // Today's ring has no words of its own: the page names it, with
         // the widget's words.
         try assertRenderedText(["Today", "Tick tasks off without"])
@@ -296,7 +288,7 @@ final class WidgetsUITests: XCTestCase {
                                                     "Nothing else planned"])
                 && renderedText(matchesAnyOf: ["Up next"])
         }
-        snap("lock-gallery-openlist-2")
+        reviewShot(nil, "lock-gallery-openlist-2")
         XCTAssertTrue(found, "Up next on the Lock Screen says what's next")
     }
 
@@ -317,13 +309,13 @@ final class WidgetsUITests: XCTestCase {
         let corner = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.002))
         corner.press(forDuration: 0.1, thenDragTo: springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.6)))
         sleep(2)
-        snap("control-center")
+        reviewShot(nil, "control-center")
         let addControl = springboard.buttons["Add a Control"]
         if !addControl.waitForExistence(timeout: 2) {
             springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).press(forDuration: 1.6)
             sleep(2)
         }
-        snap("control-center-editing")
+        reviewShot(nil, "control-center-editing")
         guard addControl.waitForExistence(timeout: 5) else {
             XCTFail("Control Center's editing must offer Add a Control. \(springboard.debugDescription)")
             return
@@ -340,16 +332,13 @@ final class WidgetsUITests: XCTestCase {
             XCTExpectFailure("An unsigned build's extension can't resolve the control's intent", options: unsigned)
         }
         addControl.tap()
-        sleep(2)
         let search = springboard.searchFields.firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 5), "The controls gallery has a search field")
+        XCTAssertTrue(search.waitForExistence(timeout: 7), "The controls gallery has a search field")
         search.tap()
         search.typeText("Say tasks")
-        sleep(2)
-        snap("control-gallery-search")
         try requireNamedElement("Say tasks", in: [springboard])
         try assertRenderedText(["Say tasks"])
-        snap("control-gallery-say-tasks")
+        reviewShot(nil, "control-gallery-say-tasks")
         XCUIDevice.shared.press(.home)
         sleep(1)
         XCUIDevice.shared.press(.home)
@@ -370,7 +359,6 @@ final class WidgetsUITests: XCTestCase {
     @MainActor
     private func expandIsland() {
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.028)).press(forDuration: 1.2)
-        sleep(2)
     }
 
     @MainActor
@@ -410,7 +398,7 @@ final class WidgetsUITests: XCTestCase {
             if let element = namedElement(label, in: apps) { return element }
             usleep(250_000)
         } while Date() < deadline
-        snap("widget-missing-\(label.lowercased().replacingOccurrences(of: " ", with: "-"))")
+        reviewShot(nil, "widget-missing-\(label.lowercased().replacingOccurrences(of: " ", with: "-"))", onFailure: true)
         return try XCTUnwrap(nil as XCUIElement?, "Missing visible \(label). \(apps.map(\.debugDescription).joined(separator: "\n"))")
     }
 
@@ -443,15 +431,7 @@ final class WidgetsUITests: XCTestCase {
         let deadline = Date().addingTimeInterval(timeout)
         var recognized = ""
         repeat {
-            let pixels = try XCTUnwrap(XCUIScreen.main.screenshot().image.cgImage,
-                                      "The widget screenshot must contain pixels", file: file, line: line)
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = false
-            try VNImageRequestHandler(cgImage: pixels).perform([request])
-            recognized = normalizeText((request.results ?? []).compactMap {
-                $0.topCandidates(1).first?.string
-            }.joined(separator: " "))
+            recognized = try recognizedText()
             func contains(_ text: String) -> Bool {
                 (" " + recognized + " ").contains(" " + normalizeText(text) + " ")
             }
@@ -468,19 +448,5 @@ final class WidgetsUITests: XCTestCase {
             .replacingOccurrences(of: "\\s*/\\s*", with: "/", options: .regularExpression)
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
-    }
-
-    @MainActor
-    private func snap(_ name: String) {
-        let shot = XCUIScreen.main.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
     }
 }
