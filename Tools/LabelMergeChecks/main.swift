@@ -14,25 +14,10 @@ func rejected(_ message: String, expecting reason: Store.LabelMaintenanceError? 
     catch { check((error as? Store.LabelMaintenanceError) == reason, "\(message), got \(error)") }
 }
 
-struct Metadata: Equatable {
-    let text: String, note: String, kind: String
-    let richData: Data?, recurrence: Data?
-    let listID: UUID?, parentID: UUID?
-    let order: Double
-    let createdAt: Date, updatedAt: Date
-    let isCompleted: Bool, isStarred: Bool, isCollapsed: Bool, includesTime: Bool
-    let completedAt: Date?, dueDate: Date?, reminderAt: Date?, selected: Date?, deferred: Date?
-    let priority: Int, estimate: Int
-    init(_ block: Block) {
-        text = block.text; note = block.note; kind = block.kindRaw
-        richData = block.richData; recurrence = block.recurrenceData
-        listID = block.listID; parentID = block.parentID; order = block.sortIndex
-        createdAt = block.createdAt; updatedAt = block.updatedAt
-        isCompleted = block.isCompleted; isStarred = block.isStarred; isCollapsed = block.isCollapsed
-        includesTime = block.includesTime; completedAt = block.completedAt; dueDate = block.dueDate
-        reminderAt = block.reminderAt; selected = block.selectedForDay; deferred = block.deferredUntil
-        priority = block.priorityRaw; estimate = block.schedulingEstimateMinutes
-    }
+// Comparing whole snapshots also catches lost tasks that a loop over the
+// surviving rows cannot see. Ignore the fetch order but retain label order.
+func records(_ blocks: [Block]) -> [UUID: BackupBlock] {
+    Dictionary(uniqueKeysWithValues: blocks.map { ($0.id, BackupBlock($0)) })
 }
 
 let schema = Schema([TaskList.self, Block.self, SidebarSection.self, TaskLabel.self, Attachment.self,
@@ -65,8 +50,9 @@ if phase == "reopen" {
     check(reopened.first { $0.text == "Completed" }?.isCompleted == true, "completed task stays completed on disk")
     check(reopened.first { $0.text == "Nested" }?.parentID != nil, "nested hierarchy survives relaunch")
     check(store.allLists(includeArchived: true).contains { $0.isArchived }, "archive state survives relaunch")
-    let event = try store.context.fetch(FetchDescriptor<ActivityEvent>()).first { $0.kind == .labeled && $0.detail == "Work" }!
-    check(event.detail == "Work" && event.title == "Original task title", "historical name snapshots survive relaunch")
+    let events = try store.context.fetch(FetchDescriptor<ActivityEvent>())
+    check(events.contains { $0.kind == .labeled && $0.detail == "Work" && $0.title == "Original task title" },
+          "historical name snapshots survive relaunch")
     print("✅ \(checks) label merge checks passed (reopen)")
     exit(0)
 }
@@ -139,8 +125,7 @@ let duplicatedDestinationPlan = try store.labelMergePlan(sourceID: sourceID, des
 check(duplicatedDestinationPlan.affectedTaskCount == 7, "affected count includes a destination-only duplicate that will be cleaned up")
 destinationOnly.labelIDs = [destinationID]
 try store.persistChanges()
-let beforeLabels = Dictionary(uniqueKeysWithValues: try blocks().map { ($0.id, $0.labelIDs) })
-let beforeMetadata = Dictionary(uniqueKeysWithValues: try blocks().map { ($0.id, Metadata($0)) })
+let beforeMerge = records(try blocks())
 check(exactLabel(sourceID) != nil && open.labelIDs.contains(sourceID), "preview or cancel never mutates source references")
 
 destination.accent = .pink
@@ -171,13 +156,11 @@ check(store.block(id: open.id) === open, "successful merge retains the live task
 check(exactLabel(sourceID) == nil, "source label is removed only after confirmed merge")
 check(LabelMergePlan.LabelState(exactLabel(destinationID)!) == destinationState, "destination keeps every field including id, name, color and order")
 check(exactLabel(duplicateID) != nil, "an unselected old duplicate is preserved")
-for block in try blocks() {
-    check(Metadata(block) == beforeMetadata[block.id], "merge preserves non-label task metadata: \(block.text)")
-    check(!block.labelIDs.contains(sourceID), "merge rewrites every record regardless of visibility: \(block.text)")
-    if block.id != unrelated.id {
-        check(block.labelIDs.filter { $0 == destinationID }.count == 1, "merged destination is deduplicated: \(block.text)")
-    }
-}
+var expected = beforeMerge
+for item in [open, completed] { expected[item.id]!.labelIDs = [destinationID, extraID] }
+for item in [nested, archivedTask, orphan, unfiled, paragraph] { expected[item.id]!.labelIDs = [destinationID] }
+let merged = try blocks()
+check(records(merged) == expected, "only source references change, even on archived, nested and non-task rows")
 check(completed.labelIDs == [destinationID, extraID], "a task with both labels keeps destination once and unrelated labels")
 check(event.detail == "Work" && event.title == "Original task title", "merge preserves historical snapshots")
 check(navigator.route == .label(destinationID), "open label view is retargeted to destination")
@@ -192,10 +175,8 @@ check(store.undoLabelMerge(), "global merge undo succeeds after navigation")
 check(undoObserved.withLock { $0 }, "successful undo notifies observers of retained task models")
 check(store.allLabels().filter { $0.id == sourceID }.count == 1, "undo materializes exactly one saved source identity")
 check(LabelMergePlan.LabelState(exactLabel(sourceID)!) == sourceState, "undo restores complete original source label identity and appearance")
-for block in try blocks() {
-    check(block.labelIDs == beforeLabels[block.id], "undo restores exact original references: \(block.text)")
-    check(Metadata(block) == beforeMetadata[block.id], "undo preserves other task fields: \(block.text)")
-}
+let undone = try blocks()
+check(records(undone) == beforeMerge, "Undo restores every original label sequence and task field")
 check(store.label(id: sourceID)?.id == sourceID, "undo removes obsolete picker alias")
 check(!store.context.hasChanges, "undo is saved atomically")
 
@@ -264,7 +245,7 @@ check(store.undoLabelMerge(), "merge undo remains available after editor navigat
 
 // The window's Undo keeps each merge's own plan, so an older merge still
 // undoes once a later one has.
-let beforeErrands = Dictionary(uniqueKeysWithValues: try blocks().map { ($0.id, $0.labelIDs) })
+let beforeErrands = records(try blocks())
 let errand = TaskLabel(name: "Errand", accent: .teal, sortIndex: 5)
 let errandCopy = TaskLabel(name: "errand", accent: .orange, sortIndex: 6)
 for label in [errand, errandCopy] { store.context.insert(label) }
@@ -282,7 +263,7 @@ check(unrelated.labelIDs == [extraID, errandCopyID, errandID], "undoing both mer
 
 // Deleting a label takes it off every task; Undo puts it back where it sat,
 // under its own identity, and a label of the same name made since stands in.
-let beforeDeletion = Dictionary(uniqueKeysWithValues: try blocks().map { ($0.id, $0.labelIDs) })
+let beforeDeletion = records(try blocks())
 let errandState = LabelMergePlan.LabelState(errand)
 let deletion = store.deleteLabel(errand)!
 let afterDeletion = try blocks()
@@ -290,7 +271,8 @@ check(exactLabel(errandID) == nil && !afterDeletion.contains { $0.labelIDs.conta
 check(deletion.positions == [open.id: 1, unrelated.id: 2] && deletion.label == errandState, "deletion keeps the label and where it sat")
 check(store.restoreDeletedLabel(deletion) == errandID, "undo brings a deleted label back under its own id, beside an older duplicate")
 check(LabelMergePlan.LabelState(exactLabel(errandID)!) == errandState, "undo restores the label's name, colour and order")
-for block in try blocks() { check(block.labelIDs == beforeDeletion[block.id], "undo puts the label back where it sat: \(block.text)") }
+let afterRestore = try blocks()
+check(records(afterRestore) == beforeDeletion, "Undo restores the deleted label in place on every original task")
 check(!store.context.hasChanges, "a restored label is saved")
 let redeletion = store.deleteLabel(exactLabel(errandID)!)!
 let remade = TaskLabel(name: "ERRAND", accent: .pink)
@@ -301,7 +283,8 @@ check(store.restoreDeletedLabel(redeletion) == remade.id && exactLabel(errandID)
 check(open.labelIDs[1] == remade.id && unrelated.labelIDs.last == remade.id, "the stand-in takes the deleted label's place")
 store.deleteLabel(remade)
 store.deleteLabel(exactLabel(errandCopyID)!)
-for block in try blocks() { check(block.labelIDs == beforeErrands[block.id], "deleting the fixtures leaves the tasks as they were: \(block.text)") }
+let afterErrands = try blocks()
+check(records(afterErrands) == beforeErrands, "deleting both labels leaves the original tasks as they were")
 
 // A real read-only store fails after all mutations have been attempted.
 let readonly = try ModelContainer(for: schema, configurations: [
@@ -312,8 +295,7 @@ failing.context.autosaveEnabled = false
 let failurePlan = try failing.labelMergePlan(sourceID: sourceID, destinationID: destinationID)
 let retainedFailureBlocks = try blocks(failing)
 let retainedFailureSource = exactLabel(sourceID, failing)!
-let failureBefore = Dictionary(uniqueKeysWithValues: retainedFailureBlocks.map { ($0.id, $0.labelIDs) })
-let failureMetadata = Dictionary(uniqueKeysWithValues: retainedFailureBlocks.map { ($0.id, Metadata($0)) })
+let failureBefore = records(retainedFailureBlocks)
 var failureDidRetarget = false
 failing.onLabelsMerged = { _, _ in failureDidRetarget = true }
 let failureObserved = OSAllocatedUnfairLock(initialState: false)
@@ -324,13 +306,11 @@ rejected("read-only save failure rejects the entire merge") {
 check(retainedFailureSource.name == "Work" && !retainedFailureSource.isDeleted,
       "failed merge preserves the live source model immediately")
 check(!failureObserved.withLock { $0 }, "failed merge never publishes a partial change to live observers")
-for block in retainedFailureBlocks {
-    check(block.labelIDs == failureBefore[block.id], "failed merge immediately restores retained live task references")
-    check(Metadata(block) == failureMetadata[block.id], "failed merge preserves retained task metadata")
-}
+check(records(retainedFailureBlocks) == failureBefore, "failed merge preserves the retained live task models immediately")
 let labelsAfterFailure = failing.allLabels()
 check(labelsAfterFailure.contains { $0.id == sourceID }, "first fetch after failed merge restores source label")
-for block in try blocks(failing) { check(block.labelIDs == failureBefore[block.id], "failed merge restores every original reference") }
+let afterFailure = try blocks(failing)
+check(records(afterFailure) == failureBefore, "the first fetch after a failed merge restores every original task")
 check(!failing.context.hasChanges, "failed merge leaves no changes for a later autosave")
 check(failing.labelMergeUndo == nil && !failureDidRetarget, "failed merge never publishes success, undo, or route changes")
 check(failing.label(id: sourceID)?.id == sourceID, "failed merge does not publish a stale-id alias")
@@ -341,9 +321,8 @@ let afterFailureContext = ModelContext(reopenedAfterFailure)
 let afterFailureLabels = try afterFailureContext.fetch(FetchDescriptor<TaskLabel>())
 check(afterFailureLabels.contains { $0.id == sourceID }, "failed merge preserves source label on disk")
 check(afterFailureLabels.first { $0.id == destinationID }?.accent == .blue, "failed merge preserves destination color on disk")
-for block in try afterFailureContext.fetch(FetchDescriptor<Block>()) {
-    check(block.labelIDs == failureBefore[block.id], "failed merge preserves every reference after reopening")
-}
+let diskAfterFailure = try afterFailureContext.fetch(FetchDescriptor<Block>())
+check(records(diskAfterFailure) == failureBefore, "failed merge preserves every original task on disk")
 
 // Leave a successful merge on disk for the separate relaunch process.
 let finalPlan = try store.labelMergePlan(sourceID: sourceID, destinationID: destinationID)
@@ -355,15 +334,13 @@ let failingUndo = Store(context: readonlyMerged.mainContext)
 failingUndo.context.autosaveEnabled = false
 failingUndo.labelMergeUndo = finalPlan
 let retainedUndoFailureBlocks = try blocks(failingUndo)
-let beforeUndoFailure = Dictionary(uniqueKeysWithValues: retainedUndoFailureBlocks.map { ($0.id, $0.labelIDs) })
+let beforeUndoFailure = records(retainedUndoFailureBlocks)
 check(!failingUndo.undoLabelMerge(), "read-only undo failure is explicitly reported")
-for block in retainedUndoFailureBlocks {
-    check(block.labelIDs == beforeUndoFailure[block.id], "failed undo immediately preserves retained live references")
-}
+check(records(retainedUndoFailureBlocks) == beforeUndoFailure, "failed Undo immediately preserves the retained live task models")
 let labelsAfterUndoFailure = failingUndo.allLabels()
 check(!labelsAfterUndoFailure.contains { $0.id == sourceID }, "first fetch after failed undo rolls back source insertion")
 let failedUndoBlocks = try blocks(failingUndo)
-check(!failedUndoBlocks.contains { $0.labelIDs.contains(sourceID) }, "failed undo leaves merged references intact")
+check(records(failedUndoBlocks) == beforeUndoFailure, "failed undo leaves merged references intact")
 check(!failingUndo.context.hasChanges && failingUndo.labelMergeUndo != nil, "failed undo remains retryable without partial state")
 check(failingUndo.labelMaintenanceError != nil, "failed undo has understandable user feedback")
 let reopenedAfterUndoFailure = try ModelContainer(for: schema, configurations: [configuration])
@@ -371,5 +348,5 @@ let afterUndoFailureContext = ModelContext(reopenedAfterUndoFailure)
 let afterUndoFailureLabels = try afterUndoFailureContext.fetch(FetchDescriptor<TaskLabel>())
 check(!afterUndoFailureLabels.contains { $0.id == sourceID }, "failed undo keeps source removed on disk")
 let afterUndoFailureBlocks = try afterUndoFailureContext.fetch(FetchDescriptor<Block>())
-check(!afterUndoFailureBlocks.contains { $0.labelIDs.contains(sourceID) }, "failed undo keeps all disk references merged")
+check(records(afterUndoFailureBlocks) == beforeUndoFailure, "failed undo keeps all disk references merged")
 print("✅ \(checks) label merge checks passed (merge, undo, rollback)")
