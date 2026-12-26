@@ -835,18 +835,30 @@ final class IPadShellUITests: XCTestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         defer { XCUIDevice.shared.orientation = .portrait }
         let app = XCUIApplication.reviewSession()
-        app.launchArguments += ["-settings.reducesMotion", "YES"]
         app.launch()
         app.waitForScreen("screen.today", timeout: 20)
         let row = app.buttons["Close out Q2 retro actions"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.press(forDuration: 1.2)
-        for item in ["Change date…", "Move to list…", "Flag", "Start focus", "Copy link",
-                     "Move to Trash"] {
-            XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "The menu offers \(item)")
+        do {
+            // The system menu never reports idle animations on iOS 27.
+            // Avoid minute-long waits around its touches only. This XCTest
+            // switch is private, so keep ordinary waits on other versions.
+            let key = "idleAnimationWaitEnabled"
+            let canSet = app.responds(to: NSSelectorFromString("setIdleAnimationWaitEnabled:"))
+            let canRead = app.responds(to: NSSelectorFromString(key))
+                || app.responds(to: NSSelectorFromString("isIdleAnimationWaitEnabled"))
+            let waits = canSet && canRead ? app.value(forKey: key) as? Bool : nil
+            if waits == true { app.setValue(false, forKey: key) }
+            defer { if waits == true { app.setValue(true, forKey: key) } }
+
+            row.press(forDuration: 1.2)
+            for item in ["Change date…", "Move to list…", "Flag", "Start focus", "Copy link",
+                         "Move to Trash"] {
+                XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "The menu offers \(item)")
+            }
+            reviewShot(nil, "ipad-task-menu")
+            app.buttons["Change date…"].firstMatch.tap()
         }
-        reviewShot(nil, "ipad-task-menu")
-        app.buttons["Change date…"].firstMatch.tap()
         app.waitForScreen("dateSheet")
         reviewShot(nil, "ipad-change-date")
         app.buttons["dateSheet.tomorrow"].tap()
