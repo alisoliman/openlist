@@ -39,7 +39,7 @@ if [[ -n "$FOCUS" ]]; then
     device_part=$(python3 Tools/ios-test-focus.py "$FOCUS")
     if [[ "$device_part" == 4 ]]; then OPENLIST_IOS_PART=ipad; else OPENLIST_IOS_PART=1/3; fi
     echo "Diagnostic run of $FOCUS only"
-    if [[ $MODE == --build-for-testing ]]; then
+    if [[ $MODE == --build-for-testing ]] && command -v xcode-select >/dev/null; then
         for framework in XCUIAutomation XCTest; do
             headers="$(xcode-select -p)/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/$framework.framework/Headers"
             if [[ -d $headers ]]; then
