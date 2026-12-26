@@ -418,6 +418,27 @@ final class OutlineEditor {
         }
     }
 
+    /// Shows `media` in the line it was asked for in, with a line under it,
+    /// as one step from the line left blank: Undo takes both back and Redo
+    /// brings both again.
+    func place(_ media: ImportedMedia, in block: Block) {
+        let id = block.id
+        if line?.blockID == id { commitLine(leaving: true) }
+        env.store.changeKind(block, to: .paragraph)
+        let paragraph = editorEdit("Added an image", joiningLine: false) {
+            env.store.changeKind(block, to: .image)
+            block.mediaFilename = media.filename
+            block.mediaData = media.data
+            block.mediaWidth = media.pixelSize.width
+            block.mediaHeight = media.pixelSize.height
+            block.mediaCaption = ""
+            return env.store.insertBlock(kind: .paragraph, after: block)
+        }
+        env.store.save()
+        // The caret goes on under the image, unless it has gone elsewhere meanwhile.
+        if focus.blockID == id || focus.blockID == nil { focus.request(paragraph.id, caret: 0) }
+    }
+
     /// Asks for the image an image line shows, in a sheet on the window when
     /// there is one. The file is read and copied in off the main thread,
     /// so a large one holds nothing up, its line saying "Attaching…" once
@@ -461,16 +482,7 @@ final class OutlineEditor {
             return
         }
         do {
-            let media = try imported.get()
-            block.mediaFilename = media.filename
-            block.mediaData = media.data
-            block.mediaWidth = media.pixelSize.width
-            block.mediaHeight = media.pixelSize.height
-            block.mediaCaption = ""
-            let paragraph = env.store.insertBlock(kind: .paragraph, after: block)
-            env.store.save()
-            // The caret goes on under the image, unless it has gone elsewhere meanwhile.
-            if focus.blockID == id || focus.blockID == nil { focus.request(paragraph.id, caret: 0) }
+            place(try imported.get(), in: block)
         } catch {
             env.store.changeKind(block, to: .paragraph)
             env.store.save()

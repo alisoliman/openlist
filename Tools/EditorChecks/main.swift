@@ -540,6 +540,10 @@ check(pastedLines.count == linesBeforeTask && pastedContent.count == 2 && pasted
 paste(taskMarkdown, into: "Groceries", selecting: NSRange(location: 9, length: 0), fragment: try taskContent.encoded(), matchingStyle: true)
 check(pastedLines.count == linesBeforeTask && pastedContent.count == 3 && input.string == "Groceries",
     "So does one pasted in a line with text, after it")
+paste("", into: "Groceries", selecting: NSRange(location: 0, length: 9), fragment: try DocumentFragment(roots: [fragmentParent.id], blocks: [
+    FragmentBlock(id: fragmentParent.id, parentID: nil, kind: "image", text: ""),
+], labels: []).encoded())
+check(input.string == "Groceries", "Content with no text pasted over words leaves them")
 paste("# x", into: "", selecting: NSRange(location: 0, length: 0), kind: .code, fragment: try taskContent.encoded(), matchingStyle: true)
 check(pastedLines.count == linesBeforeTask && pastedContent.count == 3 && input.string == "# x", "A code line takes it as it is")
 // Content of only images has no lines of text: its text goes in as other
@@ -766,6 +770,58 @@ check(coordinator.textView(input, doCommandBy: #selector(NSResponder.cancelOpera
     "Escape with the slash menu open only closes the menu")
 input.isSlashMenuOpen = false
 coordinator.parent.callbacks.onEscape = {}
+
+// ⌘Z after a typed shortcut takes back the style, then the typing, and never
+// text that was there before. A style picked for a selection undoes too.
+final class UndoHost: NSObject, NSWindowDelegate {
+    let manager = UndoManager()
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? { manager }
+}
+let undoHost = UndoHost()
+fixtureWindow.delegate = undoHost
+// As `makeNSView` sets the lines the app makes.
+input.allowsUndo = true
+input.isRichText = true
+let parentBeforeTyping = coordinator.parent
+fixtureWindow.makeFirstResponder(input)
+let typingUndo = undoHost.manager
+check(input.undoManager === typingUndo, "The line undoes in its window's undo manager")
+func typed(_ text: String, into existing: String, at caret: Int = 0, kind: BlockKind = .task) {
+    coordinator.parent = BlockTextView(blockID: UUID(), kind: kind, isCompleted: false, attributedText: NSAttributedString(),
+                                       isFocused: false, focusToken: 0, callbacks: BlockEditorCallbacks())
+    coordinator.apply(RichTextCodec.decode(nil, plainText: existing, kind: kind), to: input, kind: kind, isCompleted: false)
+    typingUndo.removeAllActions()
+    input.setSelectedRange(NSRange(location: caret, length: 0))
+    for character in text {
+        input.insertText(String(character), replacementRange: input.selectedRange())
+        // Each key is an event of its own, by which Undo groups.
+        RunLoop.current.run(until: .now)
+    }
+}
+typed("**a**", into: "Buy  now please", at: 4)
+check(input.string == "Buy a now please" && isBold(input.attributedString(), at: 4), "Typed asterisks around a word make it bold")
+typingUndo.undo()
+check(input.string == "Buy **a** now please", "Undo takes back the style first: \(input.string)")
+while typingUndo.canUndo { typingUndo.undo() }
+check(input.string == "Buy  now please", "Then the typing, and nothing that was there before: \(input.string)")
+while typingUndo.canRedo { typingUndo.redo() }
+check(input.string == "Buy a now please" && isBold(input.attributedString(), at: 4), "Redo brings both back: \(input.string)")
+typed("**bold**", into: "")
+while typingUndo.canUndo { typingUndo.undo() }
+check(input.string.isEmpty, "A line holding only a styled word undoes to empty")
+typed("2 * 3 * 4", into: "")
+check(input.string == "2 * 3 * 4", "Asterisks with spaces inside them stay as typed")
+typed("a **b** `c`", into: "", kind: .code)
+check(input.string == "a **b** `c`", "A code line keeps its markers")
+typed("", into: "Buy milk now")
+input.setSelectedRange(NSRange(location: 4, length: 4))
+input.toggleBold(nil)
+check(isBold(input.attributedString(), at: 4) && !isBold(input.attributedString(), at: 0) && input.selectedRange() == NSRange(location: 4, length: 4),
+    "Bold styles the selection and keeps it")
+typingUndo.undo()
+check(input.string == "Buy milk now" && !isBold(input.attributedString(), at: 4), "Undo takes a picked style back")
+coordinator.parent = parentBeforeTyping
+fixtureWindow.delegate = nil
 
 // The title's visible cap-height center must agree with its row center. A
 // paragraph line-height multiplier previously shifted that baseline downward.
@@ -2249,6 +2305,27 @@ check(dropShape().suffix(2) == ["0 Later", "0 Pack light"], "One dropped below a
 dropUndo.undo()
 check(dropID("Pack light") == nil && dropShape().suffix(1) == ["0 Later"] && dropID("First") != nil,
     "Undo takes back only that drop")
+// An image picked from the / menu and the line under it are one step.
+let pictureList = store.createList(title: "Pictures")
+let pictureEditor = OutlineEditor(env: outlineEnv, document: DocumentContext(listID: pictureList.id))
+let pictureUndo = UndoManager()
+pictureUndo.groupsByEvent = false
+pictureEditor.windowUndoManager = { pictureUndo }
+let picture = store.appendBlock(kind: .image, to: DocumentContext(listID: pictureList.id))
+let picked = ImportedMedia(filename: "picked-\(UUID().uuidString).png", displayName: "Picked.png", contentType: "image/png",
+                           byteCount: bytes.count, pixelSize: CGSize(width: 40, height: 30), data: bytes)
+try MediaStore.shared.restoreFile(bytes, filename: picked.filename)
+defer { MediaStore.shared.delete(filename: picked.filename) }
+pictureUndo.beginUndoGrouping()
+pictureEditor.place(picked, in: picture)
+pictureUndo.endUndoGrouping()
+func pictureKinds() -> [BlockKind] { store.children(of: nil, listID: pictureList.id).map(\.kind) }
+check(pictureKinds() == [.image, .paragraph] && picture.mediaFilename == picked.filename, "A picked image shows in its line, with a line under it")
+pictureUndo.undo()
+check(pictureKinds() == [.paragraph] && picture.mediaFilename == nil && picture.mediaData == nil, "Undo takes back the picture and the line under it")
+pictureUndo.redo()
+check(pictureKinds() == [.image, .paragraph] && picture.mediaFilename == picked.filename && picture.mediaData == bytes
+        && MediaStore.shared.fileContents(filename: picked.filename) == bytes, "Redo brings back both, the picture included")
 // A drop while a line is being written comes after that line's edit, a step
 // of its own; the caret then ends the last line dropped.
 dropRecorded.removeAll()
