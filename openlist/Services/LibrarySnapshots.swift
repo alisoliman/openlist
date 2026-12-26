@@ -42,7 +42,6 @@ nonisolated struct LibrarySnapshots: Sendable {
         return !calendar.isDate(newest.createdAt, inSameDayAs: now)
     }
 
-    /// Where a snapshot taken at `date` is written.
     func destination(at date: Date) -> URL {
         directory.appendingPathComponent(Self.name(for: date), isDirectory: true)
     }

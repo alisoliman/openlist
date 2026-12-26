@@ -32,7 +32,6 @@ struct TodaySchedule {
         /// opens (`MeetingPlace`).
         var place: String? { meeting?.place }
 
-        /// Under way at `now`.
         func isCurrent(at now: Date) -> Bool { !isDone && (isActive || (start <= now && now < end)) }
     }
 
@@ -88,7 +87,6 @@ struct TodaySchedule {
         next = items.first { !$0.isDone && !$0.isActive && $0.start > now }
     }
 
-    /// Nothing scheduled today, meetings or sessions.
     var isEmpty: Bool { items.isEmpty }
 
     /// Whether anything is under way or still to come.

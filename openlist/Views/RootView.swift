@@ -12,7 +12,6 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.openSettings) private var openSettings
-    @State private var lastCommandToken = 0
     /// The route whose unwanted initial focus has already been cleared, so the
     /// clear happens once per navigation and never steals a later click.
     @State private var focusClearedFor: AppRoute?
@@ -139,8 +138,6 @@ struct RootView: View {
             }
         }
         .onChange(of: env.commandToken) { _, newValue in
-            guard newValue != lastCommandToken else { return }
-            lastCommandToken = newValue
             guard env.activeDocument == nil else { return }
             handleGlobalCommand()
         }
@@ -164,7 +161,6 @@ struct RootView: View {
     private func installUndo(in window: NSWindow?) {
         guard let window else { return }
         NXSharedUndo.share(env.workbench.sharedUndo, with: window)
-        env.workbench.undoManager = env.workbench.sharedUndo
         env.workbench.installCompletionUndo()
     }
 

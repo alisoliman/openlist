@@ -149,7 +149,6 @@ final class ReminderRecovery {
             task = nil
             isRefreshing = false
             scheduleExpiryRefresh()
-            if needsPass, !isRequestingAuthorization { startIfNeeded() }
         }
     }
 
@@ -230,7 +229,6 @@ final class ReminderRecovery {
             let inactiveDelivered = delivered.filter { saved[$0] == nil || saved[$0]?.inactiveReason != nil }
             client.remove(stale.union(inactiveDelivered))
             for intent in saved.values.sorted(by: { $0.id.uuidString < $1.id.uuidString }) {
-                guard generation == revision else { return }
                 if let reason = intent.inactiveReason { statuses[intent.id] = .inactive(reason); continue }
                 guard intent.date > now() else { statuses[intent.id] = .expired; continue }
                 switch permission {

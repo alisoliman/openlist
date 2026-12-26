@@ -157,7 +157,6 @@ private struct PhoneShell: View {
         .symbolEffectsRemoved(style.reduceMotion)
         .environment(\.appClock, env.clock)
         .environment(\.calendar, env.settings.calendar)
-        .environment(\.olDockDrop, dockDrop)
         .tint(OL.accent)
         .preferredColorScheme(env.settings.appearance.colorScheme)
         .onChange(of: env.settings.appearance, initial: true) { _, appearance in

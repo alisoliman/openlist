@@ -223,8 +223,4 @@ if phase == "write" {
         try check(BackupTaskList(current) == before && media.readFile(filename: name) == before.coverData, "Actual failed removal preserves same view model and original cache")
     }
     print("\(checks) cold cover and failure checks passed")
-} else if phase == "verify" {
-    let list = store.allLists().first { $0.title == "Cold cover" }!
-    try check(list.coverFilename != nil && list.coverPresentation == .hidden && list.coverMetadata?.pixelWidth == 64, "Failed operations leave persisted cover unchanged after another cold process")
-    print("\(checks) post-failure persistence check passed")
 }

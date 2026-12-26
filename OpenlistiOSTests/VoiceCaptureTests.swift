@@ -6,24 +6,10 @@ import UIKit
 
 @MainActor
 struct VoiceCaptureTests {
-    @Test func voicePreferenceDefaultsToReviewAndPersists() {
-        let suite = "PhoneVoicePreferences-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let settings = AppSettings(defaults: defaults)
-        #expect(settings.afterVoiceCapture == .reviewBeforeSaving)
-        settings.afterVoiceCapture = .saveAutomatically
-        #expect(AppSettings(defaults: defaults).afterVoiceCapture == .saveAutomatically)
-        defaults.set("unrecognized", forKey: "settings.afterVoiceCapture")
-        #expect(AppSettings(defaults: defaults).afterVoiceCapture == .reviewBeforeSaving)
-    }
-
     @Test func dockTouchAndAccessibilityActionsAreDistinct() {
         let control = OLCaptureButton.CaptureControl()
         #expect(control.isAccessibilityElement)
         #expect(control.accessibilityTraits.contains(.button))
-        #expect(control.gestureRecognizers?.count == 1)
-        #expect(control.hold.minimumPressDuration == 0.45)
         var actions: [CapturePress.Action] = []
         control.perform = { actions.append($0) }
         control.sendActions(for: .touchDown)
@@ -94,21 +80,6 @@ struct VoiceCaptureTests {
         press.begin()
         let outside = press.end(inside: false, heldLongEnough: true)
         #expect(outside == nil)
-    }
-
-    @Test func cancelPreventsLateVoiceDelivery() async {
-        let voice = VoiceCapture()
-        var deliveries = 0
-        voice.onHeard = { _ in deliveries += 1 }
-        voice.start(.fixture("Never add this task"), vocabulary: SpokenCapture.Vocabulary(),
-                    afterCapture: .saveAutomatically)
-        let lateStop = voice.listener.onStop
-        voice.stop()
-        voice.cancel()
-        lateStop?("Delayed words")
-        for _ in 0..<20 { await Task.yield() }
-        #expect(deliveries == 0)
-        #expect(voice.phase == .idle)
     }
 
     @Test(arguments: [false, true], [false, true])

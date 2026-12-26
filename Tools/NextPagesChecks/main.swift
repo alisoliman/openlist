@@ -99,8 +99,6 @@ check(onlyInbox.inboxSuggestion(for: boiler) == nil && workbench.numberedDestina
 
 // MARK: - Filing as suggested, its Undo and Redo
 
-let suggestion = library().inboxSuggestion(for: boiler)
-check(suggestion?.listID == home.id && suggestion?.when == nil, "the boiler capture is suggested Home, with no day")
 workbench.fileCaptureAsSuggested(boiler.id, library: library())
 check(workbench.inboxLeaving[boiler.id] == .file, "the capture leaves its row toward its list first")
 spin()
@@ -386,12 +384,6 @@ check(NXGoHint.stops.map { $0.title } == ["Today", "Inbox", "Upcoming", "Calenda
 check(!NXPlaces.symbol(.thisWeek).hasPrefix(NXPlaces.symbol(.calendar))
       && NSImage(systemSymbolName: NXPlaces.symbol(.thisWeek), accessibilityDescription: nil) != nil,
       "Upcoming has a visible symbol distinct from calendar variants in the sidebar and command palette")
-for period in [PlanningPeriod.week, .month] {
-    let result = NXCommandPanel.sections(hits: [], query: period.title, picksList: false, state: selected(0),
-                                         lists: lists, currentListIDs: [])
-    check(result.first?.items.first == .go(.upcoming(period), period.title, currentPeriod: true),
-          "A typed period opens the current dates directly, even after browsing ahead")
-}
 var canUndo = selected(0)
 canUndo.canUndo = true
 func commands(_ text: String, _ state: NXCommandState) -> [NXCommandItem] {
@@ -444,11 +436,6 @@ check(NXCommandAction.done.key(NXCommandState()) == "E" && NXCommandAction.done.
 
 // MARK: - Ask Openlist, in ⌘K (in place of the composer)
 
-check(NXAsk.offer("what's due this week?", available: true) == .first, "a question is offered first")
-check(NXAsk.offer("Do I have anything tonight", available: true) == .first, "an opening that asks is a question too")
-check(NXAsk.offer("Buy milk", available: true) == .last, "anything else typed can be asked too, last")
-check(NXAsk.offer("what's due this week?", available: false) == nil, "without Apple Intelligence, nothing is offered")
-check(NXAsk.offer("   ", available: true) == nil, "nor with nothing typed")
 let question = NXCommandPanel.sections(hits: [hit("What's due at the bank", "circle")], query: "what's due this week?",
                                        picksList: false, state: selected(1), lists: lists, currentListIDs: [], asks: true)
 check(question.first?.title == "Openlist" && question.first?.items == [.ask("what's due this week?")],

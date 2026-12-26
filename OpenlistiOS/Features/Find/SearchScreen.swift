@@ -151,7 +151,6 @@ struct SearchScreen: View {
         .padding(.top, 14)
     }
 
-    /// The field: white, its glass's shadow, the query typed in it.
     private var field: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
@@ -296,7 +295,6 @@ struct SearchScreen: View {
 }
 
 /// What search finds in the library for the words and filter.
-@MainActor
 struct SearchResults {
     enum Kind { case open, done, note }
 
@@ -463,7 +461,6 @@ struct SearchResults {
 /// is as it was (`fingerprint`), so a keystroke only reads where things
 /// are rather than ordering them all again. A move, saved, synced or not
 /// yet saved, is seen the next time it's asked for.
-@MainActor
 final class SearchOrder {
     /// Whether `places` holds an order: false until it's first asked for.
     private(set) var isWorkedOut = false

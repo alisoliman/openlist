@@ -157,7 +157,6 @@ final class FnHoldMonitor {
         }
         var allowed = permitted()
         if !allowed, asks { allowed = request() }
-        // Whether it's granted or revoked later, it shows once Openlist is back in front.
         watchActivation()
         guard allowed else {
             uninstall()

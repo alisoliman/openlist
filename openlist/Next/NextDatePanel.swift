@@ -54,7 +54,6 @@ extension Workbench {
         datePanelAnchor = nil
         datePanelSeed = nil
         datePanelHighlight = nil
-        // It grows from its anchor once that has reported where it is.
         hints.record(.date)
         datePanel = NXDatePanelRequest(ids: ids, anchor: anchor, byKey: byKey, hangsFromRow: hangsFromRow, picksDeadline: deadline)
     }

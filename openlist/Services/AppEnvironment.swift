@@ -830,8 +830,6 @@ final class AppEnvironment {
         store.refreshAllReminders()
         calendar.storeDidChange()
         NXMenuBarItem.shared.storeDidChange()
-        // Another device's work on Focus's task, recorded or paused.
-        workbench.syncFocusWithWork()
         widgetPublisher.refreshNow()
         if let taskID = navigator.openTaskID, store.block(id: taskID) == nil {
             navigator.closeTask()

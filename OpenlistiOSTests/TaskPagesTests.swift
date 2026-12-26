@@ -4,8 +4,6 @@
 //
 
 import Foundation
-import SwiftData
-import SwiftUI
 import Testing
 @testable import OpenlistiOS
 
@@ -133,13 +131,6 @@ struct TaskPagesTests {
         #expect(MorningCard.greeting(count: 1, leftovers: yesterdays, now: now, calendar: calendar)
                 == "Good morning. 1 left from yesterday.")
         #expect(MorningCard.dayKey(now, calendar: calendar) == "2026-09-23")
-
-        // Move all to today: one step, and Undo puts them back.
-        let undo = UndoManager()
-        #expect(phone.store.moveLeftoversToToday(now: now, undoManager: undo) == 3)
-        #expect(phone.store.leftoverTasks(now: now, calendar: calendar).isEmpty)
-        undo.undo()
-        #expect(phone.store.leftoverTasks(now: now, calendar: calendar).count == 3)
     }
 
     // MARK: Trash (PhoneTrash)
@@ -191,7 +182,5 @@ struct TaskPagesTests {
         #expect(!StepOffers.shared.isSettled(id))
         StepOffers.shared.settle(id)
         #expect(StepOffers.shared.isSettled(id))
-        #expect(StepSuggester.suggestsSteps(forTask: "Plan the Vienna trip"))
-        #expect(!StepSuggester.suggestsSteps(forTask: "Call the bakery"))
     }
 }

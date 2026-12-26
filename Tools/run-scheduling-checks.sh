@@ -1,5 +1,4 @@
 #!/bin/bash
-# Calendar planning regression scenarios use the production Foundation sources.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)

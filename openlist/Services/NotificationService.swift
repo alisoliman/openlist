@@ -180,14 +180,6 @@ final class NotificationService {
         }
     }
 
-    /// In-process callers must additionally drain any old serialized add before
-    /// publishing a replacement library. Startup has no previous-process tasks.
-    func resetForLibraryRestore() async {
-        beginLibraryRestoreAtStartup()
-        await reminders.waitUntilIdle()
-        await deadlines.waitUntilIdle()
-    }
-
     // MARK: - Quiet calendar nudges
 
     static func isCalendarCategory(_ identifier: String) -> Bool {

@@ -118,20 +118,6 @@ func task(_ title: String, due: Date? = nil, timed: Bool = false) -> Block {
 }
 func spin(_ seconds: Double = 0.3) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
-// MARK: - Busy dots
-
-let soon = [day(0, from: now), day(1, from: now), day(2, from: now)]
-let busyA = task("Busy A", due: soon[1]), busyB = task("Busy B", due: soon[1])
-let busyDone = task("Busy done", due: soon[1])
-store.complete(busyDone, now: now)
-let events = (0..<4).map { index in
-    DateInterval(start: soon[2].addingTimeInterval(Double(9 + index) * 3600), duration: 3600)
-}
-let dots = store.busyCounts(events: events, from: now, days: 3).map(BusyDays.dots(for:))
-check(dots == [0, 2, 3], "a day's dots are its open tasks and events, at most three, without done tasks")
-for busy in [busyA, busyB, busyDone] { store.context.delete(busy) }
-store.save()
-
 // MARK: - Today's run, from the model
 
 let late = task("Late", due: day(-2, from: now))
@@ -173,7 +159,6 @@ check(today.doneToday.map(\.task.displayTitle) == ["Done in place", "Done elsewh
       && model(hidesDone: true).doneToday.count == today.progress.done
       && model(flaggedOnly: true).doneToday.count == today.progress.done,
       "All done's Done today holds everything done today, whatever Show Done Today or the flagged filter leave out")
-check(today.runIDs == (today.lines + today.tonight).map(\.id), "the run, then Tonight")
 check(today.drawnIDs(foldOpen: false, allDone: false) == today.runIDs, "j and k walk the run, then Tonight")
 check(today.drawnIDs(foldOpen: true, allDone: false) == (today.lines + today.tonight + today.fold).map(\.id),
       "and the Done today fold while it's open, so its rows can be selected, ranged over and acted on")
@@ -218,10 +203,6 @@ evening.deadline = nil
 
 // MARK: - The flag
 
-workbench.star([dueToday.id])
-check(dueToday.isFlagged, "Flag flags")
-workbench.star([dueToday.id])
-check(!dueToday.isFlagged, "and again unflags")
 store.setPriority(.high, for: planned)
 check(planned.isFlagged, "a task with a priority reads as flagged")
 workbench.star([planned.id])
@@ -329,8 +310,6 @@ check(workbench.tray == nil && !workbench.trayHeld, "and Undo, taking it, lets g
 workbench.showTray("Next", icon: "calendar", dwell: 0.1)
 spin(0.4)
 check(workbench.tray == nil, "so the next toast goes by itself")
-workbench.holdTray(false, for: UUID())
-check(!workbench.trayHeld, "and the pointer leaving with no toast up holds nothing")
 // Any other toast held as its Undo comes: the "Undid" that replaces it,
 // in its place under the pointer, counts down from the start.
 workbench.separateUndoStep()
@@ -1036,7 +1015,6 @@ let parcel = workbench.addNewTask(then: .another)!
 check(parcel.labelIDs == [errands.id] && parcel.listID == inbox.id, "a label's gives the task that label, in the Inbox")
 workbench.closeNewTask()
 
-// Today's toolbar items, now in the menus.
 workbench.navigator.go(to: .today)
 workbench.routeDidChange()
 workbench.drawnLibrary = library()

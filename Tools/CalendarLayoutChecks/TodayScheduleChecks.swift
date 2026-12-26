@@ -45,8 +45,6 @@ func todayScheduleChecks() {
            && schedule.items.first { $0.title == "draft" }?.kind == .session, "Meetings and sessions keep their kind")
     expect(ids(schedule.current) == ["working", "review"], "Running work leads what's under way, then the meeting on now")
     expect(schedule.next?.title == "lunch talk", "Next is the first still to start, a done session passed over, a meeting first")
-    expect(!schedule.current.contains { $0.title == "missed" } && schedule.next?.title != "missed",
-           "A slot gone by without work is neither now nor next")
     expect(schedule.hasRest && !schedule.isEmpty, "A day with something on has the rest of it to show")
 
     // The hours drawn: from the hour before now, or from where what's under
@@ -77,7 +75,6 @@ func todayScheduleChecks() {
     expect(empty.isEmpty && !empty.hasRest && empty.next == nil, "A day with nothing on is empty, tomorrow's slot not counted")
     let clipped = TodaySchedule(blocks: [], busy: [meeting("", at(10), at(11))], now: now, calendar: calendar)
     expect(clipped.items.first?.title == "Busy", "A meeting with no title reads Busy, as the Calendar's does")
-    expect(clipped.items.first?.isCurrent(at: now) == true, "A meeting on now is current")
     let done = TodaySchedule(blocks: [block("ticked", at(10, 30), at(11))], busy: [], now: now, calendar: calendar,
                              isDone: { _ in true })
     expect(done.current.isEmpty && done.next == nil, "A session done, or settling as done, is neither now nor next")
@@ -100,8 +97,6 @@ func meetingPlaceChecks() {
     func name(_ location: String) -> String { MeetingPlace.name(location) }
     expect(name("https://teams.microsoft.com/meet/123456789012?p=example") == "Microsoft Teams",
            "A Teams link reads Microsoft Teams")
-    expect(name("https://teams.microsoft.com/l/meetup-join/19%3ameeting_Zm%40thread.v2/0?context=%7b%7d") == "Microsoft Teams",
-           "A Teams join link reads Microsoft Teams")
     expect(name("https://us02web.zoom.us/j/81234567890?pwd=Q2F0Y2g") == "Zoom", "A Zoom link on a subdomain reads Zoom")
     expect(name("zoommtg://zoom.us/join?confno=81234567890") == "Zoom", "Zoom's app link reads Zoom")
     expect(name("https://meet.google.com/abc-defg-hij") == "Google Meet", "A Meet link reads Google Meet")

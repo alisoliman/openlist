@@ -471,8 +471,6 @@ extension NXTaskTextView {
 
     func selectionDidChangeInNote() {
         restyle()
-        // Typing after a line's hidden syntax is in the note's own face.
-        typingAttributes = metrics.attributes
         updateSlash()
         InlineFormatting.shared.update(self, focused: window?.firstResponder === self)
     }
@@ -698,7 +696,6 @@ extension NXTaskTextView {
     }
 
     func closeSlash() {
-        guard slash != nil else { return }
         setSlash(nil)
     }
 

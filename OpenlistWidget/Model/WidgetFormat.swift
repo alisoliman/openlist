@@ -13,27 +13,6 @@ import Foundation
 nonisolated enum WidgetFormat {
     // MARK: - Due dates
 
-    /// "3d late", "10:00", "Repeats", "Today", "Tomorrow", "Sat 26", "3 Oct"
-    /// ("3 Oct 2027" in another year), or "Done". Empty when the task has no
-    /// date.
-    static func dueText(for item: WidgetSnapshot.Item, now: Date, calendar: Calendar = .current) -> String {
-        if item.isCompleted { return "Done" }
-        guard let due = item.dueDate else { return "" }
-        let offset = dayOffset(from: now, to: due, calendar: calendar)
-        if offset < 0 { return "\(-offset)d late" }
-        switch offset {
-        case 0:
-            if item.includesTime { return clock(due, calendar: calendar) }
-            return item.hasRepeat ? "Repeats" : "Today"
-        case 1:
-            return "Tomorrow"
-        case 2...6:
-            return dayLabel(due, calendar: calendar)
-        default:
-            return dayAndMonth(due, now: now, calendar: calendar)
-        }
-    }
-
     /// The medium column uses weekdays for today and tomorrow, and a
     /// date for yesterday so it can't be mistaken for next week.
     static func deadlineText(_ deadline: Date, now: Date, calendar: Calendar = .current, compact: Bool = false) -> String {

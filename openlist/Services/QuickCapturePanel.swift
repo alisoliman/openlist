@@ -16,7 +16,6 @@ import SwiftUI
 /// Escape, ⌘W and clicking or switching away close it too, but keep what was
 /// typed for the next Quick Capture for a few minutes, as Spotlight keeps its
 /// query, all selected, so typing over it starts afresh.
-@MainActor
 final class QuickCapturePanel: NSObject, NSWindowDelegate {
     static let shared = QuickCapturePanel()
 

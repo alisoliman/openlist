@@ -226,7 +226,6 @@ enum PhoneBadge {
     static let defaultKind = Kind.none
 
     /// The number the badge shows for `kind`.
-    @MainActor
     static func count(_ kind: Kind, env: PhoneEnvironment, library: NextLibrary) -> Int {
         switch kind {
         case .none:
@@ -249,7 +248,6 @@ enum PhoneBadge {
 /// Writes the icon's badge one count at a time, each waited for, so an
 /// older count never lands after a newer one; only the newest waiting is
 /// written, and a count already on the badge isn't written again.
-@MainActor
 final class PhoneBadgeWriter {
     static let shared = PhoneBadgeWriter { count in
         guard ReviewSession.identifier == nil else { return true }

@@ -255,7 +255,6 @@ struct NXTodayView: View {
                                                     foldOpen: workbench.todayShowsDone, allDone: allDone),
                              footerRoom: NXNewTaskHints.fadeHeight) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                         // The + (⌘N) on the title's line at the right (MacNewTask).
                         HStack(alignment: .top, spacing: 12) {
                             NXTodayTitle()

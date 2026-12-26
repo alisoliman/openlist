@@ -96,10 +96,6 @@ struct SettingsScreen: View {
                 .padding(.top, 18)
         }
         .sheet(item: $exporting) { ShareSheet(item: $0) }
-        .task {
-            env.store.refreshAllReminders()
-            NotificationService.shared.reminders.refresh()
-        }
     }
 
     private var trashCount: Int {
@@ -156,7 +152,6 @@ struct SyncWords {
     let tint: Color?
     let detail: String
 
-    @MainActor
     init(_ state: ICloudSyncState, now: Date) {
         if let reason = state.unavailableReason {
             short = "Off"

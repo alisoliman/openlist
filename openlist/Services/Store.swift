@@ -209,7 +209,6 @@ final class Store {
         list.touch()
         do {
             try persistChanges()
-            refreshAllReminders()
             return true
         } catch {
             context.rollback()
@@ -660,7 +659,6 @@ final class Store {
         guard !list.isSystemInbox else { return }
         list.isArchived = archived
         list.touch()
-        refreshAllReminders()
         save()
     }
 

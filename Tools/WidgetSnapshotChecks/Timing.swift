@@ -7,7 +7,6 @@ import SwiftData
 /// the main actor, so these numbers are what a typing pause or a Start costs.
 /// The times are printed for a person to read; the checks count what each
 /// rebuild reads instead, which a busy machine doesn't change.
-@MainActor
 func runTimingChecks(directory: URL, now: Date) throws {
     let schema = Schema([TaskList.self, Block.self, SidebarSection.self, TaskLabel.self, Attachment.self, ActivityEvent.self,
                          WorkSession.self, CompletionRecord.self, SchedulePlacement.self])
@@ -92,7 +91,6 @@ func runTimingChecks(directory: URL, now: Date) throws {
     let runs = 5
     var unchanged = 0.0
     let unchangedReads = reads(of: runs) { unchanged += time { _ = publisher.buildSnapshot(now: now) } / Double(runs) }
-    // What the rebuild used to read every time: every block, and the history.
     check(unchangedReads.histories == 0 && unchangedReads.blocks == firstReads.blocks && unchangedReads.blocks < everyBlockCount,
           "a rebuild that leaves the history alone reads its tasks and what they sit under, not every block or the history")
     // A sorted list's order reads its whole document, prose and all, but

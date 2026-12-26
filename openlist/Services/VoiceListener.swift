@@ -134,8 +134,6 @@ final class VoiceListener {
     private(set) var tentative = ""
     /// The microphone's loudness, 0 to 1, for a level meter.
     private(set) var level: Double = 0
-    /// The locale the words are read in, once listening.
-    private(set) var locale: Locale?
 
     /// What was heard, once listening ends with no failure; empty when nothing was.
     @ObservationIgnored var onStop: ((String) -> Void)?
@@ -324,7 +322,6 @@ final class VoiceListener {
             guard let module = await VoiceModule.make(for: locale) else { return fail(.unsupportedLanguage, run: run) }
             try await install(module, run: run)
             guard self.run == run else { return }
-            self.locale = module.locale
 
             let analyzer = SpeechAnalyzer(modules: [module.module],
                                           options: SpeechAnalyzer.Options(priority: .userInitiated, modelRetention: .lingering))
@@ -590,13 +587,6 @@ private enum VoiceModule {
         switch self {
         case let .speech(transcriber): transcriber
         case let .dictation(transcriber): transcriber
-        }
-    }
-
-    var locale: Locale? {
-        switch self {
-        case let .speech(transcriber): transcriber.selectedLocales.first
-        case let .dictation(transcriber): transcriber.selectedLocales.first
         }
     }
 

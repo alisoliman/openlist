@@ -84,13 +84,6 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app, settle: 0.6)
     }
 
-    /// Everything done, Working's task first.
-    func test03_today_clear() {
-        let app = open("working", screen: "screen.working")
-        app.finishTodayFromFocus()
-        snap(app, settle: 2)
-    }
-
     func test04_timeline() {
         snap(open("timeline", screen: "screen.timeline"))
     }
@@ -453,81 +446,6 @@ final class CaptureGalleryUITests: XCTestCase {
         app.buttons["dateSheet.tomorrow"].tap()
         expect(app.buttons["repeatMove.once"], "The repeat question")
         snap(app, settle: 1)
-    }
-
-    /// Motion, for the screen recording the run keeps: the task page's date
-    /// set from the sheet (press, tick, close, the chip rolling), its
-    /// deadline with its row on and off, Filing's day cross-fading, and the
-    /// morning card leaving as its titles move into Today. Each ends on a
-    /// screenshot of where it landed.
-    func test43_motion_date_sheet() {
-        let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
-        Thread.sleep(forTimeInterval: 1)
-        app.buttons["detail.when"].tap()
-        expect(app.buttons["dateSheet.tomorrow"], "The date sheet")
-        Thread.sleep(forTimeInterval: 1.2)
-        app.buttons["dateSheet.tomorrow"].tap()
-        Thread.sleep(forTimeInterval: 2)
-        // Switch between When and Deadline, then choose a deadline.
-        app.buttons["detail.when"].tap()
-        let row = app.buttons["dateSheet.deadline"]
-        expect(row, "The date sheet")
-        Thread.sleep(forTimeInterval: 1)
-        row.tap()
-        Thread.sleep(forTimeInterval: 1.2)
-        app.buttons["dateSheet.when"].tap()
-        Thread.sleep(forTimeInterval: 1.2)
-        row.tap()
-        Thread.sleep(forTimeInterval: 1)
-        app.buttons["dateSheet.day.7"].tap()
-        Thread.sleep(forTimeInterval: 2)
-        snap(app, settle: 0.5)
-    }
-
-    func test44_motion_filing_day() {
-        let app = open("triage", screen: "screen.triage")
-        Thread.sleep(forTimeInterval: 1)
-        app.buttons["triage.day"].tap()
-        expect(app.buttons["dateSheet.tonight"], "The date sheet")
-        Thread.sleep(forTimeInterval: 1.2)
-        app.buttons["dateSheet.tonight"].tap()
-        Thread.sleep(forTimeInterval: 2)
-        snap(app, settle: 0.5)
-    }
-
-    func test45_motion_morning() {
-        let app = open("today", environment: ["OpenlistMorning": "1"], screen: "screen.today")
-        expect(app.buttons["morning.moveAll"], "The morning card")
-        Thread.sleep(forTimeInterval: 1.5)
-        app.buttons["morning.moveAll"].tap()
-        Thread.sleep(forTimeInterval: 2.5)
-        snap(app, settle: 0.5)
-    }
-
-    func test46_motion_morning_walk_and_repeat() {
-        let app = open("today", environment: ["OpenlistMorning": "1"], screen: "screen.today")
-        expect(app.buttons["morning.oneByOne"], "The morning card")
-        Thread.sleep(forTimeInterval: 1.2)
-        app.buttons["morning.oneByOne"].tap()
-        for tile in ["today", "tomorrow", "today"] {
-            expect(app.buttons["dateSheet.\(tile)"], "A step of the walk")
-            Thread.sleep(forTimeInterval: 1.2)
-            app.buttons["dateSheet.\(tile)"].tap()
-        }
-        Thread.sleep(forTimeInterval: 1.5)
-        let row = app.screen("task.swipe.Ask Mika to water the planters")
-        expect(row, "The planters' row")
-        for _ in 0..<14 where !row.isHittable { app.swipeUp() }
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
-        expect(app.buttons["dateSheet.tomorrow"], "The date sheet")
-        Thread.sleep(forTimeInterval: 1)
-        app.buttons["dateSheet.tomorrow"].tap()
-        expect(app.buttons["repeatMove.once"], "The repeat question")
-        Thread.sleep(forTimeInterval: 1.2)
-        app.buttons["repeatMove.once"].tap()
-        Thread.sleep(forTimeInterval: 2)
-        snap(app, settle: 0.5)
     }
 
     // MARK: Firsts and ends

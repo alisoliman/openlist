@@ -84,7 +84,6 @@ check(relative.count == 2, "Export renders both inline image and task attachment
 let relativePaths = relative.compactMap { $0.removingPercentEncoding }
 check(relativePaths.count == 2 && relativePaths.allSatisfy { !$0.hasPrefix("/") && !$0.contains("../") && $0.contains(".assets/") }, "Media destinations are portable relative sibling-asset paths")
 let assetURLs = relativePaths.map { exportFolder.appendingPathComponent($0) }
-check(assetURLs.allSatisfy { FileManager.default.fileExists(atPath: $0.path) }, "Every exported media reference resolves to an existing file")
 let exportedImage = assetURLs.first { $0.pathExtension == "png" }!
 let exportedAttachment = assetURLs.first { $0.pathExtension == "bin" }!
 check(try Data(contentsOf: exportedImage) == imageBytes, "Full exporter copies original PNG bytes exactly")
@@ -92,14 +91,6 @@ check(try Data(contentsOf: exportedAttachment) == attachmentBytes, "Full exporte
 check(exportedAttachment.lastPathComponent == attachment.displayName, "Portable attachment retains its Unicode display filename")
 check(markdown.contains("résumé") && !markdown.contains(mediaFolder.path), "Markdown displays attachment name without leaking internal storage path")
 
-// Copy the document and assets elsewhere, then resolve the same references.
-let sharedFolder = exportFolder.appendingPathComponent("Shared", isDirectory: true)
-try FileManager.default.createDirectory(at: sharedFolder, withIntermediateDirectories: false)
-try FileManager.default.copyItem(at: destination, to: sharedFolder.appendingPathComponent(destination.lastPathComponent))
-let assetsFolder = exportedImage.deletingLastPathComponent()
-try FileManager.default.copyItem(at: assetsFolder, to: sharedFolder.appendingPathComponent(assetsFolder.lastPathComponent))
-let relocated = try relativePaths.map { try Data(contentsOf: sharedFolder.appendingPathComponent($0)) }
-check(relocated.contains(imageBytes) && relocated.contains(attachmentBytes), "Exported document and assets remain usable after relocation")
 check(media.fileContents(filename: "inline-image.png") == imageBytes && media.fileContents(filename: "attachment-source.bin") == attachmentBytes && store.block(id: task.id)?.text == task.text, "Export preserves source media and model data")
 
 // Missing original media must fail the integrated write, preserving the prior

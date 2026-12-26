@@ -37,26 +37,6 @@ struct OLListGlyph: View {
     }
 }
 
-/// A rounded square holding a glyph (`.tile`): 40 pt, radius 12; the list
-/// page's is 60, radius 16, on `surface` with the card shadow.
-struct OLTile: View {
-    let icon: String
-    var accent: Color = OL.muted
-    var size: CGFloat = 40
-    var fill: Color = OL.surface
-    var raised = false
-    var shadow: OLShadow = .card
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: size >= 60 ? 16 : 12, style: .continuous)
-        OLListGlyph(icon: icon, accent: accent, size: size >= 60 ? 32 : 20, scalesWithText: false)
-            .frame(width: size, height: size)
-            .background {
-                if raised { shape.fill(fill).olShadow(shadow).olDarkRing(shape) } else { shape.fill(fill) }
-            }
-    }
-}
-
 /// A settings row's square (`.stile`): 30 pt, radius 8, an 18 pt glyph in
 /// grey on `sunken`. Grey whatever the setting, as the Mac's screen tiles
 /// are: a setting has no colour of its own.
@@ -166,63 +146,6 @@ struct OLRowValue: View {
         }
         .font(OLFont.rowTitle)
         .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
-    }
-}
-
-/// Task detail's field rows: a 76 pt muted label, the value, a chevron. The
-/// label's column widens with its text, so a larger size doesn't wrap or cut
-/// it short before the value goes under it at the accessibility sizes.
-struct OLFieldRow<Value: View>: View {
-    let label: String
-    var separator: OLSeparator = .none
-    var showsChevron = true
-    @ViewBuilder var value: Value
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 76
-
-    init(_ label: String, separator: OLSeparator = .none, showsChevron: Bool = true, @ViewBuilder value: () -> Value) {
-        self.label = label
-        self.separator = separator
-        self.showsChevron = showsChevron
-        self.value = value()
-    }
-
-    var body: some View {
-        Group {
-            if dynamicTypeSize.isAccessibilitySize {
-                VStack(alignment: .leading, spacing: 6) {
-                    fieldLabel
-                    fieldValue
-                }
-            } else {
-                HStack(spacing: 12) {
-                    fieldLabel.frame(width: labelWidth, alignment: .leading)
-                    fieldValue
-                }
-            }
-        }
-        .padding(.vertical, 10)
-        .padding(.horizontal, 16)
-        .frame(minHeight: 52)
-        .overlay(alignment: .top) { OLSeparatorLine(separator: separator) }
-        .accessibilityElement(children: .combine)
-    }
-
-    private var fieldLabel: some View {
-        Text(label).font(OLFont.note).foregroundStyle(OL.muted)
-    }
-
-    private var fieldValue: some View {
-        HStack(spacing: 12) {
-            value
-                .font(OLFont.rowTitle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(OL.muted)
-            }
-        }
     }
 }
 
@@ -377,36 +300,5 @@ extension OLSearchField where Tokens == EmptyView {
     init(text: Binding<String>, prompt: String = "Find a task, note or #label", label: String = "Find tasks",
          focus: FocusState<Bool>.Binding? = nil) {
         self.init(text: text, prompt: prompt, label: label, focus: focus, tokens: { EmptyView() })
-    }
-}
-
-/// The search field drawn as a button, as Lists shows it.
-struct OLSearchLink: View {
-    var prompt = "Find a task, note or #label"
-    let action: () -> Void
-    /// The magnifier grows with the prompt beside it. Not private, so the
-    /// memberwise initializer callers use stays internal.
-    @ScaledMetric(relativeTo: .body) var glyph: CGFloat = 16
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: glyph, weight: .medium))
-                Text(prompt)
-                    .font(OLFont.rowTitle)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(OL.muted)
-            .padding(.horizontal, 14)
-            .frame(minHeight: 44)
-            .background(OL.sunken, in: .capsule)
-            .contentShape(.capsule)
-            .contentShape(.hoverEffect, .capsule)
-        }
-        .buttonStyle(OLRowPressStyle())
-        .accessibilityLabel("Find")
-        .accessibilityHint(prompt)
-        .accessibilityAddTraits(.isSearchField)
     }
 }

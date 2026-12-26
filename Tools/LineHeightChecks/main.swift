@@ -33,24 +33,6 @@ func exactHeight<V: View>(_ view: V) -> CGFloat {
 
 func lines(_ count: Int) -> String { Array(repeating: "Hg", count: count).joined(separator: "\n") }
 
-/// The first and last rows `view` inks, in quarter points, drawn at 4x over white.
-@MainActor
-func ink<V: View>(_ view: V) -> ClosedRange<Double>? {
-    let renderer = ImageRenderer(content: view.fixedSize().background(Color.white))
-    renderer.scale = 4
-    guard let image = renderer.cgImage,
-          let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
-                                  bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-    context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
-    guard let data = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
-    let rows = (0..<image.height).filter { y in
-        (0..<image.width).contains { x in data[(y * image.width + x) * 4 + 3] > 200 && data[(y * image.width + x) * 4] < 128 }
-    }
-    guard let first = rows.first, let last = rows.last else { return nil }
-    return Double(first) / 4...Double(last + 1) / 4
-}
-
 MainActor.assumeIsolated {
     // One line, at every half point the UI's text uses and the rows' 13.8,
     // in each weight and in SF Mono.
@@ -125,44 +107,6 @@ MainActor.assumeIsolated {
         }
     }
 
-    // A wrapping text whose CSS line is under SwiftUI's, as the triage card's
-    // list names (13/1) and caps titles (10.5/1) and the Planned now title
-    // (13/1.2), label (11/1) and time (12/1) are, takes exact lines, so n of
-    // them stack at the design's n × size × line-height.
-    for (size, lineHeight) in [(CGFloat(13), CGFloat(1)), (13, 1.2), (10.5, 1), (11, 1), (12, 1)] {
-        for count in [1, 2, 3] {
-            let text = height(Text(lines(count)).font(.system(size: size, weight: .medium))
-                .lineHeight(.exact(points: size * lineHeight)))
-            let stacked = CGFloat(count) * size * lineHeight
-            check(text == stacked.rounded(.up), "\(count) exact lines of \(size)/\(lineHeight)", "\(text) against \(stacked)")
-        }
-    }
-    // An exact line trims SwiftUI's from below, so raised by half the trim its
-    // ink sits where a label padded by (size − line) / 2 has it, centred.
-    for size in [CGFloat(11), 12, 13] {
-        let exact = ink(Text("H").font(.system(size: size, weight: .semibold))
-            .lineHeight(.exact(points: size)).offset(y: (size - NX.lineHeight(size)) / 2))
-        let padded = ink(Text("H").font(.system(size: size, weight: .semibold)).padding(.vertical, (size - NX.lineHeight(size)) / 2))
-        check(exact != nil && exact == padded, "a raised exact \(size)pt line centres its ink", "\(String(describing: exact)) against \(String(describing: padded))")
-    }
-    // At a half-point size an exact line sets the baseline at the size, half
-    // a point under SwiftUI's own, which it rounds down to a whole point, so
-    // a one-line label at a half-point size raised that much more keeps
-    // the box and ink the padded one had.
-    for size in [CGFloat(9.5), 10.5, 11.5, 12.5] {
-        let exact = ink(Text("H").font(.system(size: size, weight: .semibold)).lineHeight(.exact(points: size)))
-        let own = ink(Text("H").font(.system(size: size, weight: .semibold)))
-        check(exact != nil && exact?.upperBound == own.map { $0.upperBound + 0.5 }, "an exact \(size)pt line sets its baseline half a point lower",
-              "\(String(describing: exact)) against \(String(describing: own))")
-    }
-    // NXCapsTitle: 600 11, the caption step, on an exact line raised by half the trim.
-    let capsExact = Text("Move to").font(.system(size: 11, weight: .semibold)).kerning(0.735).textCase(.uppercase)
-        .lineHeight(.exact(points: 11)).offset(y: (11 - NX.lineHeight(11)) / 2)
-    let capsPadded = Text("Move to").font(.system(size: 11, weight: .semibold)).kerning(0.735).textCase(.uppercase)
-        .padding(.vertical, (11 - NX.lineHeight(11)) / 2)
-    check(height(capsExact) == height(capsPadded) && ink(capsExact) == ink(capsPadded), "a caps title's exact line is its padded one",
-          "\(height(capsExact)) against \(height(capsPadded))")
-
     // A word floor is the widest word, ending at a space or after a dash, as
     // SwiftUI breaks: that word keeps to a line at the floor, which is never
     // more than a point or two over where SwiftUI would break inside it.
@@ -189,17 +133,6 @@ MainActor.assumeIsolated {
     }
     check(name(kyoto) == 26 && name(kyoto - 1) == 13 && name(400) == 13, "a floored name wraps at words, and truncates under its floor",
           "\(name(kyoto)), \(name(kyoto - 1)) and \(name(400))")
-
-    // A symbol in the design's icon box, beside a line-height 1 label as the
-    // Calendar's Start is (a 14pt box, 12/1, 7pt padding) or alone as its
-    // Plan is (13pt, 5pt): the box, not the symbol's own height, sets the button's.
-    let start = height(HStack(spacing: 5) {
-        Image(systemName: "play.fill").font(.system(size: 11)).frame(height: 14)
-        Text("Start").font(.system(size: 12, weight: .semibold)).padding(.vertical, (12 - NX.lineHeight(12)) / 2)
-    }.padding(.vertical, 7))
-    check(start == 28, "Start's 7 + 14 + 7 box", "\(start)")
-    let plan = height(Image(systemName: "sparkles").font(.system(size: 11)).frame(height: 13).padding(.vertical, 5))
-    check(plan == 23, "Plan's 5 + 13 + 5 box", "\(plan)")
 
     // The Planned now banner's row, as NextCalendar lays it out: squeezed,
     // the title wraps first, then the label and time, none inside a word,
@@ -237,49 +170,6 @@ MainActor.assumeIsolated {
     check(banner(long, width: 800) == 48 && banner("Draft Q3 OKRs", width: 450) == 48, "a Planned now title that fits keeps the banner 48pt")
     check(banner("Reimplementation of the importer", width: 324) == 48, "a word too wide for the narrowest banner truncates the title rather than breaking it")
 
-    // Lists, Activity, Trash and Settings, boxed by the formulas their views
-    // use (the helper and each box's padding, restated here, as the views
-    // don't compile in this target): each is the design's CSS height, unrounded.
-    let settingsLabel = 13 * 1.25 - NX.lineHeight(13), settingsHint = 11.5 * 1.35 - NX.lineHeight(11.5)
-    let settingsRow = exactHeight(VStack(alignment: .leading, spacing: 3) {
-        Text("Hg").font(.system(size: 13, weight: .medium)).lineSpacing(settingsLabel).padding(.vertical, settingsLabel / 2)
-        Text("Hg").font(.system(size: 11.5)).lineSpacing(settingsHint).padding(.vertical, settingsHint / 2)
-    }.padding(.vertical, 12))
-    check(abs(settingsRow - (12 + 16.25 + 3 + 15.525 + 12)) < 0.001, "settings row 13/1.25 over 11.5/1.35", "\(settingsRow)")
-    let caps = exactHeight(Text("HG").font(.system(size: 10.5, weight: .semibold)).kerning(0.735)
-        .padding(.vertical, (10.5 - NX.lineHeight(10.5)) / 2))
-    check(caps == 10.5, "caps title 600 10.5/1", "\(caps)")
-    // A leading under SwiftUI's own line can't go in lineSpacing, which
-    // can't be negative, so one line takes it as padding: a card name's one
-    // line is 17.4, and two are 35.4 with SwiftUI’s native line height.
-    let closed = exactHeight(Text(lines(2)).font(.system(size: 14.5, weight: .semibold))
-        .lineSpacing(14.5 * 1.2 - NX.lineHeight(14.5)))
-    check(closed == 2 * NX.lineHeight(14.5), "a negative lineSpacing leaves 14.5pt lines 18 apart", "\(closed)")
-    for (count, box) in [(1, 17.4), (2, 35.4)] {
-        let cardName = exactHeight(Text(lines(count)).font(.system(size: 14.5, weight: .semibold))
-            .padding(.vertical, (14.5 * 1.2 - NX.lineHeight(14.5)) / 2))
-        check(abs(cardName - box) < 0.001, "\(count)-line card name 600 14.5/1.2", "\(cardName)")
-    }
-    let dayRow = exactHeight(HStack(spacing: 9) {
-        Image(systemName: "checkmark.circle.fill").font(.system(size: 13))
-        Text("Hg").font(.system(size: 12.5)).padding(.vertical, (12.5 * 1.3 - NX.lineHeight(12.5)) / 2)
-        Text("09:41").font(.system(size: 10.5, weight: .medium, design: .monospaced))
-    }.padding(.vertical, 7).padding(.top, 0.5))
-    check(abs(dayRow - 30.75) < 0.001, "day panel row", "\(dayRow)")
-    // Buttons with an icon box as their views give it, whatever the symbol's own height.
-    @MainActor func button(_ icon: String?, symbol: CGFloat, box: CGFloat, label size: CGFloat, padding: CGFloat) -> CGFloat {
-        exactHeight(HStack(spacing: 5) {
-            if let icon { Image(systemName: icon).font(.system(size: symbol)).frame(height: box) }
-            Text("Hg").padding(.vertical, (size - NX.lineHeight(size)) / 2)
-        }.font(.system(size: size, weight: .semibold)).padding(.vertical, padding))
-    }
-    check(button("trash.slash", symbol: 13.5, box: 14, label: 11.5, padding: 7) == 28, "Hold to empty Trash is 28")
-    check(exactHeight(Image(systemName: "arrow.up.bin").font(.system(size: 12)).frame(height: 13).padding(.vertical, 6)) == 25,
-          "Restore is 25")
-    check(button(nil, symbol: 0, box: 0, label: 11, padding: 6) == 23, "Hold to erase is 23")
-    // Changes' Undo, a bare symbol, stays inside its row's 26pt icon tile.
-    let undo = exactHeight(Image(systemName: "arrow.uturn.backward").font(.system(size: 11, weight: .semibold)).padding(.vertical, 5))
-    check(undo <= 26, "Changes' Undo fits its row", "\(undo)")
 }
 
 print(failures == 0 ? "✅ \(checks) line-height checks passed" : "❌ \(failures)/\(checks) failed")

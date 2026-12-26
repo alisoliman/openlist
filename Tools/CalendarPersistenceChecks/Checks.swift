@@ -14,7 +14,6 @@ import SwiftData
         let phase = CommandLine.arguments[3]
         let container = try ModelContainer(for: AppPersistence.schema, configurations: [AppPersistence.configuration(at: url, iCloudEnabled: false)])
         let store = Store(context: container.mainContext)
-        store.context.autosaveEnabled = false
         let legacyID = UUID(uuidString: "C0000000-0000-0000-0000-000000000001")!
         if phase == "migrate" {
             let legacy = store.block(id: legacyID)!
@@ -121,7 +120,6 @@ import SwiftData
                     ModelConfiguration(schema: AppPersistence.schema, url: url, allowsSave: false, cloudKitDatabase: .none)
                 ])
                 let failing = Store(context: readonly.mainContext)
-                failing.context.autosaveEnabled = false
                 let candidate = failing.block(id: startCandidate.id)!
                 let previous = failing.workSessions(taskID: priorTask.id).first!
                 let imported = failing.workSessions(taskID: startCandidate.id).first!

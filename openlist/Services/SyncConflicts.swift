@@ -67,7 +67,6 @@ nonisolated struct TaskVersion: Codable, Equatable, Sendable {
         self.at = at
     }
 
-    /// When it's planned.
     var when: TaskWhen {
         TaskWhen(date: dueDate, includesTime: includesTime, isEvening: eveningChosen && dueDate != nil,
                  isSomeday: somedayChosen && dueDate == nil)
@@ -100,7 +99,6 @@ nonisolated struct TaskVersion: Codable, Equatable, Sendable {
 
 /// An edit made here that another device's edit wrote over.
 nonisolated struct SyncConflict: Codable, Equatable, Identifiable, Sendable {
-    /// Which of the two versions.
     enum Side: String, Codable, Sendable {
         /// What this device had, which the import wrote over.
         case local

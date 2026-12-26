@@ -1,7 +1,5 @@
-import AppKit
 import SwiftData
 import SwiftUI
-import UserNotifications
 
 /// Reminder time editor, offering offsets relative to the due date. Each
 /// change goes through the workbench: one Undo step, with its tray.

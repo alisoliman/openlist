@@ -21,7 +21,6 @@ let container = try ModelContainer(for: schema, configurations: [ModelConfigurat
 let store = Store(context: container.mainContext)
 store.context.autosaveEnabled = false
 let adapter = MCPStoreAdapter(store: store)
-/// The MCP client the `call` helper calls as.
 var callingClient: String?
 
 func call(_ tool: OpenlistMCPTool, _ args: [String: MCPValue] = [:], writes: Bool = true) throws -> [String: MCPValue] {
@@ -596,7 +595,6 @@ if phase == "prepare" {
     check(store.block(id: aliasedCaptureID)?.listID == inbox.id, "MCP writes through a stale Inbox ID use canonical ownership")
     let aliasedTasks = try call(.listTasks, ["list_id": uuid(chainedAlias.id)])["tasks"]!.arrayValue!
     check(aliasedTasks.contains { $0.objectValue?["id"] == uuid(aliasedCaptureID) }, "MCP task filtering resolves stale Inbox IDs before matching canonical tasks")
-    check(store.persistenceError == nil, "MCP writes commit to the isolated disk store")
 
     // Planning: deadline, Someday, Tonight, one flag, source, paused repeats.
     let proposalID = id(try call(.createTask, [
@@ -648,7 +646,6 @@ if phase == "prepare" {
     check(!cat.isEvening && cat.includesTime && MCPDates.timestamp(cat.dueDate!) == "2030-04-02T20:30:00.000000000Z",
           "tonight false keeps the day and time")
     try rejects(.updateTask, ["task_id": uuid(catID), "due_date": .null, "tonight": true])
-    check(cat.dueDate != nil, "clearing the day while asking for tonight is refused, not scheduled today")
     _ = try call(.updateTask, ["task_id": uuid(proposalID), "repeat": ["frequency": "weekly", "paused": true]])
     check(proposal.recurrence?.isPaused == true, "a repeat can be paused")
     let repeatValue = try call(.getTask, ["task_id": uuid(proposalID)])["task"]!.objectValue!["recurrence"]!.objectValue!

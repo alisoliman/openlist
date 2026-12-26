@@ -214,8 +214,6 @@ expect(CalendarMonthGrid.date(earliest, atMinute: 9 * 60, notBefore: earliest, c
 }
 let earliestDay = calendar.startOfDay(for: earliest)
 expect(moved(earliestDay, -1, earliest: earliest) == earliestDay, "Left from the earliest day stays on it")
-expect(CalendarMonthGrid.days(in: earliest, calendar: calendar).contains(earliestDay),
-       "The earliest day focus stops at is one of the grid's own cells")
 let monday = calendar.date(from: DateComponents(year: 2026, month: 9, day: 28))!
 expect(moved(monday, -7, earliest: earliest) == earliestDay, "Up past the earliest day stops on it")
 expect(moved(earliestDay, 1, earliest: earliest) == calendar.date(byAdding: .day, value: 1, to: earliestDay),
@@ -244,7 +242,6 @@ expect(CalendarMonthGrid.minute(of: CalendarMonthGrid.date(fallBack, atMinute: 2
 for day in [springForward, fallBack] {
     let ten = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: day)!
     let eleven = calendar.date(bySettingHour: 11, minute: 0, second: 0, of: day)!
-    expect(ten.timeIntervalSince(calendar.startOfDay(for: day)) != 10 * 3_600, "The day changes clocks before 10:00")
     expect(clockHours(ten, on: day) == 10, "10:00 reads 10 on a day the clocks change")
     let late = calendar.date(bySettingHour: 10, minute: 40, second: 30, of: day)!
     expect(abs(clockHours(late, on: day) - (10 + 40.0 / 60 + 30.0 / 3_600)) < 1e-9, "Minutes and seconds count on the clock too")

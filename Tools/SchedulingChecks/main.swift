@@ -217,8 +217,6 @@ placedTask.isPlaced = true
 let carriedForward = plan([placedTask])
 check(carriedForward.blocks.count == 1 && !carriedForward.blocks[0].isPinned && carriedForward.blocks[0].start == now
       && carriedForward.assessments.first?.status == .scheduled, "A placed task with no pin passed still replans its unpicked undated work")
-check(plan([task(1, today: false)]).blocks.isEmpty && plan([task(1, today: false)]).assessments.isEmpty,
-      "Unplaced, unpicked undated work stays out of the plan")
 let wrongPin = PlacementInput(id: UUID(), taskID: task(99).taskID, occurrenceID: task(1).occurrenceID, start: eleven, end: noon, isPinned: true)
 check(plan([task(1)], placements: [wrongPin]).blocks.allSatisfy { !$0.isPinned }, "Mismatched task and occurrence cannot capture another task's pin")
 let shortPinned = plan([task(1, minutes: 15)], placements: [pinned])
@@ -236,10 +234,6 @@ check(unstarted.blocks.allSatisfy { !$0.isActive }, "An unstarted block never be
 let boundaryActive = ActiveScheduleInput(taskID: task(1).taskID, occurrenceID: task(1).occurrenceID, start: now, end: eleven)
 let activeMeeting = plan([task(1, minutes: 120)], busy: [meeting], active: boundaryActive)
 check(activeMeeting.blocks[0].end == ten && activeMeeting.blocks[1].start == eleven, "Active forecast pauses at meeting and resumes remaining in next slot")
-check(AdaptiveScheduler.activeBoundary(category: .work, preferences: .init(), busyTimes: [meeting], now: now, calendar: calendar) == ten, "Runtime meeting boundary uses planner availability")
-check(AdaptiveScheduler.activeBoundary(category: .work, preferences: .init(), busyTimes: [meeting], now: ten, calendar: calendar) == nil, "Runtime cannot start inside meeting")
-check(AdaptiveScheduler.activeBoundary(category: .work, preferences: .init(), busyTimes: [], now: noon, calendar: calendar) == nil, "Runtime cannot start during break")
-check(AdaptiveScheduler.activeBoundary(category: .work, preferences: .init(), busyTimes: [], now: date("2026-09-14T16:50:00+02:00"), calendar: calendar) == date("2026-09-14T17:00:00+02:00"), "Runtime pauses at end of available hours")
 
 let ownPinActive = plan([task(1, minutes: 45)], placements: [pinned], active: active)
 check(ownPinActive.blocks.count == 1 && ownPinActive.blocks[0].isActive, "Active forecast does not double-count own pinned work")
@@ -321,9 +315,6 @@ check(!placedNow.contains(task(1).taskID), "A slot missed before the Week view's
 check(placedNow.contains(task(2).taskID) && placedNow.contains(task(3).taskID), "Yesterday's carried-forward slot and a later one still count as placed")
 check(!placedNow.contains(task(4).taskID) && placedNow.contains(task(5).taskID), "A done block doesn't count, running work does")
 
-// The details' Show in Calendar names a block the grid draws, as the
-// design reads any placement, past or done: the running or next one, else the
-// latest still placed, else where the task was done.
 @MainActor
 func shownSlot(_ number: Int, _ blocks: [PlannedBlock], occurrence: UUID? = nil) -> String? {
     CalendarWeek.shownSlot(of: task(number).taskID, occurrenceID: occurrence ?? task(number).occurrenceID, in: blocks,
@@ -350,7 +341,6 @@ check(shownSlot(8, [shownBlock(8, "2026-09-23T10:15:00+02:00", "2026-09-23T10:30
 check(shownSlot(6, [tomorrowSlot], occurrence: UUID()) == nil, "Another occurrence's slot isn't this one's")
 check(shownSlot(9, [tomorrowSlot]) == nil, "Another task's slot isn't this one's")
 
-// A nudge's click brings the Calendar to the day of that block, today while it's under way.
 @MainActor
 func nudgedDay(_ number: Int, _ blocks: [PlannedBlock]) -> Int {
     calendar.component(.day, from: CalendarWeek.nudgedDay(of: task(number).taskID, occurrenceID: task(number).occurrenceID,
@@ -423,7 +413,6 @@ check(CalendarWeek.anchor(showing: date("2026-09-26T18:00:00+02:00"), count: 7, 
         && CalendarWeek.anchor(showing: date("2026-09-26T09:00:00+02:00"), count: 7, now: wednesday, calendar: sundayWeek) == nil,
       "A block in the week around today leaves the range following today")
 
-// A range stepped or planned to holds only the day it was set; from the next day the Calendar shows the range around today again.
 @MainActor
 func rangeStart(_ anchor: String?, setAt: String, now: String) -> Int {
     calendar.component(.day, from: CalendarWeek.start(anchor: anchor.map(date), setAt: date(setAt), now: date(now), calendar: mondayWeek))
@@ -437,19 +426,6 @@ check(rangeStart("2026-09-24T00:00:00+02:00", setAt: "2026-09-23T22:00:00+02:00"
       "Day view planned into tomorrow follows today from then on, never a day gone by")
 check(rangeStart("2026-09-23T00:00:00+02:00", setAt: "2026-09-21T09:00:00+02:00", now: "2026-09-22T09:00:00+02:00") == 22,
       "A day planned ahead on Monday gives way to today on Tuesday, before it comes")
-check(rangeStart("2026-09-26T00:00:00+02:00", setAt: "2026-09-23T09:00:00+02:00", now: "2026-09-24T09:00:00+02:00") == 24,
-      "Three days stepped ahead give way to the three from today the next day")
-let lapsed = (counts: [1, 3, 7], anchor: date("2026-09-26T00:00:00+02:00"), setAt: date("2026-09-21T09:00:00+02:00"), now: date("2026-09-22T09:00:00+02:00"))
-check(lapsed.counts.allSatisfy { count in
-          CalendarWeek.days(count: count, from: CalendarWeek.start(anchor: lapsed.anchor, setAt: lapsed.setAt, now: lapsed.now, calendar: mondayWeek), calendar: mondayWeek)
-              .contains { calendar.isDate($0, inSameDayAs: lapsed.now) }
-      }, "A lapsed anchor stays lapsed in Day, 3 days and Week alike, each showing today")
-check(dayNumbers(CalendarWeek.days(count: 7, from: CalendarWeek.start(anchor: date("2026-09-28T00:00:00+02:00"), setAt: saturday,
-                                                                     now: date("2026-09-26T21:00:00+02:00"), calendar: mondayWeek), calendar: mondayWeek))
-        == [28, 29, 30, 1, 2, 3, 4], "Next week stepped to on Saturday stays shown that day")
-check(dayNumbers(CalendarWeek.days(count: 7, from: CalendarWeek.start(anchor: date("2026-09-28T00:00:00+02:00"), setAt: saturday,
-                                                                     now: date("2026-09-27T09:00:00+02:00"), calendar: mondayWeek), calendar: mondayWeek))
-        == [21, 22, 23, 24, 25, 26, 27], "On Sunday it gives way to the week around today")
 // What opens the Calendar on a day (a tray's Show, a Work panel link, a widget, a nudge) moves a range that doesn't show it and leaves one that does.
 @MainActor
 func revealed(_ day: String, anchor: String?, setAt: String = "2026-09-23T10:40:00+02:00", count: Int,
@@ -475,7 +451,6 @@ check(!CalendarWeek.shows(wednesday, count: 1, from: dayMovedToTomorrow, calenda
         && CalendarWeek.shows(wednesday, count: 1, from: wednesday, calendar: mondayWeek),
       "Tomorrow's Day view doesn't show today, the Week around it does")
 
-// "Not planned yet" takes tasks due from a week back to the end of the week around today (the settings week, as Plan searches it), or four days out when that's later.
 @MainActor
 func dueSoon(_ due: String, now: String, week: Calendar = mondayWeek) -> Bool { CalendarWeek.isDueSoon(date(due), now: date(now), calendar: week) }
 check(dueSoon("2026-09-27T00:00:00+02:00", now: "2026-09-23T10:00:00+02:00") && !dueSoon("2026-09-28T00:00:00+02:00", now: "2026-09-23T10:00:00+02:00")

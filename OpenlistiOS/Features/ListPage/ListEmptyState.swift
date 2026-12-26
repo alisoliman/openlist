@@ -16,7 +16,6 @@ struct ListEmptyState: View {
     @ScaledMetric(relativeTo: .callout) private var ring: CGFloat = 24
     @State private var shown = false
 
-    /// What the page says under the row.
     static let message = "Nothing here yet.\nTap the row, or hold + and say it."
 
     var body: some View {

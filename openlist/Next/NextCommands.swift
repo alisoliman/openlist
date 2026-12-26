@@ -2,9 +2,6 @@
 //  NextCommands.swift
 //  openlist
 //
-//  Task-menu commands with no design action of their own. They act on the
-//  workbench targets and land in the tray and Undo like every other change.
-//
 
 import Foundation
 

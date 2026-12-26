@@ -15,7 +15,6 @@
 import SwiftData
 import SwiftUI
 
-/// One row of the panel.
 enum NXCommandItem: Identifiable, Equatable {
     case task(SearchHit)
     case showAll(String, Int)
@@ -123,7 +122,6 @@ enum NXCommandAction: String, CaseIterable {
     /// The ones listed under what a search finds, as MacCommand draws them.
     static let withResults: [NXCommandAction] = [.changeDate, .planToday, .moveToList]
 
-    /// Its name in the menu bar.
     func menuTitle(_ state: NXCommandState) -> String {
         switch self {
         case .done: state.reopens ? "Reopen" : "Mark as Done"
@@ -254,7 +252,6 @@ enum NXAppCommand: String, CaseIterable {
     case groupTodayByList, showOnlyFlagged, showDoneToday, schedule, showCompleted
     case newList, recordMeeting, changes, shortcuts, newTask, undo
 
-    /// Its name in the menu bar.
     func menuTitle(_ state: NXCommandState) -> String {
         switch self {
         case .groupTodayByList: "Group Today by List"
@@ -1072,7 +1069,6 @@ private struct NXCommandRow: View {
         }
     }
 
-    /// The key it runs on: a task action's, a place's, a command's.
     private var key: String? {
         switch item {
         case let .action(action): action.key(state)

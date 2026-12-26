@@ -85,7 +85,6 @@ final class ExternalCalendarSource {
     /// Allow calendar: asks for access and connects this device's calendars,
     /// or just connects them where access was given before. Returns whether
     /// the calendar can show now; turned down, the caller opens Settings.
-    @discardableResult
     func allow() async -> Bool {
         guard access != .allowed else { return true }
         guard access != .denied else { return false }

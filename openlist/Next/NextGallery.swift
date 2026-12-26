@@ -103,7 +103,6 @@ struct NextListsGallery: View {
         let labelled = shelves.filter { $0.id != "archived" }.count > 1
         NXPageScroll {
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 NXBarePageHeader(title: "Lists") {
                     Button { workbench.createList() } label: { NXRoundGlyph(symbol: "plus") }
                         .buttonStyle(NXPressable(.dim))
@@ -188,7 +187,6 @@ private struct NXListTileCard: View {
     }
 }
 
-/// Done under the lists.
 private struct NXChipLink: View {
     @Environment(AppEnvironment.self) private var env
     let title: String
@@ -243,7 +241,6 @@ struct NextResultsScreen: View {
         let count = groups.reduce(0) { $0 + $1.rows.count }
         return NXPageScroll(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 // How many, once there are any; the empty page says why it's empty.
                 NXBarePageHeader(title: title,
                                  subtitle: count == 0 ? nil : kind == .done ? "\(count) done" : "\(count) \(count == 1 ? "task" : "tasks")")
@@ -255,7 +252,6 @@ struct NextResultsScreen: View {
         .modifier(NXPageEntrance())
     }
 
-    /// Done by completion date, keeping Earlier folded.
     static func groups(_ kind: Kind, tasks: [Block], closing: (Block) -> Bool, now: Date,
                        calendar: Calendar = NXFormat.calendar, library: NextLibrary, slots: [PlannedBlock] = []) -> [NXGroup] {
         switch kind {
@@ -301,7 +297,6 @@ struct NextTrashScreen: View {
         let matches = TrashEntry.matching(query, in: rows)
         NXPageScroll {
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 // How much is here, then the fact that matters about it:
                 // nothing is erased on a timer. The iPhone's words.
                 NXBarePageHeader(title: "Trash",

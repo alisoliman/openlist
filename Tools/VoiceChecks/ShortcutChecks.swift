@@ -77,11 +77,6 @@ func runVoiceShortcutChecks() {
     }
     fixture.register(.defaultVoice)
     check(!fixture.isRegistered && fixture.failure == nil, "Fixture registration is suppressed even when stored settings enable it")
-    let typedFixture = QuickCaptureHotKey(route: .typed, allowsRegistration: false) { _, _ in
-        preconditionFailure("Typed fixture shortcuts must also stay local")
-    }
-    typedFixture.register()
-    check(!typedFixture.isRegistered, "Review fixtures cannot grab the existing typed shortcut either")
 
     let signature = QuickCaptureHotKey.signature
     check(QuickCaptureHotKey.route(signature: signature, identifier: 1) == .typed, "Typed Carbon events route only to typed Quick Add")

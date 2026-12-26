@@ -81,7 +81,6 @@ struct ScheduleTask: Identifiable, Sendable {
     var id: UUID { occurrenceID }
     var taskID: UUID
     var occurrenceID: UUID
-    var title: String
     var category: AvailabilityCategory
     var remainingMinutes: Double
     /// Exclusive cutoff. Date-only due dates should be normalized to next midnight by the caller.
@@ -100,7 +99,6 @@ struct ScheduleTask: Identifiable, Sendable {
          earliestStart: Date? = nil, priority: Int = 0, keepTogether: Bool = false) {
         self.taskID = taskID
         self.occurrenceID = occurrenceID
-        self.title = title
         self.category = category
         self.remainingMinutes = remainingMinutes
         self.dueDate = dueDate

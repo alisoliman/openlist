@@ -4,7 +4,6 @@ import Observation
 import OpenlistMCP
 
 @Observable
-@MainActor
 final class MCPIntegration {
     enum Status: Equatable {
         case off, starting, running, failed(String)
@@ -78,7 +77,6 @@ final class MCPIntegration {
 
     /// False, changing nothing, for a port outside 1024 to 65535, which the
     /// Port row says in its hint.
-    @discardableResult
     func setPort(_ text: String) -> Bool {
         guard let port = Int(text), (1024...65535).contains(port) else { return false }
         settings.mcpPort = port

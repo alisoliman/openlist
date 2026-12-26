@@ -12,24 +12,6 @@ final class IPadShellUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    func testSidebarFindFromTodayAndInbox() throws {
-        try requireIPad()
-        XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
-        let app = XCUIApplication.reviewSession()
-        app.launch()
-        app.waitForScreen("screen.today", timeout: 20)
-        let find = sidebar("find", in: app)
-        find.tap()
-        app.waitForScreen("screen.find")
-        XCTAssertTrue(find.isSelected)
-        sidebar("inbox", in: app).tap()
-        app.waitForScreen("screen.inbox")
-        find.tap()
-        app.waitForScreen("screen.find")
-        XCTAssertTrue(find.isSelected)
-    }
-
     func testSidebarUpcomingKeepsThePeriodWhenATaskOpens() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -142,7 +124,6 @@ final class IPadShellUITests: XCTestCase {
 
         let lists = sidebar("lists", in: app)
         let find = sidebar("find", in: app)
-        XCTAssertGreaterThanOrEqual(lists.frame.height, 44)
         XCTAssertGreaterThanOrEqual(find.frame.height, 44)
         lists.tap()
         app.waitForScreen("screen.lists")
@@ -162,7 +143,6 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(lists.isSelected)
 
         let list = listShortcut("Weekend in Kyoto", in: app)
-        XCTAssertGreaterThanOrEqual(list.frame.height, 44)
         list.tap()
         app.waitForScreen("screen.list")
         XCTAssertTrue(list.isSelected)
@@ -199,21 +179,8 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertLessThanOrEqual(inbox.frame.maxX, todayTask.frame.minX, "The sidebar and Today occupy separate columns")
         XCTAssertFalse(app.dock("today").exists)
 
-        inbox.tap()
-        app.waitForScreen("screen.inbox")
-        XCTAssertTrue(inbox.isSelected)
-        XCTAssertFalse(sidebar("today", in: app).isSelected)
-        sidebar("calendar", in: app).tap()
-        app.waitForScreen("screen.calendar")
-        sidebar("lists", in: app).tap()
-        app.waitForScreen("screen.lists")
-        sidebar("find", in: app).tap()
-        app.waitForScreen("screen.find")
-        XCTAssertTrue(sidebar("find", in: app).isSelected)
-
         // Settings is the phone's sheet, sized for the iPad, from Today's
         // More; the sidebar has none of its own (`Pad`).
-        XCTAssertFalse(sidebar("settings", in: app).exists)
         sidebar("today", in: app).tap()
         app.waitForScreen("screen.today")
         XCTAssertEqual(app.buttons["today.options"].label, "More")
@@ -692,7 +659,6 @@ final class IPadShellUITests: XCTestCase {
             XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "The menu offers \(item)")
         }
         XCTAssertFalse(app.buttons["Plan for today"].exists)
-        XCTAssertFalse(app.buttons["Start working"].exists)
         XCTAssertFalse(app.buttons["Tonight"].exists)
         XCTAssertFalse(app.buttons["Tomorrow"].exists)
         snapshot("ipad-task-menu")

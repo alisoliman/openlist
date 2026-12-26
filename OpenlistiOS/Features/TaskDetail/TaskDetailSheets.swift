@@ -71,7 +71,6 @@ struct TaskHistoryScreen: View {
                         .padding(.top, 8)
                     }
                 }
-                // Everything else that happened, day by day.
                 OLLinkRow("All activity", topSpacing: 12) { navigator.open(.activity) }
                     .accessibilityIdentifier("history.activity")
             } else {
@@ -205,7 +204,6 @@ struct PlanAtSheet: View {
                 // the page: the ring's honey, which holds its contrast in dark.
                 .tint(OL.accentRing)
                 .padding(.top, 6)
-                .accessibilityIdentifier("planAt.start")
             Text("For \(CompactText.estimate(env.actions.planMinutes(for: task))), its estimate.")
                 .font(OLFont.meta)
                 .foregroundStyle(OL.muted)

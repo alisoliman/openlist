@@ -260,14 +260,6 @@ struct OLScreen<TopBar: View, Content: View>: View {
     }
 }
 
-extension OLScreen where TopBar == EmptyView {
-    init(identifier: String? = nil, mode: OLSurfaceMode = .utility, scrolls: Bool = true, escape: (() -> Void)? = nil,
-         @ViewBuilder content: () -> Content) {
-        self.init(identifier: identifier, mode: mode, scrolls: scrolls, escape: escape, topBar: { EmptyView() },
-                  content: content)
-    }
-}
-
 // MARK: - Compact bar
 
 /// The page's title, where its middle is in the screen's scroll: put there by
@@ -510,10 +502,6 @@ struct OLZoomDepth: Equatable {
 extension EnvironmentValues {
     /// Set on each of a pinch zoom's two screens (`OLZoomDepth`).
     @Entry var olZoomDepth: OLZoomDepth?
-    /// How far the dock sits below the bottom safe area's edge: 28 pt above
-    /// the screen's, into the home indicator's room. Bars that take the
-    /// dock's place (Select's, Task detail's) drop the same way.
-    @Entry var olDockDrop: CGFloat = 0
     /// The dock's room over a tab's pages, above the bottom safe area. Set
     /// here rather than as the root's inset, which a tab's navigation stack
     /// doesn't pass on to its scroll views.

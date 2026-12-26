@@ -77,7 +77,6 @@ enum PadDrop {
 
     /// Drops `ids` on `target`: moves or dates the tasks it changes, as one
     /// step with Undo. Whether anything changed.
-    @discardableResult
     static func drop(_ ids: [UUID], on target: PadDropTarget, env: PhoneEnvironment) -> Bool {
         let calendar = env.settings.calendar
         let today = calendar.startOfDay(for: env.now)

@@ -240,18 +240,6 @@ enum AdaptiveScheduler {
             .map { DateInterval(start: $0.start, end: $0.end) }
     }
 
-    /// Returns the current availability's end, clipped at the next external meeting. Runtime uses
-    /// this same boundary to pause explicit active work rather than infer activity from a block.
-    static func activeBoundary(category: AvailabilityCategory, preferences: CalendarPreferences,
-                               busyTimes: [FixedBusyTime], now: Date, calendar: Calendar = .current) -> Date? {
-        let day = calendar.startOfDay(for: now)
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: day)!
-        guard let window = availableSpans(profile: preferences.profile(for: category), from: day, to: tomorrow, calendar: calendar)
-            .first(where: { $0.start <= now && $0.end > now }) else { return nil }
-        if busyTimes.contains(where: { $0.start <= now && $0.end > now }) { return nil }
-        return busyTimes.filter { $0.start > now && $0.start < window.end && $0.end > $0.start }.map(\.start).min() ?? window.end
-    }
-
     private static func requiredMinutes(_ task: ScheduleTask) -> Double {
         task.remainingMinutes.isFinite ? max(0, task.remainingMinutes) : 0
     }

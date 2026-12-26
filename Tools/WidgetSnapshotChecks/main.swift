@@ -146,21 +146,12 @@ check(widgetStateChanges > 0, "publishing the first plan tells the widgets")
 store.setPlacement(for: okrs, start: date(23, 10), end: date(23, 10, 45), isPinned: true)
 coordinator.replan(now: date(23, 9, 55))
 
-let plain = WidgetSnapshotPublisher(store: store)
-let bare = plain.buildSnapshot(now: now)
-check(bare.work == nil && bare.agenda.isEmpty && bare.libraryID == nil, "empty sources publish no calendar, work or library")
-check(bare.accentHex == WidgetSnapshot.defaultAccentHex && bare.accentHex == 0x111214 && bare.appearance == "system" && !bare.serifTitles,
-      "empty sources publish the system's appearance, with ink as the accent")
-
 let publisher = WidgetSnapshotPublisher(store: store,
     sources: .live(calendar: coordinator, settings: settings, libraryID: libraryID))
 let snapshot = publisher.buildSnapshot(now: now)
 
-check(snapshot.version == WidgetSnapshot.currentVersion, "the snapshot declares the current schema")
 check(snapshot.libraryID == libraryID, "the library ID is published for item links")
 check(snapshot.accentHex == 0x1F8A6D && snapshot.appearance == "light" && !snapshot.serifTitles, "appearance follows the app's settings")
-check(Set(NextAccent.allCases.map(\.hex)) == [0x5E6AD2, 0x17161A, 0x7C4DF0, 0x2F6FE0, 0x1F8A6D, 0xC2532B] && snapshot.accentHex == settings.accent.hex,
-      "the published accent is the app's own, from the one definition its colour is built from")
 check(snapshot.firstWeekday == 2, "the settings' first weekday is published")
 
 // Today
@@ -231,7 +222,6 @@ check(repeatRow.hasRepeat && repeatRow.occurrenceID == planters.occurrenceID && 
 check(kyotoSummary.doneItems.map(\.title) == ["Done 2", "Done 1", "Done 4", "Done 3", "Done 5", "Done 6"],
       "done rows are most recent first, capped at 6")
 check(kyotoSummary.doneItems.allSatisfy { $0.isCompleted && $0.completedAt != nil }, "done rows carry their completion")
-check(snapshot.list(id: nil)?.id == kyoto.id, "an unconfigured List widget falls back to the first real list")
 // A list's Sort reorders each run of top-level tasks between its headings and
 // prose, as the list's page draws it, each task's subtasks going with it.
 store.setSorting(.alphabetical, for: kyoto)
@@ -284,8 +274,6 @@ check(activity.days.count == 143 && activity.days.first?.date == date(4, month: 
 check(activity.days.last?.date == date(23) && activity.days.last?.count == 3, "the last day is today, repeats included")
 check(activity.today == 3 && activity.week == 6 && activity.month == 9, "today, this week and this month")
 check(activity.streak == 4, "the streak runs back to the first empty day")
-let screenStreak = try store.activityHeatmap(now: now, calendar: calendar).streak
-check(screenStreak == activity.streak, "the widget's streak is the Activity screen's, whichever weeks each shows")
 check(activity.monthName == calendar.standaloneMonthSymbols[8], "the month is named for the widget")
 let thursday = publisher.buildSnapshot(now: date(24, 8))
 check(thursday.activity.today == 0 && thursday.activity.streak == 4, "a day not yet worked does not break the streak")

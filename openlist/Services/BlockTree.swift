@@ -420,13 +420,6 @@ extension Block: FractionallyOrdered {
     }
 }
 
-extension SidebarSection: FractionallyOrdered {
-    var orderKey: Double {
-        get { sortIndex }
-        set { sortIndex = newValue }
-    }
-}
-
 /// Adapts a `TaskList`'s sidebar position to the ordering protocol.
 final class SidebarOrdered: FractionallyOrdered {
     let list: TaskList

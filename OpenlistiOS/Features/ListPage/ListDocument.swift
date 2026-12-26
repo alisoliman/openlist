@@ -3,7 +3,6 @@ import SwiftData
 
 /// The phone's document projection shares the Mac's heading boundaries,
 /// task folds and completed-task rules, without mutating any stored blocks.
-@MainActor
 struct ListDocument {
     enum Item: Identifiable {
         enum ID: Hashable {

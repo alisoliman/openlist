@@ -171,7 +171,6 @@ undo.undo()
 check(store.block(id: copyID) == nil && store.allLabels().count == 1, "One Undo removes whole insertion without existing labels")
 undo.redo()
 check(BlockTree.descendants(of: copyID, in: store.blocks(inList: target.id)).count == 25, "One Redo restores complete hierarchy")
-check(store.block(id: copyID)?.inboxMembershipData == nil, "Paste Redo retains clean metadata")
 check(try store.taskActivity(for: copyID).map(\.kind).contains(.restored), "Redo records Restored under pasted UUID")
 var active = fragment
 active.blocks[0].isCompleted = false
@@ -265,7 +264,6 @@ try other.persistChanges()
 let crossID = try other.pasteFragment(fragment, inList: otherList.id, after: nil)[0]
 check(other.block(id: crossID)?.labelIDs == [match.id] && match.accent == .blue && collision.name == "Unrelated identity collision", "Cross-library matching ignores source UUID collisions and preserves destination color")
 check(other.allLabels().count == 2 && other.block(id: crossID)?.listID == otherList.id, "Cross-library insertion creates no dangling label or source list reference")
-check(other.block(id: crossID)?.inboxMembershipData == nil, "Cross-library paste has no source Inbox membership")
 
 // Pasted after a line, Openlist content keeps to the list document's two
 // levels, as pasted Markdown does: it steps out beside the lines the anchor

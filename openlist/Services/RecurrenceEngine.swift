@@ -98,8 +98,6 @@ enum RecurrenceEngine {
             let weekday = calendar.component(.weekday, from: candidate)
             guard rule.weekdays.contains(weekday) else { continue }
 
-            guard interval > 1 else { return candidate }
-
             // Count whole weeks between the two containing weeks. Deriving this
             // from week-of-year numbers assumes 52 weeks per year and drifts a
             // week every time the series crosses a 53-week year.
@@ -144,7 +142,6 @@ enum RecurrenceEngine {
             results.append(next)
             cursor = next
             workingRule.completedOccurrences += 1
-            if workingRule.isFinished { break }
         }
         return results
     }

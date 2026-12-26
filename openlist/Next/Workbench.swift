@@ -235,7 +235,6 @@ final class Workbench {
     }
     /// The Completed groups' shared fold; nil until the user folds one.
     var completedFold: NXCompletedFold?
-    /// The Calendar always shows seven days, as the design's does.
     let calendarDays = 7
     /// A day the Calendar shows its range from instead of today: stepped to,
     /// or where Plan put a task. Nil follows today, as does one set on an
@@ -243,7 +242,6 @@ final class Workbench {
     var calendarAnchor: Date? {
         didSet { calendarAnchorSetAt = .now }
     }
-    /// When `calendarAnchor` was last set.
     @ObservationIgnored private(set) var calendarAnchorSetAt = Date.now
     /// The hours a list's menu asked to edit, which Settings opens in view.
     var settingsHours: AvailabilityCategory?
@@ -301,12 +299,8 @@ final class Workbench {
     /// A section just made, whose name field the sidebar opens.
     var namingSectionID: UUID?
     @ObservationIgnored private let defaults: UserDefaults?
-    /// Where an older build kept the notes shown under their tasks.
-    private static let retiredOpenNotesKey = "nextOpenNotes"
     private static let sidebarHiddenKey = "nextSidebarHidden"
     private static let sidebarFoldsKey = "nextSidebarFolds"
-    /// Where an older build kept the width the details were dragged to.
-    private static let retiredDetailsWidthKey = "nextDetailsWidth"
     private static func isSidebarGroup(_ key: String) -> Bool { key.hasPrefix("sec-") }
 
     /// ⇧↩, Edit Note or Add Note: the task's details card opens beside the
@@ -442,10 +436,6 @@ final class Workbench {
         self.defaults = defaults
         hints = NXKeyHints(defaults: defaults)
         undoManager = sharedUndo
-        // Notes no longer show under their tasks.
-        defaults?.removeObject(forKey: Self.retiredOpenNotesKey)
-        // The details card has the design's width.
-        defaults?.removeObject(forKey: Self.retiredDetailsWidthKey)
         // The sidebar as this Mac left it, hidden or with its groups folded.
         if restoresSidebar {
             isSidebarHidden = defaults?.bool(forKey: Self.sidebarHiddenKey) ?? false
@@ -1122,7 +1112,6 @@ final class Workbench {
         }
     }
 
-    /// Cancels what `after(_:key:_:)` set for `key`.
     func cancelAfter(key: String) {
         flashTasks[key]?.cancel()
         flashTasks[key] = nil
@@ -1146,9 +1135,7 @@ final class Workbench {
         guard let listID else { return }
         pulseListID = listID
         pulseRevision += 1
-        let revision = pulseRevision
         after(1100, key: "pulseList") { workbench in
-            guard workbench.pulseRevision == revision else { return }
             workbench.pulseListID = nil
         }
     }

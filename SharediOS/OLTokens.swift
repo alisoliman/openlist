@@ -37,12 +37,6 @@ nonisolated struct OLColorPair: Equatable, Hashable, Sendable {
         self.increasedLight = increasedLight ?? light
         self.increasedDark = increasedDark ?? dark
     }
-
-    /// The same value in both appearances and contrasts.
-    init(_ both: UInt32) {
-        self.init(light: both, dark: both)
-    }
-
     func hex(for scheme: ColorScheme, contrast: ColorSchemeContrast = .standard) -> UInt32 {
         switch (scheme == .dark, contrast == .increased) {
         case (false, false): light

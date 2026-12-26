@@ -130,7 +130,6 @@ private struct DatePanelKey: Hashable {
 @MainActor
 final class DateSheetFollowUp {
     private var action: (() -> Void)?
-    /// The sheet has gone.
     private(set) var isGone = false
 
     /// What to do once the sheet has gone; false, keeping nothing, once it has.

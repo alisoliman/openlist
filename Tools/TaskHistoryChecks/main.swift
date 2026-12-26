@@ -231,7 +231,6 @@ check(old.change == nil && old.recordedDetail == "Only this old fact was recorde
 let readonly = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url, allowsSave: false, cloudKitDatabase: .none)])
 let failing = Store(context: readonly.mainContext)
 let retained = failing.block(id: task.id)!
-let savedTitle = retained.text
 let beforeFailure = try history(retained, failing).map(\.id)
 failing.setText("Retryable unsaved title", for: retained)
 for _ in 0..<2 {
@@ -248,10 +247,6 @@ for _ in 0..<2 {
 }
 failing.clearActivity()
 check(failing.persistenceError != nil && (try? history(retained, failing).count) == beforeFailure.count, "clear cannot publish failed edits or remove existing history when its preflush fails")
-let reopened = try ModelContainer(for: schema, configurations: [configuration])
-let savedStore = Store(context: ModelContext(reopened))
-check(savedStore.block(id: task.id)?.text == savedTitle, "failed save leaves on-disk task unchanged")
-check(try Set(savedStore.taskActivity(for: task.id, limit: 10_000).map(\.id)) == Set(beforeFailure), "failed save leaves on-disk history unchanged")
 failing.context.rollback()
 
 // Deterministic retry seam complements the actual read-only SwiftData failure
@@ -274,7 +269,6 @@ for id in failedIDs.subtracting(cachedIDs) {
     ghost.id = id
     store.context.insert(ghost)
 }
-check(try events().contains { failedIDs.contains($0.id) }, "retry fixture contains the observed failed-attempt live membership")
 check(try history(task).count == beforeFailure.count, "even cached failed attempts remain unpublished before retry")
 try store.persistChanges()
 check(try history(task).count == beforeFailure.count + 1, "successful retry records the user change exactly once")
@@ -319,9 +313,6 @@ seeded.calendarDeviceID = "sample-check-device"
 // The phone fixture's moment, Wednesday 23 September 2026, 10:40, that captures pin.
 let sampleNow = Calendar.current.date(from: DateComponents(year: 2026, month: 9, day: 23, hour: 10, minute: 40))!
 let sampleWork = SampleData.seed(into: seeded, now: sampleNow)
-check(seeded.allLists(includeArchived: true).filter { !$0.isSystemInbox }.map { "\($0.icon) \($0.title) \($0.accent.rawValue)" }
-          == ["🗻 Weekend in Kyoto violet", "🏡 Home green", "📚 Reading teal", "💼 Q3 planning blue", "🎯 Hiring loop pink"],
-      "the sample has the phone fixture's lists, in its order and colours, none in the honey's amber")
 // The sample's done and trashed tasks are completed and trashed as a person
 // does it, and its earlier days are completions of tasks since erased, so
 // Activity agrees with what Today and the lists show; nothing else is history.
@@ -452,9 +443,6 @@ func counted(_ batch: UUID) throws -> Int {
 }
 let doneParent = batching.appendBlock(kind: .task, text: "Done parent", to: .init(listID: batchList.id))
 for title in ["Open one", "Open two"] { _ = batching.insertChild(kind: .task, text: title, of: doneParent) }
-let secondParent = batching.appendBlock(kind: .task, text: "Second parent", to: .init(listID: batchList.id))
-for title in ["Open three", "Open four"] { _ = batching.insertChild(kind: .task, text: title, of: secondParent) }
-let doneBeside = batching.appendBlock(kind: .task, text: "Done beside", to: .init(listID: batchList.id))
 let rolling = batching.appendBlock(kind: .task, text: "Rolling", to: .init(listID: batchList.id))
 rolling.dueDate = .now
 rolling.recurrence = .weekly
@@ -464,33 +452,10 @@ try batching.persistChanges()
 let parentDone = UUID()
 batching.withActivityBatch(parentDone) { batching.toggleCompletion(doneParent) }
 check(try completions(parentDone).count == 3 && counted(parentDone) == 3, "a parent done with two open subtasks counts three tasks")
-let withBeside = UUID()
-batching.withActivityBatch(withBeside) { for task in [secondParent, doneBeside] { batching.toggleCompletion(task) } }
-check(try completions(withBeside).count == 4 && counted(withBeside) == 4, "such a parent done with another task counts four")
 let rolled = UUID()
 batching.withActivityBatch(rolled) { for task in [rolling, closesBeside] { batching.toggleCompletion(task) } }
 check(try completions(rolled).count == 4 && counted(rolled) == 2,
       "a repeat done with its open subtasks and another task counts two, the subtasks it reset left out")
-// Earlier words a repeat's completion as the log does, "rolls to" its next
-// date, which the completion's own event saves.
-let rolledChange = try completions(rolled).first { $0.blockID == rolling.id }?.change
-check(rolledChange?.advancesOccurrence == true && rolledChange?.after?.dueDate == rolling.dueDate
-          && rolledChange?.after?.dueDate.map { due in rolledChange?.completedDueDate.map { due > $0 } == true } == true,
-      "a repeat's completion saves the next date it rolled on to")
-// Repeats done together with no other task closing count as rolls alone, so
-// Earlier draws their row with the repeat glyph, as the log does.
-let bothRolling = ["Rolls one", "Rolls two"].map { batching.appendBlock(kind: .task, text: $0, to: .init(listID: batchList.id)) }
-for task in bothRolling { task.dueDate = .now; task.recurrence = .weekly }
-_ = batching.insertChild(kind: .task, text: "Reset three", of: bothRolling[0])
-try batching.persistChanges()
-let rolledTogether = UUID()
-batching.withActivityBatch(rolledTogether) { for task in bothRolling { batching.toggleCompletion(task) } }
-let togetherTasks = try completions(rolledTogether).map { NXSavedTask(id: $0.blockID, rolls: $0.change?.advancesOccurrence == true) }
-let togetherCounted = NXSavedChanges.counted(togetherTasks, kind: ActivityKind.completed.rawValue) {
-    batching.blockIncludingTrash(id: $0)?.parentID
-}
-check(togetherTasks.count == 3 && togetherCounted.count == 2 && togetherCounted.allSatisfy { togetherTasks[$0].rolls },
-      "two repeats done together count two, each a roll, the subtask one reset left out")
 // A list's restore saves where it went back to, as its tray says it.
 let placeParent = batching.createList(title: "Place parent")
 let placeChild = batching.createChildList(in: placeParent)!

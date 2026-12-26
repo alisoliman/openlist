@@ -194,7 +194,6 @@ final class NXVoiceDraft {
         let resumes = isOpen && added == nil && !rows.isEmpty
         if !resumes {
             rows = []
-            kept = []
             self.destination = destination
             self.typing = typing
             added = nil
@@ -253,9 +252,6 @@ final class NXVoiceDraft {
     func discard() {
         let wasListening = isListening
         voice.cancel()
-        rows = []
-        kept = []
-        pending = ""
         saveFailure = nil
         close()
         if wasListening { listeningEnded() }

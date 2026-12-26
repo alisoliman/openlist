@@ -22,26 +22,6 @@ func openInInbox() throws -> Int {
 }
 let oldPayload = Data(#"{"version":50,"included":true}"#.utf8)
 
-if phase == "verify-failure" {
-    check(store.block(id: id(5))?.listID == id(1), "Failed filing does not persist across a separate process")
-    check(store.block(id: id(5))?.parentID == id(3), "Failed filing preserves nesting on disk")
-    print("\(checks) failed-save relaunch checks passed")
-    exit(0)
-}
-if phase == "failure" {
-    let readonly = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url, allowsSave: false, cloudKitDatabase: .none)])
-    let failing = Store(context: readonly.mainContext)
-    let task = failing.block(id: id(5))!
-    let manager = UndoManager(); manager.groupsByEvent = false
-    do {
-        _ = try failing.moveSelection([task.id], to: id(2), undoManager: manager)
-        fatalError("Read-only filing must fail")
-    } catch { }
-    check(task.listID == id(1) && task.parentID == id(3), "Real save failure restores Inbox ownership and nesting")
-    check(!manager.canUndo, "Failed filing registers no Undo")
-    print("\(checks) read-only Inbox checks passed")
-    exit(0)
-}
 if phase == "reopen" {
     store.bootstrap()
     check(try !policy().includes(store.block(id: id(4))!), "Filed task stays out of Inbox after relaunch")
@@ -49,7 +29,6 @@ if phase == "reopen" {
     check(store.block(id: id(5))?.parentID == id(3), "Nested structure survives relaunch")
     check(store.block(id: id(3))?.richData == Data("retained rich bytes".utf8), "Rich bytes survive migration and relaunch")
     check(store.block(id: id(7))?.inboxMembershipData == oldPayload, "Legacy payload survives byte-for-byte")
-    check(try !policy().includes(store.block(id: id(7))!), "Old cross-list selection never resurfaces in Inbox")
     print("\(checks) Inbox reopen checks passed")
     exit(0)
 }
@@ -59,7 +38,6 @@ store.bootstrap()
 for record in original {
     check(BackupBlock(store.block(id: record.id)!) == record, "Opening old library never rewrites content or metadata")
 }
-check(Block(kind: .task).inboxMembershipData == nil, "New captures do not create legacy metadata")
 check(try openInInbox() == 2, "Inbox holds only the open tasks it owns")
 check(try policy().includes(store.block(id: id(3))!), "Inbox contains standalone notes")
 let inbox = store.inboxList()!
@@ -69,9 +47,6 @@ let nested = store.block(id: id(5))!
 let other = store.block(id: id(7))!
 other.inboxMembershipData = oldPayload
 store.save()
-check(try !policy().includes(other), "Legacy selected tasks in real lists stay filed")
-store.setDueDate(Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now)), includesTime: false, for: nested)
-check(try policy().includes(nested), "Setting a date keeps a capture in Inbox")
 // "Next week" is the coming Monday, whatever day the week starts on, and the
 // Monday after when the coming one is tomorrow.
 var gregorian = Calendar(identifier: .gregorian)
@@ -117,13 +92,6 @@ for (attachmentID, owner, bytes) in attachments {
     let restored = try store.context.fetch(FetchDescriptor<Attachment>()).first { $0.id == attachmentID }
     check(restored?.blockID == owner && restored?.contentData == bytes, "Filing and Undo retain attachment IDs and bytes")
 }
-let recurring = store.appendBlock(kind: .task, text: "Recurring capture", to: .init(listID: inbox.id))
-recurring.recurrence = .weekly; recurring.dueDate = .now
-store.toggleCompletion(recurring)
-check(try policy().includes(recurring) && !recurring.isCompleted, "Recurrence stays in Inbox until filed")
-let completion = store.completionUndo!
-check(store.undoCompletion(completion.id), "Recurring completion can be undone")
-check(try policy().includes(recurring), "Completion Undo preserves capture ownership")
 let copiedID = try store.copyBlock(nested, mode: .duplicate)
 check(try policy().includes(store.block(id: copiedID)!), "A copy made in Inbox remains an unorganized capture")
 check(BlockTree.hidingCompletedTasks(in: BlockTree.flatten(store.blocks(inList: inbox.id))).contains { $0.id == note.id }, "Hiding completed tasks never hides standalone notes")

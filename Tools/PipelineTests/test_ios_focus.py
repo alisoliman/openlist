@@ -85,7 +85,3 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.split('ios_test=')[-1].strip(), IPAD)
         self.assertEqual(len(result.stdout.splitlines()), 1)
-
-
-if __name__ == '__main__':
-    unittest.main()

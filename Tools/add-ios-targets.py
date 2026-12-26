@@ -533,8 +533,6 @@ def sync_membership(src, membership):
             updated = once(block, isa, isa + exceptions)
         src = src.replace(block, updated, 1)
 
-    if begin + end in src:
-        src = src.replace(begin + end + "\n", "", 1)
     return src
 
 

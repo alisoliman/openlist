@@ -8,7 +8,6 @@ import SwiftData
 nonisolated final class BackupSnapshotReader: @unchecked Sendable {
     private let model: NSManagedObjectModel
     private let schema: Schema
-    private let lock = NSLock()
 
     @MainActor init(schema: Schema) throws {
         guard let model = NSManagedObjectModel.makeManagedObjectModel(for: schema) else {
@@ -19,8 +18,6 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
     }
 
     func createStore(from snapshot: LibraryBackup, at url: URL) throws {
-        lock.lock()
-        defer { lock.unlock() }
         try autoreleasepool {
             let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
             let store = try coordinator.addPersistentStore(type: .sqlite, at: url)
@@ -48,8 +45,6 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
 
     func read(at url: URL, settings: LibraryBackupSettings, createdAt: Date = .now,
               afterFirstFetch: @Sendable () throws -> Void = {}) throws -> LibraryBackup {
-        lock.lock()
-        defer { lock.unlock() }
         return try readSnapshot(at: url, settings: settings, createdAt: createdAt,
                                 isPrivateCopy: false, afterFirstFetch: afterFirstFetch)
     }
@@ -61,8 +56,6 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
     func readClosedStore(at url: URL, settings: LibraryBackupSettings, createdAt: Date = .now,
                          temporaryDirectory: URL = FileManager.default.temporaryDirectory,
                          afterCopy: @Sendable (URL) throws -> Void = { _ in }) throws -> LibraryBackup {
-        lock.lock()
-        defer { lock.unlock() }
         let manager = FileManager.default
         let directory = temporaryDirectory.appendingPathComponent("OpenlistRestoreRead-\(UUID())", isDirectory: true)
         try manager.createDirectory(at: directory, withIntermediateDirectories: false,

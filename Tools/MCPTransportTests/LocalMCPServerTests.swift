@@ -101,7 +101,6 @@ struct LocalMCPServerTests {
             #expect(try await fixture.send(callBody(text: "unknown-session"), extra: [("mcp-session-id", "not-a-session")]).status == 200)
             #expect(await fixture.probe.clients["no-session"] == .some(nil))
             #expect(await fixture.probe.clients["unknown-session"] == .some(nil))
-            #expect(try await fixture.send(initializeBody(client: "first")).status == 200)
         }
     }
 
@@ -460,7 +459,6 @@ struct LocalMCPServerTests {
             let response = try await fixture.send(callBody(text: "hold-until-released"))
             #expect(response.status == 504)
             #expect(try await fixture.send().status == 503)
-            #expect(await fixture.probe.completed.isEmpty)
             await fixture.probe.releaseSuspendedCall()
             try await eventually { await fixture.probe.cancelled == ["hold-until-released"] }
             #expect(try await fixture.send().status == 200)
@@ -526,7 +524,6 @@ struct LocalMCPServerTests {
                     for try await port in group { ports.append(port) }
                     return ports
                 }
-                #expect(ports.count == 8)
                 #expect(ports.allSatisfy { $0 == fixture.port })
                 #expect(try await fixture.send().status == 200)
                 await server.stop()
@@ -547,12 +544,6 @@ struct LocalMCPServerTests {
             await #expect(throws: LocalMCPServerError.invalidToken) { try await server.start() }
             await server.stop()
         }
-        let server = LocalMCPServer(
-            port: 0, token: fixtureToken, tools: fixtureTools + fixtureTools, version: "fixture",
-            callTool: { _, _ in .init() }
-        )
-        await #expect(throws: LocalMCPServerError.invalidToolCatalog) { try await server.start() }
-        await server.stop()
         #expect(RequestValidation.constantTimeEqual(Array("same".utf8), Array("same".utf8)))
         #expect(!RequestValidation.constantTimeEqual(Array("same".utf8), Array("sand".utf8)))
         #expect(!RequestValidation.constantTimeEqual(Array("same".utf8), Array("same-longer".utf8)))

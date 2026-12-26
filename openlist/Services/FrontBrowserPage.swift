@@ -20,7 +20,6 @@ nonisolated struct BrowserPage: Equatable, Sendable {
     var source: TaskSource { .browser(title: title, url: url, appName: appName) }
 }
 
-@MainActor
 enum FrontBrowser {
     /// The browsers whose front page can be read, by bundle identifier: each
     /// one's name and the script that returns its front tab's title and URL.

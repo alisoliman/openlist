@@ -13,14 +13,11 @@ struct ComponentGallery: View {
     let close: () -> Void
     @State private var toggle = true
     @State private var estimate = 90
-    @State private var segment = 1
     @State private var tab = PhoneTab.today
     @State private var day: Date?
     @State private var search = ""
     @State private var foldOpen = false
     @State private var pill = true
-    @State private var progress = 0.62
-    @State private var focused = 847
     @Environment(\.appClock) private var clock
 
     var body: some View {
@@ -37,7 +34,6 @@ struct ComponentGallery: View {
             if page == nil || page == 2 { buttons; cards }
             if page == nil || page == 3 { calendarPieces }
             if page == nil || page == 4 { bars }
-            if page == nil || page == 5 { figures; tasteCards }
             if page == nil || page == 6 { hierarchy; skeletons }
             if page == nil || page == 7 { poster }
         }
@@ -138,7 +134,6 @@ struct ComponentGallery: View {
                 OLChip("", symbol: "calendar")
                 OLChip("#travel", style: .token, dot: ListAccent.blue.color)
             }
-            OLSegmented([(0, "System"), (1, "Monday"), (2, "Sunday")], selection: $segment)
             VStack(spacing: 0) {
                 OLSettingsRow("Show done in lists", tile: .symbol("checkmark")) {
                     OLSwitch("Show done in lists", isOn: $pill)
@@ -162,12 +157,6 @@ struct ComponentGallery: View {
                     .overlay(alignment: .top) { OLSeparatorLine(separator: .inset(16)) }
             }
             .olCard()
-            VStack(spacing: 0) {
-                OLFieldRow("When") { Text("Today, 10:00–11:30").foregroundStyle(OL.accentText) }
-                OLFieldRow("List", separator: .inset(16)) { Text("💼 Q3 planning") }
-            }
-            .olCard()
-            OLSearchLink {}
             OLSearchField(text: $search, prompt: "Add words or filters") {
                 OLChip("#travel", style: .token, dot: ListAccent.blue.color)
             }
@@ -202,9 +191,6 @@ struct ComponentGallery: View {
             }
             .frame(maxWidth: .infinity)
             HStack(spacing: 12) {
-                OLTile(icon: "🗻", fill: OL.sunken)
-                OLTile(icon: "🗻", size: 60, raised: true)
-                OLTile(icon: "tray", fill: OL.sunken)
                 OLCheckbox(.open, size: 28) {}
                 OLCheckbox(.done, size: 28) {}
             }
@@ -223,56 +209,6 @@ struct ComponentGallery: View {
             // Today with everything done (`PhoneAllDone`).
             TodayAllDone(doneCount: 7, tomorrowCount: 4, fills: false) {}
                 .padding(.vertical, 12)
-        }
-    }
-
-    // MARK: Figures
-
-    private var figures: some View {
-        OLGroup("Hero metric · ring · sparkline · composition") {
-            OLCard {
-                OLModuleLabel("Focus this week", symbol: "timer", tint: OL.ink)
-                OLHeroMetric(focused, unit: "min", label: "Across 14 sessions", tint: OL.accentText)
-                OLSparkline([35, 80, 52, 0, 120, 95, 140], label: "Minutes focused per day")
-                Button("Add 25 minutes") { focused += 25 }.buttonStyle(.olLink(small: true))
-            }
-            OLCardGrid {
-                OLCard {
-                    OLModuleLabel("Today", symbol: "sun.max", tint: PhoneTab.today.identity.text)
-                    OLProgressRing(value: progress, lineWidth: 12) {
-                        OLHeroMetric(Int(progress * 8), unit: "of 8", scale: .stat, alignment: .center)
-                    }
-                    .frame(width: 132, height: 132)
-                    .frame(maxWidth: .infinity)
-                    Button("Tick one") { progress = min(1, progress + 0.125) }.buttonStyle(.olLink(small: true))
-                }
-                OLCard {
-                    OLModuleLabel("Streak", symbol: "flame")
-                    OLHeroMetric(12, unit: "days", scale: .stat)
-                    Text("Your longest since March.").font(OLFont.meta).foregroundStyle(OL.muted)
-                }
-            }
-            OLCard {
-                OLModuleLabel("Time by list")
-                OLCompositionBar([
-                    .init("Q3 planning", value: 160, color: OL.collection[2].text),
-                    .init("Hiring loop", value: 95, color: OL.collection[3].text),
-                    .init("Home", value: 40, color: OL.collection[5].text),
-                    .init("Kyoto", value: 25, color: OL.collection[1].text),
-                ], label: "Time by list")
-            }
-            OLProgressBar(value: progress)
-        }
-    }
-
-    // MARK: Cards
-
-    private var tasteCards: some View {
-        OLGroup("Cards") {
-            OLCard {
-                OLModuleLabel("This week")
-                OLHeroMetric(42, unit: "done", scale: .stat)
-            }
         }
     }
 
@@ -379,12 +315,6 @@ struct ComponentGallery: View {
             .padding(.horizontal, OLMetrics.gutter)
             .padding(.bottom, 16)
             .olCard(radius: 28)
-            OLActionDock {
-                OLIconButton("trash", label: "Move to Trash", kind: .raised, size: .large) {}
-                Button {} label: { Label("Start working", systemImage: "play.fill") }
-                    .buttonStyle(.ol(.primary, size: .large, block: true, glows: true))
-            }
-            .padding(.horizontal, -OLMetrics.gutter)
         }
     }
 }

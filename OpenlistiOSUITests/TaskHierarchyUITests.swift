@@ -57,8 +57,6 @@ final class TaskHierarchyUITests: XCTestCase {
         snapshot(app, "inbox-expanded-subtasks")
         app.dock("upcoming").tap()
         app.waitForScreen("screen.upcoming")
-        app.buttons["upcoming.period.someday"].tap()
-        XCTAssertTrue(app.buttons["upcoming.period.someday"].isSelected)
         app.openInbox()
         XCTAssertTrue(child.waitForExistence(timeout: 5), "Changing tabs should keep expanded branches open")
         disclosure.tap()

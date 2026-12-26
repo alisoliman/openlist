@@ -55,8 +55,6 @@ struct UpNextLockView: View {
                             .widgetFont(15, .semibold)
                             .lineLimit(2)
                             .minimumScaleFactor(0.85)
-                            // A task's name on the Lock Screen: hidden while
-                            // the phone is locked if widget data is private.
                             .privacySensitive()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

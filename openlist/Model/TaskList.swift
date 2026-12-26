@@ -175,7 +175,6 @@ extension TaskList {
 
     /// The meeting this document's notes are from, if it is a meeting's.
     var meeting: MeetingInfo? { MeetingInfo.decode(meetingData) }
-    /// Waiting in the Inbox to be filed.
     var waitsInInbox: Bool { inboxWaitingSince != nil && !isSystemInbox }
 }
 

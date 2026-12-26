@@ -83,7 +83,6 @@ private struct NXLabelSettingsRow: View {
     let label: TaskLabel
     /// Unfinished blocks using the label.
     let usage: Int
-    /// Another label's name matches this one's.
     let hasDuplicates: Bool
     let requestMerge: (String) -> Void
     @Environment(AppEnvironment.self) private var env

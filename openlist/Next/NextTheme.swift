@@ -147,7 +147,6 @@ enum NX {
     static let overlayShadow = Color(nsColor: NSColor(name: nil) { appearance in
         NXContrast.match(appearance).isDark ? NSColor.black.withAlphaComponent(0.6) : NSColor(hex: 0x1E1E3C).withAlphaComponent(0.2)
     })
-    static let overlayEdge = border
 
     /// A colour at an alpha of its own in each appearance, for the washes,
     /// glass and the sidebar card that let the ground's lights through.
@@ -445,10 +444,4 @@ enum NXListTone {
         }
         return byte(value(hue + 1 / 3)) << 16 | byte(value(hue)) << 8 | byte(value(hue - 1 / 3))
     }
-}
-
-extension TaskList {
-    /// The list's colour as 0xRRGGBB: the ink for the Inbox, which has no
-    /// colour of its own, or its accent's.
-    @MainActor var nxHex: UInt32 { isSystemInbox ? ListAccent.inboxHex : accent.hex }
 }

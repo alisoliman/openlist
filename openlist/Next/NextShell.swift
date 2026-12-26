@@ -401,7 +401,6 @@ struct NXPage<Content: View>: View {
         NXPageScroll(rowIDs: rowIDs, topMargin: 26, footerRoom: bottomPadding) {
             NXReadingColumnView(measure: measure.map { $0 + 80 }) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                     content()
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -785,7 +784,6 @@ struct NXEmptyState: View {
 /// the glyph large in a soft tile, what the page is for, and how things come
 /// to it, centred.
 struct NXCentredEmpty: View {
-    @Environment(\.nextStyle) private var style
     let icon: String
     let title: String
     let detail: String

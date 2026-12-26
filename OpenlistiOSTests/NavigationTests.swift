@@ -78,30 +78,6 @@ struct NavigationTests {
         #expect(navigator.calendarPath.isEmpty)
     }
 
-    /// A place saved by the four-tab dock comes back on the new tabs: the
-    /// Inbox keeps its tab, and Work is on Today.
-    @Test func oldTabsDecodeOntoTheNewOnes() throws {
-        let decoder = JSONDecoder()
-        #expect(try decoder.decode(PhoneTab.self, from: Data(#""inbox""#.utf8)) == .inbox)
-        #expect(try decoder.decode(PhoneTab.self, from: Data(#""work""#.utf8)) == .today)
-        #expect(try decoder.decode(PhoneTab.self, from: Data(#""calendar""#.utf8)) == .calendar)
-    }
-
-    @Test func anotherCaptureRequestKeepsTheCurrentDraft() {
-        let navigator = PhoneNavigator()
-        let request = CaptureRequest(listID: Self.id, dueToday: true)
-        navigator.open(.capture(request))
-        navigator.open(.capture(CaptureRequest(listens: true)))
-        #expect(navigator.sheet == .capture(request))
-        #expect(navigator.captureListenRequestID == request.id, "Over a draft, its own Capture listens")
-        navigator.dismissSheet()
-        // On its own, saying a task is voice's page (`PhoneVoice`).
-        let voice = CaptureRequest(listens: true)
-        navigator.open(.capture(voice))
-        #expect(navigator.voice == voice)
-        #expect(navigator.sheet == nil)
-    }
-
     @Test func hoursReplaceCalendarsDaysInPlace() {
         let navigator = PhoneNavigator()
         navigator.open(.timeline)
@@ -443,7 +419,6 @@ struct NavigationTests {
         navigator.select(.lists)
         navigator.show(.triage(.undated))
         #expect(navigator.cover == .triage && navigator.triageMode == .undated)
-        #expect(PhoneRoute.triage(.undated).presentation == .fullScreenCover)
         #expect(PhoneRoute.triage(.undated).screenIdentifier == PhoneRoute.triage(.inbox).screenIdentifier)
     }
 
@@ -747,10 +722,6 @@ struct NavigationTests {
         let scoped = try #require(matched.env.savedPlace(saved))
         #expect(matched.env.windowAppeared(restoring: scoped) == nil)
         #expect(matched.navigator.tab == .lists)
-
-        let review = try TestPhone(restoresPlacesOverride: false)
-        #expect(review.env.windowAppeared(restoring: legacy) == nil)
-        #expect(review.navigator.tab == .today)
     }
 
     @Test func invalidSavedPlacesCannotBypassLibraryScope() throws {

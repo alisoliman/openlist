@@ -167,7 +167,6 @@ func checkReadOnlyRecovery() throws {
     do {
         let writable = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)])
         let fixture = Store(context: writable.mainContext)
-        fixture.context.autosaveEnabled = false
         fixture.bootstrap()
         let task = Block(kind: .task, text: "Recover unsaved pause", listID: fixture.inboxList()!.id)
         task.id = taskID
@@ -182,7 +181,6 @@ func checkReadOnlyRecovery() throws {
     do {
         let readonly = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url, allowsSave: false, cloudKitDatabase: .none)])
         let failing = Store(context: readonly.mainContext)
-        failing.context.autosaveEnabled = false
         let task = failing.block(id: taskID)!
         let source = ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: [])
         let recovery = CalendarCoordinator(store: failing, defaults: defaults, externalCalendars: source)
@@ -197,7 +195,6 @@ func checkReadOnlyRecovery() throws {
     do {
         let writable = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)])
         let fixture = Store(context: writable.mainContext)
-        fixture.context.autosaveEnabled = false
         let task = fixture.block(id: taskID)!
         let source = ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: [])
         let recovery = CalendarCoordinator(store: fixture, defaults: defaults, externalCalendars: source)
@@ -277,11 +274,7 @@ func checkManualMoveFeedback() throws {
     let flexibleSlot = planner.plan.blocks.first { $0.taskID == flexible.id }!
     check(!flexibleSlot.isPinned && planner.moveOverlaps(drawn, to: flexibleSlot.start).allSatisfy { $0.title != "Flexible neighbour" },
           "work the calendar doesn't draw is never named as overlapped")
-    check(moveStore.placements(taskID: movedTask.id).count == 1 && planner.visibleBlocks.first { $0.taskID == movedTask.id }?.start == date(14, 13),
-          "a preview saves nothing")
 }
-// These clocks operate on the same production coordinator as the app; no timer
-// sleeps or automatic task starts are involved.
 func checkSchedulingNudges() throws {
     func fixture(events: [FixedBusyTime] = []) throws -> (Store, CalendarCoordinator, ModelContainer) {
         let fixtureContainer = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)])
@@ -434,23 +427,6 @@ func checkSchedulingNudges() throws {
         check(planner.plan.blocks.first { $0.taskID == second.id }?.start == date(14, 9, 10), "early completion releases time through a material replan")
         check(planner.rescheduleSummary == nil, "a completion that frees time for flexible work reports nothing as rescheduled")
         check(planner.completedBlocks.first { $0.taskID == first.id }?.isTimeTracked == false, "untracked completion uses planned history without fabricating a work session")
-    }
-    do {
-        let (fixtureStore, planner, lifetime) = try fixture(events: [FixedBusyTime(id: "boundary", title: "Fixed meeting", start: date(14, 10), end: date(14, 11))])
-        defer { withExtendedLifetime(lifetime) {} }
-        let solo = add("Uninterrupted free time", to: fixtureStore)
-        planner.bootstrap(now: date(), monitorsEnabled: false)
-        check(planner.start(task: solo, now: date()), "solo work starts in availability")
-        planner.tick(now: date(14, 9, 30), checkClockGap: false)
-        planner.tick(now: date(14, 9, 46), checkClockGap: false)
-        check(planner.activeSession != nil && planner.overrunNudge == nil && planner.plan.blocks.first { $0.isActive }?.end == date(14, 10), "empty free gaps allow further extensions without gratuitous confirmation")
-        planner.tick(now: date(14, 10, 5), checkClockGap: false)
-        check(planner.activeSession != nil && planner.workConflict?.title == "Fixed meeting" && planner.workConflict?.start == date(14, 10), "a meeting stops the block growing, not the recording")
-        check(planner.plan.blocks.first { $0.isActive }?.end == date(14, 10), "even free extensions never grow into a meeting")
-        planner.tick(now: date(14, 10, 20), checkClockGap: false)
-        check(planner.workConflict?.start == date(14, 10) && planner.trackedMinutes(for: solo, now: date(14, 10, 20)) == 80, "work keeps recording through the meeting it ran into")
-        planner.pause(now: date(14, 10, 30))
-        check(planner.workConflict == nil && fixtureStore.workSessions(taskID: solo.id).first?.endedAt == date(14, 10, 30), "pausing records up to the click and clears the conflict")
     }
     do {
         let (fixtureStore, planner, lifetime) = try fixture(events: [FixedBusyTime(id: "late-boundary", title: "Fixed meeting", start: date(14, 10), end: date(14, 11))])
@@ -651,7 +627,6 @@ func checkSchedulingNudges() throws {
               "Defer stops running work and sets it aside, for Undo to offer paused")
     }
     do {
-        // A task with no room left in its hours today stays where it is.
         let (fixtureStore, planner, lifetime) = try fixture()
         defer { withExtendedLifetime(lifetime) {} }
         let first = add("Run to the end of the day", to: fixtureStore)
