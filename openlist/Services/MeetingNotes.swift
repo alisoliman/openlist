@@ -77,13 +77,20 @@ final class MeetingSummarizer {
         self.locale = locale
     }
 
+    /// The transcript as notes with no summary, named `knownTitle` or after
+    /// when it was.
+    nonisolated static func unsummarised(_ transcript: String, startedAt: Date, duration: TimeInterval, knownTitle: String?) -> MeetingNotes {
+        MeetingNotes(title: knownTitle.flatMap(cleanTitle) ?? fallbackTitle(startedAt: startedAt), summary: "", actionItems: [],
+                     transcript: transcript.trimmingCharacters(in: .whitespacesAndNewlines), startedAt: startedAt, duration: duration,
+                     usedIntelligence: false)
+    }
+
     /// `knownTitle`, such as the calendar event the meeting is, names it
     /// instead of a title made from what was said.
     func notes(from transcript: String, startedAt: Date, duration: TimeInterval, knownTitle: String? = nil) async -> MeetingNotes {
-        let transcript = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         let knownTitle = knownTitle.flatMap(Self.cleanTitle)
-        var notes = MeetingNotes(title: knownTitle ?? Self.fallbackTitle(startedAt: startedAt), summary: "", actionItems: [],
-                                 transcript: transcript, startedAt: startedAt, duration: duration, usedIntelligence: false)
+        var notes = Self.unsummarised(transcript, startedAt: startedAt, duration: duration, knownTitle: knownTitle)
+        let transcript = notes.transcript
         guard !transcript.isEmpty, VoiceIntelligence.current(for: locale) == .available else { return notes }
         var summaries: [String] = []
         var items: [HeardActionItem] = []
@@ -231,6 +238,7 @@ final class MeetingRecorder {
     let listener = VoiceListener()
     @ObservationIgnored private let summarizer: MeetingSummarizer
     @ObservationIgnored private var startedAt = Date.now
+    @ObservationIgnored private var endedAt: Date?
     @ObservationIgnored private var knownTitle: String?
     @ObservationIgnored private var watcher: Task<Void, Never>?
     @ObservationIgnored private var summarising: Task<Void, Never>?
@@ -255,6 +263,7 @@ final class MeetingRecorder {
         guard !isRecording else { return }
         run &+= 1
         startedAt = .now
+        endedAt = nil
         knownTitle = title
         state = .preparing
         listener.onStop = { [weak self] transcript in
@@ -289,6 +298,17 @@ final class MeetingRecorder {
         listener.stop()
     }
 
+    /// Stops at once, with no time to summarise: the words so far as notes,
+    /// or nil when nothing was heard.
+    func stopNow() -> MeetingNotes? {
+        defer { cancel() }
+        if case let .finished(notes) = state { return notes }
+        let startedAt = listener.listeningSince ?? startedAt
+        let notes = MeetingSummarizer.unsummarised(listener.transcript, startedAt: startedAt,
+                                                   duration: (endedAt ?? .now).timeIntervalSince(startedAt), knownTitle: knownTitle)
+        return notes.transcript.isEmpty ? nil : notes
+    }
+
     /// Stops and forgets the recording.
     func cancel() {
         run &+= 1
@@ -302,13 +322,15 @@ final class MeetingRecorder {
 
     private func summarise(_ transcript: String) {
         watcher?.cancel()
-        let duration = Date.now.timeIntervalSince(listener.listeningSince ?? startedAt)
+        let endedAt = Date.now
+        self.endedAt = endedAt
         guard !transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             state = .failed(.nothingHeard)
             return
         }
         state = .summarising
         let startedAt = listener.listeningSince ?? startedAt
+        let duration = endedAt.timeIntervalSince(startedAt)
         let run = run, knownTitle = knownTitle, summarizer = summarizer
         summarising = Task { [weak self] in
             let notes = await summarizer.notes(from: transcript, startedAt: startedAt, duration: duration,
