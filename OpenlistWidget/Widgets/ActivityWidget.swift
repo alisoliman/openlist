@@ -13,7 +13,7 @@ struct ActivityWidget: Widget {
     static let kind = WidgetKind.activity
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: Self.kind, provider: SnapshotProvider()) { entry in
+        StaticConfiguration(kind: Self.kind, provider: SnapshotProvider(captures: 0)) { entry in
             WidgetEntryView(entry: entry) { family, style in
                 ActivityWidgetView(entry: entry, family: family, style: style)
             }
