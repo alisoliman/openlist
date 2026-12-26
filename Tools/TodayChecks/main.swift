@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftData
+@testable import OpenlistWorkbench
 
 // The Mac's Today and date panel, through the app's own Workbench:
 // what the type box reads, the words a row's chip and the toast say, the

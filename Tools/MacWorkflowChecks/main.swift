@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftData
+@testable import OpenlistWorkbench
 
 // The Mac's working surfaces through the app's own Workbench: the Calendar's
 // hours, free time and Plan, Focus's pomodoro over the work session, and the

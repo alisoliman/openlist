@@ -75,7 +75,14 @@ agree on what Today holds, how a title is read and how a row is worded.
 ./Tools/check.sh                          # every Mac suite
 ./Tools/check.sh capture shared-logic     # the suites you name
 OPENLIST_CHECK_JOBS=2 ./Tools/check.sh    # two at a time
+./Tools/check.sh --build 0.1.0 1          # all suites plus a verified unsigned Mac app
 ```
+
+With `--build`, one worker handles Xcode, SwiftPM and the larger suites in
+sequence. The other runs smaller checks alongside them. The command fails if
+either worker fails. Set `OPENLIST_CHECK_JOBS=1` for a serial run on a busy Mac.
+The Workbench suites compile the app once per invocation
+and run in separate processes with their own stores and preferences.
 
 Each suite is a script, `Tools/run-<name>-checks.sh`, that compiles the real sources
 with a small program and exits on the first failure. They use temporary stores and
@@ -94,8 +101,10 @@ A few need more than the default setup:
 CI runs only what a change needs, as `Tools/ci-scope.py` decides from the files it
 touches. To see its choice, run
 `python3 Tools/ci-scope.py --files openlist/Services/DateParser.swift`. After a merge,
-CI reuses passing jobs from the pull request when the merged files are identical. Run
-the CI workflow by hand with no inputs to run everything.
+CI reuses passing jobs from the pull request when the merged files are identical.
+If those checks are still running, the Linux job can wait up to 15 minutes
+before requesting Mac runners for any unfinished work. Run the CI workflow by
+hand with no inputs to run everything.
 
 Release scripts are tested against macOS's `/bin/bash` 3.2. Don't rely on `set -e` to
 catch a mismatch inside `[[ … ]]`; fail explicitly.
@@ -117,6 +126,10 @@ OPENLIST_IOS_TEST=IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay ./To
 
 `run-ios-checks.sh` makes a simulator, deletes it afterwards and leaves its logs and
 `Tests.xcresult` in `build/ios`. Set `OPENLIST_IOS_DEVICE_TYPE` to pick another model.
+CI builds the unit bundle on the first iPhone partition. UI-only partitions use
+a temporary scheme without that bundle. If a disposable simulator fails to boot
+or disappears before testing, the script tries one replacement using the same
+build. A simulator you supply via `OPENLIST_IOS_UDID` stays under your control.
 
 **Sharing code with the Mac.** The iPhone app compiles the Mac's models, store and
 services. `Tools/iOS/shared-sources.txt` lists them. To share another file, add a line

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+@testable import OpenlistWorkbench
 
 /// MacVoice through the app's own Workbench (`NXVoiceDraft`): rows heard
 /// while listening, stopping the way it started, review and ↵, saving

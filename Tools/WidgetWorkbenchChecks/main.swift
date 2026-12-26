@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+@testable import OpenlistWorkbench
 
 // A widget's tick, Start, Pause, Resume and Done go through the window's own
 // actions: the processor is handed the app's `Workbench`, so the tray, the

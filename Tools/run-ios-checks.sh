@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the iOS app, widget, share extension and both test bundles unsigned, runs the unit and
+# Builds the iOS app, widget, share extension and selected test bundles unsigned, runs the unit and
 # UI tests on a throwaway iOS 27 simulator, then checks the built bundles. No
 # Apple account, signing or iCloud: the build is local-only
 # (ICLOUD_CONTAINER_ENVIRONMENT is empty) and tests run in review sessions.
@@ -69,38 +69,82 @@ xcrun simctl list runtimes | grep -q "$RUNTIME" || {
 }
 rm -rf "$OUT/Tests.xcresult" "$OUT/Restoration.xcresult"
 mkdir -p "$OUT"
-if [[ -n "${OPENLIST_IOS_UDID:-}" ]]; then
-    # A booted simulator costs gigabytes; reuse the caller's and leave it alone.
-    UDID=$OPENLIST_IOS_UDID
-else
-    UDID=$(xcrun simctl create "Openlist iOS Checks $$" "$DEVICE_TYPE" "$RUNTIME")
-    trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID" >/dev/null 2>&1 || true' EXIT
+SCHEME=OpenlistiOS
+UI_SCHEME=
+if [[ "${GITHUB_ACTIONS:-}" == true && "$BUNDLES" == OpenlistiOSUITests ]]; then
+    # Only part 1 needs the hosted unit bundle. Build the other CI parts
+    # from a disposable user scheme so the checked-in scheme stays intact.
+    SCHEME=OpenlistiOSUI-$$
+    UI_SCHEME="openlist.xcodeproj/xcuserdata/$(id -un).xcuserdatad/xcschemes/$SCHEME.xcscheme"
+    python3 Tools/ios-test-focus.py --ui-scheme "$UI_SCHEME"
+    trap 'rm -f "$UI_SCHEME"' EXIT
 fi
-COMMON=(-project openlist.xcodeproj -scheme OpenlistiOS -configuration Debug
-    -destination "id=$UDID" -derivedDataPath "$DERIVED"
+UDID=${OPENLIST_IOS_UDID:-}
+COMMON=(-project openlist.xcodeproj -scheme "$SCHEME" -configuration Debug
+    -derivedDataPath "$DERIVED"
     -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates
     CODE_SIGNING_ALLOWED=NO ICLOUD_CONTAINER_ENVIRONMENT=)
+if [[ -n "$UDID" ]]; then
+    COMMON+=(-destination "id=$UDID")
+else
+    # The native simulator build can run on a replacement device too.
+    COMMON+=(-destination 'generic/platform=iOS Simulator' "ARCHS=$(uname -m)")
+fi
 if [[ -n "${OPENLIST_SPM_DIR:-}" ]]; then COMMON+=(-clonedSourcePackagesDirPath "$OPENLIST_SPM_DIR"); fi
 SECONDS=0
 xcodebuild "${COMMON[@]}" build-for-testing > "$OUT/build.log" 2>&1 || { tail -100 "$OUT/build.log"; exit 1; }
 echo "Built the app and its tests in $((SECONDS / 60)) min $((SECONDS % 60)) s"
-if [[ -z "${OPENLIST_IOS_UDID:-}" ]]; then
-    # Booted after the build, not before or beside it: on CI's three-core
-    # runners a booting or freshly booted simulator slowed the build from
-    # two minutes to as many as sixteen.
-    SECONDS=0
-    xcrun simctl bootstatus "$UDID" -b > "$OUT/boot.log" 2>&1 || { tail -20 "$OUT/boot.log"; exit 1; }
-    echo "Booted the simulator in $((SECONDS / 60)) min $((SECONDS % 60)) s"
+if [[ -n "$UI_SCHEME" ]]; then
+    rm -f "$UI_SCHEME"
+    trap - EXIT
 fi
 # From the build's .xctestrun, as the project would have xcodebuild resolve
 # its Swift packages again at every launch of the app.
 XCTESTRUN=
-for product in "$DERIVED"/Build/Products/*.xctestrun; do
+for product in "$DERIVED"/Build/Products/"${SCHEME}"_*.xctestrun; do
     if [[ -f "$product" && ( -z "$XCTESTRUN" || "$product" -nt "$XCTESTRUN" ) ]]; then
         XCTESTRUN=$product
     fi
 done
 [[ -n "$XCTESTRUN" ]] || { echo "No .xctestrun found in $DERIVED/Build/Products" >&2; exit 1; }
+
+# On the three-core CI runners a simulator boot during compilation slowed
+# builds from two minutes to sixteen. Only create a device after the build.
+bounded_simctl() {
+    # The hosted Xcode image does not always include a timeout utility.
+    python3 - "$@" <<'PY'
+import subprocess, sys
+try:
+    result = subprocess.run(['xcrun', 'simctl', *sys.argv[2:]], timeout=int(sys.argv[1]))
+except subprocess.TimeoutExpired:
+    print(f'simctl {sys.argv[2]} timed out after {sys.argv[1]} seconds', file=sys.stderr)
+    sys.exit(124)
+sys.exit(result.returncode)
+PY
+}
+discard_simulator() {
+    [[ -n "$UDID" ]] || return 0
+    bounded_simctl 30 shutdown "$UDID" >/dev/null 2>&1 || true
+    bounded_simctl 30 delete "$UDID" >/dev/null 2>&1 || true
+}
+boot_simulator() {
+    UDID=$(bounded_simctl 60 create "Openlist iOS Checks $$" "$DEVICE_TYPE" "$RUNTIME") || return 1
+    bounded_simctl 300 bootstatus "$UDID" -b >> "$OUT/boot.log" 2>&1
+}
+REPLACED=0
+replace_simulator() {
+    REPLACED=1
+    echo "Simulator unavailable before testing, trying one fresh device" | tee -a "$OUT/boot.log"
+    discard_simulator
+    boot_simulator || { tail -20 "$OUT/boot.log"; exit 1; }
+}
+if [[ -z "$UDID" ]]; then
+    trap discard_simulator EXIT
+    SECONDS=0
+    : > "$OUT/boot.log"
+    boot_simulator || replace_simulator
+    echo "Booted the simulator in $((SECONDS / 60)) min $((SECONDS % 60)) s"
+fi
 # The scheme marks the UI tests serial; turning parallel testing off also
 # avoids cloning the simulator for the unit tests.
 # A test that fails is run once more, as a loaded runner can time out
@@ -110,6 +154,8 @@ SECONDS=0
 # Foreground terminations after typing can discard the simulator's saved
 # scene. Exercise SpringBoard restoration first on the fresh CI phone, before
 # the normal fixture relaunches. Both invocations reuse the same build.
+SED_BUFFER=-l
+if [[ "$OSTYPE" == linux* ]]; then SED_BUFFER=-u; fi  # GNU sed on the scope runner
 run_tests() {
     local bundle=$1
     shift
@@ -121,8 +167,18 @@ run_tests() {
         -collect-test-diagnostics never \
         -resultBundlePath "$OUT/$bundle.xcresult" test-without-building 2>&1 | tee -a "$OUT/test.log" \
         | { grep --line-buffered -E "^Test Case .*(passed|failed) \(|: error: -\[" || true; } \
-        | sed -l -E "s/^Test Case '-\[[A-Za-z]+\.([A-Za-z]+) ([A-Za-z0-9_]+)\]' /\1.\2 /" \
+        | sed "$SED_BUFFER" -E "s/^Test Case '-\[[A-Za-z]+\.([A-Za-z]+) ([A-Za-z0-9_]+)\]' /\1.\2 /" \
         || {
+            # A device can disappear between bootstatus and xcodebuild.
+            # Never replace a caller's device or repeat a started test.
+            if [[ -z "${OPENLIST_IOS_UDID:-}" && "$REPLACED" == 0 ]] &&
+                grep -Eq '^xcodebuild: error: (Unable to find a destination matching|Timed out waiting for all destinations matching)' "$OUT/test.log" &&
+                ! grep -Eq '^Test (Case|Suite) |Running tests\.\.\.' "$OUT/test.log"; then
+                replace_simulator
+                rm -rf "$OUT/$bundle.xcresult"
+                run_tests "$bundle" "$@"
+                return
+            fi
             tail -100 "$OUT/test.log"
             echo "Test run failed after $SECONDS seconds"
             # Show selectors even when the tail contains only passing cases.

@@ -38,7 +38,7 @@ class ReuseTests(unittest.TestCase):
                         head_sha=PR_HEAD, head_repository=repo, display_title=f'PR #112 · {MERGE}',
                         run_attempt=1, html_url='https://example.test/42')
         self.merge = dict(tree=dict(sha=TREE), parents=[dict(sha=BASE), dict(sha=PR_HEAD)])
-        self.mac = job('check', 'Regression checks', 'Build and verify Apple Silicon app and widget')
+        self.mac = job('check', 'Regression checks and verified Mac build')
         self.jobs = [job('scope'), self.mac] + [
             job(f'ios ({part})', 'iOS build, unit and UI tests') for part in ('1/3', '2/3', '3/3', 'iPad')]
         self.responses = {
@@ -48,10 +48,10 @@ class ReuseTests(unittest.TestCase):
             'actions/runs/42/jobs?filter=latest': dict(jobs=self.jobs),
         }
 
-    def jobs_passed(self):
+    def jobs_passed(self, build=True, **options):
         with patch.dict(os.environ, GITHUB_REPOSITORY=REPO, GITHUB_STEP_SUMMARY=''), \
                 patch.object(ci_reuse, 'api', self.responses.__getitem__):
-            return ci_reuse.verified_jobs(BASE, MAIN, TREE, True)
+            return ci_reuse.verified_jobs(BASE, MAIN, TREE, build, **options)
 
     def test_only_failed_ipad_repeats_and_release_runs_every_uncovered_suite(self):
         # The previous release had three green iPhone jobs and a partly
@@ -70,13 +70,97 @@ class ReuseTests(unittest.TestCase):
         self.assertCountEqual(plan['suites'].split() + tag['suites'].split(), scope.all_suites())
 
     def test_failed_or_unfinished_steps_are_not_reused(self):
-        self.mac['steps'][1]['conclusion'] = 'skipped'
+        self.mac['steps'][0]['conclusion'] = 'skipped'
         self.jobs[2]['status'] = 'in_progress'
         self.jobs[3]['run_attempt'] = 0
         self.jobs[4]['steps'][0]['conclusion'] = 'cancelled'
         self.assertEqual(self.jobs_passed(), {4})
         self.jobs[0]['conclusion'] = 'failure'
         self.assertFalse(self.jobs_passed())
+
+    def test_build_only_image_is_never_evidence_of_simulator_tests(self):
+        for ios in self.jobs[2:]:
+            ios['steps'][0]['conclusion'] = 'skipped'
+        self.jobs[2]['steps'].append(dict(name='iOS build only', conclusion='success'))
+        self.assertEqual(self.jobs_passed(), {'check'})
+
+    def test_main_waits_for_active_pr_then_uses_the_finished_checks(self):
+        self.mac.update(status='in_progress', conclusion=None)
+        def finish(_seconds):
+            self.mac.update(status='completed', conclusion='success')
+        with patch.object(ci_reuse.time, 'sleep', side_effect=finish) as sleep:
+            self.assertEqual(self.jobs_passed(wait=900), {'check', 1, 2, 3, 4})
+            sleep.assert_called_once_with(30)
+
+    def test_wait_is_bounded_and_does_not_trust_a_new_attempt(self):
+        self.mac.update(status='in_progress', conclusion=None)
+        with patch.object(ci_reuse.time, 'monotonic', side_effect=[0, 0, 0, 30]), \
+                patch.object(ci_reuse.time, 'sleep') as sleep:
+            self.assertEqual(self.jobs_passed(wait=15), {1, 2, 3, 4})
+            sleep.assert_called_once_with(15)
+        def rerun(_seconds):
+            self.responses[f'actions/workflows/ci.yml/runs?event=pull_request&head_sha={PR_HEAD}'] = \
+                dict(workflow_runs=[dict(self.run, run_attempt=2)])
+        with patch.object(ci_reuse.time, 'sleep', side_effect=rerun):
+            self.assertFalse(self.jobs_passed(wait=900))
+
+    def test_no_wait_on_queue_or_failure(self):
+        with patch.object(ci_reuse.time, 'sleep') as sleep:
+            self.mac.update(status='queued', conclusion=None)
+            self.assertEqual(self.jobs_passed(wait=900), {1, 2, 3, 4})
+            self.mac.update(status='in_progress')
+            self.jobs[-1]['conclusion'] = 'failure'
+            self.assertEqual(self.jobs_passed(wait=900), {1, 2, 3})
+            sleep.assert_not_called()
+
+    def push(self):
+        run = dict(self.run, id=43, event='push', head_branch='main', head_sha=MAIN,
+                   display_title=f'main · {BASE}')
+        jobs = [dict(j, run_id=43, head_sha=MAIN) for j in self.jobs[:2]]
+        self.responses[f'actions/workflows/ci.yml/runs?event=push&head_sha={MAIN}'] = dict(workflow_runs=[run])
+        self.responses['actions/runs/43/jobs?filter=latest'] = dict(jobs=jobs)
+        return run, jobs
+
+    def test_release_reuses_only_exact_successful_main_scope(self):
+        self.responses[f'commits/{MAIN}/pulls'] = []
+        run, jobs = self.push()
+        self.assertEqual(self.jobs_passed(release=True), {'check'})
+        self.assertFalse(self.jobs_passed(build=False, release=True))
+        self.assertFalse(self.jobs_passed())
+        for obj, change in (
+            (run, dict(display_title=f'main · {PR_HEAD}')), (run, dict(head_branch='other')),
+            (run, dict(head_sha=MERGE)), (run, dict(event='workflow_dispatch')),
+            (run, dict(created_at='2001-01-01T00:00:00Z')), (run, dict(path='other.yml')),
+            (run, dict(head_repository=dict(full_name='fork/openlist'))),
+            (jobs[0], dict(conclusion='failure')), (jobs[1], dict(labels=['other'])),
+            (jobs[1], dict(run_attempt=0)), (jobs[1], dict(conclusion='skipped')),
+            (jobs[1], dict(status='in_progress')), (jobs[1]['steps'][0], dict(conclusion='cancelled')),
+        ):
+            with self.subTest(change=change), patch.dict(obj, change):
+                self.assertFalse(self.jobs_passed(release=True))
+        jobs[1]['steps'][0]['name'] = 'Regression checks'
+        self.assertEqual(self.jobs_passed(build=False, release=True), {'check'})
+        self.assertFalse(self.jobs_passed(release=True))
+
+    def test_skipped_push_falls_back_to_pr_without_holding_release_runner(self):
+        _, jobs = self.push()
+        jobs[1]['conclusion'] = 'skipped'
+        self.jobs[-1].update(status='in_progress', conclusion=None)
+        with patch.object(ci_reuse.time, 'sleep') as sleep:
+            self.assertEqual(self.jobs_passed(release=True, wait=900), {'check', 1, 2, 3})
+            sleep.assert_not_called()
+
+    def test_failed_main_check_overrides_earlier_pr_success(self):
+        push, jobs = self.push()
+        for conclusion in ('failure', 'timed_out', 'cancelled'):
+            with self.subTest(conclusion=conclusion):
+                jobs[1]['conclusion'] = conclusion
+                self.assertFalse(self.jobs_passed(release=True))
+        push.update(run_attempt=2, status='in_progress')
+        jobs[1].update(run_attempt=2, conclusion='failure')
+        self.assertFalse(self.jobs_passed(release=True))
+        push['status'] = 'completed'
+        self.assertFalse(self.jobs_passed(release=True))
 
     def test_unrelated_or_stale_evidence_does_not_count(self):
         for obj, change in (

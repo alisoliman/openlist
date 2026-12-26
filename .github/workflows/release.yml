@@ -46,15 +46,15 @@ jobs:
         run: |
           base=$(git rev-parse --verify HEAD^ || true)
           python3 -B Tools/ci-scope.py --release "$base" "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - name: Regression checks
+      - name: Regression checks and verified Mac build
         if: steps.plan.outputs.check != 'none'
         env:
-          OPENLIST_CHECK_JOBS: '2'
           SUITES: ${{ steps.plan.outputs.suites }}
         run: |
           # shellcheck disable=SC2086 # a space-separated subset of check.sh's suites
-          ./Tools/check.sh $SUITES
-      - name: Build Apple Silicon app and widget
+          ./Tools/check.sh --build "$VERSION" "$GITHUB_RUN_NUMBER" $SUITES
+      - name: Build verified Mac app after reusing all checks
+        if: steps.plan.outputs.check == 'none'
         run: ./Tools/build-release.sh "$VERSION" "$GITHUB_RUN_NUMBER"
       - name: Import release credentials
         env:

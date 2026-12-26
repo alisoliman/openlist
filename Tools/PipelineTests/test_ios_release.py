@@ -104,8 +104,9 @@ class IOSReleaseTests(unittest.TestCase):
         mask = os.umask(0o077)
         try:
             with patch.object(sys, "argv", [str(SCRIPT), "1.7", "13", *args]), \
-                    redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+                    redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()) as output:
                 self.tool.main()
+                return output.getvalue()
         finally:
             os.umask(mask)
 
@@ -142,6 +143,19 @@ class IOSReleaseTests(unittest.TestCase):
         self.assertIn("--api-key", validate)
         self.assertIn("--api-issuer", validate)
 
+    def test_ipa_path_is_only_for_a_validated_current_main_and_never_builds(self):
+        with self.assertRaises(SystemExit):
+            self.run_tool("--ipa-path")
+        self.assertEqual(self.calls, [])
+        self.run_tool()
+        self.assertEqual(self.run_tool("--ipa-path"), str(self.ipa) + "\n")
+        with self.assertRaises(SystemExit):
+            self.run_tool("--candidate", self.git("rev-parse", "HEAD"), "--ipa-path")
+        self.ipa.write_bytes(b"changed")
+        with self.assertRaisesRegex(SystemExit, "Refusing reuse"):
+            self.run_tool("--ipa-path")
+        self.assertEqual(self.calls, ["archive", "export", "validate"])
+
     def test_prebuild_reused_only_for_identical_merged_tree(self):
         self.run_tool("--candidate", self.git("rev-parse", "HEAD"))
         self.commit()
@@ -150,6 +164,8 @@ class IOSReleaseTests(unittest.TestCase):
         self.commit()
         with self.assertRaises(SystemExit):
             self.run_tool("--check")
+        with self.assertRaises(SystemExit):
+            self.run_tool("--ipa-path")
         self.assertEqual(self.calls, ["archive", "export", "validate"])
 
     def test_removed_ipa_recovers_from_archive_without_rebuilding(self):

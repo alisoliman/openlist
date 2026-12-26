@@ -11,8 +11,8 @@ For maintainers. Contributors don't need any of this.
 
 1. Check [the iCloud schema](#icloud-schema) if any model changed.
 2. Fetch `main`, then tag a commit on it `vX.Y.Z` and push the tag.
-3. The Release workflow runs the checks, builds from the tag, signs, notarizes,
-   verifies and publishes the DMG, ZIP and `SHA256SUMS.txt`.
+3. The Release workflow builds from the tag while running the remaining checks.
+   It signs, notarizes, verifies and publishes the DMG, ZIP and `SHA256SUMS.txt`.
 4. Edit the generated notes: lead with what people will notice, in their words.
 
 Let the workflow publish. A build made on your own Mac skips the clean checkout.
@@ -20,13 +20,18 @@ Let the workflow publish. A build made on your own Mac skips the clean checkout.
 names. The workflow keeps the debug symbols in its `release-logs` artifact for 90 days;
 download them if you want to read crash reports from that version later.
 
+The tag always gets its own versioned build. For each Mac suite, the workflow
+requires a pass from this run or a matching CI run within the last day. It can
+use a push to `main` with the same commit and diff base, or a pull request with
+the same merge tree and parents. A partial pass covers only the suites CI
+selected. Missing evidence means running the checks again.
+
 ### Package locally
 
 To test packaging without publishing:
 
 ```sh
-./Tools/check.sh
-./Tools/build-release.sh 0.1.0 1
+./Tools/check.sh --build 0.1.0 1 &&
 SIGNING_IDENTITY='Developer ID Application: Your Name (TEAMID)' \
 APP_PROVISION_PROFILE='/path/to/Openlist-DeveloperID.provisionprofile' \
 NOTARY_PROFILE='your-notarytool-profile' \
@@ -37,6 +42,13 @@ Instead of `NOTARY_PROFILE`, you can set `NOTARY_KEY_PATH`, `NOTARY_KEY_ID` and
 `NOTARY_ISSUER_ID`. Packages go to `dist/`. Check a fresh copy with
 `codesign --verify --deep --strict`, `xcrun stapler validate` and
 `spctl --assess --type execute`.
+
+The app and DMG each need Apple's acceptance. If an accelerated upload aborts
+with a connection timeout before any parts complete, the script tries the
+direct endpoint once. After submission it records the ID in
+`build/release/notarization.json` or `build/release/dmg-notarization.json`.
+If waiting fails, look up that ID with `xcrun notarytool info` before rerunning
+packaging. Repackaging creates fresh signatures and submits new files.
 
 ## iPhone and iPad
 
@@ -56,8 +68,18 @@ python3 Tools/prepare-ios-release.py 1.8 14 --check    # again before uploading
 - If export fails with a cloud signing permission error, sign in to Xcode with an
   account that can sign for the team and add `--xcode-export`.
 
-Check that the build isn't already uploaded, then confirm processing, TestFlight, review
-and availability in App Store Connect. Each is a separate step.
+Check App Store Connect for an existing upload before sending a build or retrying
+an interrupted transfer. To pass the exact validated path to `altool`, set
+`API_PRIVATE_KEYS_DIR` to the key's directory and export it. Set `KEY_ID` and
+`ISSUER_ID` to the corresponding values from the configuration.
+
+```sh
+ipa=$(python3 Tools/prepare-ios-release.py 1.8 14 --ipa-path) &&
+  xcrun altool --upload-app -f "$ipa" --api-key "$KEY_ID" --api-issuer "$ISSUER_ID"
+```
+
+`--ipa-path` performs the same checks as `--check` and prints only the path.
+Confirm processing, TestFlight, review and availability separately in App Store Connect.
 
 ## iCloud schema
 
