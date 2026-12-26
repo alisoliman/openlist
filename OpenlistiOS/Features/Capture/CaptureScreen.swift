@@ -67,6 +67,7 @@ struct CaptureScreen: View {
     /// `@FocusState` can't follow.
     @State private var isFocused = false
     @State private var padNoteFocused = false
+    @State private var fieldPosition = ScrollPosition(edge: .top)
     @FocusState private var noteFocused: Bool
     /// The calendar's meetings, for the date panel's busy dots.
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
@@ -217,7 +218,20 @@ struct CaptureScreen: View {
                 }
                 .frame(idealHeight: height)
                 .scrollBounceBehavior(.basedOnSize)
-                .defaultScrollAnchor(padNoteFocused ? .bottom : nil, for: .sizeChanges)
+                .scrollPosition($fieldPosition)
+                // The note can grow after taking focus, and the keyboard
+                // can shrink the viewport after the note appears.
+                .onScrollGeometryChange(for: CGFloat.self) {
+                    max(0, $0.contentSize.height - $0.containerSize.height)
+                } action: { _, bottom in
+                    if padNoteFocused { fieldPosition.scrollTo(y: bottom) }
+                }
+                .onChange(of: padNoteFocused) {
+                    if padNoteFocused { fieldPosition.scrollTo(edge: .bottom) }
+                }
+                .onChange(of: isFocused, initial: true) {
+                    if isFocused { fieldPosition.scrollTo(edge: .top) }
+                }
             } else {
                 fields(parse, snapshot: snapshot)
             }
@@ -225,7 +239,7 @@ struct CaptureScreen: View {
                 .padding(.top, dynamicTypeSize.isAccessibilitySize || compactNote ? 8 : 14)
         }
         .padding(.horizontal, 18)
-        .padding(.top, compactNote ? 14 : 18)
+        .padding(.top, 18)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(style.fading(OLStyle.snappy), value: completion?.options.map(\.id))
@@ -235,7 +249,7 @@ struct CaptureScreen: View {
         return VStack(alignment: .leading, spacing: 0) {
             // At the largest text sizes the sheet scrolls, where a swipe down
             // scrolls it too: Cancel says plainly how to put it away.
-            if dynamicTypeSize.isAccessibilitySize {
+            if dynamicTypeSize.isAccessibilitySize && !env.navigator.usesSidebar {
                 Button("Cancel", action: cancel)
                     .buttonStyle(.olLink())
                     .padding(.leading, -10)
@@ -258,10 +272,12 @@ struct CaptureScreen: View {
                 if writesNote {
                     Group {
                         if env.navigator.usesSidebar {
-                            // In a popover, keep the same UIKit focus handoff
-                            // as the title when returning from the mic sheet.
+                            // Share the title's UIKit focus handoff after the mic
+                            // sheet. Fit the note field above a landscape keyboard
+                            // and scroll longer notes inside it.
                             CaptureTextView(text: $note, isFocused: $padNoteFocused, prompt: "Note",
-                                            runs: [], textStyle: .subheadline, lineLimit: 4, onReturn: nil)
+                                            runs: [], textStyle: .subheadline,
+                                            lineLimit: dynamicTypeSize.isAccessibilitySize ? 2 : 4, onReturn: nil)
                         } else {
                             TextField("Note", text: $note, prompt: Text("Note").foregroundStyle(OL.muted), axis: .vertical)
                                 .font(OLFont.note)
@@ -274,7 +290,7 @@ struct CaptureScreen: View {
                     .padding(.vertical, 10)
                     .frame(minHeight: 44)
                     .background(OL.sunken, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .padding(.top, env.navigator.usesSidebar ? 8 : 12)
+                    .padding(.top, env.navigator.usesSidebar && !dynamicTypeSize.isAccessibilitySize ? 8 : 12)
                     .accessibilityIdentifier("capture.note")
                 }
                 if let added {
@@ -320,6 +336,12 @@ struct CaptureScreen: View {
         // Someday, as the artboard draws it: not once the day is cleared.
         let dated = Self.showsDate(snapshot)
         return HStack(spacing: 4) {
+          if dynamicTypeSize.isAccessibilitySize && env.navigator.usesSidebar {
+            // Keep Cancel in reach even when the fields need to scroll.
+            tool(label: "Cancel", identifier: "capture.cancel", on: false) {
+                Image(systemName: "xmark")
+            } action: { cancel() }
+          }
           if makesHeading {
             Label("Heading", systemImage: "number")
                 .font(.footnote.weight(.semibold))

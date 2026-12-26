@@ -406,6 +406,36 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5))
     }
 
+    func testLargeTextKeepsTheActiveNoteAboveTheToolbar() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession(environment: [
+            "OpenlistOpenRoute": "list:Weekend in Kyoto",
+            "OpenlistCaptureText": "Check the measurements for the linen curtains in the guest bedroom",
+        ])
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        app.waitForScreen("screen.list", timeout: 30)
+        app.buttons["pad.capture"].tap()
+        app.waitForScreen("screen.capture")
+        app.buttons["capture.addNote"].tap()
+        let note = app.textViews["capture.note"]
+        // A text view can accept typing while scrolled out of sight.
+        XCTAssertTrue(note.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let line = note.frame.height
+        let details = "Check sizes\nMatch the sample\nInclude delivery"
+        app.type(details, into: note)
+        XCTAssertEqual(note.value as? String, details)
+        XCTAssertTrue(note.isHittable)
+        XCTAssertEqual(note.frame.height, line * 2, accuracy: 2)
+        XCTAssertGreaterThanOrEqual(note.frame.minY, app.screen("screen.capture").frame.minY)
+        XCTAssertLessThanOrEqual(note.frame.maxY, app.buttons["capture.voice"].frame.minY)
+        XCTAssertTrue(app.buttons["capture.cancel"].isHittable)
+        XCTAssertTrue(app.buttons["capture.add"].isHittable)
+        snapshot("ipad-note-large-text")
+    }
+
     func testRotatingKeepsTheListAndTaskOpenedAtLaunch() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .portrait
