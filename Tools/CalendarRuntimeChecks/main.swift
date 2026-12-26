@@ -1,4 +1,6 @@
 import Foundation
+import Observation
+import os
 import SwiftData
 
 var checks = 0
@@ -991,4 +993,27 @@ func checkRestartPauseSurvivesAnotherRelaunch() throws {
     check(third.resumableTask?.id == task.id, "the next relaunch still offers the work the last one paused")
 }
 try checkRestartPauseSurvivesAnotherRelaunch()
+
+/// Every save works out the calendar's blocks again. One that leaves them as
+/// they were is no reason to redraw the pages that show them.
+func checkUnchangedCalendarStaysDrawn() throws {
+    let container = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)])
+    let store = Store(context: container.mainContext)
+    store.bootstrap()
+    let planner = CalendarCoordinator(store: store, defaults: defaults, externalCalendars: ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: []))
+    let task = Block(kind: .task, text: "Draft Q3 OKRs", listID: store.inboxList()!.id)
+    store.context.insert(task)
+    let slot = store.setPlacement(for: task, start: date(14, 10), end: date(14, 11), isPinned: true)!
+    planner.bootstrap(now: date(14, 9), monitorsEnabled: false)
+    let redrawn = OSAllocatedUnfairLock(initialState: false)
+    withObservationTracking { _ = planner.visibleBlocks } onChange: { redrawn.withLock { $0 = true } }
+    task.note = "Start from last quarter's"
+    store.save()
+    planner.storeDidChange(now: date(14, 9, 1))
+    check(planner.visibleBlocks.count == 1 && !redrawn.withLock { $0 }, "a note saved leaves the calendar's blocks as they were, and redraws no page for them")
+    store.setPlacement(for: task, start: date(14, 11), end: date(14, 12), isPinned: true, placementID: slot.id)
+    planner.storeDidChange(now: date(14, 9, 2))
+    check(planner.visibleBlocks.first?.start == date(14, 11) && redrawn.withLock { $0 }, "a task moved on the calendar is drawn again")
+}
+try checkUnchangedCalendarStaysDrawn()
 print("Passed \(checks) calendar runtime checks")
