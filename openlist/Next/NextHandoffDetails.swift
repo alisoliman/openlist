@@ -95,7 +95,7 @@ struct NXHandoffDetails: View {
 
     private func changed(_ handoff: Handoff) -> some View {
         HStack(spacing: 10) {
-            Text(handoff.background ? "You’ve changed the task since." : "You’ve changed the task since. \(handoff.agent.name) hasn’t seen that.")
+            Text(handoff.background ? "The task has changed since." : "The task has changed since. \(handoff.agent.name) hasn’t seen that.")
                 .font(.system(size: NXType.body))
                 .foregroundStyle(NX.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -137,8 +137,8 @@ private struct NXHandoffTicker: View {
     }
 }
 
-/// The answers it offers to its own question, its own pick in ink, keyed 1 to
-/// 3 as the Inbox keys its lists.
+/// The answers it offers to its own question, its own pick in ink, keyed by
+/// number as the Inbox keys its lists.
 private struct NXHandoffAnswers: View {
     @Environment(AppEnvironment.self) private var env
     let id: UUID

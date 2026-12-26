@@ -276,7 +276,8 @@ extension HandoffCenter {
                     try? await Task.sleep(for: .seconds(pause))
                 }
             }
-            self?.followers[id] = nil
+            // Cancelled, its place already belongs to the one that came after it.
+            if !Task.isCancelled { self?.followers[id] = nil }
         }
     }
 

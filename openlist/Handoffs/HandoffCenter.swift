@@ -831,7 +831,7 @@ final class HandoffCenter {
         send(words, for: id, line: handoff.asksQuestion ? "Reading your answer" : "Reading your message")
     }
 
-    /// 1 to 3 on a question: one of the answers it offers.
+    /// A number key on a question: one of the answers it offers.
     func answer(_ id: UUID, _ number: Int) -> Bool {
         guard isOn, let handoff = live[id], handoff.asksQuestion, handoff.background, handoff.answers.indices.contains(number - 1) else { return false }
         // By its own name there, which may be longer than what fits here.
