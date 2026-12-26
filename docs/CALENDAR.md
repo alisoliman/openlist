@@ -150,6 +150,8 @@ One device doesn't take over another's running timer. If you record on two at on
 
 `CalendarCoordinator` owns the clock and replanning, `Store+Calendar` the saved choices and history, and `ExternalCalendarSource` the calendars. `CalendarWeek` finds slots. `UpcomingTasks` builds Upcoming for both apps. The screens are `NextCalendar.swift`, `NextTodaySchedule.swift` and `NextFocus.swift`, with the phone's in `OpenlistiOS/Features`. The artboards are `MacCalendar`, `MacFocus`, `MacStates` and `PhoneCalendar`.
 
+The coordinator's clock ticks every 15 seconds while work runs or notifications about planned work are on, and every five minutes otherwise. Waking, a new time zone, a saved change to the plan and, on iPhone and iPad, coming to the front each tick at once. Anything new that can't wait for the slow clock has to keep it quick in `clockInterval`.
+
 `AdaptiveScheduler` also keeps a rolling 28-day plan with a 25-minute default minimum session. It considers deadlines at risk, then tasks picked for today, then other deadlines. It rates coverage as `scheduled`, `cannotFitBeforeDeadline` or `outsidePlanningHorizon`. No screen shows this plan or its rating.
 
 Keep these true:

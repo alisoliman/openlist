@@ -112,7 +112,9 @@ struct ScheduleTask: Identifiable, Sendable {
     }
 }
 
-struct FixedBusyTime: Identifiable, Sendable {
+/// Equatable, so a look at the calendars can tell whether anything changed:
+/// whatever a screen reads of a meeting has to be kept here.
+struct FixedBusyTime: Identifiable, Equatable, Sendable {
     var id: String
     var title: String
     var start: Date
@@ -151,7 +153,9 @@ struct ActiveScheduleInput: Sendable {
     var end: Date
 }
 
-struct PlannedBlock: Identifiable, Sendable {
+/// Equatable, so working out the calendar's blocks again, as every save does,
+/// redraws no page for them when they come out as they were.
+struct PlannedBlock: Identifiable, Equatable, Sendable {
     var id: String
     var taskID: UUID
     var occurrenceID: UUID
