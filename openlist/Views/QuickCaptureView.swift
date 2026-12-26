@@ -107,11 +107,7 @@ struct QuickCaptureView: View {
         // or with ⇧, one line for the field.
         case let .paste(text, asOneLine):
             guard !draft.captureAssist.focusesNote, CaptureLines.tasks(in: text) != nil else { return false }
-            if !asOneLine {
-                let before = draft.spokenTasks.count
-                draft.takePasted(text)
-                if draft.spokenTasks.count > before { env.workbench.hints.record(.paste) }
-            }
+            if !asOneLine { draft.takePasted(text) }
             return true
         default:
             break
@@ -539,7 +535,7 @@ private struct QuickCaptureKeys: NSViewRepresentable {
     }
 }
 
-/// MacCapture's hint bar under the card: what ⌥, @, #, ! and pasting do.
+/// MacCapture's hint bar under the card explains ⌥, @, # and !.
 private struct QuickCaptureHints: View {
     var body: some View {
         HStack(spacing: 22) {
@@ -547,7 +543,6 @@ private struct QuickCaptureHints: View {
             hint("@", "list")
             hint("#", "label")
             hint("!", "flag")
-            Text("paste lines for many tasks")
         }
         .font(.system(size: NXType.body))
         .foregroundStyle(NX.textSecondary)
