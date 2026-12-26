@@ -93,12 +93,22 @@ jobs:
           # and 27.3's lost or stalled the simulator.
           xcode-version: '27.2'
       - name: Toolchain
+        id: toolchain
         run: |
           xcodebuild -version
           [[ $(xcodebuild -version | head -n 1) == "Xcode 27."* ]]
           swift --version
           uname -m
           echo "$(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
+          echo "build=$(xcodebuild -version | awk '/^Build/ { print $3 }')" >> "$GITHUB_OUTPUT"
+      # What the mcp suite compiles besides Openlist's own files, which always compile
+      # again. Only an exact match is used: the same Xcode and the same pins.
+      - name: Compiled Swift packages
+        if: needs.scope.outputs.check == 'full' && (needs.scope.outputs.suites == '' || contains(format(' {0} ', needs.scope.outputs.suites), ' mcp '))
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: swiftpm-built-${{ steps.toolchain.outputs.build }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
       - name: Swift packages
         if: needs.scope.outputs.check == 'full'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
