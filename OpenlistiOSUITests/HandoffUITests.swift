@@ -8,13 +8,50 @@ final class HandoffUITests: XCTestCase {
     }
 
     @MainActor
-    private func openTask(_ mode: String = "connected") -> XCUIApplication {
+    private func openTask(_ mode: String = "connected", largeText: Bool = false) -> XCUIApplication {
         let app = XCUIApplication.reviewSession(environment: [
             "OpenlistOpenRoute": "task:Book the ryokan", "OpenlistReviewHandoff": mode,
         ])
+        if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
         app.launch()
         app.waitForScreen("screen.taskDetail", timeout: 45)
         return app
+    }
+
+    @MainActor
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
+        XCTAssertTrue(element.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    }
+
+    @MainActor
+    func testConnectAndTurnOffInSettings() {
+        let app = XCUIApplication.reviewSession(environment: [
+            "OpenlistOpenRoute": "settings", "OpenlistReviewHandoff": "off",
+        ])
+        app.launch()
+        app.waitForScreen("screen.settings", timeout: 45)
+        let toggle = app.switches["settings.chatgpt"]
+        reveal(toggle, in: app)
+        XCTAssertEqual(toggle.value as? String, "0")
+        let signIn = app.buttons["chatgpt.continue"]
+        XCTAssertFalse(signIn.exists)
+        toggle.tap()
+        reveal(signIn, in: app)
+        snapshot("handoff-connect")
+        signIn.tap()
+        let welcome = app.buttons["Got it"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 10))
+        welcome.tap()
+        let account = app.buttons["chatgpt.accounts"]
+        XCTAssertTrue(account.waitForExistence(timeout: 10))
+        XCTAssertFalse(signIn.exists)
+        toggle.tap()
+        let disconnect = app.buttons["Turn off and sign out"]
+        XCTAssertTrue(disconnect.waitForExistence(timeout: 10))
+        disconnect.tap()
+        XCTAssertTrue(account.waitForNonExistence(timeout: 10))
+        XCTAssertEqual(toggle.value as? String, "0")
     }
 
     @MainActor
@@ -35,6 +72,8 @@ final class HandoffUITests: XCTestCase {
         let send = app.buttons["handoff.send"]
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         XCTAssertTrue(send.isEnabled)
+        XCTAssertEqual(app.switches["handoff.note"].value as? String, "0")
+        XCTAssertFalse(app.descendants(matching: .any)["handoff.sharedNote"].exists)
         snapshot("handoff-compose")
         send.tap()
         let status = app.buttons["detail.handoffStatus"]
@@ -68,6 +107,8 @@ final class HandoffUITests: XCTestCase {
         let app = openTask()
         app.buttons["detail.handoff"].tap()
         app.buttons["handoff.research"].tap()
+        app.switches["handoff.note"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["handoff.sharedNote"].waitForExistence(timeout: 5))
         snapshot("handoff-research")
         app.buttons["handoff.send"].tap()
         XCTAssertTrue(app.buttons["detail.handoffStatus"].waitForExistence(timeout: 10))
@@ -93,5 +134,33 @@ final class HandoffUITests: XCTestCase {
         active.buttons["handoff.stop"].tap()
         XCTAssertTrue(active.buttons["detail.handoff"].waitForExistence(timeout: 10))
         XCTAssertFalse(active.buttons["detail.handoffStatus"].exists)
+    }
+
+    @MainActor
+    func testLargeTextAndPlanLimit() {
+        let app = openTask("limit", largeText: true)
+        let launch = app.pageBarButton("detail.handoff")
+        XCTAssertTrue(launch.waitForExistence(timeout: 10))
+        XCTAssertEqual(launch.label, "Hand off")
+        XCTAssertGreaterThanOrEqual(launch.frame.height, 44)
+        XCTAssertLessThanOrEqual(launch.frame.maxX, app.frame.maxX)
+        launch.tap()
+        let send = app.buttons["handoff.send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        reveal(send, in: app)
+        XCTAssertLessThanOrEqual(send.frame.maxX, app.frame.maxX)
+        XCTAssertGreaterThanOrEqual(send.frame.minX, app.frame.minX)
+        snapshot("handoff-large")
+        send.tap()
+        let status = app.buttons["detail.handoffStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        reveal(status, in: app)
+        status.tap()
+        let error = app.staticTexts["handoff.error"]
+        XCTAssertTrue(error.waitForExistence(timeout: 12))
+        XCTAssertTrue(error.label.contains("usage limit"))
+        XCTAssertTrue(app.descendants(matching: .any)["handoff.manageUsage"].exists)
+        XCTAssertFalse(app.buttons["handoff.apply"].exists)
+        XCTAssertFalse(app.buttons["tray.action"].exists)
     }
 }

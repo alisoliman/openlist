@@ -25,6 +25,15 @@ enum HandoffStyle {
 }
 
 extension View {
+    /// Keep the touch area inside the button's label, including text-only actions.
+    func handoffTarget() -> some View {
+        #if os(iOS)
+        frame(minWidth: HandoffStyle.hit, minHeight: HandoffStyle.hit).contentShape(.rect)
+        #else
+        self
+        #endif
+    }
+
     func handoffPress() -> some View {
         #if os(macOS)
         buttonStyle(NXPressable(.dim))
@@ -56,11 +65,13 @@ struct HandoffPrimary: ButtonStyle {
 /// A first-class action beside the other controls on an open task.
 struct HandoffButton: View {
     let open: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
+
     var body: some View {
         Button(action: open) {
             HStack(spacing: 6) {
                 Image(systemName: "paperplane")
-                Text("Hand off")
+                if !type.isAccessibilitySize { Text("Hand off") }
             }
             .font(HandoffStyle.label)
             .foregroundStyle(HandoffStyle.ink)
@@ -73,6 +84,7 @@ struct HandoffButton: View {
         .handoffPress()
         .fixedSize(horizontal: true, vertical: false)
         .help("Hand off this task with your ChatGPT plan")
+        .accessibilityLabel("Hand off")
         .accessibilityIdentifier("detail.handoff")
     }
 }

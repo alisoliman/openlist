@@ -302,6 +302,7 @@ final class ChatGPTConnection {
                 case .enrich: "Review note"
                 case .code: "Review code"
                 }
+            case .failed(.limit): "ChatGPT usage limit"
             case .failed: "Check handoff"
             }
         }

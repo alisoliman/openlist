@@ -5,6 +5,10 @@
 
 import SwiftUI
 
+enum HandoffField: Hashable {
+    case instructions, note, item(Int)
+}
+
 /// The task leads. The account and model are available without being steps
 /// to complete. Closing review is safe because the connection owns the work.
 struct TaskHandoffSheet: View {
@@ -21,14 +25,22 @@ struct TaskHandoffSheet: View {
     @State private var shareNote = false
     @State private var revising: UUID?
     @State private var failure: String?
+    @State private var modelFailure: ChatGPTError?
     @State private var modelLoad = UUID()
     @State private var confirmingDiscard = false
     @State private var contentHeight: CGFloat = 390
-    @FocusState private var writing: Bool
+    @FocusState private var field: HandoffField?
     #if os(macOS)
     @State private var agent: TaskHandoff.Agent = CodexTaskAgent.installed ? .codex : .chatGPT
     #else
+    @Environment(\.verticalSizeClass) private var vertical
     private let agent: TaskHandoff.Agent = .chatGPT
+
+    // Let the actions scroll with the content when a fixed footer would
+    // cover the editor, especially in landscape or with larger type.
+    private var inlineActions: Bool {
+        field != nil || vertical == .compact || type.isAccessibilitySize
+    }
     #endif
 
     private var connection: ChatGPTConnection { env.chatGPT }
@@ -40,6 +52,7 @@ struct TaskHandoffSheet: View {
         switch shown?.state {
         case .running: "In progress"
         case .result: "Review · \(shown?.request.agent.rawValue ?? "ChatGPT")"
+        case .failed(.limit): "ChatGPT usage limit"
         case .failed: "Handoff stopped"
         case nil: revising == nil ? "Hand off" : "Edit request"
         }
@@ -53,9 +66,10 @@ struct TaskHandoffSheet: View {
             .task(id: modelLoad) {
                 guard connection.connected, shown == nil else { return }
                 failure = nil
+                modelFailure = nil
                 do { try await connection.loadModels() }
                 catch {
-                    if !Task.isCancelled { failure = (error as? ChatGPTError ?? .unavailable).localizedDescription }
+                    if !Task.isCancelled { modelFailure = error as? ChatGPTError ?? .unavailable }
                 }
             }
             .onChange(of: connection.active?.id) { dismiss() }
@@ -97,7 +111,9 @@ struct TaskHandoffSheet: View {
         NavigationStack {
             scroll
                 .scrollDismissesKeyboard(.interactively)
-                .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if !inlineActions { footer }
+                }
                 .background(HandoffStyle.paper.ignoresSafeArea())
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
@@ -107,9 +123,10 @@ struct TaskHandoffSheet: View {
                             .keyboardShortcut(.cancelAction)
                             .accessibilityIdentifier("handoff.close")
                     }
-                    if writing {
+                    if field != nil {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Done") { writing = false }
+                            Button("Done") { field = nil }
+                                .accessibilityIdentifier("handoff.doneTyping")
                         }
                     }
                 }
@@ -128,10 +145,10 @@ struct TaskHandoffSheet: View {
                         running(job)
                     case .result(let review):
                         HandoffReviewBody(review: review, request: job.request, allowsSteps: allowsSteps,
-                                          listTitle: store.list(id: job.request.listID)?.displayTitle ?? "List")
+                                          listTitle: store.list(id: job.request.listID)?.displayTitle ?? "List",
+                                          field: $field)
                     case .failed(let reason):
                         Text(reason.localizedDescription).accessibilityIdentifier("handoff.error")
-                        if reason == .limit { Link("Manage usage", destination: ChatGPTAPI.usage).underline() }
                     }
                 } else if let task, store.canHandOff(task), connection.connected {
                     taskTitle(task.text)
@@ -154,6 +171,9 @@ struct TaskHandoffSheet: View {
             #if os(macOS)
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
             #endif
+            #if os(iOS)
+            if inlineActions { footer }
+            #endif
         }
         .scrollBounceBehavior(.basedOnSize)
     }
@@ -168,7 +188,7 @@ struct TaskHandoffSheet: View {
     }
 
     private var choices: some View {
-        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: type.isAccessibilitySize ? 1 : 2)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: type >= .xxLarge ? 1 : 2)
         return VStack(alignment: .leading, spacing: 10) {
             LazyVGrid(columns: columns, spacing: 8) {
                 ForEach([TaskHandoff.Action.checklist, .research, .enrich, .code], id: \.self) { choice in
@@ -214,7 +234,7 @@ struct TaskHandoffSheet: View {
                 TextField(action.example, text: $instructions, axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(2...6)
-                    .focused($writing)
+                    .focused($field, equals: .instructions)
                     .padding(14)
                     .accessibilityLabel("Instructions")
                     .accessibilityIdentifier("handoff.instructions")
@@ -247,7 +267,7 @@ struct TaskHandoffSheet: View {
             .background(HandoffStyle.well, in: .rect(cornerRadius: 14))
             .overlay {
                 RoundedRectangle(cornerRadius: 14)
-                    .strokeBorder(writing ? HandoffStyle.ink : HandoffStyle.edge, lineWidth: 1)
+                    .strokeBorder(field == .instructions ? HandoffStyle.ink : HandoffStyle.edge, lineWidth: 1)
             }
         }
     }
@@ -271,27 +291,31 @@ struct TaskHandoffSheet: View {
             VStack(alignment: .leading, spacing: 10) {
                 if let failure {
                     Text(failure).accessibilityIdentifier("handoff.error")
-                    if connection.models.isEmpty && shown == nil {
-                        Button("Try again") { modelLoad = UUID() }
-                    }
                 }
                 if let job = shown {
                     switch job.state {
                     case .running:
                         actions {
-                            Button("Stop") { connection.discard(job); dismiss() }
+                            Button { connection.discard(job); dismiss() } label: { Text("Stop").handoffTarget() }
                                 .accessibilityIdentifier("handoff.stop")
                         } primary: {
                             Button("Keep working") { dismiss() }
                         }
-                    case .failed:
+                    case .failed(let reason):
                         actions {
-                            Button("Dismiss") { connection.discard(job); dismiss() }
+                            Button { connection.discard(job); dismiss() } label: { Text("Dismiss").handoffTarget() }
                         } primary: {
-                            Button("Edit request") { revise(job) }.disabled(!connection.connected)
+                            if reason == .limit { manageUsage }
+                            else { Button("Edit request") { revise(job) }.disabled(!connection.connected) }
                         }
                     case let .result(review):
                         reviewActions(job, review)
+                    }
+                } else if let modelFailure {
+                    Text(modelFailure.localizedDescription).accessibilityIdentifier("handoff.error")
+                    if modelFailure == .limit { manageUsage.buttonStyle(HandoffPrimary()) }
+                    else if connection.connected {
+                        Button("Try again") { modelLoad = UUID() }.buttonStyle(HandoffPrimary())
                     }
                 } else if let task, store.canHandOff(task), connection.connected {
                     sendActions(task)
@@ -355,11 +379,17 @@ struct TaskHandoffSheet: View {
         }
     }
 
+    private var manageUsage: some View {
+        Link("Manage usage", destination: ChatGPTAPI.usage)
+            .accessibilityIdentifier("handoff.manageUsage")
+    }
+
     private var usage: some View {
         Link(destination: ChatGPTAPI.usage) {
-            Text("ChatGPT plan · Manage usage").underline()
+            Text("Using ChatGPT plan · \(Text("Manage usage").underline())")
                 .font(HandoffStyle.meta)
                 .foregroundStyle(HandoffStyle.muted)
+                .handoffTarget()
         }
         .handoffPress()
     }
@@ -388,6 +418,7 @@ struct TaskHandoffSheet: View {
                     Image(systemName: "chevron.down").font(HandoffStyle.meta)
                 }
                 .font(HandoffStyle.label)
+                .handoffTarget()
             }
             #if os(macOS)
             .menuStyle(.button)
@@ -434,7 +465,7 @@ struct TaskHandoffSheet: View {
                     Button("Discard result…", systemImage: "trash", role: .destructive) { confirmingDiscard = true }
                         .accessibilityIdentifier("handoff.discard")
                 } label: {
-                    Label("More", systemImage: "ellipsis.circle")
+                    Label("More", systemImage: "ellipsis.circle").handoffTarget()
                 }
                 #if os(macOS)
                 .menuStyle(.button)

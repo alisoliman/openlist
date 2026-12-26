@@ -15,9 +15,10 @@ struct HandoffReviewBody: View {
     let request: TaskHandoff
     let allowsSteps: Bool
     let listTitle: String
+    @FocusState.Binding var field: HandoffField?
+    @Environment(\.dynamicTypeSize) private var type
     @State private var editing = false
     @State private var copied = false
-    @FocusState private var writing: Bool
 
     var body: some View {
         if review.result.tasks.isEmpty { note } else { checklist }
@@ -103,6 +104,7 @@ struct HandoffReviewBody: View {
             if editing {
                 TextField("Title", text: $review.result.tasks[index], axis: .vertical)
                     .textFieldStyle(.plain)
+                    .focused($field, equals: .item(index))
                     .foregroundStyle(selected ? HandoffStyle.ink : HandoffStyle.muted)
                     .labelsHidden()
                     .accessibilityLabel("Item \(index + 1)")
@@ -117,30 +119,38 @@ struct HandoffReviewBody: View {
     }
 
     private var note: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 14) {
+        let heading = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 14))
+        return VStack(alignment: .leading, spacing: 12) {
+            heading {
                 Text(request.action == .research ? "Findings" : request.action == .code ? "Code" : "Note")
                     .foregroundStyle(HandoffStyle.muted)
-                Spacer(minLength: 0)
-                Button(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc") {
-                    let output = review.result.noteToAppend
-                    #if os(macOS)
-                    NSPasteboard.general.clearContents()
-                    copied = NSPasteboard.general.setString(output, forType: .string)
-                    #else
-                    UIPasteboard.general.string = output
-                    copied = true
-                    #endif
+                if !type.isAccessibilitySize { Spacer(minLength: 0) }
+                HStack(spacing: 14) {
+                    Button {
+                        let output = review.result.noteToAppend
+                        #if os(macOS)
+                        NSPasteboard.general.clearContents()
+                        copied = NSPasteboard.general.setString(output, forType: .string)
+                        #else
+                        UIPasteboard.general.string = output
+                        copied = true
+                        #endif
+                    } label: {
+                        Text(copied ? "Copied" : "Copy").handoffTarget()
+                    }
+                    .accessibilityIdentifier("handoff.copy")
+                    Button {
+                        editing.toggle()
+                        field = editing ? .note : nil
+                    } label: {
+                        Text(editing ? "Done" : "Edit").handoffTarget()
+                    }
+                    .accessibilityIdentifier("handoff.edit")
                 }
-                .accessibilityIdentifier("handoff.copy")
-                Button(editing ? "Done" : "Edit", systemImage: editing ? "checkmark" : "pencil") {
-                    editing.toggle()
-                    writing = editing
-                }
-                .accessibilityIdentifier("handoff.edit")
             }
             .font(HandoffStyle.label)
-            .labelStyle(.titleOnly)
             .handoffPress()
             .frame(minHeight: HandoffStyle.hit)
             .onChange(of: review.result.note) { copied = false }
@@ -148,7 +158,7 @@ struct HandoffReviewBody: View {
                 if editing {
                     TextField("Note", text: $review.result.note, axis: .vertical)
                         .textFieldStyle(.plain)
-                        .focused($writing)
+                        .focused($field, equals: .note)
                         .accessibilityIdentifier("handoff.editNote")
                 } else if review.result.sources.isEmpty {
                     Text(verbatim: review.result.note).textSelection(.enabled)

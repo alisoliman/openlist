@@ -2,7 +2,7 @@
 //  NextSettingsAgents.swift
 //  openlist
 //
-//  Settings' AI Agents group: the local MCP server and how clients connect.
+//  Settings for task handoff and connections from local MCP clients.
 //
 
 import AppKit
@@ -17,11 +17,17 @@ struct NXAgentSettings: View {
     @State private var confirmsTokenReset = false
 
     var body: some View {
+        ChatGPTSettings(connection: env.chatGPT)
+            .help("Hand off tasks with your ChatGPT plan. The MCP server can stay off.")
+        localServer
+    }
+
+    @ViewBuilder private var localServer: some View {
         let settings = env.settings
         let mcp = env.mcp
-        NXSettingsGroup(title: "Local MCP server",
+        NXSettingsGroup(title: "AI Agents",
                         footer: settings.mcpEnabled
-                            ? "Update client configurations after changing the port or token. HTTP clients need custom Authorization headers. Turning MCP off disconnects MCP clients."
+                            ? "Update client configurations after changing the port or token. HTTP clients need custom Authorization headers. Turning MCP off disconnects every agent."
                             : nil) {
             NXSettingToggle(label: "Enable MCP server", hint: "Agents on this Mac can read your lists and connected calendars",
                             isOn: Binding(get: { settings.mcpEnabled }, set: { mcp.setEnabled($0) }))
