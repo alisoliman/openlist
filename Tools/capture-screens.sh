@@ -11,7 +11,9 @@
 # file with its device, variant and screen, and every screen that couldn't
 # be captured, with why (what it showed instead is in <out-dir>/_failures).
 # A screen that can't be reached is recorded and the run goes on; the
-# script fails only when it can't build or capture anything. If the disk
+# script fails only when it can't build or capture anything. If it needs a
+# simulator and shouldn't start one now (Tools/ios-simulator.sh says when), it
+# stops there and leaves an earlier run's output alone. If the disk
 # nearly fills, the iOS run stops, keeping the screenshots it has taken.
 #
 # iOS: builds the app and UI tests unsigned, as run-ios-checks.sh does, and
@@ -34,8 +36,6 @@
 #   OPENLIST_CAPTURE_SCREENS     only these screens, by name or number
 #                                ("settings trash 07"), updating the rest of
 #                                an earlier run's output in place
-#   OPENLIST_CAPTURE_PARALLEL    1 runs the iPhone and iPad side by side: faster
-#                                on a quiet Mac with memory and disk to spare
 #   OPENLIST_IOS_DERIVED_DATA    DerivedData directory (default build/ios/DerivedData)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -88,7 +88,6 @@ case "$WHAT" in
     ipad) RUNS_IPAD=true ;;
     mac) RUNS_MAC=true ;;
 esac
-START=$(date +%s)
 elapsed() { local s=$(( $(date +%s) - $1 )); echo "$((s / 60)) min $((s % 60)) s"; }
 
 # Whether OPENLIST_CAPTURE_SCREENS takes NN-name: all do without it.
@@ -121,6 +120,17 @@ if $RUNS_IPAD; then RAN+=("${IPAD_VARIANTS[@]}"); fi
 if $RUNS_MAC; then RAN+=("${MAC_VARIANTS[@]}"); fi
 [[ ${#RAN[@]} -gt 0 ]] || { echo "No screen matches OPENLIST_CAPTURE_SCREENS=$OPENLIST_CAPTURE_SCREENS" >&2; exit 1; }
 
+# First, as another run in this checkout may still be using the files below.
+if $RUNS_IPHONE || $RUNS_IPAD; then
+    source Tools/ios-simulator.sh
+    # It makes its own simulators, so the one OPENLIST_IOS_UDID names counts too.
+    OPENLIST_IOS_UDID='' take_simulator_turn "$WORK/stopped" || {
+        if $RUNS_MAC; then echo "The Mac's screens need no simulator: Tools/capture-screens.sh $1 mac" >&2; fi
+        exit 1
+    }
+    rm -f "$WORK/ios-failed" "$WORK/stopped"
+fi
+START=$(date +%s)
 # Only what this run replaces: a variant it doesn't take keeps its files,
 # and so do the screens it doesn't take.
 for variant in "${RAN[@]}"; do
@@ -128,15 +138,15 @@ for variant in "${RAN[@]}"; do
     [[ -n "${OPENLIST_CAPTURE_SCREENS:-}" ]] || rm -rf "${OUT:?}/$variant" "$OUT/_failures/$variant"
 done
 mkdir -p "$WORK"
-rm -f "$WORK/ios-failed"
-: > "$WORK/simulators"
+# Only this run's, as another capture in this checkout can have its own.
+SIMULATORS=()
 
 cleanup() {
-    while read -r udid; do
+    for udid in ${SIMULATORS[@]+"${SIMULATORS[@]}"}; do
         [[ -n "$udid" ]] || continue
         xcrun simctl shutdown "$udid" >/dev/null 2>&1 || true
         xcrun simctl delete "$udid" >/dev/null 2>&1 || true
-    done < "$WORK/simulators"
+    done
     if [[ -n "${MAC_COPY:-}" ]]; then pkill -f "$MAC_COPY/Contents/MacOS/" 2>/dev/null || true; fi
 }
 trap cleanup EXIT
@@ -165,17 +175,9 @@ ios_variant() {
         -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
         -collect-test-diagnostics never -resultBundlePath "$dir/run.xcresult" \
         test-without-building > "$dir/test.log" 2>&1 &
-    local run=$!
-    # A full disk would fail more than this run: stop before it fills.
-    while kill -0 "$run" 2> /dev/null; do
-        if (( $(df -m "$WORK" | awk 'NR == 2 { print $4 }') < 700 )); then
-            echo "Stopped when the disk had under 700 MB free" | tee "$dir/stopped" >&2
-            kill "$run" 2> /dev/null || true
-            pkill -f "xcodebuild -xctestrun .*-destination id=$udid" 2> /dev/null || true
-        fi
-        sleep 5
-    done
-    wait "$run" || true
+    wait $! || true
+    # From take_simulator_turn, which stops the tests before the disk is full.
+    if [[ -f "$WORK/stopped" ]]; then cat "$WORK/stopped" >&2; fi
     if [[ -d "$dir/run.xcresult" ]]; then
         xcrun xcresulttool export attachments --path "$dir/run.xcresult" --output-path "$dir/attachments" > /dev/null 2>&1 || true
         xcrun xcresulttool get test-results tests --path "$dir/run.xcresult" --compact > "$dir/tests.json" 2>/dev/null || true
@@ -203,7 +205,7 @@ print(max(found, key=version)["identifier"] if found else "")' "$type")
         return 1
     fi
     udid=$(xcrun simctl create "Openlist Capture $label $$" "$type" "$runtime")
-    echo "$udid" >> "$WORK/simulators"
+    SIMULATORS+=("$udid")
     xcrun simctl bootstatus "$udid" -b > "$WORK/$label-boot.log" 2>&1 || { tail -20 "$WORK/$label-boot.log" >&2; return 1; }
     # The fixture's Wednesday 23 September 2026, 10:40 (an ISO time also sets
     # the iPad's date; simctl takes it only with milliseconds), and a full,
@@ -223,20 +225,15 @@ import json, sys
 print(next(t["name"] for t in json.load(sys.stdin)["devicetypes"] if t["identifier"] == sys.argv[1]))' "$type")" \
             "$type" "$runtime" > "$WORK/$variant/device.json"
         ios_variant "$udid" "$variant" "$appearance" "$contrast" "$size" "$category" "$orientation"
+        if [[ -f "$WORK/stopped" ]]; then break; fi
     done
     xcrun simctl shutdown "$udid" > /dev/null 2>&1 || true
     xcrun simctl delete "$udid" > /dev/null 2>&1 || true
 }
 
 capture_ios() {
-    local started free
+    local started
     started=$(date +%s)
-    # A simulator takes a few gigabytes; a full disk fails everything at once.
-    free=$(df -g "$WORK" | awk 'NR == 2 { print $4 }')
-    if (( free < 4 )); then
-        echo "Only ${free} GB free on this disk; the iOS capture needs about 4. Free some space and run again." | tee "$WORK/ios-failed" >&2
-        return 0
-    fi
     if [[ "${OPENLIST_CAPTURE_SKIP_BUILD:-}" != 1 ]] || ! ls "$DERIVED"/Build/Products/*.xctestrun > /dev/null 2>&1; then
         echo "Building the iOS app and its UI tests"
         xcodebuild -project openlist.xcodeproj -scheme OpenlistiOS -configuration Debug \
@@ -256,23 +253,10 @@ capture_ios() {
                   "iphone-contrast|dark|enabled|large||portrait")
     local ipad=("ipad-landscape|light|disabled|large||landscape"
                 "ipad-portrait|light|disabled|large||portrait")
-    # One simulator at a time by default: two, each with gigabytes of memory
-    # and disk, can starve a busy Mac until UI queries time out.
-    if ! $RUNS_IPHONE; then
-        ios_device ipad "$IPAD_TYPE" "${ipad[@]}" || true
-    elif ! $RUNS_IPAD; then
-        ios_device iphone "$IPHONE_TYPE" "${iphone[@]}" || true
-    elif [[ "${OPENLIST_CAPTURE_PARALLEL:-}" == 1 ]]; then
-        ios_device iphone "$IPHONE_TYPE" "${iphone[@]}" &
-        local phone=$!
-        ios_device ipad "$IPAD_TYPE" "${ipad[@]}" &
-        local pad=$!
-        wait "$phone" || true
-        wait "$pad" || true
-    else
-        ios_device iphone "$IPHONE_TYPE" "${iphone[@]}" || true
-        ios_device ipad "$IPAD_TYPE" "${ipad[@]}" || true
-    fi
+    # One simulator at a time: two, each with gigabytes of memory and disk,
+    # can starve a busy Mac until UI queries time out.
+    if $RUNS_IPHONE; then ios_device iphone "$IPHONE_TYPE" "${iphone[@]}" || true; fi
+    if $RUNS_IPAD && [[ ! -f "$WORK/stopped" ]]; then ios_device ipad "$IPAD_TYPE" "${ipad[@]}" || true; fi
     echo "iOS captured in $(elapsed "$started")"
 }
 
@@ -469,7 +453,7 @@ for variant in [v for v in ran if not v.startswith('mac')]:
             name = re.match(r'test(\d\d)_(\w+)\(', case['name'])
             if name:
                 results[f'{name.group(1)}-{name.group(2).replace("_", "-")}'] = case
-    stopped = (folder / 'stopped').read_text().strip() if (folder / 'stopped').is_file() else None
+    stopped = (work / 'stopped').read_text().strip() if (work / 'stopped').is_file() else None
     (out / variant).mkdir(parents=True, exist_ok=True)
     for shot in ios_screens:
         # Its screenshot is the test's last step, so one taken is the screen reached.
