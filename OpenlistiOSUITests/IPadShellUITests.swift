@@ -82,6 +82,9 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Renew passports"].isHittable)
         XCTAssertFalse(app.buttons["upcoming.clear"].exists)
         XCTAssertFalse(app.buttons["upcoming.lists"].exists, "The outline scrolls without opening filters")
+        let options = app.buttons.matching(identifier: "upcoming.more")
+        XCTAssertEqual(options.count, 1, "Only the visible bar should offer Upcoming options")
+        XCTAssertTrue(options.firstMatch.isHittable)
         snapshot("upcoming-jumped")
 
         outline.tap()
