@@ -841,7 +841,7 @@ private struct NXScheduleSession: View {
             Button("Show in Calendar", systemImage: "calendar") { workbench.showOnCalendar(block.start) }
             if task != nil {
                 Divider()
-                NXTaskMenu(ids: [block.taskID])
+                NXTaskMenu(ids: [block.taskID], surface: .calendar, session: block)
             }
         }
         .accessibilityElement(children: .ignore)

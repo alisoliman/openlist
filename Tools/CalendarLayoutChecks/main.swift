@@ -170,10 +170,32 @@ for firstWeekday in [1, 2, 7] {
         }
     }
 }
+// Month navigation starts on the first, even for a task on the last day
+// of a longer month. The year chooser must work across both clock changes.
+let yearEnd = calendar.date(from: DateComponents(year: 2027, month: 12, day: 31, hour: 18))!
+let january = CalendarMonthGrid.browse(from: yearEnd, by: 1, years: false, earliest: nil, calendar: calendar)!
+let months = CalendarMonthGrid.months(in: january, calendar: calendar)
+expect(months.count == 12 && months.first == january, "December advances to the first of January")
+expect(months.map { calendar.component(.month, from: $0) } == Array(1...12), "All months appear once, in order")
+expect(months.allSatisfy {
+    calendar.component(.year, from: $0) == 2028 && calendar.component(.day, from: $0) == 1 && calendar.startOfDay(for: $0) == $0
+}, "Every month starts at local midnight on the first of the new year")
+let leapDay = calendar.date(from: DateComponents(year: 2028, month: 2, day: 29))!
+expect(CalendarMonthGrid.start(of: leapDay, calendar: calendar) == months[1]
+       && CalendarMonthGrid.days(in: months[1], calendar: calendar).contains(leapDay), "February includes the leap day")
 // The Next date and time pills: days before the earliest can't be picked, and
 // a time lands on the wall clock of its day, never before the earliest.
 calendar.firstWeekday = 2
 let earliest = calendar.date(from: DateComponents(year: 2026, month: 9, day: 24, hour: 14, minute: 37))!
+let earlyNextYear = calendar.date(from: DateComponents(year: 2027, month: 2, day: 1))!
+expect(CalendarMonthGrid.browse(from: earliest, by: -1, years: false, earliest: earliest, calendar: calendar) == nil,
+       "A reminder cannot browse before the earliest month")
+expect(CalendarMonthGrid.browse(from: earliest, by: -1, years: true, earliest: earliest, calendar: calendar) == nil,
+       "A reminder cannot browse before the earliest year")
+expect(CalendarMonthGrid.browse(from: earlyNextYear, by: -1, years: true, earliest: earliest, calendar: calendar)
+       == CalendarMonthGrid.start(of: earliest, calendar: calendar), "Browsing back one year lands on an available month")
+expect(CalendarMonthGrid.browse(from: earliest, by: -1, years: false, earliest: nil, calendar: calendar)
+       == calendar.date(from: DateComponents(year: 2026, month: 8, day: 1)), "A task can still browse to a past month")
 let dayBefore = calendar.date(from: DateComponents(year: 2026, month: 9, day: 23, hour: 23, minute: 59))!
 expect(CalendarMonthGrid.isBefore(dayBefore, earliest: earliest, calendar: calendar), "The day before the earliest can't be picked")
 expect(!CalendarMonthGrid.isBefore(calendar.startOfDay(for: earliest), earliest: earliest, calendar: calendar),
