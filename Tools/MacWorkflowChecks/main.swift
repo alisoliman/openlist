@@ -1640,6 +1640,18 @@ for _ in 0..<10 where dockTile.contentView != nil { spin(0.1) }
 check(dockTile.contentView == nil && dockTile.badgeLabel == nil && !AppSettings(defaults: defaults).showsDockProgress,
       "Turning Dock progress off restores the normal icon without a badge and persists")
 
+// What the app saves is no news to sync, which would only refresh again;
+// what anything else writes to the library is.
+spin(ICloudSyncMonitor.pause)
+_ = paletteEnv.sync.hasNews?()
+dockTask.note = "Written here"
+paletteEnv.store.save()
+check(paletteEnv.sync.hasNews?() == false, "the app's own save is no news to sync")
+let anotherContext = ModelContext(container)
+anotherContext.insert(Block(kind: .task, text: "Written elsewhere", listID: home.id))
+try anotherContext.save()
+check(paletteEnv.sync.hasNews?() == true, "another writer's is")
+
 // A typed token's wash in the new-task row and Quick capture: the flag's `!`
 // in the ink's fainter well like a label's, never the deadline's red.
 check(NXTokenWash(.priority) == .faint && NXTokenWash(.label) == .faint && NXTokenWash(.estimate) == .faint
