@@ -75,6 +75,13 @@ class CheckRunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertTrue((self.root / 'widget-snapshot.finished').exists())
 
+    def test_long_isolated_suites_go_first_and_overlap_large_ones(self):
+        for large, long in [('widget-workbench', 'ios-core'), ('mcp', 'mcp-helper')]:
+            self.rendezvous(large, long)
+            self.script('logic', f'test -f {long}.started')
+            result = self.checks(large, 'logic', long)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
     def build_script(self, body):
         self.script('build', 'test "$*" = "2.3.4 17"\n' + body)
         (self.tools / 'run-build-checks.sh').rename(self.tools / 'build-release.sh')

@@ -10,21 +10,21 @@ import time
 
 
 # The four whole-app harnesses have their own containers and preferences.
-# Keep their shared Swift compilation, SDK type checks, SwiftPM's nested
+# Keep their shared Swift compilation, SwiftPM's nested
 # builds and the unsigned Xcode release build on the same worker.
-LARGE = {'widget-workbench', 'today', 'next-pages', 'mac-workflow',
-         'ios-core', 'mcp'}
+LARGE = {'widget-workbench', 'today', 'next-pages', 'mac-workflow', 'mcp'}
 
 # Either worker can take pure computations and suites with private fixtures
 # once its own queue is empty. This also balances partially covered releases.
 # New suites, window tests and the related migration fixtures stay serial
 # with one another until their isolation has been checked.
+# Start the two longest independent checks first. ios-core only type-checks.
 # mcp-helper builds in its own directory and uses ephemeral loopback ports.
-ISOLATED = {'type-scale', 'scheduling', 'calendar-persistence', 'calendar-runtime',
-            'calendar-layout', 'logic', 'block-selection', 'drag-payload', 'duplication',
-            'reusable-copy', 'fragment', 'export', 'export-integration', 'lifecycle',
-            'visibility', 'search', 'widget', 'inbox-navigation', 'sync', 'sync-conflict',
-            'widget-snapshot', 'widget-action', 'signing', 'mcp-helper'}
+ISOLATED = ['ios-core', 'mcp-helper', 'type-scale', 'scheduling', 'calendar-persistence',
+            'calendar-runtime', 'calendar-layout', 'logic', 'block-selection', 'drag-payload',
+            'duplication', 'reusable-copy', 'fragment', 'export', 'export-integration',
+            'lifecycle', 'visibility', 'search', 'widget', 'inbox-navigation', 'sync',
+            'sync-conflict', 'widget-snapshot', 'widget-action', 'signing']
 
 
 def main(suites, build):
@@ -32,7 +32,7 @@ def main(suites, build):
     output = threading.Lock()
     large = [suite for suite in suites if suite in LARGE]
     small = [suite for suite in suites if suite not in LARGE and suite not in ISOLATED]
-    shared = [suite for suite in suites if suite in ISOLATED]
+    shared = sorted((suite for suite in suites if suite in ISOLATED), key=ISOLATED.index)
     if build:
         # None is the build, never a suite name. It cannot be stolen by the
         # other worker, even when the selection has no other large tasks.
