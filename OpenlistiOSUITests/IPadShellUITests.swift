@@ -229,6 +229,11 @@ final class IPadShellUITests: XCTestCase {
         app.typeKey("1", modifierFlags: .command)
         app.waitForScreen("screen.today")
         XCTAssertTrue(sidebar("today", in: app).wait(for: \.isSelected, toEqual: true, timeout: 5))
+        // The sidebar switches before the task column leaves and the
+        // window's commands belong to Today. Wait for its own + too.
+        let add = app.buttons["pad.capture"]
+        XCTAssertTrue(add.wait(for: \.label, toEqual: "New task", timeout: 5))
+        XCTAssertTrue(app.buttons["column.close"].waitForNonExistence(timeout: 5))
         app.typeKey("4", modifierFlags: .command)
         app.waitForScreen("screen.list")
         app.waitForScreen("screen.taskDetail")
@@ -245,8 +250,8 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreenToClose("screen.taskDetail")
         app.waitForScreen("screen.list")
 
-        XCTAssertEqual(app.buttons["pad.capture"].label, "New task in Weekend in Kyoto")
-        app.buttons["pad.capture"].tap()
+        XCTAssertTrue(add.wait(for: \.label, toEqual: "New task in Weekend in Kyoto", timeout: 5))
+        add.tap()
         let capture = app.waitForScreen("screen.capture")
         // M2's New task says where it adds under its field ("Today · in
         // Weekend in Kyoto").
@@ -462,6 +467,10 @@ final class IPadShellUITests: XCTestCase {
         // Esc there only toggles the simulator's on-screen keyboard.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.15)).tap()
         app.waitForScreenToClose("screen.capture")
+        // A disappearing popover can still own the keyboard. The underlying
+        // task and sidebar must be accessible again before sending a key.
+        expectTitle("Renew passports", in: app)
+        XCTAssertTrue(sidebar("today", in: app).wait(for: \.isHittable, toEqual: true, timeout: 5))
         app.typeKey("1", modifierFlags: .command)
         app.waitForScreen("screen.today")
     }
