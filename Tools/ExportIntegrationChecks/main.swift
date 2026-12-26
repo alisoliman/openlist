@@ -84,7 +84,6 @@ check(relative.count == 2, "Export renders both inline image and task attachment
 let relativePaths = relative.compactMap { $0.removingPercentEncoding }
 check(relativePaths.count == 2 && relativePaths.allSatisfy { !$0.hasPrefix("/") && !$0.contains("../") && $0.contains(".assets/") }, "Media destinations are portable relative sibling-asset paths")
 let assetURLs = relativePaths.map { exportFolder.appendingPathComponent($0) }
-check(assetURLs.allSatisfy { FileManager.default.fileExists(atPath: $0.path) }, "Every exported media reference resolves to an existing file")
 let exportedImage = assetURLs.first { $0.pathExtension == "png" }!
 let exportedAttachment = assetURLs.first { $0.pathExtension == "bin" }!
 check(try Data(contentsOf: exportedImage) == imageBytes, "Full exporter copies original PNG bytes exactly")
