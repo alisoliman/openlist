@@ -616,10 +616,10 @@ private struct NXDocumentTask: View {
         let strikeWidth = !struck || editing ? 0
             : boldTitle.map { NXTextMeasure.usedWidth(of: $0, width: titleWidth) }
                 ?? context.contents.usedWidth(of: task, store: env.store, width: titleWidth)
-        // The design's 20s clock, so a day's words turn with the time.
-        TimelineView(.periodic(from: .now, by: 20)) { clock in
+        // A line's words change only with the day, so it runs no clock.
+        NXDayView { day in
             NXListTaskRow(task: task, depth: row.depth, role: role, editing: editing,
-                          revealed: context.highlights(id), now: clock.now, onClick: {
+                          revealed: context.highlights(id), day: day, onClick: {
                 // Clicking beside the text leaves any line being written, as a click away does.
                 NXDocumentEditing.end()
                 workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift)
