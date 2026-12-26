@@ -44,6 +44,11 @@ Without a signing team, the app can't share data with its widgets, because App
 Groups need one. To work on widgets with real data, use [your own identifiers](#forks)
 and run `./Tools/build-dev.sh --signed --open`.
 
+Local builds share compiled code between checkouts through
+`~/Library/Caches/openlist-build`, about 3 GB. `OPENLIST_BUILD_CACHE=off` turns that
+off; delete the folder only while nothing is building. To see source lines in LLDB, run
+`settings set target.source-map /^openlist <your checkout>`.
+
 `./Tools/build-release.sh 0.1.0 1` makes an unsigned Release build, which checks that
 it compiles and that its metadata is right.
 
