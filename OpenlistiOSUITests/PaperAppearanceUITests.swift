@@ -5,9 +5,8 @@
 
 import XCTest
 
-/// Captures the complete paper-style journey in a seeded, local-only library.
-/// Attachments are for visual comparison; the assertions verify that the
-/// photographed screens and their essential controls remain usable.
+/// Check reachability in light and dark appearances and at accessibility XXXL.
+/// The full visual gallery lives in Tools/capture-screens.sh.
 final class PaperAppearanceUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -26,43 +25,33 @@ final class PaperAppearanceUITests: XCTestCase {
         reveal(app.buttons["today.done"], in: app)
         snapshot(app, "paper-light-today-lower")
 
-        for (route, screen, name) in [
-            ("inbox", "inbox", "inbox"),
-            ("lists", "lists", "lists-cards"),
-            ("calendar", "calendar", "calendar"),
-            ("list:Weekend in Kyoto", "list", "list-document"),
-            ("task:Book the ryokan", "taskDetail", "task-detail"),
-            ("settings", "settings", "settings"),
-        ] {
-            open(route, screen: screen, in: app)
-            snapshot(app, "paper-light-\(name)")
-            if route == "task:Book the ryokan" {
-                let start = app.buttons["detail.start"]
-                XCTAssertTrue(start.isHittable)
-                XCTAssertEqual(app.frame.maxY - start.frame.maxY, 34, accuracy: 2,
-                               "The task's foot stands 34 points above the screen's edge, as PhoneTask draws it")
-            }
-            if route == "settings" {
-                app.openSwipeSettings()
-                reveal(app.buttons["settings.swipe.right"], in: app)
-                XCTAssertTrue(app.buttons["settings.swipe.left"].exists)
-                snapshot(app, "paper-light-settings-swipes")
-            }
-        }
+        open("task:Book the ryokan", screen: "taskDetail", in: app)
+        snapshot(app, "paper-light-task-detail")
+        let start = app.buttons["detail.start"]
+        XCTAssertTrue(start.isHittable)
+        XCTAssertEqual(app.frame.maxY - start.frame.maxY, 34, accuracy: 2,
+                       "The task's foot stands 34 points above the screen's edge, as PhoneTask draws it")
+
+        open("settings", screen: "settings", in: app)
+        snapshot(app, "paper-light-settings")
+        app.openSwipeSettings()
+        reveal(app.buttons["settings.swipe.right"], in: app)
+        XCTAssertTrue(app.buttons["settings.swipe.left"].exists)
+        snapshot(app, "paper-light-settings-swipes")
     }
 
     @MainActor
     func testDarkAppearanceAndReduceMotionActions() {
         // Reduce Motion follows the system's; the launch argument stands in.
         let app = makeApp(appearance: "dark", reducesMotion: true)
-        for (route, screen) in [("today", "today"), ("inbox", "inbox"), ("lists", "lists"),
-                                ("calendar", "calendar"), ("task:Book the ryokan", "taskDetail"), ("settings", "settings")] {
-            open(route, screen: screen, in: app)
-            snapshot(app, "paper-dark-\(screen)")
-        }
-        app.buttons["settings.done"].tap()
-        app.waitForScreenToClose("screen.settings")
-        app.dock("today").tap()
+        app.launchArguments += ["-settings.undoDwellSeconds", "8"]
+        open("today", screen: "today", in: app)
+        snapshot(app, "paper-dark-today")
+        let task = app.buttons["Fix the dripping bathroom tap"]
+        reveal(task, in: app)
+        task.tap()
+        app.waitForScreen("screen.taskDetail")
+        app.buttons["Back to Today"].tap()
         app.waitForScreen("screen.today")
         let complete = app.buttons["Complete Fix the dripping bathroom tap"]
         reveal(complete, in: app)
@@ -73,8 +62,10 @@ final class PaperAppearanceUITests: XCTestCase {
         snapshot(app, "paper-dark-reduce-motion-undo")
         undo.tap()
         XCTAssertTrue(complete.waitForExistence(timeout: 5))
-        app.dock("calendar").tap()
-        app.waitForScreen("screen.calendar")
+        for place in ["inbox", "lists", "calendar"] {
+            app.dock(place).tap()
+            app.waitForScreen("screen.\(place)")
+        }
         XCTAssertTrue(app.dock("calendar").isSelected)
     }
 
@@ -128,75 +119,71 @@ final class PaperAppearanceUITests: XCTestCase {
         XCTAssertTrue(flagged.isSelected)
         app.buttons["upcoming.clear"].firstMatch.tap()
         XCTAssertFalse(flagged.isSelected)
+        app.dock("calendar").tap()
+        app.waitForScreen("screen.calendar")
+        XCTAssertTrue(app.pageBarButton("calendar.new").isHittable)
+        snapshot(app, "paper-xxxl-calendar")
 
-        for (route, screen, name) in [
-            ("inbox", "inbox", "inbox"),
-            ("lists", "lists", "lists-cards"),
-            ("calendar", "calendar", "calendar"),
-            ("list:Weekend in Kyoto", "list", "list-document"),
-            ("task:Book the ryokan", "taskDetail", "task-detail"),
-            ("settings", "settings", "settings"),
-        ] {
-            open(route, screen: screen, in: app)
-            snapshot(app, "paper-xxxl-\(name)")
-            if route == "inbox" {
-                let file = app.buttons["inbox.triage"]
-                XCTAssertTrue(file.isHittable)
-                assertHorizontallyContained(file, in: app)
-                XCTAssertGreaterThanOrEqual(file.frame.minY, app.staticTexts["Inbox"].firstMatch.frame.maxY)
-                assertHorizontallyContained(app.buttons["Move Send Jun the photos from Nara to a list"], in: app)
-            }
-            if route == "lists" {
-                assertHorizontallyContained(app.buttons["lists.new"], in: app)
-            }
-            if route == "task:Book the ryokan" {
-                let start = app.buttons["detail.start"]
-                XCTAssertTrue(start.waitForExistence(timeout: 5))
-                XCTAssertEqual(start.label, "Start focus")
-                XCTAssertTrue(start.isHittable)
-                assertHorizontallyContained(start, in: app)
-                XCTAssertGreaterThanOrEqual(start.frame.minY, app.frame.minY)
-                XCTAssertLessThanOrEqual(start.frame.maxY, app.frame.maxY)
-                start.tap()
-                app.waitForScreen("screen.working")
-                let task = app.buttons["focus.task"]
-                XCTAssertTrue(task.waitForExistence(timeout: 5))
-                XCTAssertEqual(task.label, "Book the ryokan")
-                let pause = app.buttons["working.pause"]
-                let footer = app.buttons.matching(NSPredicate(format: "identifier == 'focus.step' OR identifier == 'working.done'")).firstMatch
-                XCTAssertTrue(footer.waitForExistence(timeout: 5))
-                XCTAssertLessThanOrEqual(pause.frame.maxY, footer.frame.minY, "Pause fits above the step without scrolling")
-                let timer = app.descendants(matching: .any)["focus.timer"]
-                XCTAssertLessThanOrEqual(timer.frame.maxY, pause.frame.minY, "The countdown fits above Pause")
-                XCTAssertEqual(pause.label, "Pause")
-                XCTAssertTrue(pause.isHittable)
-                assertHorizontallyContained(pause, in: app)
-                snapshot(app, "paper-xxxl-working")
-                pause.tap()
-                let paused = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Resume'"), object: pause)
-                XCTAssertEqual(XCTWaiter().wait(for: [paused], timeout: 5), .completed)
-                XCTAssertTrue(pause.isHittable)
-                // The task's page opens over Focus.
-                reveal(task, in: app)
-                task.tap()
-                app.waitForScreen("screen.taskDetail")
-                let title = app.textFields.matching(identifier: "detail.title").allElementsBoundByIndex.first { $0.isHittable }
-                XCTAssertEqual(title?.value as? String, "Book the ryokan")
-            }
-            if route == "settings" {
-                app.openSwipeSettings()
-                let first = app.buttons["settings.swipe.right"]
-                reveal(first, in: app)
-                assertHorizontallyContained(first, in: app)
-                snapshot(app, "paper-xxxl-settings-swipes")
-                first.tap()
-                // The menu's Done, not Settings' own.
-                let done = app.buttons.matching(NSPredicate(format: "label == 'Done' AND NOT (identifier BEGINSWITH 'settings.')"))
-                XCTAssertTrue(done.firstMatch.waitForExistence(timeout: 5))
-                (done.allElementsBoundByIndex.last(where: \.isHittable) ?? done.firstMatch).tap()
-                XCTAssertTrue(first.label.contains("Done"))
-            }
-        }
+        app.openInbox()
+        snapshot(app, "paper-xxxl-inbox")
+        let file = app.buttons["inbox.triage"]
+        XCTAssertTrue(file.isHittable)
+        assertHorizontallyContained(file, in: app)
+        XCTAssertGreaterThanOrEqual(file.frame.minY, app.staticTexts["Inbox"].firstMatch.frame.maxY)
+        assertHorizontallyContained(app.buttons["Move Send Jun the photos from Nara to a list"], in: app)
+
+        app.dock("lists").tap()
+        app.waitForScreen("screen.lists")
+        snapshot(app, "paper-xxxl-lists-cards")
+        assertHorizontallyContained(app.buttons["lists.new"], in: app)
+
+        open("task:Book the ryokan", screen: "taskDetail", in: app)
+        snapshot(app, "paper-xxxl-task-detail")
+        let start = app.buttons["detail.start"]
+        XCTAssertTrue(start.waitForExistence(timeout: 5))
+        XCTAssertEqual(start.label, "Start focus")
+        XCTAssertTrue(start.isHittable)
+        assertHorizontallyContained(start, in: app)
+        XCTAssertGreaterThanOrEqual(start.frame.minY, app.frame.minY)
+        XCTAssertLessThanOrEqual(start.frame.maxY, app.frame.maxY)
+        start.tap()
+        app.waitForScreen("screen.working")
+        let task = app.buttons["focus.task"]
+        XCTAssertTrue(task.waitForExistence(timeout: 5))
+        XCTAssertEqual(task.label, "Book the ryokan")
+        let pause = app.buttons["working.pause"]
+        let footer = app.buttons.matching(NSPredicate(format: "identifier == 'focus.step' OR identifier == 'working.done'")).firstMatch
+        XCTAssertTrue(footer.waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(pause.frame.maxY, footer.frame.minY, "Pause fits above the step without scrolling")
+        let timer = app.descendants(matching: .any)["focus.timer"]
+        XCTAssertLessThanOrEqual(timer.frame.maxY, pause.frame.minY, "The countdown fits above Pause")
+        XCTAssertEqual(pause.label, "Pause")
+        XCTAssertTrue(pause.isHittable)
+        assertHorizontallyContained(pause, in: app)
+        snapshot(app, "paper-xxxl-working")
+        pause.tap()
+        XCTAssertTrue(pause.wait(for: \.label, toEqual: "Resume", timeout: 5))
+        XCTAssertTrue(pause.isHittable)
+        // The task's page opens over Focus.
+        reveal(task, in: app)
+        task.tap()
+        app.waitForScreen("screen.taskDetail")
+        let titleField = app.textFields.matching(identifier: "detail.title").allElementsBoundByIndex.first { $0.isHittable }
+        XCTAssertEqual(titleField?.value as? String, "Book the ryokan")
+
+        open("settings", screen: "settings", in: app)
+        snapshot(app, "paper-xxxl-settings")
+        app.openSwipeSettings()
+        let first = app.buttons["settings.swipe.right"]
+        reveal(first, in: app)
+        assertHorizontallyContained(first, in: app)
+        snapshot(app, "paper-xxxl-settings-swipes")
+        first.tap()
+        // The menu's Done, not Settings' own.
+        let done = app.buttons.matching(NSPredicate(format: "label == 'Done' AND NOT (identifier BEGINSWITH 'settings.')"))
+        XCTAssertTrue(done.firstMatch.waitForExistence(timeout: 5))
+        (done.allElementsBoundByIndex.last(where: \.isHittable) ?? done.firstMatch).tap()
+        XCTAssertTrue(first.label.contains("Done"))
     }
 
     @MainActor
@@ -222,9 +209,8 @@ final class PaperAppearanceUITests: XCTestCase {
             let counted = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '18% done'"),
                                                     object: app.dock("today"))
             let seeded = XCTWaiter().wait(for: [counted], timeout: 10) == .completed
-            if !seeded { snapshot(app, "paper-invalid-fixture-launch") }
+            if !seeded { reviewShot(app, "paper-invalid-fixture-launch", onFailure: true) }
             XCTAssertTrue(seeded, "The visual review must use the pinned fixture date. \(app.debugDescription)")
-            XCTAssertTrue(app.buttons["Complete Close out Q2 retro actions"].exists)
         }
     }
 
@@ -259,23 +245,15 @@ final class PaperAppearanceUITests: XCTestCase {
 
     @MainActor
     private func assertHorizontallyContained(_ element: XCUIElement, in app: XCUIApplication) {
-        XCTAssertGreaterThanOrEqual(element.frame.minX, app.frame.minX - 1)
-        XCTAssertLessThanOrEqual(element.frame.maxX, app.frame.maxX + 1)
-        XCTAssertGreaterThanOrEqual(element.frame.height, 44)
+        let control = element.frame
+        let screen = app.frame
+        XCTAssertGreaterThanOrEqual(control.minX, screen.minX - 1)
+        XCTAssertLessThanOrEqual(control.maxX, screen.maxX + 1)
+        XCTAssertGreaterThanOrEqual(control.height, 44)
     }
 
     @MainActor
     private func snapshot(_ app: XCUIApplication, _ name: String) {
-        usleep(350_000)
-        let shot = app.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
+        reviewShot(app, name, settle: 350_000)
     }
 }

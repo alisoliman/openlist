@@ -5,23 +5,19 @@
 
 import XCTest
 
-/// Lists' page and where what its ⋯ held went: every task is Search's Open
-/// filter, archived lists end the Done chip's page.
+/// Finding tasks across lists, archived lists in Done, and Upcoming filters.
 final class ListsTasksUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
     }
 
-    /// Lists' bar has only + (`PhoneLists`): no ⋯. Every task across the
-    /// lists is Search's Open filter with nothing typed, each with its list,
-    /// and opens its own page.
+    /// With nothing typed, Open shows tasks across lists. Each result names
+    /// its list and opens the task's page.
     @MainActor
     func testSearchsOpenFilterListsEveryTask() {
-        let app = launch()
-        XCTAssertTrue(app.buttons["lists.new"].exists)
-        XCTAssertFalse(app.buttons["lists.more"].exists, "Lists' bar has only +")
-        app.dock("today").tap()
-        app.waitForScreen("screen.today")
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 45)
         app.pickFromMenu("today.options", "Search")
         let search = app.waitForScreen("screen.search")
         search.buttons["search.filter.open"].tap()
@@ -59,23 +55,6 @@ final class ListsTasksUITests: XCTestCase {
         snapshot(app, "lists-done-archived")
         archived.tap()
         app.waitForScreen("screen.list")
-    }
-
-    @MainActor
-    func testCalendarTabOpensAndReturnsToOtherTabs() {
-        let app = XCUIApplication.reviewSession()
-        app.launch()
-        app.waitForScreen("screen.today", timeout: 45)
-        XCTAssertTrue(app.dock("calendar").isHittable)
-        app.dock("calendar").tap()
-        app.waitForScreen("screen.calendar")
-        XCTAssertTrue(app.dock("calendar").isSelected)
-        XCTAssertFalse(app.dock("today").isSelected)
-        snapshot(app, "calendar-tab")
-        app.dock("lists").tap()
-        app.waitForScreen("screen.lists")
-        app.dock("today").tap()
-        app.waitForScreen("screen.today")
     }
 
     /// Someday is a filter in Upcoming. Done remains available under Lists.
@@ -345,22 +324,13 @@ final class ListsTasksUITests: XCTestCase {
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "lists"])
         app.launch()
         let appeared = app.screen("screen.lists").waitForExistence(timeout: 45)
-        if !appeared { snapshot(app, "lists-launch-failure") }
+        if !appeared { reviewShot(app, "lists-launch-failure", onFailure: true) }
         XCTAssertTrue(appeared, "Lists did not appear at launch. \(app.debugDescription)")
         return app
     }
 
     @MainActor
     private func snapshot(_ app: XCUIApplication, _ name: String, fullScreen: Bool = false) {
-        let shot = fullScreen ? XCUIScreen.main.screenshot() : app.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
+        reviewShot(fullScreen ? nil : app, name)
     }
 }

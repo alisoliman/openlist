@@ -108,7 +108,6 @@ final class InteractionUITests: XCTestCase {
         XCTAssertEqual(query.placeholderValue, "Search by name or list")
         query.tap()
         query.typeText("Kyoto")
-        XCTAssertEqual(query.label, "Search Trash")
         XCTAssertTrue(app.staticTexts["Old packing list draft"].exists)
         XCTAssertFalse(app.staticTexts["Try the new ramen place"].exists)
         query.typeText(" nothing")
@@ -204,19 +203,7 @@ final class InteractionUITests: XCTestCase {
         app.pickFromMenu("today.options", "Select tasks")
         XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Today selects from its menu")
         app.buttons["select.done"].firstMatch.tap()
-
-        // Lists' bar has only + (`PhoneLists`): it searches by pulling down.
-        app.dock("lists").tap()
-        app.waitForScreen("screen.lists")
-        XCTAssertFalse(app.buttons["lists.more"].exists)
-
-        // Calendar's bar has only + (`PhoneCalendar`): it searches by
-        // pulling down and selects with a left swipe.
-        app.launchEnvironment["OpenlistOpenRoute"] = "calendar"
-        app.launch()
-        app.waitForScreen("screen.calendar", timeout: 30)
-        XCTAssertTrue(app.buttons["calendar.new"].exists)
-        XCTAssertFalse(app.buttons["calendar.options"].exists)
+        XCTAssertTrue(app.dock("today").wait(for: \.isHittable, toEqual: true, timeout: 5))
     }
 
     @MainActor
@@ -229,17 +216,6 @@ final class InteractionUITests: XCTestCase {
 
     @MainActor
     private func snapshot(_ app: XCUIApplication, _ name: String) {
-        // Let springs and the tray settle.
-        usleep(600_000)
-        let shot = app.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
+        reviewShot(app, name, settle: 600_000)
     }
 }

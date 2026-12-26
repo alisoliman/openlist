@@ -26,7 +26,7 @@ final class TaskDueMenuUITests: XCTestCase {
         let sheet = app.screen("dateSheet")
         XCTAssertTrue(sheet.waitForExistence(timeout: 5), "The date opens the date sheet")
         XCTAssertEqual(app.staticTexts["dateSheet.current"].label, "Sat 26", "It says when the task is now")
-        snapshot(app, "date-sheet-list-open")
+        reviewShot(app, "date-sheet-list-open")
         app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tomorrow"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.screen("screen.taskDetail").exists, "Changing the date does not open the task")
@@ -42,7 +42,7 @@ final class TaskDueMenuUITests: XCTestCase {
         field.tap()
         field.typeText("someday")
         XCTAssertTrue(app.buttons["dateSheet.understood"].waitForExistence(timeout: 5), "It shows what it understood")
-        snapshot(app, "date-sheet-typed")
+        reviewShot(app, "date-sheet-typed")
         field.typeText("\n")
         XCTAssertTrue(app.screen("tray").staticTexts["Moved to Someday"].waitForExistence(timeout: 5))
         XCTAssertTrue(due.waitForNonExistence(timeout: 5), "Someday has no day to show")
@@ -72,7 +72,7 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertTrue(deadline.label.contains("Pick a day"))
         XCTAssertFalse(app.buttons["dateSheet.tonight"].isEnabled)
         XCTAssertFalse(app.buttons["dateSheet.someday"].isEnabled)
-        snapshot(app, "date-sheet-deadline")
+        reviewShot(app, "date-sheet-deadline")
         // Tapped again, it's off.
         deadline.tap()
         expect(deadline, selected: false)
@@ -124,13 +124,13 @@ final class TaskDueMenuUITests: XCTestCase {
         row.press(forDuration: 1)
         let tonight = app.buttons["lift.tonight"]
         XCTAssertTrue(tonight.waitForExistence(timeout: 5), "The row's menu offers Tonight")
-        snapshot(app, "today-row-menu")
+        reviewShot(app, "today-row-menu")
         tonight.tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tonight"].waitForExistence(timeout: 5))
         let group = app.staticTexts["Tonight"].firstMatch
         reveal(group, in: app)
         XCTAssertGreaterThan(row.frame.minY, group.frame.minY, "The task moved under Tonight")
-        snapshot(app, "today-tonight")
+        reviewShot(app, "today-tonight")
     }
 
     /// The task page's date and deadline open the date sheet as a row's
@@ -149,7 +149,7 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertTrue(sheet.waitForExistence(timeout: 5), "The page's date opens the date sheet")
         XCTAssertEqual(app.staticTexts["dateSheet.current"].label, "Yesterday")
         XCTAssertTrue(app.buttons["dateSheet.day.13"].exists, "Two weeks of days")
-        snapshot(app, "task-date-sheet")
+        reviewShot(app, "task-date-sheet")
         app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "One tap sets it and closes")
         XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tomorrow"].waitForExistence(timeout: 5))
@@ -193,7 +193,7 @@ final class TaskDueMenuUITests: XCTestCase {
         let row = app.buttons["dateSheet.deadline"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         expect(row, selected: true)
-        snapshot(app, "task-deadline-mode")
+        reviewShot(app, "task-deadline-mode")
         app.buttons["dateSheet.day.7"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "A day sets the deadline")
         let deadline = app.buttons["detail.deadline"]
@@ -261,7 +261,7 @@ final class TaskDueMenuUITests: XCTestCase {
             XCTAssertEqual(XCTWaiter().wait(for: [shown], timeout: 8), .completed, "Step \(label)")
         }
         expectStep("1 of 3")
-        snapshot(app, "morning-walk")
+        reviewShot(app, "morning-walk")
         // Swiped away: left as it was, and the next comes up.
         let top = sheet.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 10))
         top.press(forDuration: 0.05, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 600)))
@@ -271,8 +271,8 @@ final class TaskDueMenuUITests: XCTestCase {
         expectStep("3 of 3")
         app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
-        sleep(2)
-        XCTAssertFalse(sheet.exists, "The walk ends after the last")
+        // The sheet closes between steps too. It must not present a fourth.
+        XCTAssertFalse(sheet.waitForExistence(timeout: 2), "The walk ends after the last")
     }
 
     /// Moving a repeating task from the date sheet asks how
@@ -292,7 +292,7 @@ final class TaskDueMenuUITests: XCTestCase {
         let once = app.buttons["repeatMove.once"]
         XCTAssertTrue(once.waitForExistence(timeout: 2), "Moving one occurrence asks how, straight away")
         XCTAssertFalse(app.dock("capture").isHittable, "In the sheet's place: the page doesn't show through")
-        snapshot(app, "repeat-move-from-date-sheet")
+        reviewShot(app, "repeat-move-from-date-sheet")
         // Cancel leaves it where it was.
         app.buttons["repeatMove.cancel"].tap()
         XCTAssertTrue(app.screen("sheet.repeatMove").waitForNonExistence(timeout: 5))
@@ -333,19 +333,5 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertTrue(element.waitForExistence(timeout: 10), "Missing \(element)")
         for _ in 0..<8 where !element.isHittable { app.swipeUp() }
         XCTAssertTrue(element.isHittable)
-    }
-
-    @MainActor
-    private func snapshot(_ app: XCUIApplication, _ name: String) {
-        let shot = app.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
     }
 }

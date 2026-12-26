@@ -24,7 +24,7 @@ final class TaskDetailContextUITests: XCTestCase {
                     thenHoldForDuration: 0.3)
         // SwiftUI doesn't expose the revealed action as a separate XCTest button.
         XCTAssertTrue(completed.exists)
-        snapshot("detail-swipe-trash")
+        reviewShot(nil, "detail-swipe-trash")
         let trailing = steps.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0))
         trailing.withOffset(CGVector(dx: -36, dy: completed.frame.midY - steps.frame.minY)).tap()
         XCTAssertTrue(steps.buttons[done].waitForNonExistence(timeout: 5))
@@ -62,7 +62,7 @@ final class TaskDetailContextUITests: XCTestCase {
         waitForTitle(child, in: app)
         if isPad {
             XCTAssertTrue(app.screen("screen.list").isHittable, "The parent should return in the task column")
-            snapshot("detail-step-column")
+            reviewShot(nil, "detail-step-column")
         }
         // Start well away from the screen edge so this also exercises the iPad column.
         let start = detail.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.6))
@@ -86,7 +86,7 @@ final class TaskDetailContextUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(parent.frame.height, 44)
         XCTAssertGreaterThanOrEqual(parent.frame.minX, app.frame.minX)
         XCTAssertLessThanOrEqual(parent.frame.maxX, app.frame.maxX)
-        snapshot("detail-parent-xxxl")
+        reviewShot(nil, "detail-parent-xxxl")
         parent.tap()
         waitForTitle("Book the ryokan", in: app)
         XCTAssertFalse(app.buttons["detail.parent"].exists)
@@ -124,7 +124,7 @@ final class TaskDetailContextUITests: XCTestCase {
         app.buttons["detail.more"].tap()
         XCTAssertTrue(app.buttons["Take off Today"].waitForExistence(timeout: 5))
         app.buttons["Take off Today"].tap()
-        snapshot("detail-archived-today-disabled")
+        reviewShot(nil, "detail-archived-today-disabled")
         // Archived tasks can't promise to appear on Today again.
         app.buttons["detail.more"].tap()
         XCTAssertTrue(app.buttons["Task history"].waitForExistence(timeout: 5))
@@ -170,19 +170,5 @@ final class TaskDetailContextUITests: XCTestCase {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", title),
                                                    object: app.textFields["detail.title"])
         XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: 5), .completed)
-    }
-
-    @MainActor
-    private func snapshot(_ name: String) {
-        let shot = XCUIScreen.main.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
     }
 }
