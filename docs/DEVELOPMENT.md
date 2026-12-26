@@ -108,6 +108,31 @@ cannot count as a passing simulator run.
 Release scripts are tested against macOS's `/bin/bash` 3.2. Don't rely on `set -e` to
 catch a mismatch inside `[[ … ]]`; fail explicitly.
 
+### Good tests to keep
+
+These checks caught mistakes in development or CI. If you combine tests, keep a
+way to reproduce each failure.
+
+| Check | What went wrong |
+| --- | --- |
+| `rich-text-parity` stored point sizes | Inline code saved on iPhone reopened at a different size on Mac. |
+| `mac-workflow` task history dates | Formatting ignored the supplied calendar. Keep US month order and the Pacific midnight boundary too. |
+| `mcp` notices and `mcp-helper` package pins | A dependency update left notices or Xcode's lockfile stale. |
+| `ios-core` SDK type checks | A shared change broke the iPad task column. |
+| `ReviewFollowUpTests.fileAllDatesOnlyWhatItMoved` | File All offered Undo even when it skipped every task. |
+| `CaptureTriageUITests.testFileAllThenCaptureInTheEmptyInbox` | The empty Inbox hid the Add button's accessibility identifier. |
+| `IPadShellUITests.testSelectingPutsTheSelectBarInThePlusPlace` | The keyboard moved the selection bar when a menu opened. |
+| `ListsTasksUITests.testUpcomingJumpsToDatesWithoutFiltering` | Jumping to a date made Tomorrow inaccessible. |
+| Right swipes in `TaskSwipeUITests` and `InteractionUITests` | A recognised swipe sometimes failed to open the date sheet, including on an archived list. |
+
+Related regression guards cover the release of a swipe on its original page
+(`InteractionLogicTests`), separate date and deadline edits (`DateSheetPathsTests`
+and `TaskDueMenuUITests`), and moving a Someday task to Today and undoing it
+(`today`). Keep the saved-place cases in `NavigationTests` when tabs change.
+Users still have drafts from older versions. `ShellUITests.testTabsCaptureAndSettings`
+checks direct tab access, and `NavigationUITests.testThePlaceComesBackAfterTheSystemEndsTheApp`
+restores an actual background scene.
+
 ## iPhone and iPad
 
 Open the **Openlist iOS Dev** scheme and run it on an iOS 27 simulator. Like Openlist Dev
