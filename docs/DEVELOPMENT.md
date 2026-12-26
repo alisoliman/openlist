@@ -150,6 +150,9 @@ OPENLIST_IOS_TEST=IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay ./To
 
 `run-ios-checks.sh` makes a simulator, deletes it afterwards and leaves its logs and
 `Tests.xcresult` in `build/ios`. Set `OPENLIST_IOS_DEVICE_TYPE` to pick another model.
+If the simulator loses its connection before any suite starts, the script can
+try one fresh device using the same build. It preserves any startup result in
+`Startup.xcresult` and leaves a caller's `OPENLIST_IOS_UDID` alone.
 To repeat tests on the same revision, run the script with `--build-for-testing`
 once, then use `--test-without-building` with each `OPENLIST_IOS_PART`
 (`1/3`, `2/3`, `3/3` or `ipad`). Rebuild after changing source or tests.

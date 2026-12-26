@@ -49,7 +49,12 @@ class FocusedIOSTests(unittest.TestCase):
         (root / 'OpenlistiOSUITests').symlink_to(TOOLS.parent / 'OpenlistiOSUITests')
         (root / 'xcrun').write_text('''#!/bin/bash
 case "$1" in
-    simctl) echo com.apple.CoreSimulator.SimRuntime.iOS-27-0 ;;
+    simctl)
+        echo "$*" >> devices
+        case "$2" in
+            list) echo com.apple.CoreSimulator.SimRuntime.iOS-27-0 ;;
+            create) echo "device-$(grep -c '^simctl create ' devices)" ;;
+        esac ;;
     xcresulttool)
         if [[ "$*" == *Restoration.xcresult* ]]; then cat scene.json; else cat results.json; fi ;;
     *) exit 1 ;;
@@ -57,7 +62,12 @@ esac
 ''')
         (root / 'xcodebuild').write_text('''#!/bin/bash
 if [[ "$1" == -xctestrun ]]; then
-    echo "$*" > invocation
+    echo "$*" >> invocation
+    if [[ -f launch-error && ( "$*" != *id=device-2* || -f fail-again ) ]]; then
+        cat launch-error
+        mkdir -p build/ios/Tests.xcresult
+        exit 70
+    fi
     exit 0
 fi
 echo "$*" > build-args
@@ -79,10 +89,10 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
             bundles.append(bundle('OpenlistiOSTests', 'Unit/testExample'))
         (root / 'results.json').write_text(json.dumps({'testNodes': [dict(children=bundles)]}))
 
-    def run_checks(self, root, *args, **settings):
+    def run_checks(self, root, *args, device='fake', **settings):
         # Use the fake runtime even if the caller has selected a different one.
         env = dict(GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='workflow_dispatch',
-                   OPENLIST_IOS_UDID='fake', PATH=f'{root}:' + os.environ['PATH'], **settings)
+                   OPENLIST_IOS_UDID=device, PATH=f'{root}:' + os.environ['PATH'], **settings)
         return subprocess.run(['bash', 'Tools/run-ios-checks.sh', *args], cwd=root, env=env,
                               capture_output=True, text=True)
 
@@ -101,6 +111,35 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
             self.assertEqual([arg for arg in call if arg.startswith(('-only-testing:', '-skip-testing:'))],
                              ['-only-testing:OpenlistiOSUITests/' + expected])
             (root / 'invocation').unlink()
+
+    def test_replace_a_lost_simulator_only_before_testing(self):
+        lost = 'The test runner hung before establishing connection.'
+        # This process log precedes the first XCTest suite, sometimes by minutes.
+        stalled = ('[Default] Running tests...\nThe test runner crashed while preparing to run tests: '
+                   'OpenlistiOSUITests-Runner at -[XCTWaiter(StallHandling) handleStalledWait:]')
+        for log, device, persistent, launches, passes in [
+                (lost, '', False, 2, True), (stalled, '', False, 2, True),
+                (lost, '', True, 2, False), (lost, 'mine', False, 1, False),
+                ('Test Suite MyTests started\n' + lost, '', False, 1, False),
+                ('◇ Test run started.\n' + stalled, '', False, 1, False),
+                ('The test runner crashed while preparing to run tests: app init', '', False, 1, False)]:
+            with self.subTest(log=log, device=device, persistent=persistent):
+                root = self.fake_xcode()
+                self.results(root, IPAD)
+                (root / 'launch-error').write_text(log + '\n')
+                if persistent:
+                    (root / 'fail-again').touch()
+                result = self.run_checks(root, device=device, OPENLIST_IOS_PART='ipad')
+                self.assertEqual(result.returncode == 0, passes, result.stdout + result.stderr)
+                calls = (root / 'invocation').read_text().splitlines()
+                self.assertEqual(len(calls), launches)
+                simctl = (root / 'devices').read_text().splitlines()
+                self.assertEqual([line for line in simctl if line.startswith('simctl delete ')],
+                                 [] if device else [f'simctl delete device-{n+1}' for n in range(launches)])
+                if launches == 2:
+                    self.assertIn('id=device-1', calls[0])
+                    self.assertEqual(calls[0].replace('id=device-1', 'id=device-2'), calls[1])
+                    self.assertTrue((root / 'build/ios/Startup.xcresult').is_dir())
 
     def test_one_verified_build_can_feed_multiple_devices(self):
         root = self.fake_xcode()

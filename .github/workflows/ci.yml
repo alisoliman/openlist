@@ -254,3 +254,4 @@ jobs:
           path: |
             build/ios/Tests.xcresult
             build/ios/Restoration.xcresult
+            build/ios/Startup.xcresult

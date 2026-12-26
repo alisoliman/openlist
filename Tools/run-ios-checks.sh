@@ -102,13 +102,21 @@ grep -Fq "$RUNTIME" <<< "$(xcrun simctl list runtimes)" || {
     echo "The iOS 27 simulator runtime is missing. Install it with: xcodebuild -downloadPlatform iOS" >&2
     exit 1
 }
-rm -rf "$OUT/Tests.xcresult" "$OUT/Restoration.xcresult"
+rm -rf "$OUT/Tests.xcresult" "$OUT/Restoration.xcresult" "$OUT/Startup.xcresult"
+create_simulator() {
+    UDID=$(xcrun simctl create "Openlist iOS Checks $$" "$DEVICE_TYPE" "$RUNTIME")
+}
+discard_simulator() {
+    [[ -n "$UDID" ]] || return 0
+    xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
+    xcrun simctl delete "$UDID" >/dev/null 2>&1 || true
+}
 if [[ -n "${OPENLIST_IOS_UDID:-}" ]]; then
     # A booted simulator costs gigabytes; reuse the caller's and leave it alone.
     UDID=$OPENLIST_IOS_UDID
 else
-    UDID=$(xcrun simctl create "Openlist iOS Checks $$" "$DEVICE_TYPE" "$RUNTIME")
-    trap 'xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true; xcrun simctl delete "$UDID" >/dev/null 2>&1 || true' EXIT
+    create_simulator
+    trap discard_simulator EXIT
 fi
 if [[ "$MODE" != --test-without-building ]]; then build_for_testing "id=$UDID"; fi
 # From the build's .xctestrun, as the project would have xcodebuild resolve
@@ -134,6 +142,20 @@ fi
 # driving the simulator; one that fails twice fails the check. The result
 # bundle has what a failure needs, so no sysdiagnose (ten minutes a failure).
 SECONDS=0
+# A failed connection can leave a booted simulator unusable. Only replace
+# our own device, once, before the first suite in either invocation starts.
+# A crash in app or test code is never a reason to run the suite again.
+replaced=0
+lost_simulator() {
+    [[ -z "${OPENLIST_IOS_UDID:-}" && $replaced == 0 ]] || return 1
+    if grep -Eq '^[[:space:]]*Test (Case|Suite) |Test run started|◇ (Test|Suite) |: error: -\[' "$OUT/test.log"; then
+        return 1
+    fi
+    grep -Fq -e 'The test runner hung before establishing connection.' \
+        -e 'The test runner crashed while preparing to run tests: OpenlistiOSUITests-Runner at -[XCTWaiter(StallHandling) handleStalledWait:]' \
+        -e 'xcodebuild: error: Unable to find a destination matching' \
+        -e 'xcodebuild: error: Timed out waiting for all destinations matching' "$OUT/test.log"
+}
 # Foreground terminations after typing can discard the simulator's saved
 # scene. Exercise SpringBoard restoration first on the fresh CI phone, before
 # the normal fixture relaunches. Both invocations reuse the same build.
@@ -154,6 +176,16 @@ run_tests() {
         | { grep --line-buffered -E "^Test Case .*(passed|failed) \(|: error: -\[" || true; } \
         | sed "$buffer" -E "s/^Test Case '-\[[A-Za-z]+\.([A-Za-z]+) ([A-Za-z0-9_]+)\]' /\1.\2 /" \
         || {
+            if lost_simulator; then
+                replaced=1
+                echo "::warning::Simulator lost before testing. Trying one fresh device with the same build."
+                if [[ -d "$OUT/$bundle.xcresult" ]]; then mv "$OUT/$bundle.xcresult" "$OUT/Startup.xcresult"; fi
+                discard_simulator
+                create_simulator
+                xcrun simctl bootstatus "$UDID" -b >> "$OUT/boot.log" 2>&1 || { tail -20 "$OUT/boot.log"; exit 1; }
+                run_tests "$bundle" "$@"
+                return
+            fi
             tail -100 "$OUT/test.log"
             echo "Test run failed after $SECONDS seconds"
             # Show selectors even when the tail contains only passing cases.
