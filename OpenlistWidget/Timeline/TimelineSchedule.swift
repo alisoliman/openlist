@@ -18,20 +18,24 @@ nonisolated enum TimelineSchedule {
     /// Entries far enough apart to stay inside WidgetKit's budget.
     static let maximumEntries = 120
 
-    /// Now, each moment an Inbox capture's age label changes ("now", "15m",
-    /// "2h"), and each moment a pending tap stops being drawn.
-    static func snapshotDates(for snapshot: WidgetSnapshot, pending: [WidgetCommand] = [], now: Date, calendar: Calendar = .current) -> [Date] {
+    /// Now, each moment a pending tap stops being drawn, and each moment the
+    /// age label of one of the Inbox's newest `captures` changes ("now",
+    /// "15m", "2h"). The system prepares every entry's view in advance, so a
+    /// widget asks only for the ages it draws: most draw none.
+    static func snapshotDates(for snapshot: WidgetSnapshot, captures: Int = 0, pending: [WidgetCommand] = [], now: Date,
+                              calendar: Calendar = .current) -> [Date] {
         let midnight = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
-        let ages = snapshot.inboxItems.flatMap { ageChanges(of: $0.createdAt, after: now, until: midnight) }
+        let ages = snapshot.inboxItems.prefix(captures).flatMap { ageChanges(of: $0.createdAt, after: now, until: midnight) }
         return tidy([now] + ages + expiries(of: pending, after: now, calendar: calendar), now: now)
     }
 
-    /// The iPhone's Today, whose small size draws what's next: Today's dates
-    /// plus every start and end still ahead today, so "next" moves on while
-    /// the app, suspended, publishes nothing.
+    /// Today, which draws what's next: Today's dates plus every start and end
+    /// still ahead today and the due times Next names, so "next" moves on
+    /// while the app, suspended, publishes nothing.
     static func todayPlanDates(for snapshot: WidgetSnapshot, pending: [WidgetCommand] = [], now: Date, calendar: Calendar = .current) -> [Date] {
         tidy(snapshotDates(for: snapshot, pending: pending, now: now, calendar: calendar)
             + boundaries(of: snapshot, after: now, calendar: calendar)
+            + dueTimes(of: snapshot, pending: pending, after: now, calendar: calendar)
             + focusEnds(of: snapshot, after: now, calendar: calendar), now: now)
     }
 
@@ -82,6 +86,21 @@ nonisolated enum TimelineSchedule {
             .filter { calendar.isDate($0.start, inSameDayAs: now) }
             .flatMap { [$0.start, $0.end] }
             .filter { $0 > now && calendar.isDate($0, inSameDayAs: now) }
+    }
+
+    /// The second after a time due today passes, if Next names it until then
+    /// ("Next · 14:00"), as it does for a task with no block. A tap waiting
+    /// for the app can change which task is next, so then every time counts.
+    private static func dueTimes(of snapshot: WidgetSnapshot, pending: [WidgetCommand], after now: Date, calendar: Calendar) -> [Date] {
+        let rows = WidgetState(snapshot: snapshot, now: now, calendar: calendar).dayRows(excluding: nil)
+        return rows.filter(\.includesTime).compactMap(\.dueDate)
+            .filter { due in
+                guard due >= now, calendar.isDate(due, inSameDayAs: now) else { return false }
+                if !pending.isEmpty { return true }
+                let next = DayNext(state: WidgetState(snapshot: snapshot, now: due, calendar: calendar))
+                return next.phase == .next && next.start == due
+            }
+            .map { $0.addingTimeInterval(1) }
     }
 
     /// When each of Focus's rounds still to come ends today while the work

@@ -106,10 +106,9 @@ struct NextListScreen: View {
                         // The Turn into card draws over the Completed group.
                         .zIndex(1)
                         .onPreferenceChange(NXDocumentRowsKey.self) { documentRowIDs = $0 }
-                    // The design's 20s clock, so Completed's done-ago chips move on.
-                    TimelineView(.periodic(from: .now, by: 20)) { context in
-                        NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: list.id,
-                                                                            now: context.now))
+                    // The page's clock, so Completed's done-ago chips move on.
+                    NXPageClock { now in
+                        NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: list.id, now: now))
                     }
                     NXOfflineLine()
                     ForEach(archivedChildren, id: \.id) { NXListArchivedFold(archived: $0) }
@@ -131,7 +130,6 @@ struct NextListScreen: View {
             }
         }
         .onAppear {
-            env.store.markOpened(list)
             // A list just made opens ready to be named.
             if workbench.namingListID == list.id || list.title.isEmpty, !list.isSystemInbox {
                 workbench.namingListID = nil
@@ -405,9 +403,9 @@ private struct NXLabelPage: View {
                 }
                 // A new task here takes the label, and opens at the top.
                 NXNewTaskSlot(top: 18, card: NXNewTaskCard(ring: 16, gap: 10))
-                // The design's 20s clock, so Completed's done-ago chips move on.
-                TimelineView(.periodic(from: .now, by: 20)) { context in
-                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: context.now))
+                // The page's clock, so Completed's done-ago chips move on.
+                NXPageClock { now in
+                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: now))
                 }
                 .padding(.top, 12)
             }

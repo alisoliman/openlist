@@ -730,50 +730,26 @@ private struct NXScheduleSession: View {
         let ring: Color = plain && emphasis == .current ? NX.ink(0.6) : plain && emphasis == .next ? NX.ink(0.3) : look.ring
         let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
         let note = note(done: done, working: working, missed: missed)
+        // Typed and out of the views below: inside that one long expression
+        // they take the compiler many seconds.
+        let rulePadding: CGFloat = look.rule != nil ? 3 : 0
+        let missedInset: CGFloat = missed ? 1 : 0
+        let ringRadius: CGFloat = missed ? 6 : 7
+        let ringWidth: CGFloat = plain && emphasis == .current ? 1.5 : 1
+        let focusSpread: CGFloat = focused ? 2 : 0
+        let focusOpacity: Double = focused ? 1 : 0
+        let shade: Double = hovering ? -0.03 : 0
+        let settled = shown || !style.slides
+        let rise: CGFloat = settled ? 0 : -6
+        let scale: CGFloat = settled ? 1 : 0.99
+        let presence: Double = shown ? 1 : 0
 
         VStack(alignment: .leading, spacing: 1) {
-            HStack(alignment: .top, spacing: 5) {
-                ZStack {
-                    if done {
-                        // From the accent to green as the completion settles, as the Calendar's.
-                        Circle().animation(NX.ease(200)) { $0.foregroundStyle(NX.ink) }
-                        Image(systemName: "checkmark").font(.system(size: NXGlyph.tick, weight: .bold))
-                            .foregroundStyle(NX.onPrimary)
-                    } else {
-                        Circle().strokeBorder(look.circle, lineWidth: 1.3)
-                    }
-                }
-                .frame(width: 12, height: 12)
-                .padding(.top, 1)
-                // Wider than the circle it draws, as a row's checkbox is.
-                .contentShape(Circle().inset(by: -5))
-                .onTapGesture(perform: check)
-                .help(done ? "Reopen" : "Mark as done")
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(title)
-                        .font(.system(size: NXType.caption, weight: .semibold))
-                        .strikethrough(done)
-                        .foregroundStyle(look.foreground)
-                        // One line, cut short in a narrow lane, its whole
-                        // title under the pointer.
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .lineSpacing(NXDay.titleLeading)
-                        .padding(.vertical, NXDay.titleLeading / 2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    // Too short for a second line: its start trails the title.
-                    if height < 34, width >= 150 {
-                        Text(NXFormat.clock(block.start))
-                            .font(.system(size: NXType.micro, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(look.detail)
-                            .fixedSize()
-                    }
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
+            heading(done: done, look: look)
+                .fixedSize(horizontal: false, vertical: true)
             if height >= 34 {
-                Text(NXDay.range(block.start, block.end) + (note.map { " · " + $0 } ?? ""))
+                let times: String = NXDay.range(block.start, block.end) + (note.map { " · " + $0 } ?? "")
+                Text(times)
                     .font(.system(size: NXType.micro, weight: .medium))
                     .monospacedDigit()
                     .foregroundStyle(look.detail)
@@ -784,14 +760,14 @@ private struct NXScheduleSession: View {
         }
         .padding(.vertical, 3)
         .padding(.horizontal, 6)
-        .padding(.leading, look.rule != nil ? 3 : 0)
+        .padding(.leading, rulePadding)
         // A missed block's content keeps inside its dashed border, as the Calendar's.
-        .padding(missed ? 1 : 0)
+        .padding(missedInset)
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
         .background(look.fill, in: shape)
-        .overlay(RoundedRectangle(cornerRadius: missed ? 6 : 7, style: .continuous)
-            .strokeBorder(ring, lineWidth: plain && emphasis == .current ? 1.5 : 1)
-            .padding(missed ? 1 : 0))
+        .overlay(RoundedRectangle(cornerRadius: ringRadius, style: .continuous)
+            .strokeBorder(ring, lineWidth: ringWidth)
+            .padding(missedInset))
         // Raised work's leading rule, in the ink.
         .overlay(alignment: .leading) {
             if let rule = look.rule { Rectangle().fill(rule).frame(width: 3) }
@@ -804,46 +780,26 @@ private struct NXScheduleSession: View {
         .clipShape(shape)
         // Selected, or open in the details: the Calendar's focus ring.
         .overlay {
-            NXFocusRing(spread: focused ? 2 : 0)
-                .fill(style.accent.opacity(focused ? 1 : 0), style: FillStyle(eoFill: true))
+            NXFocusRing(spread: focusSpread)
+                .fill(style.accent.opacity(focusOpacity), style: FillStyle(eoFill: true))
                 .animation(NX.ease(240), value: focused)
                 .allowsHitTesting(false)
         }
-        .brightness(hovering ? -0.03 : 0)
+        .brightness(shade)
         // Planned just now: it arrives, as the Calendar's blocks do; with
         // Reduce Motion it fades in.
-        .offset(y: shown || !style.slides ? 0 : -6)
-        .scaleEffect(shown || !style.slides ? 1 : 0.99)
-        .opacity(shown ? 1 : 0)
+        .offset(y: rise)
+        .scaleEffect(scale)
+        .opacity(presence)
         .contentShape(shape)
         .onHover { hovering = $0 }
         .onTapGesture { workbench.click(block.taskID, command: NXModifiers.command, shift: NXModifiers.shift) }
         .simultaneousGesture(TapGesture(count: 2).onEnded { workbench.inspect(block.taskID) })
         // A task that starts over as that changes, as the Calendar's blocks
         // come in, and leaves the block in once it's no longer new.
-        .task(id: fresh) {
-            guard fresh else {
-                if entered == false { withAnimation(NXMotion.state(style)) { entered = true } } else { entered = true }
-                return
-            }
-            entered = false
-            // One after another, as the Calendar's; all at once under Reduce Motion.
-            let delay = style.slides ? Double(workbench.freshBlockQueue.firstIndex(of: block.taskID) ?? 0) * 0.14 : 0
-            try? await Task.sleep(for: .milliseconds(Int(delay * 1000) + 16))
-            guard !Task.isCancelled else { return }
-            withAnimation(NXMotion.state(style)) { entered = true }
-        }
+        .task(id: fresh) { await enter(workbench, fresh: fresh) }
         .help("\(title) · \(NXDay.range(block.start, block.end))")
-        .contextMenu {
-            if movable {
-                Button("Remove from Calendar", systemImage: "calendar.badge.minus") { workbench.unplace(block) }
-            }
-            Button("Show in Calendar", systemImage: "calendar") { workbench.showOnCalendar(block.start) }
-            if task != nil {
-                Divider()
-                NXTaskMenu(ids: [block.taskID], surface: .calendar, session: block)
-            }
-        }
+        .contextMenu { menu(movable: movable, hasTask: task != nil) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityValue(spoken(done: done, working: working, missed: missed, list: list?.displayTitle))
@@ -851,6 +807,76 @@ private struct NXScheduleSession: View {
         .accessibilityAction(.default) { workbench.click(block.taskID, command: false, shift: false) }
         .accessibilityAction(named: "Open details") { workbench.inspect(block.taskID) }
         .accessibilityAction(named: done ? "Reopen" : "Complete", check)
+    }
+
+    /// The checkbox and the title, with the start behind it in a block too
+    /// short for a line of its own.
+    private func heading(done: Bool, look: NXSessionLook) -> some View {
+        HStack(alignment: .top, spacing: 5) {
+            ZStack {
+                if done {
+                    // From the accent to green as the completion settles, as the Calendar's.
+                    Circle().animation(NX.ease(200)) { $0.foregroundStyle(NX.ink) }
+                    Image(systemName: "checkmark").font(.system(size: NXGlyph.tick, weight: .bold))
+                        .foregroundStyle(NX.onPrimary)
+                } else {
+                    Circle().strokeBorder(look.circle, lineWidth: 1.3)
+                }
+            }
+            .frame(width: 12, height: 12)
+            .padding(.top, 1)
+            // Wider than the circle it draws, as a row's checkbox is.
+            .contentShape(Circle().inset(by: -5))
+            .onTapGesture(perform: check)
+            .help(done ? "Reopen" : "Mark as done")
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(title)
+                    .font(.system(size: NXType.caption, weight: .semibold))
+                    .strikethrough(done)
+                    .foregroundStyle(look.foreground)
+                    // One line, cut short in a narrow lane, its whole
+                    // title under the pointer.
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .lineSpacing(NXDay.titleLeading)
+                    .padding(.vertical, NXDay.titleLeading / 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                // Too short for a second line: its start trails the title.
+                if height < 34, width >= 150 {
+                    Text(NXFormat.clock(block.start))
+                        .font(.system(size: NXType.micro, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(look.detail)
+                        .fixedSize()
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func menu(movable: Bool, hasTask: Bool) -> some View {
+        let workbench = env.workbench
+        if movable {
+            Button("Remove from Calendar", systemImage: "calendar.badge.minus") { workbench.unplace(block) }
+        }
+        Button("Show in Calendar", systemImage: "calendar") { workbench.showOnCalendar(block.start) }
+        if hasTask {
+            Divider()
+            NXTaskMenu(ids: [block.taskID], surface: .calendar, session: block)
+        }
+    }
+
+    private func enter(_ workbench: Workbench, fresh: Bool) async {
+        guard fresh else {
+            if entered == false { withAnimation(NXMotion.state(style)) { entered = true } } else { entered = true }
+            return
+        }
+        entered = false
+        // One after another, as the Calendar's; all at once under Reduce Motion.
+        let place = workbench.freshBlockQueue.firstIndex(of: block.taskID) ?? 0
+        let delay: Double = style.slides ? Double(place) * 0.14 : 0
+        try? await Task.sleep(for: .milliseconds(Int(delay * 1000) + 16))
+        guard !Task.isCancelled else { return }
+        withAnimation(NXMotion.state(style)) { entered = true }
     }
 
     private func note(done: Bool, working: Bool, missed: Bool) -> String? {

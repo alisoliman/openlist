@@ -22,7 +22,8 @@ struct NXRowOptions {
     /// help and VoiceOver name them. The details card shows them all.
     var maxChips = 3
     /// The clock the due and done-ago chips read. Screens on a timeline pass its
-    /// date so rows refresh with it; nil reads the time when the row draws.
+    /// date so rows refresh with it; nil reads the time when the row draws. An
+    /// open task's row gets the day (`NXGroupView`).
     var now: Date?
     /// A done task's time shows among the chips, where its title has no room
     /// beside it on its line for `NXDoneAgo`.
@@ -955,11 +956,14 @@ struct NXGroupView: View {
     let group: NXGroup
     var options = NXRowOptions()
 
-    /// The screen's row options, with what this group's heading already says.
-    private var rowOptions: NXRowOptions {
+    /// The screen's row options for `task`, with what this group's heading
+    /// already says. Only a done task's "5 min ago" needs the time: the others
+    /// take the day, so a tick of the page's clock leaves them be.
+    private func rowOptions(for task: Block) -> NXRowOptions {
         var options = options
         options.dayInHeading = options.dayInHeading || group.dayInHeading
         options.starInHeading = options.starInHeading || group.starInHeading
+        if !task.isCompleted { options.now = options.now.map(env.day.date(for:)) }
         return options
     }
 
@@ -974,7 +978,7 @@ struct NXGroupView: View {
                     ForEach(group.rows, id: \.id) { task in
                         // Rows come and go at once, as the design's, however the
                         // change was animated: only a fresh row plays its own rowIn.
-                        NextTaskRow(task: task, options: rowOptions, depth: group.rowDepths[task.id] ?? 0)
+                        NextTaskRow(task: task, options: rowOptions(for: task), depth: group.rowDepths[task.id] ?? 0)
                             .transition(.identity)
                     }
                     if group.rows.isEmpty, !group.emptyText.isEmpty {

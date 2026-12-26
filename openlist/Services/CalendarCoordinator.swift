@@ -1,5 +1,7 @@
 #if os(macOS)
 import AppKit
+#else
+import UIKit
 #endif
 import Foundation
 import SwiftData
@@ -59,11 +61,15 @@ final class CalendarCoordinator {
     @ObservationIgnored var onNudgesChanged: (() -> Void)?
     /// Runs each time the Mac reports you back: waking, the screen, unlocking.
     @ObservationIgnored var onMacReturn: (() -> Void)?
-    /// Runs when something a widget shows changes without a save: the plan,
-    /// the running session, or the paused work that can resume.
+    /// Runs when something a widget shows changes without a save: the drawn
+    /// plan, the running session, or the paused work that can resume.
     @ObservationIgnored var onWidgetStateChange: (() -> Void)?
     private var activeSessionID: UUID? {
-        didSet { if oldValue != activeSessionID { onWidgetStateChange?() } }
+        didSet {
+            guard oldValue != activeSessionID else { return }
+            setClock()
+            onWidgetStateChange?()
+        }
     }
     var activeSession: WorkSession? {
         guard let activeSessionID else { return nil }
@@ -76,6 +82,7 @@ final class CalendarCoordinator {
     var workNotificationsEnabled: Bool {
         didSet {
             defaults.set(workNotificationsEnabled, forKey: "work.notificationsEnabled")
+            setClock()
             onNudgesChanged?()
         }
     }
@@ -87,6 +94,7 @@ final class CalendarCoordinator {
     private let monitor = MacWorkMonitor()
     #endif
     private var timer: Timer?
+    private var runsClock = false
     private var isUpdating = false
     private var hasStarted = false
     /// Where the running work's block has to stop growing: the next meeting or
@@ -194,11 +202,56 @@ final class CalendarCoordinator {
             #if os(macOS)
             monitor.start()
             #endif
-            timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            for name in Self.ticksAtOnce {
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.tick() }
+                }
+            }
+            runsClock = true
+            setClock()
+        }
+    }
+
+    // MARK: - The clock
+
+    /// What the slow clock would notice minutes late: a new time zone, which
+    /// can start the same day at another hour, and on an iPhone coming back to
+    /// the app, as its clock stands still while the app is suspended.
+    #if os(macOS)
+    private static let ticksAtOnce: [Notification.Name] = [.NSSystemTimeZoneDidChange]
+    #else
+    private static let ticksAtOnce: [Notification.Name] = [.NSSystemTimeZoneDidChange, UIApplication.didBecomeActiveNotification]
+    #endif
+
+    /// Seconds between ticks. Running work needs them close together: a tick
+    /// saves how far it got, grows its block a minute before the end and takes
+    /// more than 75 seconds without one for time away. So do notifications
+    /// about planned work, which say that a slot has started. Otherwise a tick
+    /// only looks at the calendars and notices a new day or a slot gone by.
+    var clockInterval: TimeInterval { activeSessionID != nil || workNotificationsEnabled ? 15 : 5 * 60 }
+
+    /// When the next tick is due; nil while the clock is off.
+    var nextTick: Date? { timer?.fireDate }
+
+    /// Runs the clock at the pace it needs now. Work that starts after a quiet
+    /// spell gets its first tick within seconds, not at the slow clock's next,
+    /// which would take the wait for time away.
+    private func setClock() {
+        guard runsClock else { return }
+        if timer?.timeInterval != clockInterval {
+            timer?.invalidate()
+            let timer = Timer(timeInterval: clockInterval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.tick() }
             }
-            if let timer { RunLoop.main.add(timer, forMode: .common) }
+            // Lets the system wake the app along with others.
+            timer.tolerance = clockInterval / 10
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
         }
+        // The slow clock counts from the last look at the calendars, whatever
+        // asked for it, and a second over, so its tick finds them due. Never
+        // from later than now, should the system's clock have been set back.
+        if clockInterval > 15 { timer?.fireDate = min(lastCalendarRefresh, .now).addingTimeInterval(clockInterval + 1) }
     }
 
     /// The task an open session of this device can carry on recording:
@@ -274,6 +327,7 @@ final class CalendarCoordinator {
 
     func refreshCalendars(now: Date = .now) {
         lastCalendarRefresh = now
+        setClock()
         let start = calendar.startOfDay(for: now)
         let end = calendar.date(byAdding: .day, value: 28, to: start)!
         isRefreshingCalendars = true
@@ -546,7 +600,15 @@ final class CalendarCoordinator {
                         activeBoundary = nextBoundary(for: task, at: now)
                     }
                     lastObservedAt = now
-                    if now.timeIntervalSince(session.lastHeartbeatAt) >= 60 { store.heartbeatWorkSession(session, now: now) }
+                    if now.timeIntervalSince(session.lastHeartbeatAt) >= 60 {
+                        store.heartbeatWorkSession(session, now: now)
+                        // Past its estimate, with no hours to end in, it's drawn
+                        // up to now (`workingBlock`), which no save tells of.
+                        if activeBoundary == nil, targetEnd(for: session, task: task, now: now) < now {
+                            refreshVisibleBlocks(now: now)
+                            onWidgetStateChange?()
+                        }
+                    }
                     updateFinishNudge(task: task, now: now)
                     extendActiveWork(task: task, now: now)
                 }
@@ -911,7 +973,9 @@ final class CalendarCoordinator {
             priority: task.isFlagged ? 1 : 0, keepTogether: task.keepsSessionsTogether)
     }
 
-    private func publish(_ next: CalendarPlan, now: Date) {
+    /// `isDrawn` is false when only the planner's own suggestion moved, which
+    /// no screen or widget shows.
+    private func publish(_ next: CalendarPlan, now: Date, isDrawn: Bool = true) {
         var next = next
         let missed = Set(store.placements().filter { missedPlacementIDs.contains($0.id) }.map(\.occurrenceID))
         for index in next.assessments.indices where missed.contains(next.assessments[index].occurrenceID) {
@@ -925,7 +989,7 @@ final class CalendarCoordinator {
             overrunNudge = nil
         }
         updateStartNudge(now: now)
-        onWidgetStateChange?()
+        if isDrawn { onWidgetStateChange?() }
     }
 
     private func refreshVisibleBlocks(now: Date) {
@@ -1058,12 +1122,13 @@ final class CalendarCoordinator {
         for block in missed where handled.insert(block.occurrenceID).inserted {
             guard let task = store.block(id: block.taskID), task.occurrenceID == block.occurrenceID, !task.isCompleted else { continue }
             if block.isPinned, let placementID = block.placementID { missedPlacementIDs.insert(placementID) }
-            rescheduleOnly(task: task, now: now)
+            // Only a saved slot is drawn, not a suggestion of the planner's.
+            rescheduleOnly(task: task, now: now, isDrawn: missed.contains { $0.occurrenceID == task.occurrenceID && $0.placementID != nil })
         }
         updateStartNudge(now: now)
     }
 
-    private func rescheduleOnly(task: Block, now: Date) {
+    private func rescheduleOnly(task: Block, now: Date, isDrawn: Bool) {
         let anchors = plan.blocks.filter { $0.occurrenceID != task.occurrenceID }
         let busy = externalCalendars.busyTimes + anchors.filter { $0.end > now }.map {
             FixedBusyTime(id: "planned-" + $0.id, title: "other scheduled work", start: $0.start, end: $0.end)
@@ -1085,7 +1150,7 @@ final class CalendarCoordinator {
         }
         let blocks = (anchors + replacement.blocks).sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
         let assessments = plan.assessments.filter { $0.occurrenceID != task.occurrenceID } + replacement.assessments
-        publish(CalendarPlan(start: plan.start, end: plan.end, blocks: blocks, assessments: assessments), now: now)
+        publish(CalendarPlan(start: plan.start, end: plan.end, blocks: blocks, assessments: assessments), now: now, isDrawn: isDrawn)
     }
 
     /// Tells the Work panel how many tasks just moved, and why.

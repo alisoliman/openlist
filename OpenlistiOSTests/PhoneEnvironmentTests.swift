@@ -229,6 +229,25 @@ struct PhoneEnvironmentTests {
         #expect(phone.navigator.listsPath == [.list(kyoto.id)])
     }
 
+    /// Core Data announces the phone's own saves as remote changes too. They
+    /// refreshed everything as they were made, so only the screens are checked.
+    @Test func anOwnSaveIsNoRemoteChange() throws {
+        let phone = try TestPhone(seeded: true)
+        let kyoto = try #require(phone.list("Weekend in Kyoto"))
+        let task = try #require(phone.task("Renew passports"))
+        let page = PhoneRoute.taskDetail(task.id)
+        phone.navigator.show(page, in: kyoto.id)
+        // Past the Store, which closes the page of a task it takes away.
+        phone.store.context.delete(task)
+        try phone.store.context.save()
+        #expect(phone.navigator.listsPath == [.list(kyoto.id), page])
+
+        phone.env.refreshAfterRemoteChange(hasNews: false)
+
+        #expect(phone.navigator.listsPath == [.list(kyoto.id)])
+        #expect(phone.env.remoteChangeCount == 0)
+    }
+
     /// Leaving the front writes what's dwelling and what's unsaved: iOS may
     /// end the app with no chance to ask.
     @Test func goingToTheBackgroundSavesEverything() async throws {

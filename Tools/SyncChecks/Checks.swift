@@ -1,6 +1,7 @@
 import AppKit
 import CloudKit
 import CoreData
+import SQLite3
 import SwiftData
 
 @main struct SyncChecks {
@@ -51,12 +52,14 @@ import SwiftData
             try validateSystemRecords(store: store)
             try validateUndoAfterInboxMerge()
             try validateCyclicDeletion()
+            try validateLateArrivals()
             validateRemoteDrafts()
             validateConcurrentTreeChanges()
             validateState()
             try await validateOfflineDebounce()
             try await validateDiagnosticCheckpoints(in: url.deletingLastPathComponent())
             try await validateRemoteNotification(store: store)
+            try await validateOutsideWrites(in: url.deletingLastPathComponent())
             store.save()
         } else if phase == "reopen" {
             check(list.completedVisibility == .hide, "Legacy hidden preference survives separate-process reopening")
@@ -267,6 +270,116 @@ import SwiftData
         store.permanentlyResetLibrary()
         check(store.blocks(inList: inbox.id).isEmpty && (try? store.trashEntries())?.isEmpty == true,
               "Delete everything removes orphaned Inbox subtrees as well as stored roots")
+    }
+
+    /// Records can arrive after the list they name was merged or trashed.
+    /// Each kind joins what it belongs to, and finding them reads nothing
+    /// else in the library.
+    @MainActor static func validateLateArrivals() throws {
+        let container = try ModelContainer(for: AppPersistence.schema, configurations: [
+            ModelConfiguration(schema: AppPersistence.schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        ])
+        let store = Store(context: container.mainContext)
+        store.bootstrap()
+        let inboxID = store.inboxList()!.id
+        let merged = TaskList(title: "Inbox", isSystemInbox: true), mergedID = merged.id
+        merged.createdAt = .distantFuture
+        store.context.insert(merged)
+        let homeID = store.createList(title: "Home").id
+        let kept = store.appendBlock(kind: .task, text: "Unrelated", to: .init(listID: homeID)), keptID = kept.id
+        let movedID = store.appendBlock(kind: .task, text: "Moved to the deleted list", to: .init(listID: homeID)).id
+        let parent = store.createList(title: "Deleted list"), parentID = parent.id
+        let childID = store.createChildList(in: parent)!.id
+        store.trashList(parent)
+        store.prepareForSync()
+
+        // An import writes past the store's context, as this one does.
+        let importer = ModelContext(container)
+        importer.autosaveEnabled = false
+        @discardableResult func arrive(_ text: String, in listID: UUID?) -> Block {
+            let task = Block(kind: .task, text: text, listID: listID)
+            importer.insert(task)
+            return task
+        }
+        /// Each task's list and Trash item, as saved.
+        func places() throws -> [String: [UUID?]] {
+            let reader = ModelContext(container)
+            return Dictionary(uniqueKeysWithValues: try reader.fetch(FetchDescriptor<Block>()).map { ($0.text, [$0.listID, $0.trashID]) })
+        }
+        arrive("Merged Inbox", in: mergedID)
+        let deleted = arrive("Merged Inbox, deleted", in: mergedID), deletedID = deleted.id
+        deleted.trashID = deletedID
+        let entry = ActivityEvent(kind: .created, title: "Merged Inbox", listID: mergedID), entryID = entry.id
+        importer.insert(entry)
+        arrive("Deleted list", in: parentID)
+        arrive("Nested list", in: childID)
+        let lateList = TaskList(title: "Late list"), lateListID = lateList.id
+        lateList.parentListID = childID
+        importer.insert(lateList)
+        arrive("Late list", in: lateListID)
+        try importer.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == movedID })).first!.listID = parentID
+        let unknownID = UUID()
+        arrive("No list", in: nil)
+        arrive("Before its list", in: unknownID)
+        try importer.save()
+        store.prepareForSync()
+        var saved = try places()
+        check(store.syncPreparationError == nil && store.persistenceError == nil, "Late arrivals are put in place without an error")
+        check(saved["Merged Inbox"] == [inboxID, nil] && saved["Merged Inbox, deleted"] == [inboxID, deletedID],
+              "Late tasks of a merged Inbox join the Inbox that stayed, in Trash or not")
+        let entries = try ModelContext(container).fetchCount(FetchDescriptor<ActivityEvent>(predicate: #Predicate { $0.id == entryID && $0.listID == inboxID }))
+        check(entries == 1, "Late history of a merged Inbox joins the Inbox that stayed")
+        check(saved["Deleted list"] == [parentID, parentID] && saved["Nested list"] == [childID, parentID],
+              "Late tasks of a list in Trash, or of one under it, join its Trash item")
+        let joined = try ModelContext(container).fetchCount(FetchDescriptor<TaskList>(predicate: #Predicate { $0.id == lateListID && $0.trashID == parentID }))
+        check(joined == 1 && saved["Late list"] == [lateListID, parentID],
+              "A late list under one in Trash joins its Trash item with its tasks")
+        check(saved["Moved to the deleted list"] == [parentID, parentID], "A task another device moved to a list in Trash joins its Trash item")
+        check(saved["No list"] == [nil, nil] && saved["Before its list"] == [unknownID, nil] && saved["Unrelated"] == [homeID, nil],
+              "Tasks with no list, or one that hasn't arrived, stay as they are")
+
+        // What this device changed but hasn't saved counts as it stands.
+        let leavingID = arrive("Moved out here", in: parentID).id
+        try importer.save()
+        store.context.insert(Block(kind: .task, text: "Added here", listID: childID))
+        try store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == leavingID })).first!.listID = homeID
+        store.prepareForSync()
+        saved = try places()
+        check(saved["Added here"] == [childID, parentID] && saved["Moved out here"] == [homeID, nil],
+              "Changes that aren't saved yet decide which tasks join a list's Trash item")
+
+        // Nothing empties Trash but the user.
+        let metadata = try JSONEncoder().encode(TrashMetadata(deletedAt: .now, listTitle: "Old list", parentTitle: nil, labels: []))
+        var lastID = parentID
+        for _ in 0..<2_000 {
+            let list = TaskList(title: "Old list")
+            lastID = list.id
+            list.trashID = lastID
+            list.trashMetadataData = metadata
+            importer.insert(list)
+        }
+        arrive("Among thousands", in: lastID)
+        try importer.save()
+        store.prepareForSync()
+        saved = try places()
+        check(saved["Among thousands"] == [lastID, lastID], "A late task finds its list among thousands in Trash")
+
+        // A fetch gives a row held here its newest saved values, so a held
+        // row that still has its old ones wasn't read.
+        let late = arrive("Held", in: mergedID), lateID = late.id
+        try importer.save()
+        let heldLate = try store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == lateID })).first!
+        let heldEntry = store.recentActivity().first { $0.blockID == keptID }!, heldEntryID = heldEntry.id
+        check(heldLate.note.isEmpty && kept.note.isEmpty && heldEntry.detail.isEmpty, "The rows held here start without the change")
+        late.note = "Newer"
+        try importer.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == keptID })).first!.note = "Newer"
+        try importer.fetch(FetchDescriptor<ActivityEvent>(predicate: #Predicate { $0.id == heldEntryID })).first!.detail = "Newer"
+        try importer.save()
+        check(kept.note.isEmpty && heldEntry.detail.isEmpty, "A row held here keeps its old values until something reads it")
+        store.prepareForSync()
+        check(heldLate.note == "Newer" && heldLate.listID == inboxID, "A sync refresh reads the task it has to move")
+        check(kept.note.isEmpty && heldEntry.detail.isEmpty, "A sync refresh reads no unrelated task or history")
+        check(store.block(id: keptID)?.note == "Newer", "An unrelated task's change shows once something reads it")
     }
 
     @MainActor static func validateRemoteDrafts() {
@@ -553,10 +666,13 @@ import SwiftData
         let monitor = ICloudSyncMonitor(unavailableReason: nil)
         var refreshes = 0
         var snapshot: WidgetSnapshot?
-        monitor.onRemoteChange = {
+        // The app plans the calendar and counts the menu bar's ring from here.
+        var announced = 0
+        store.onDidSave = { announced += 1 }
+        defer { store.onDidSave = nil }
+        monitor.onRemoteChange = { _ in
             store.context.processPendingChanges()
             store.prepareForSync()
-            store.refreshAllReminders()
             snapshot = publisher.buildSnapshot()
             refreshes += 1
         }
@@ -566,14 +682,111 @@ import SwiftData
         check(refreshes == 1, "Remote-store notifications trigger one coalesced refresh")
         check(store.block(id: taskID)?.isCompleted == true, "Remote completion is visible to the primary store")
         check(!NotificationService.shared.scheduled.contains(taskID), "Remote completion cancels an already scheduled local reminder")
+        check(announced == 1, "…and the plan and the menu bar hear of it, with nothing to save")
         check(snapshot?.totalOpenCount == before.totalOpenCount - 1, "Remote completion refreshes the widget's open task count")
         check(!NotificationService.shared.scheduled.isEmpty, "Imported task reminders are rebuilt")
         let disabled = ICloudSyncMonitor(unavailableReason: "Review fixture")
         var disabledRefreshes = 0
-        disabled.onRemoteChange = { disabledRefreshes += 1 }
+        disabled.onRemoteChange = { _ in disabledRefreshes += 1 }
         NotificationCenter.default.post(name: .NSPersistentStoreRemoteChange, object: nil)
         try await Task.sleep(for: .milliseconds(900))
         check(disabledRefreshes == 0, "Isolated review mode ignores cloud notifications")
         if let task = store.block(id: taskID) { store.deleteBlock(task) }
+    }
+
+    /// Sync refreshes after another writer's change. Core Data announces the
+    /// Store's own saves too, and they, CloudKit's notes on an upload and
+    /// coming to the front are no news.
+    @MainActor static func validateOutsideWrites(in folder: URL) async throws {
+        let url = folder.appendingPathComponent("OutsideWrites.store")
+        let container = try AppPersistence.open(at: url, iCloudUnavailableReason: "Offline fixture").container
+        let store = Store(context: container.mainContext)
+        let outside = OutsideWrites(apartFrom: store.context)
+        store.bootstrap()
+        let inbox = store.inboxList()!
+        let importAuthor = "NSCloudKitMirroringDelegate.import"
+        func save(_ text: String) {
+            inbox.summary = text
+            store.save()
+        }
+        func write(as author: String?) throws {
+            let writer = ModelContext(container)
+            writer.author = author
+            writer.insert(Block(kind: .task, text: "Written elsewhere"))
+            try writer.save()
+        }
+        /// A look once sync's pause has passed.
+        func arrived() -> Bool { outside.arrived(now: .now.addingTimeInterval(ICloudSyncMonitor.pause)) }
+        check(arrived(), "The first look has nothing to go by, so the app refreshes")
+        save("Written here")
+        check(!arrived(), "The Store's own save is no news")
+        check(!arrived(), "Nor is nothing at all")
+        for author in [importAuthor, "NSCloudKitMirroringDelegate.setup", "NSCloudKitMirroringDelegate.reset", "openlist.1", nil] {
+            try write(as: author)
+            save("After \(author ?? "it")")
+            check(arrived(), "A write by \(author ?? "a context with no name") is news, an own save after it or not")
+            check(!arrived(), "…once")
+        }
+        // Asked as of before the write, so a stalled runner can't make it old.
+        let before = Date.now
+        try write(as: importAuthor)
+        check(outside.arrived(now: before) && arrived() && !arrived(), "A write too new to have been announced is read again when it is")
+        for author in ["NSCloudKitMirroringDelegate.export", "NSCloudKitMirroringDelegate.event"] {
+            try write(as: author)
+            check(!arrived(), "CloudKit's notes on an upload (\(author)) are no news")
+        }
+        for line in 1..<OutsideWrites.limit { save("Line \(line)") }
+        check(!arrived(), "A long run of own saves is no news")
+        for line in 2..<OutsideWrites.limit { save("Line \(line)") }
+        try write(as: importAuthor)
+        check(arrived(), "An import at the end of one is found")
+        for line in 0..<OutsideWrites.limit { save("Line \(line)") }
+        check(arrived(), "A run longer than a look reads is a refresh rather than a guess")
+
+        // What sync hears, from Core Data's own notifications.
+        let monitor = ICloudSyncMonitor(unavailableReason: nil, watchesNetwork: false)
+        monitor.hasNews = { outside.arrived() || store.awaitsRefresh }
+        var answers: [Bool] = []
+        monitor.onRemoteChange = { answers.append($0) }
+        func hears(_ change: () throws -> Void) async throws -> Bool? {
+            answers = []
+            try change()
+            for _ in 0..<1000 where answers.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+            return answers.first
+        }
+        func comeToTheFront() { NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil) }
+        let own = try await hears { save("With sync on") }
+        check(own == false, "Core Data announces an own save, and sync has no news")
+        let imported = try await hears { try write(as: importAuthor) }
+        check(imported == true, "It announces an import, and sync has news")
+        let front = try await hears { comeToTheFront() }
+        check(front == false, "Coming to the front with nothing new is no news on the Mac")
+        monitor.catchesUpInFront = true
+        let suspended = try await hears { comeToTheFront() }
+        check(suspended == true, "On iPhone and iPad, whose app was suspended meanwhile, it is")
+        monitor.catchesUpInFront = false
+        store.persistenceError = "Your latest changes could not be saved."
+        let failed = try await hears { comeToTheFront() }
+        check(failed == true, "A save that failed is tried again as the app comes to the front")
+        store.persistenceError = nil
+
+        // A history that can't be read, then one pruned past the last look.
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        func rename(_ table: String, to name: String) -> Bool {
+            sqlite3_exec(database, "ALTER TABLE \(table) RENAME TO \(name)", nil, nil, nil) == SQLITE_OK
+        }
+        check(sqlite3_open(url.path, &database) == SQLITE_OK && rename("ATRANSACTION", to: "HIDDEN"), "The fixture's history is out of reach")
+        check(arrived(), "A history that can't be read can't say, so the app refreshes")
+        check(rename("HIDDEN", to: "ATRANSACTION"), "The history is back")
+        save("With its history back")
+        check(!arrived(), "…and a look reads on from where the last one ended")
+        let pruner = ModelContext(container)
+        let last = try pruner.fetchHistory(HistoryDescriptor<DefaultHistoryTransaction>()).last!.token
+        try pruner.deleteHistory(HistoryDescriptor<DefaultHistoryTransaction>(predicate: #Predicate { $0.token <= last }))
+        save("After pruning")
+        check(arrived(), "A look from before the history was pruned can't say, so the app refreshes")
+        save("After that")
+        check(!arrived(), "…and looks on from there")
     }
 }

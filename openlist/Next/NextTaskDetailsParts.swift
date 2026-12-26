@@ -606,6 +606,10 @@ private struct NXDetailsStepRow: View {
         let task = row.block
         let closing = workbench.closing[task.id]
         let done = task.isCompleted || closing != nil
+        // Typed and out of the views below, which take the compiler long enough.
+        let state: String = closing != nil ? "Completing" : done ? "Completed" : "Open"
+        let deadline: String? = done ? nil : task.deadline.flatMap { TaskDeadline.label($0, now: .now) }
+        let spoken: String = deadline.map { "\(state), \($0)" } ?? state
         HStack(spacing: 12) {
             NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 18) {
                 workbench.toggle(task.id)
@@ -650,9 +654,7 @@ private struct NXDetailsStepRow: View {
         // are its actions, the deadline in its value.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(task.displayTitle)
-        .accessibilityValue(([closing != nil ? "Completing" : done ? "Completed" : "Open"]
-                             + (task.deadline.flatMap { done ? nil : TaskDeadline.label($0, now: .now) }.map { [$0] } ?? []))
-            .joined(separator: ", "))
+        .accessibilityValue(spoken)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens its details")
         .accessibilityAction { open(task.id) }

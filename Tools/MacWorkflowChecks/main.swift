@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import SwiftUI
 import SwiftData
 import SwiftUI
 
@@ -1500,6 +1501,26 @@ let pageEditor = OutlineEditor.forPage(document: DocumentContext(listID: home.id
 check(pageEditor.windowUndoManager() === paletteEnv.workbench.undoManager && paletteEnv.workbench.undoManager === paletteEnv.workbench.sharedUndo,
       "a list page's edits go onto the app's one Undo, not the key window's")
 
+// Opening a list must not save: each save reads the whole library again for
+// the reminders, calendar and widgets, and goes up to iCloud.
+paletteEnv.store.save()
+let afterSave = paletteEnv.store.onDidSave
+var savesOnOpening = 0
+paletteEnv.store.onDidSave = { savesOnOpening += 1 }
+paletteEnv.workbench.namingListID = home.id
+let listWindow = offscreenWindow()
+listWindow.contentView = NSHostingView(rootView: NextListScreen(list: home).environment(paletteEnv)
+    .environment(\.nextLibrary, paletteLibrary).modelContainer(container))
+for _ in 0..<20 where paletteEnv.workbench.namingListID != nil {
+    listWindow.contentView?.layoutSubtreeIfNeeded()
+    spin(0.1)
+}
+check(paletteEnv.workbench.namingListID == nil, "a list just made opens ready to be named")
+spin(0.5)
+check(savesOnOpening == 0 && !store.hasUnsavedChanges, "and opening a list saves nothing")
+listWindow.contentView = nil
+paletteEnv.store.onDidSave = afterSave
+
 // MARK: - A task's notification (MacNotify)
 
 coordinator.stopWorking()
@@ -1668,6 +1689,18 @@ paletteEnv.workbench.focus = nil
 // A loaded runner can take a moment to deliver the change.
 for _ in 0..<10 where menuBar.isShown { spin(0.1) }
 check(!menuBar.isShown, "until Focus ends")
+// Its clock only draws each second: the calendar says when Focus's work ends.
+let elsewhere = task("Finish the memo on the iPhone")
+paletteEnv.calendar.bootstrap(monitorsEnabled: false)
+check(paletteEnv.calendar.start(task: elsewhere), "(work on the memo)")
+paletteEnv.workbench.openFocus(on: elsewhere.id)
+paletteEnv.workbench.shrinkFocus()
+for _ in 0..<10 where !menuBar.isTicking { spin(0.1) }
+check(menuBar.isTicking, "Focus running in the menu bar ticks")
+paletteEnv.store.toggleCompletion(elsewhere)
+for _ in 0..<10 where menuBar.isShown { spin(0.1) }
+check(paletteEnv.workbench.focus == nil && !menuBar.isShown && !menuBar.isTicking,
+      "and goes once its task is finished somewhere else")
 
 // The Dock is independent of both the main window and the menu bar.
 let dockTask = task("Test today's progress")
@@ -1686,10 +1719,42 @@ paletteEnv.store.save()
 for _ in 0..<15 where (dockTile.contentView as? NXDockProgress)?.fraction == beforeTick { spin(0.1) }
 check(currentProgress() > beforeTick && (dockTile.contentView as? NXDockProgress)?.fraction == currentProgress(),
       "A saved completion fills the Dock ring while the menu bar is hidden")
+// Midnight and a change to the Mac's time change what's on Today with nothing
+// saved. Here a tick does, with the hook that follows saves taken away.
+let didSave = paletteEnv.store.onDidSave
+paletteEnv.store.onDidSave = nil
+func checkCountsAgain(after cause: String, _ happens: () -> Void) {
+    let before = currentProgress()
+    happens()
+    dockTask.isCompleted.toggle()
+    for _ in 0..<30 where (dockTile.contentView as? NXDockProgress)?.fraction == before { spin(0.1) }
+    check(currentProgress() != before && (dockTile.contentView as? NXDockProgress)?.fraction == currentProgress(),
+          "The Dock ring counts Today again after \(cause)")
+}
+checkCountsAgain(after: "midnight") {
+    let midnight = day.dateInterval(of: .day, for: .now)!.end
+    menuBar.refreshProgress(animated: false, now: midnight.addingTimeInterval(-0.2))
+}
+checkCountsAgain(after: "a new time zone") { NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil) }
+checkCountsAgain(after: "the clock is set") { NotificationCenter.default.post(name: .NSSystemClockDidChange, object: nil) }
+paletteEnv.store.onDidSave = didSave
+paletteEnv.store.save()
 paletteEnv.settings.showsDockProgress = false
 for _ in 0..<10 where dockTile.contentView != nil { spin(0.1) }
 check(dockTile.contentView == nil && dockTile.badgeLabel == nil && !AppSettings(defaults: defaults).showsDockProgress,
       "Turning Dock progress off restores the normal icon without a badge and persists")
+
+// What the app saves is no news to sync, which would only refresh again;
+// what anything else writes to the library is.
+spin(ICloudSyncMonitor.pause)
+_ = paletteEnv.sync.hasNews?()
+dockTask.note = "Written here"
+paletteEnv.store.save()
+check(paletteEnv.sync.hasNews?() == false, "the app's own save is no news to sync")
+let anotherContext = ModelContext(container)
+anotherContext.insert(Block(kind: .task, text: "Written elsewhere", listID: home.id))
+try anotherContext.save()
+check(paletteEnv.sync.hasNews?() == true, "another writer's is")
 
 // A typed token's wash in the new-task row and Quick capture: the flag's `!`
 // in the ink's fainter well like a label's, never the deadline's red.

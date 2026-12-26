@@ -549,6 +549,70 @@ let tomorrowNoon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: da
 check(NXTodayProgress.of(library().tasks, workbench: workbench, now: tomorrowNoon).done == 0,
       "past midnight, what was done yesterday no longer counts as today's")
 
+// MARK: - The day a row is drawn for
+
+// Rows and the ring are given the day, not the time, so what they say must
+// hold from its first second to its last.
+func holds<Words: Hashable>(on date: Date, _ words: (Date) -> Words) -> Bool {
+    Set([day(0, from: date), day(0, from: date).addingTimeInterval(10.7 * 3600), day(1, from: date).addingTimeInterval(-1)].map(words)).count == 1
+}
+for offset in [-400, -7, -6, -1, 0, 1, 2, 6, 7, 13, 14, 400] {
+    let planned = day(offset, from: wednesday)
+    let whens = [TaskWhen.day(planned), .day(planned, hour: 10, minute: 30), .evening(of: planned)]
+    check(whens.allSatisfy { when in holds(on: wednesday) { when.label(now: $0) } }
+          && holds(on: wednesday) { TaskDeadline.label(planned, now: $0) }
+          && holds(on: wednesday) { NXFormat.dayOffset(planned, now: $0) }, "a day \(offset) from today is named the same all day")
+}
+let snoozed = task("Snoozed", due: calendar.date(bySettingHour: 11, minute: 30, second: 0, of: now)!, timed: true)
+snoozed.deadline = day(2, from: now)
+snoozed.deferredUntil = day(1, from: now)
+snoozed.selectedForDay = now
+let openRows = [snoozed, late, evening, planned, later]
+check(holds(on: now) { now in
+    openRows.map { NXRowChips.chips(for: $0, options: NXRowOptions(now: now), library: library(), workbench: workbench).map(\.label) }
+}, "an open task's chips, its deadline, snooze and plan among them, hold all day")
+check(holds(on: now) { now in openRows.map { $0.isPlanned(on: now) } }, "and so does being planned for today")
+check(holds(on: now) { "\(NXTodayProgress.of(library().tasks, workbench: workbench, now: $0))" }, "and the ring's count")
+store.context.delete(snoozed)
+store.save()
+
+// The day moves as soon as macOS says it may have, whichever way it went.
+var clock = at(2026, 9, 23, 23, 59)
+let currentDay = NXCurrentDay { clock }
+func tell(_ word: Notification.Name, at moment: Date) {
+    clock = moment
+    let center = word == NSWorkspace.didWakeNotification ? NSWorkspace.shared.notificationCenter : .default
+    center.post(name: word, object: nil)
+    spin(0.05)
+}
+for (word, moment) in [(Notification.Name.NSCalendarDayChanged, at(2026, 9, 24, 8)), (.NSSystemClockDidChange, at(2026, 9, 22, 12)),
+                       (.NSSystemTimeZoneDidChange, at(2026, 9, 23, 1)), (NSApplication.didBecomeActiveNotification, at(2026, 9, 26, 7)),
+                       (NSWorkspace.didWakeNotification, at(2026, 9, 27, 14))] {
+    tell(word, at: moment)
+    check(calendar.isDate(currentDay.date, inSameDayAs: moment), "\(word.rawValue) brings rows the new day")
+}
+// The same day, the rows stay as they are and the pages' clocks start again.
+var restarts = 0
+for (word, moment) in [(NSWorkspace.didWakeNotification, at(2026, 9, 27, 16, 5)), (.NSSystemClockDidChange, at(2026, 9, 27, 15, 5))] {
+    let day = currentDay.date
+    withObservationTracking { _ = currentDay.minute } onChange: { MainActor.assumeIsolated { restarts += 1 } }
+    tell(word, at: moment.addingTimeInterval(25))
+    check(currentDay.date == day && currentDay.date(for: clock) == day, "\(word.rawValue) leaves rows be within a day")
+    check(currentDay.minute == moment, "and the pages' clocks count from the minute it is")
+}
+check(restarts == 2, "a Mac woken the same day and a clock set back an hour start the pages' clocks again")
+// New York and Panama start their days together in winter, but not in July.
+do {
+    let ours = NSTimeZone.default
+    defer { NSTimeZone.default = ours }
+    NSTimeZone.default = TimeZone(identifier: "America/New_York")!
+    tell(.NSSystemTimeZoneDidChange, at: at(2027, 1, 13, 12))
+    let newYork = currentDay.date
+    NSTimeZone.default = TimeZone(identifier: "America/Panama")!
+    tell(.NSSystemTimeZoneDidChange, at: clock.addingTimeInterval(60))
+    check(currentDay.date != newYork, "another time zone draws the rows again, though the day starts at the same moment")
+}
+
 // MARK: - New task in place (MacNewTask)
 
 let inbox = store.inboxList()!

@@ -529,8 +529,8 @@ final class Store {
         pendingCompletionCycleIDs.removeAll()
         pendingReopenedCycleIDs.removeAll()
         persistenceError = nil
-        // Even a save with nothing to write: the phone's sync import and its
-        // save on the way to the background count on this pass.
+        // Even a save with nothing to write: sync's refresh on every device,
+        // and the phone's save on the way to the background, count on this pass.
         refreshAllReminders()
         if announcing { onDidSave?() }
         publishPendingCompletionUndo()
@@ -661,12 +661,6 @@ final class Store {
         list.isArchived = archived
         list.touch()
         refreshAllReminders()
-        save()
-    }
-
-    func markOpened(_ list: TaskList) {
-        let list = self.list(id: list.id) ?? list
-        list.lastOpenedAt = .now
         save()
     }
 

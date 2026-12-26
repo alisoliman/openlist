@@ -389,7 +389,7 @@ struct NXPlanningSettings: View {
                          hintColor: external.error == nil ? NX.textSecondary : NX.amberText) {
                 if external.isConnected {
                     HStack(spacing: 6) {
-                        Button("Refresh") { env.calendar.refreshCalendars() }
+                        Button("Refresh") { external.reload() }
                             .accessibilityLabel("Refresh calendars")
                         Button("Disconnect") { external.disconnect() }
                     }

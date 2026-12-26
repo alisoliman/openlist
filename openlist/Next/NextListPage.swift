@@ -319,7 +319,8 @@ struct NXListTaskRow<Title: View>: View {
     let role: NXListRowRole
     let editing: Bool
     let revealed: Bool
-    let now: Date
+    /// The day it's drawn for. Its words change only with the day.
+    let day: Date
     let onClick: () -> Void
     @ViewBuilder var title: () -> Title
     @State private var hovering = false
@@ -446,10 +447,10 @@ struct NXListTaskRow<Title: View>: View {
         layout {
             if case .head = role {
                 // A done task's date stays as it was done, as its deadline does.
-                if !task.isCompleted { NXListDateChip(task: task, now: now) }
-                NXRowDeadline(task: task, now: now, pill: true)
+                if !task.isCompleted { NXListDateChip(task: task, day: day) }
+                NXRowDeadline(task: task, now: day, pill: true)
             } else if tools {
-                NXRowDeadline(task: task, now: now)
+                NXRowDeadline(task: task, now: day)
                 // As Today's: a done task's date stays as it was done.
                 if !task.isCompleted {
                     Button { workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id)) } label: {
@@ -498,15 +499,15 @@ struct NXListTaskRow<Title: View>: View {
     /// At rest: a red deadline, the day in the secondary ink, the flag.
     @ViewBuilder private var meta: some View {
         if !task.isCompleted {
-            NXRowDeadline(task: task, now: now)
+            NXRowDeadline(task: task, now: day)
             let when = task.when
             if when.hasDay || when.isSomeday {
-                Text(when.label(now: now))
+                Text(when.label(now: day))
                     .font(.system(size: NXType.body))
                     .foregroundStyle(NX.textSecondary)
                     .monospacedDigit()
                     .contentTransition(NXMotion.number(style))
-                    .animation(NXMotion.state(style), value: when.label(now: now))
+                    .animation(NXMotion.state(style), value: when.label(now: day))
             }
             // In the secondary ink, as Today's: a deadline is the only red in a row.
             if task.isFlagged {
@@ -523,13 +524,13 @@ private struct NXListDateChip: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     let task: Block
-    let now: Date
+    let day: Date
 
     var body: some View {
         let workbench = env.workbench
         let open = workbench.datePanel?.anchor == NXDatePanelAnchor.chip(task.id)
         let when = task.when
-        let label = when.hasDay || when.isSomeday ? when.label(now: now) : "No date"
+        let label = when.hasDay || when.isSomeday ? when.label(now: day) : "No date"
         Button { workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.chip(task.id)) } label: {
             HStack(spacing: 6) {
                 Image(systemName: "calendar").font(.system(size: NXGlyph.chip))

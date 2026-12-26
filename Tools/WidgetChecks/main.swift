@@ -397,7 +397,7 @@ do {
     quietTomorrow.inboxItems = []
     let pastMidnight = WidgetState(snapshot: quietTomorrow, now: at(0, 1, day: 1), calendar: calendar)
     check(TimelineSchedule.snapshotDates(for: pastMidnight.snapshot, now: at(0, 1, day: 1), calendar: calendar) == [at(0, 1, day: 1)],
-          "the timeline built after midnight has no entry at tomorrow's task's time")
+          "a List's timeline built after midnight has no entry at tomorrow's task's time")
     let afterItsTime = WidgetState(snapshot: timedTomorrow, now: at(9, 30, day: 1), calendar: calendar).snapshot
     check(afterItsTime.overdueCount == 7 && afterItsTime.dueTodayCount == 1, "since it is still due today after its time")
     var capped = written
@@ -750,22 +750,89 @@ do {
     var quietInbox = sample
     quietInbox.inboxItems = []
     check(TimelineSchedule.snapshotDates(for: quietInbox, now: now, calendar: calendar) == [now],
-          "Today gets no entry at a timed task's time: tasks turn late at midnight, when the timeline reloads")
-    let hourly = TimelineSchedule.snapshotDates(for: sample, now: now, calendar: calendar)
+          "a List gets no entry at a timed task's time: tasks turn late at midnight, when the timeline reloads")
+    let hourly = TimelineSchedule.snapshotDates(for: sample, captures: 3, now: now, calendar: calendar)
     check(hourly.contains(at(11, 40)) && hourly.contains(at(23, 40)) && !hourly.contains(at(11)),
           "Inbox ages get an entry on each capture's own hour marks, not the clock's")
     let planDates = TimelineSchedule.todayPlanDates(for: quietInbox, now: now, calendar: calendar)
     let ahead = quietInbox.agenda.filter { calendar.isDate($0.start, inSameDayAs: now) }.flatMap { [$0.start, $0.end] }
         .filter { $0 > now && calendar.isDate($0, inSameDayAs: now) }
-    check(!ahead.isEmpty && ahead.allSatisfy(planDates.contains) && planDates.first == now,
+    check(!ahead.isEmpty && planDates.first == now && Set(planDates) == Set(ahead + [now]),
           "the iPhone's Today gets an entry at each start and end ahead, so its \"next\" moves on")
     check(TimelineSchedule.nextDay(after: now, calendar: calendar) == at(0, 1, day: 1), "timelines reload a minute past midnight")
     check(TimelineSchedule.reload(after: hourly, now: now, calendar: calendar) == at(0, 1, day: 1), "a day that fits in the timeline reloads after midnight")
     var fresh = quietInbox
     fresh.inboxItems = [WidgetSnapshot.InboxItem(id: UUID(), title: "Fresh", createdAt: at(10, 38))]
-    let freshDates = TimelineSchedule.snapshotDates(for: fresh, now: now, calendar: calendar)
+    let freshDates = TimelineSchedule.snapshotDates(for: fresh, captures: 3, now: now, calendar: calendar)
     check([at(10, 43), at(10, 48), at(11, 33), at(11, 38), at(12, 38), at(23, 38)].allSatisfy(freshDates.contains) && freshDates.count == 1 + 11 + 13,
           "a fresh capture gets an entry every five minutes for its first hour, then hourly")
+    check(TimelineSchedule.snapshotDates(for: fresh, now: now, calendar: calendar) == [now]
+          && TimelineSchedule.todayPlanDates(for: fresh, now: now, calendar: calendar) == planDates,
+          "and none on List, Activity or Today, which draw no ages")
+    // The most entries a day can need: captures from just after midnight.
+    var full = quietInbox
+    full.inboxItems = (1...6).map { WidgetSnapshot.InboxItem(id: UUID(), title: "Capture \($0)", createdAt: at(0, 7 - $0)) }
+    var newest = full
+    newest.inboxItems.removeLast(3)
+    let fullDates = TimelineSchedule.snapshotDates(for: full, captures: 3, now: at(0, 7), calendar: calendar)
+    check(fullDates == TimelineSchedule.snapshotDates(for: newest, captures: 6, now: at(0, 7), calendar: calendar)
+          && TimelineSchedule.reload(after: fullDates, now: at(0, 7), calendar: calendar) == at(0, 1, day: 1),
+          "captures past the ones drawn add no entries, so the fullest Inbox still fits a day in one timeline")
+
+    // A widget holds each entry until the next, so what it draws must stay
+    // true that long. Nothing it draws changes more often than every five
+    // minutes.
+    func holds<Drawn: Equatable>(_ snapshot: WidgetSnapshot, pending: [WidgetCommand] = [], _ dates: [Date], _ draw: (WidgetState) -> Drawn) -> Bool {
+        func drawn(_ date: Date) -> Drawn { draw(WidgetState(snapshot: snapshot, pending: pending, now: date, calendar: calendar)) }
+        let ends: [Date] = Array(dates.dropFirst()) + [at(0, day: 1)]
+        return zip(dates, ends).allSatisfy { entry, end in
+            let held = drawn(entry)
+            return stride(from: entry, to: end, by: 300).allSatisfy { drawn($0) == held }
+        }
+    }
+    func rows(_ items: [WidgetSnapshot.Item], _ state: WidgetState) -> [String] {
+        items.map { $0.title + (state.rowTrailing(for: $0)?.text ?? "") }
+    }
+    func todayWords(_ state: WidgetState) -> [String] {
+        let next = DayNext(state: state), progress = state.dayProgress
+        return [next.eyebrow, next.title, next.spoken, "\(progress.done) of \(progress.total)"]
+            + rows(state.dayRows(excluding: next.taskID), state)
+    }
+    func listWords(_ state: WidgetState) -> [String] {
+        state.snapshot.lists.flatMap { ["\($0.openCount) open"] + rows($0.openItems + $0.doneItems, state) }
+    }
+    func heatmap(_ state: WidgetState) -> [Int] {
+        let activity = state.snapshot.activity
+        let stats = ActivityStats(activity: activity, now: state.now, calendar: calendar)
+        return [stats.streak, stats.today] + ActivityGrid.days(70, activity: activity, now: state.now, calendar: calendar).map(\.band)
+    }
+    func ages(_ state: WidgetState) -> [String] {
+        state.snapshot.inboxItems.prefix(3).map { WidgetFormat.age(of: $0.createdAt, now: state.now) }
+    }
+    for snapshot in [sample, fresh] {
+        let dates = TimelineSchedule.snapshotDates(for: snapshot, now: now, calendar: calendar)
+        check(holds(snapshot, dates, listWords) && holds(snapshot, dates, heatmap)
+              && holds(snapshot, TimelineSchedule.todayPlanDates(for: snapshot, now: now, calendar: calendar), todayWords),
+              "without those entries List, Activity and Today still never show anything out of date")
+        check(holds(snapshot, TimelineSchedule.snapshotDates(for: snapshot, captures: 3, now: now, calendar: calendar), ages)
+              && !holds(snapshot, dates, ages), "ages need them")
+    }
+    // One task due at 11:30, one at 18:00, and no blocks. Next names the first
+    // one's time until it passes.
+    var unplanned = quietInbox
+    unplanned.agenda = []
+    unplanned.todayPlan = unplanned.todayItems.filter { $0.id != q1 && !$0.isOverdue(at: now, calendar: calendar) }
+    let unplannedDates = TimelineSchedule.todayPlanDates(for: unplanned, now: now, calendar: calendar)
+    check(DayNext(state: WidgetState(snapshot: unplanned, now: now, calendar: calendar)).eyebrow == "Next · 11:30"
+          && unplannedDates == [now, at(11, 30).addingTimeInterval(1)]
+          && holds(unplanned, unplannedDates, todayWords) && !holds(unplanned, [now], todayWords),
+          "Today gets an entry when a time it names has passed")
+    let ticked = [tap(.complete, "p1", in: unplanned, at: at(12, 55))]
+    let tickedDates = TimelineSchedule.todayPlanDates(for: WidgetState(snapshot: unplanned, pending: ticked, now: at(13), calendar: calendar).snapshot,
+                                                      pending: ticked, now: at(13), calendar: calendar)
+    check(DayNext(state: WidgetState(snapshot: unplanned, pending: ticked, now: at(13), calendar: calendar)).eyebrow == "Next · 18:00"
+          && holds(unplanned, pending: ticked, tickedDates, todayWords),
+          "the next task's too, once the first is ticked and waiting for the app")
 
     // Every task due today turns late at midnight, including those past the
     // snapshot's row cap: here 14 late tasks fill the rows, and the one due at
