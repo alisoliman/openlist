@@ -1622,6 +1622,16 @@ check(eventually(menuBar.isShown), "Focus shrunk to the menu bar keeps it there,
 check(!menuBar.isTicking, "paused, as Focus kept from the last launch is, it shows its time without ticking")
 paletteEnv.workbench.focus = nil
 check(eventually(!menuBar.isShown), "until Focus ends")
+// Its clock only draws each second: the calendar says when Focus's work ends.
+let elsewhere = task("Finish the memo on the iPhone")
+paletteEnv.calendar.bootstrap(monitorsEnabled: false)
+check(paletteEnv.calendar.start(task: elsewhere), "(work on the memo)")
+paletteEnv.workbench.openFocus(on: elsewhere.id)
+paletteEnv.workbench.shrinkFocus()
+check(eventually(menuBar.isTicking), "Focus running in the menu bar ticks")
+paletteEnv.store.toggleCompletion(elsewhere)
+check(eventually(paletteEnv.workbench.focus == nil && !menuBar.isShown && !menuBar.isTicking),
+      "and goes once its task is finished somewhere else")
 
 // The Dock is independent of both the main window and the menu bar.
 let dockTask = task("Test today's progress")
