@@ -126,14 +126,14 @@ struct FilingScreen: View {
         .onDisappear { filingAllTask?.cancel() }
     }
 
-    /// Filing and snoozing follow the swipe. A trashed card shrinks away
-    /// in place. With Reduce Motion, cards fade.
+    /// Keep a card moving in the direction of the decision.
+    /// With Reduce Motion, cards fade.
     private var cardTransition: AnyTransition {
         guard !style.reduceMotion else { return .opacity }
         let removal: AnyTransition = switch exit {
         case .file: .offset(x: 420, y: -80).combined(with: .scale(scale: 0.8)).combined(with: .opacity)
         case .snooze: .offset(x: -420).combined(with: .opacity)
-        case .trash: .scale(scale: 0.9).combined(with: .opacity)
+        case .trash: .offset(y: 180).combined(with: .scale(scale: 0.9)).combined(with: .opacity)
         }
         return .asymmetric(insertion: .scale(scale: 0.95, anchor: .top).combined(with: .offset(y: 14)).combined(with: .opacity),
                            removal: removal)
@@ -618,8 +618,7 @@ private struct FilingCard: View {
         .transition(.opacity)
     }
 
-    /// ‹ Snooze, "Tap to change", File ›; where the words are too large for
-    /// all three, the hint goes rather than a word breaking.
+    /// The gesture hint fits between Snooze and File when space allows.
     private func footer(canFile: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {

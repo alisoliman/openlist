@@ -96,6 +96,26 @@ final class TaskDetailContextUITests: XCTestCase {
     }
 
     @MainActor
+    func testPushedTaskScrollsVerticallyAndReturnsWithAnEdgeSwipe() {
+        let parent = "Book the ryokan"
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "task:\(parent)"])
+        app.launch()
+        app.waitForScreen("screen.taskDetail", timeout: 45)
+        waitForTitle(parent, in: app)
+        let back = app.pageBarButton("Back to Weekend in Kyoto")
+        XCTAssertTrue(back.isHittable)
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 200)),
+                     withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(back.isHittable)
+        waitForTitle(parent, in: app)
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.45)).withOffset(CGVector(dx: 3, dy: 0))
+        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0.45)))
+        app.waitForScreen("screen.list")
+        app.waitForScreenToClose("screen.taskDetail")
+    }
+
+    @MainActor
     func testSwipeRightFromAnOpenStepReturnsToItsParent() {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         if isPad { XCUIDevice.shared.orientation = .landscapeLeft }

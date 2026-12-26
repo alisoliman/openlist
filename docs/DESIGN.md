@@ -180,7 +180,7 @@ and finishing the day earns the full ring. Keep those states distinct.
 
 - **iPhone:** a floating dock with Today, Upcoming, Inbox, Calendar and Lists, and
   **+** beside it. Tap **+** to type, hold it to speak, or drag it to the spot
-  where the task belongs. Pull any page down to search. Swipe a row right for its
+  where the task belongs. Pull a tab down to search. Swipe a row right for its
   date and left to select it.
 - **Mac:** Today, Inbox, Upcoming and Calendar sit above your lists in the
   sidebar. **⌘K** finds anything and runs any command. Shortcut hints show until
@@ -193,8 +193,8 @@ collapse its subtasks. Each count covers that step's immediate children.
 Tap the title to open the step. The back chevron and a swipe from the leading
 edge return to the previous page. The iPad's task column closes with **×**.
 
-In **No date**, pull a card down from the top of the page and release when
-the Trash prompt appears. Pull back before releasing to cancel. The Trash
+In **No date**, start at the top of the page and pull the card down until
+you see **Release to move to Trash**. Pull back to cancel. The Trash
 button and **⇧⌘D** do the same thing. Undo restores the task and its steps.
 Left still snoozes the card and right applies a chosen day.
 

@@ -214,6 +214,11 @@ enum PhoneFixture {
 
             // Reading: 2 open.
             task("Finish The Overstory", in: reading, starred: true)
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["OpenlistLongTriageCard"] == "1" {
+                tasks["Finish The Overstory"]?.note = String(repeating: "Bring a question to the reading group.\n", count: 70)
+            }
+            #endif
             task("Start Piranesi", in: reading)
             // Done long ago, as the Home ones below: what the Inbox's
             // suggestions read, so a capture about the library points here.
