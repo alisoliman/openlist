@@ -354,7 +354,7 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
 private enum OpenlistMCPLauncher {
     private static let usage = """
     Usage: openlist-mcp [--help]
-           openlist-mcp hook --agent claude|codex
+           openlist-mcp hook --agent claude|codex [--plugin name]
            openlist-mcp handoff --agent claude|codex
 
     Native stdin/stdout compatibility bridge for Openlist's local MCP server.
@@ -390,13 +390,13 @@ private enum OpenlistMCPLauncher {
                 try FileHandle.standardOutput.write(contentsOf: Data((usage + "\n").utf8))
                 return
             }
-            if arguments.count == 3, ["hook", "handoff"].contains(arguments[0]), arguments[1] == "--agent",
-               ["claude", "codex"].contains(arguments[2]) {
+            if arguments.count == 3 || arguments.count == 5 && arguments[0] == "hook" && arguments[3] == "--plugin",
+               ["hook", "handoff"].contains(arguments[0]), arguments[1] == "--agent", ["claude", "codex"].contains(arguments[2]) {
                 // A check's own folder, in place of the one Openlist shares.
                 let folder = ProcessInfo.processInfo.environment["OPENLIST_HANDOFFS_FOLDER"].map {
                     HandoffFolder(root: URL(fileURLWithPath: $0, isDirectory: true))
                 } ?? .shared()
-                if arguments[0] == "hook" { HandoffHook.run(agent: arguments[2], folder: folder) }
+                if arguments[0] == "hook" { HandoffHook.run(agent: arguments[2], plugin: arguments.count == 5 ? arguments[4] : nil, folder: folder) }
                 else { HandoffServer(agent: arguments[2], folder: folder).run() }
                 return
             }

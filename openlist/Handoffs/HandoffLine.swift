@@ -14,7 +14,7 @@ nonisolated enum HandoffLine {
     static func update(tool: String, input: [String: Any]) -> String? {
         switch tool {
         case "Bash", "shell", "exec_command", "local_shell", "unified_exec":
-            return command(shell(input)).map { HandoffText.oneLine($0, 60) }
+            return command(shell(input))
         case "Edit", "Write", "MultiEdit", "NotebookEdit":
             return "Editing " + (file(input["file_path"] ?? input["notebook_path"]) ?? "a file")
         case "apply_patch":
@@ -39,20 +39,19 @@ nonisolated enum HandoffLine {
         }
     }
 
-    /// What it asks to be allowed: for a row, for its own log, and the exact words.
+    /// What it asks to be allowed: for a row, for its own log, and the command itself.
     static func ask(tool: String, input: [String: Any]) -> (wants: String, asked: String, command: String?) {
         switch tool {
         case "Bash", "shell", "exec_command", "local_shell", "unified_exec":
             let command = shell(input).trimmingCharacters(in: .whitespacesAndNewlines)
-            let short = HandoffText.oneLine(command, 60)
-            return ("Wants to run a command", "Asked to run " + short, HandoffText.summary(command))
+            return ("Wants to run a command", "Asked to run " + (gist(command) ?? "a command"), HandoffText.summary(covered(command)))
         case "Edit", "Write", "MultiEdit", "NotebookEdit", "apply_patch":
             let files = tool == "apply_patch" ? patched(input["command"] as? String ?? "") : []
             let name = files.count == 1 ? files[0] : files.count > 1 ? "\(files.count) files"
                 : file(input["file_path"] ?? input["notebook_path"]) ?? "a file"
             return ("Wants to edit \(name)", "Asked to edit \(name)", nil)
         case "WebFetch":
-            let address = HandoffText.oneLine(input["url"] as? String ?? "")
+            let address = covered(HandoffText.oneLine(input["url"] as? String ?? ""))
             let host = URLComponents(string: address)?.host ?? "a web page"
             return ("Wants to open \(host)", "Asked to open \(host)", address.isEmpty ? nil : address)
         case "AskUserQuestion", "ExitPlanMode": return ("Has a question in its chat", "Asked a question", nil)
@@ -87,19 +86,48 @@ nonisolated enum HandoffLine {
         input["command"] as? String ?? (input["command"] as? [String])?.last ?? input["cmd"] as? String ?? ""
     }
 
-    /// "Running swift test", or what a plain look around amounts to.
-    static func command(_ text: String) -> String? {
+    /// A command's own first line, its program and what comes after that.
+    private static func parsed(_ text: String) -> (line: String, program: String, rest: [String])? {
         var line = text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
             .first { !$0.isEmpty && !$0.hasPrefix("#") } ?? ""
         // "cd app && swift test": where it runs isn't the news.
         while let range = line.range(of: #"^(?:cd|export|source|set)\s[^&;]*(?:&&|;)\s*"#, options: .regularExpression) {
             line.removeSubrange(range)
         }
-        guard !line.isEmpty else { return nil }
         let words = line.split(separator: " ").map(String.init)
-        let first = words.first { !$0.contains("=") } ?? line
-        let program = (first as NSString).lastPathComponent
-        let rest = Array(words.drop { $0 != first }.dropFirst())
+        guard let first = words.first(where: { !$0.contains("=") }) else { return nil }
+        return (line, (first as NSString).lastPathComponent, Array(words.drop { $0 != first }.dropFirst()))
+    }
+
+    /// "swift test", "npm run build": what a command is known by. It ends at the
+    /// first option, quote or address, where a password or a key could be.
+    static func gist(_ text: String) -> String? {
+        guard let (_, program, rest) = parsed(text) else { return nil }
+        let named = rest.prefix { word in !word.hasPrefix("-") && word.allSatisfy { $0.isLetter || $0.isNumber || "._-/:".contains($0) } && !word.contains("://") }
+        return HandoffText.oneLine(([program] + named.prefix(2)).joined(separator: " "), 60)
+    }
+
+    /// `text` with what looks like a password or a key covered. The agent's own
+    /// window, where a command is allowed, has it as it is.
+    static func covered(_ text: String) -> String {
+        let name = #"[\w-]*(?:token|secret|passw(?:or)?d|api[-_]?key|access[-_]?key|private[-_]?key|credentials?)[\w-]*"#
+        let value = #"(?:"[^"]*"|'[^']*'|(?:(?:bearer|basic|token)\s+)?[^\s"'&;|]+)"#
+        return [
+            // "Authorization: Bearer x", "API_KEY=x", "?token=x"
+            ("(?i)((?:proxy-)?authorization|" + name + #")(["']?\s*[:=]\s*)"# + value, "$1$2•••"),
+            // "--token x", "-u sam:x"
+            ("(?i)(--?" + name + #")(\s+)"# + value, "$1$2•••"),
+            (#"(\s(?:-u|--user)[\s=]+["']?[^\s:"']+):[^\s"']+"#, "$1:•••"),
+            // "https://sam:x@example.com"
+            (#"(://[^/\s:@]+):[^/\s@]+@"#, "$1:•••@"),
+            // Some services' keys, by the look of them.
+            (#"\b(?:[spr]k[-_][\w-]{16,}|gh[a-z]_\w{20,}|github_pat_\w{20,}|xox[a-z]-[\w-]{10,}|AKIA[0-9A-Z]{16}|eyJ[\w-]{10,}\.[\w.-]+)"#, "•••"),
+        ].reduce(text) { $0.replacingOccurrences(of: $1.0, with: $1.1, options: .regularExpression) }
+    }
+
+    /// "Running swift test", or what a plain look around amounts to.
+    static func command(_ text: String) -> String? {
+        guard let (line, program, rest) = parsed(text) else { return nil }
         let named = rest.last { !$0.hasPrefix("-") && !$0.hasPrefix("'") && !$0.hasPrefix("\"") && !["|", "&&", ";"].contains($0) }
         if scripts.contains(program) || (languages.contains(program) && (line.contains("<<") || rest.contains("-c") || rest.contains("-e"))) {
             return "Running a script"
@@ -132,7 +160,7 @@ nonisolated enum HandoffLine {
         case "gh" where rest.first == "pr" && rest.dropFirst().first == "create": return "Opening a pull request"
         default: break
         }
-        return "Running " + line
+        return "Running " + (gist(text) ?? "a command")
     }
 
     static func file(_ path: Any?) -> String? {

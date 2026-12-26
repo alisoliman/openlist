@@ -71,17 +71,18 @@ struct HandoffPlugins {
         // Claude Code runs the program directly. In the background, except
         // where it ignores that or needs the answer.
         func claude(_ background: Bool = true, matcher: String? = nil) -> [[String: Any]] {
-            var hook: [String: Any] = ["type": "command", "command": helper, "args": ["hook", "--agent", "claude"], "timeout": 5]
+            var hook: [String: Any] = ["type": "command", "command": helper, "args": ["hook", "--agent", "claude", "--plugin", name], "timeout": 5]
             if background { hook["async"] = true }
             var group: [String: Any] = ["hooks": [hook]]
             if let matcher { group["matcher"] = matcher }
             return [group]
         }
-        let own = "mcp__plugin_\(name)_openlist__openlist_(read_task|report)"
+        // Openlist's own two tools, by their whole names.
+        let own = "mcp__plugin_\(name)_openlist__openlist_(read_task|report)$"
         let claudeHooks: [String: Any] = [
             "SessionStart": claude(), "UserPromptSubmit": claude(), "PreToolUse": claude(),
-            // The first lets Openlist's own two tools run; the second says what else it asks for.
-            "PermissionRequest": claude(false, matcher: own) + claude(matcher: "^(?!mcp__plugin_\(name)_).*"),
+            // The first lets those two run; the second says what else it asks for.
+            "PermissionRequest": claude(false, matcher: "^" + own) + claude(matcher: "^(?!\(own)).*"),
             "Notification": claude(matcher: "elicitation_dialog|elicitation_url_dialog"), "Stop": claude(), "StopFailure": claude(),
             "Interrupt": claude(false), "SessionEnd": claude(false),
         ]

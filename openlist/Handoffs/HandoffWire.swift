@@ -204,12 +204,47 @@ nonisolated struct HandoffFolder: Sendable {
                                              CFNotificationName(Self.notification as CFString), nil, nil, true)
     }
 
+    /// Whether `folder` really is in this one: neither it nor a folder it's in
+    /// is a link to somewhere else.
+    func holds(_ folder: URL) -> Bool {
+        var path = folder.path
+        guard path == root.path || path.hasPrefix(root.path + "/") else { return false }
+        while true {
+            var facts = stat()
+            guard lstat(path, &facts) == 0, facts.st_mode & S_IFMT == S_IFDIR else { return false }
+            if path == root.path { return true }
+            path = (path as NSString).deletingLastPathComponent
+        }
+    }
+
+    /// What's in one of its folders under a name of Openlist's own, in order.
+    /// Anything else there is left alone.
+    func entries(_ folder: URL, _ isOurs: (String) -> Bool) -> [URL] {
+        guard holds(folder), let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
+        return names.filter(isOurs).sorted().map { folder.appendingPathComponent($0) }
+    }
+
+    /// A signal's file, as `post` names it.
+    static func isSignal(_ name: String) -> Bool {
+        name.count == 59 && name.hasSuffix(".json") && Double(name.prefix(17)) != nil && UUID(uuidString: String(name.dropFirst(18).dropLast(5))) != nil
+    }
+
+    /// A handoff's task, or the folder of its files.
+    static func isTask(_ name: String) -> Bool { HandoffCode(name.hasSuffix(".json") ? String(name.dropLast(5)) : name) != nil }
+
+    static func isChat(_ name: String) -> Bool { name.hasPrefix("claude-") || name.hasPrefix("codex-") }
+
+    func remove(_ entry: URL) {
+        if holds(entry.deletingLastPathComponent()) { try? FileManager.default.removeItem(at: entry) }
+    }
+
     /// Whole or not at all, and only for this Mac's user.
     func write(_ data: Data, to file: URL) throws {
         let folder = file.deletingLastPathComponent()
         if !FileManager.default.fileExists(atPath: folder.path) {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         }
+        guard holds(folder) else { throw CocoaError(.fileWriteInvalidFileName) }
         try data.write(to: file, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
     }

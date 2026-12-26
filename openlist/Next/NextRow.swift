@@ -44,10 +44,10 @@ struct NextTaskRow: View {
     var body: some View {
         let closing = env.workbench.closing[task.id]
         let glyph = NXNoteGlyph.kind(of: task)
+        let suggested = env.handoffs.suggests(task)
         let emphasized = env.navigator.openTaskID == task.id
-        let placement = glyph.map { _ in
-            NXNoteGlyph.placement(afterTitle: task.displayTitle, width: titleWidth, emphasized: emphasized)
-        }
+        let placement = glyph == nil && !suggested ? nil
+            : NXNoteGlyph.placement(afterTitle: task.displayTitle, width: titleWidth, emphasized: emphasized, count: glyph != nil && suggested ? 2 : 1)
         // A done task's time follows its struck title, in the secondary
         // ink, where the line has room for it; otherwise it's a chip.
         let ago = task.isCompleted && closing == nil
@@ -71,6 +71,9 @@ struct NextTaskRow: View {
                     if let glyph, let placement {
                         NXNoteGlyph(kind: glyph, placement: placement) { env.workbench.inspect(task.id) }
                     }
+                }
+                .overlay(alignment: .topLeading) {
+                    if suggested, let placement { NXHandoffMark(task: task, placement: glyph == nil ? placement : placement.next) }
                 }
                 .overlay(alignment: .topLeading) {
                     if let ago, let agoX {

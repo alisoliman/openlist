@@ -75,10 +75,20 @@ final class T3KeychainStorage: T3CredentialStorage {
 @MainActor
 final class T3Client {
     private let storage: any T3CredentialStorage
-    private let session: URLSession
-    private(set) var credential: T3Credential?
+    private lazy var session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.timeoutIntervalForRequest = 60
+        // A redirect would carry the token elsewhere.
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }()
+    /// Looked for in the Keychain the first time it's asked for, which is never while the feature is off.
+    private(set) lazy var credential = storage.load()
     /// The MCP session, which T3 Code forgets when it restarts.
     private var sessionID: String?
+    /// When T3 Code last answered, and how long after that it has to say who it is again. Shorter in checks.
+    private var heardAt = Date.distantPast
+    var knownFor: TimeInterval = 10
     private var nextID = 0
     /// Where T3 Code listens unless that's taken: then one of the next ports.
     private let ports: [Int]
@@ -87,12 +97,6 @@ final class T3Client {
     init(storage: any T3CredentialStorage, ports: [Int] = Array(3773...3782)) {
         self.storage = storage
         self.ports = ports
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpShouldSetCookies = false
-        configuration.timeoutIntervalForRequest = 60
-        // A redirect would carry the token elsewhere.
-        session = URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
-        credential = storage.load()
     }
 
     /// Signed in, as far as this Mac knows, and not run out.
@@ -143,7 +147,7 @@ final class T3Client {
 
     /// Ends the connection on both sides.
     func disconnect() async {
-        if let credential {
+        if let credential, await isThere(credential.base) {
             _ = try? await form(credential.base.appending(path: "oauth/mcp/revoke"), fields: ["token": credential.token])
         }
         forget()
@@ -158,14 +162,22 @@ final class T3Client {
     /// The first of the ports with T3 Code on it.
     private func find() async throws -> URL {
         for port in ports {
-            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/.well-known/oauth-protected-resource/mcp")!)
-            request.timeoutInterval = 3
-            guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
-                  let facts = try? JSONSerialization.jsonObject(with: data) as? [String: Any], facts["resource_name"] as? String == "T3 Code"
-            else { continue }
-            return URL(string: "http://127.0.0.1:\(port)")!
+            let base = URL(string: "http://127.0.0.1:\(port)")!
+            if await isThere(base) { return base }
         }
         throw T3Failure.closed
+    }
+
+    /// Whether what listens there says it's T3 Code. It's asked before the
+    /// token goes out again after a pause, so another program that took the
+    /// port meanwhile doesn't get it. A program that lies about it would:
+    /// macOS doesn't say who has a port (SECURITY.md).
+    private func isThere(_ base: URL) async -> Bool {
+        var request = URLRequest(url: base.appending(path: ".well-known/oauth-protected-resource/mcp"))
+        request.timeoutInterval = 3
+        guard let (data, response) = try? await session.data(for: request), (response as? HTTPURLResponse)?.statusCode == 200,
+              let facts = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return facts["resource_name"] as? String == "T3 Code"
     }
 
     // MARK: Calls
@@ -200,6 +212,9 @@ final class T3Client {
 
     private func post(_ message: [String: Any]) async throws -> (status: Int, reply: [String: Any]?) {
         guard let credential else { throw T3Failure.signedOut }
+        if Date.now.timeIntervalSince(heardAt) > knownFor {
+            guard await isThere(credential.base) else { throw T3Failure.closed }
+        }
         var request = URLRequest(url: credential.base.appending(path: "mcp"))
         request.httpMethod = "POST"
         request.setValue("Bearer \(credential.token)", forHTTPHeaderField: "Authorization")
@@ -211,6 +226,7 @@ final class T3Client {
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: message)
         let (data, response) = try await send(request)
+        heardAt = .now
         if response.statusCode == 401 {
             forget()
             throw T3Failure.signedOut
@@ -227,6 +243,7 @@ final class T3Client {
         } catch let error as URLError where error.code == .cancelled {
             throw CancellationError()
         } catch is URLError {
+            heardAt = .distantPast
             throw T3Failure.closed
         }
     }

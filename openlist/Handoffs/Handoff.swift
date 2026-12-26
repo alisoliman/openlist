@@ -65,7 +65,15 @@ nonisolated struct Handoff: Codable, Identifiable, Equatable, Sendable {
     struct Given: Codable, Equatable, Sendable {
         var title: String
         var note: String
+        /// Each starts with a mark for whether it's done.
         var subtasks: [String]
+        /// The task a subtask is part of, whose title its agent is told too.
+        var parent: String?
+
+        /// The same work, whichever of its steps have been ticked off.
+        func isSameWork(as other: Given) -> Bool {
+            title == other.title && note == other.note && subtasks.map { $0.dropFirst(2) } == other.subtasks.map { $0.dropFirst(2) }
+        }
     }
 
     static let keptUpdates = 200
@@ -92,6 +100,8 @@ nonisolated struct Handoff: Codable, Identifiable, Equatable, Sendable {
     /// What the agent was told, while the handoff lasts.
     var prompt = ""
     var given: Given?
+    /// What was settled beforehand: the person's answers and the plan they saw.
+    var settled: HandoffPrompt.Settled?
 
     var state = State.opened
     var stateAt: Date
@@ -103,7 +113,7 @@ nonisolated struct Handoff: Codable, Identifiable, Equatable, Sendable {
     var need: String?
     /// More about why it stopped, in the agent's words.
     var detail: String?
-    /// The exact command it asks to run.
+    /// The command it asks to run, with passwords and keys covered.
     var command: String?
     /// The answers it offers to its own question, its own pick first.
     var answers: [String] = []
@@ -127,9 +137,11 @@ nonisolated struct Handoff: Codable, Identifiable, Equatable, Sendable {
         var id: String
         var link: String?
         var runID: String?
-        /// The question it waits on, and that question's own name for its answer.
+        /// The question it waits on, that question's own name for its answer,
+        /// and what each answer on show is called there.
         var requestID: String?
         var questionID: String?
+        var values: [String]?
         /// The last item read, to go on from.
         var position: Int?
         /// The last turn whose end has been heard, so each is heard once.
@@ -171,6 +183,12 @@ nonisolated struct Handoff: Codable, Identifiable, Equatable, Sendable {
     /// An agent is on it now, so its arc goes round.
     var isWorking: Bool { !isOver && state == .working }
 
+    /// Its turn in T3 Code isn't over: it's at work there, or waits for an answer or a permission.
+    var isRunning: Bool {
+        guard background, !isOver, let thread else { return false }
+        return state == .working || state == .needsYou && (thread.runID == nil || thread.runID != thread.endedRunID)
+    }
+
     /// It asks to be allowed something, which takes a deliberate click.
     var asksPermission: Bool { state == .needsYou && askedPermission }
     var asksQuestion: Bool { state == .needsYou && !askedPermission }
@@ -200,6 +218,7 @@ nonisolated struct Handoff: Codable, Identifiable, Equatable, Sendable {
         updates = []
         prompt = ""
         given = nil
+        settled = nil
     }
 
     /// Its completion was undone: it's where it was.
@@ -230,6 +249,7 @@ nonisolated struct Handoff: Codable, Identifiable, Equatable, Sendable {
         (reported, reportedSincePrompt) = (false, false)
         thread?.requestID = nil
         thread?.questionID = nil
+        thread?.values = nil
     }
 
     private mutating func go(_ next: State, at time: Date) {

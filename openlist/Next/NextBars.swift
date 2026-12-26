@@ -144,9 +144,9 @@ struct NXTray: View {
                                                 padding: EdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 12),
                                                 foreground: .white))
             }
-            // Who has it and how, before anything starts.
-            if undoes, env.handoffs.offersChange {
-                Button("Change") { env.handoffs.change() }
+            // Who has a task and how, before anything starts.
+            if undoes, let offer = env.handoffs.trayOffer {
+                Button(offer.title) { offer.act() }
                     .font(.system(size: NXType.body, weight: .semibold))
                     .buttonStyle(NXHoverButtonStyle(hover: .white.opacity(0.22), rest: .white.opacity(0.14), radius: 18,
                                                     padding: EdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 12),

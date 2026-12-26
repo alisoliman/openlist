@@ -4,20 +4,23 @@ import SwiftUI
 
 // MARK: - The app, its window and its keys
 
-private final class Memory: T3CredentialStorage {
+final class Memory: T3CredentialStorage {
     var credential: T3Credential?
-    func load() -> T3Credential? { credential }
+    var looks = 0
+    func load() -> T3Credential? { looks += 1; return credential }
     func save(_ credential: T3Credential?) throws { self.credential = credential }
 }
 
 /// What Openlist asked macOS for.
 @MainActor
-private final class Outside {
+final class Outside {
     var opened: [URL] = []
     var copied: [String] = []
     var news: [HandoffNews] = []
     var forward: [String] = []
     var isInFront = true
+    var isLive = false
+    var asked = false
     var folder: URL?
     /// The apps on this Mac, by the links they open.
     var schemes: Set<String> = ["claude-cli", "codex"]
@@ -28,6 +31,8 @@ private final class Outside {
         var system = HandoffCenter.System()
         system.open = { [self] url in
             opened.append(url)
+            // Live, the person approves it themselves, in their own browser.
+            if isLive { return NSWorkspace.shared.open(url) }
             // T3 Code's approval page, opened as a browser would.
             if url.path == "/oauth/mcp/authorize" { browse(url) }
             return true
@@ -56,7 +61,7 @@ private final class Outside {
 }
 
 @MainActor
-private final class Stage {
+final class Stage {
     let env: AppEnvironment
     let window: NSWindow
     let outside: Outside
@@ -66,13 +71,13 @@ private final class Stage {
     var workbench: Workbench { env.workbench }
     var store: Store { env.store }
 
-    init(_ model: ModelContainer, memory: Memory) {
+    init(_ model: ModelContainer, memory: Memory, ports: [Int] = [t3Port]) {
         let outside = Outside(), shared = HandoffFolder(root: container.appendingPathComponent("shared/handoffs", isDirectory: true))
         self.outside = outside
         self.shared = shared
         env = AppEnvironment(context: model.mainContext, sync: ICloudSyncMonitor(unavailableReason: "Checks"), makeHandoffs: { store, settings, workbench in
             let center = HandoffCenter(store: store, settings: settings, workbench: workbench, shared: shared, fileURL: container.appendingPathComponent("Handoffs.json"),
-                                       t3: T3Client(storage: memory, ports: [t3Port]), system: outside.system)
+                                       t3: T3Client(storage: memory, ports: ports), system: outside.system)
             center.followEvery = 0.2
             center.lookPause = 0.1
             center.grace = 2
@@ -144,7 +149,7 @@ private final class Stage {
 
 /// Runs the real `openlist-mcp`, as an agent does, and returns what it printed.
 @discardableResult
-private func helperSays(_ arguments: [String], _ input: String, shared: HandoffFolder, session: String? = nil) -> String {
+func helperSays(_ arguments: [String], _ input: String, shared: HandoffFolder, session: String? = nil) -> String {
     let process = Process(), into = Pipe(), out = Pipe()
     process.executableURL = URL(fileURLWithPath: helper)
     process.arguments = arguments
@@ -162,13 +167,16 @@ private func helperSays(_ arguments: [String], _ input: String, shared: HandoffF
     return said.trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
+/// As Openlist's plugin for Claude Code runs it.
+let asHook = ["hook", "--agent", "claude", "--plugin", "openlist"]
+
 /// The recorded events of a real chat, with this handoff's code in them.
-private func events(_ agent: String, code: String) -> [String] {
+func events(_ agent: String, code: String) -> [String] {
     try! String(contentsOf: fixtures.appendingPathComponent("events-\(agent).jsonl"), encoding: .utf8).split(separator: "\n").map { $0.replacingOccurrences(of: "CODE", with: code) }
 }
 
 /// Calls one of Openlist's two tools as an agent's MCP client does.
-private func tool(_ name: String, _ arguments: [String: Any], agent: String, shared: HandoffFolder, session: String? = nil) -> (text: String, isError: Bool, content: [[String: Any]]) {
+func tool(_ name: String, _ arguments: [String: Any], agent: String, shared: HandoffFolder, session: String? = nil) -> (text: String, isError: Bool, content: [[String: Any]]) {
     let calls: [[String: Any]] = [
         ["jsonrpc": "2.0", "id": 0, "method": "initialize", "params": ["protocolVersion": "2025-11-25", "clientInfo": ["name": agent, "version": "9.9"]]],
         ["jsonrpc": "2.0", "method": "notifications/initialized"],
@@ -183,7 +191,7 @@ private func tool(_ name: String, _ arguments: [String: Any], agent: String, sha
 
 /// Moves the stand-in T3 Code on, or asks what it holds.
 @discardableResult
-private func t3(_ verb: String, _ fields: [String: Any] = [:]) -> [String: Any] {
+func t3(_ verb: String, _ fields: [String: Any] = [:]) -> [String: Any] {
     var request = URLRequest(url: URL(string: "http://127.0.0.1:\(t3Port)/_check/\(verb)")!)
     request.httpMethod = "POST"
     request.httpBody = try! JSONSerialization.data(withJSONObject: fields)
@@ -194,8 +202,8 @@ private func t3(_ verb: String, _ fields: [String: Any] = [:]) -> [String: Any] 
     return (try? JSONSerialization.jsonObject(with: reply) as? [String: Any]) ?? [:]
 }
 
-private func threads() -> [[String: Any]] { t3("threads")["threads"] as? [[String: Any]] ?? [] }
-private func thread(_ title: String) -> [String: Any]? { threads().last { (($0["asked"] as? [String: Any])?["title"] as? String) == title } }
+func threads() -> [[String: Any]] { t3("threads")["threads"] as? [[String: Any]] ?? [] }
+func thread(_ title: String) -> [String: Any]? { threads().last { (($0["asked"] as? [String: Any])?["title"] as? String) == title } }
 
 // MARK: - The day
 
@@ -237,6 +245,7 @@ func runEndToEnd() throws {
     env.bootstrap()
     workbench.go(.today)
     stage.show(model)
+    let kept = container.appendingPathComponent("Handoffs.json")
     stage.wait("Today draws its tasks") { [login, export, flicker, notes, milk].allSatisfy { workbench.visibleIDs.contains($0.id) } }
 
     // MARK: Off, until it's turned on
@@ -244,6 +253,12 @@ func runEndToEnd() throws {
     stage.press("h")
     check(handoffs.live.isEmpty && handoffs.sheet == nil && !handoffs.offers(login) && NXAgentsCorner.ids(env).isEmpty && outside.opened.isEmpty,
           "in beta it's off by default: H does nothing and nothing about agents shows")
+    var hasQuit = false
+    workbench.clearActivityHistory(); workbench.dismissTray()
+    Task { await handoffs.startBeforeQuitting(); hasQuit = true }
+    stage.wait("quitting asks nothing of it") { hasQuit }
+    check(!FileManager.default.fileExists(atPath: kept.path) && !FileManager.default.fileExists(atPath: shared.root.path) && memory.looks == 0,
+          "and while it's off it reads and writes nothing, not even in the Keychain")
     env.settings.handsOffTasks = true
     handoffs.activate()
     check(handoffs.agents == [.claude, .codex] && handoffs.offers(login) && handoffs.offers(milk), "turned on, tasks offer the agents on this Mac")
@@ -264,7 +279,7 @@ func runEndToEnd() throws {
           && told.contains("- [x] Find the report\n- [ ] Write a failing test") && !told.contains("oh_"), "with the task as written, and no code for an agent that can't report")
     check(handoffs.live[login.id]?.line(at: Date()) == "Opened in Claude Code" && !workbench.visibleIDs.contains(login.id) && NXAgentsCorner.ids(env) == [login.id], "the task leaves the page for Agents")
     check(workbench.focusID != nil && workbench.focusID != login.id, "the focus goes on to the next row")
-    check(handoffs.offersChange && workbench.tray?.text == "Handed to Claude Code, in lantern", "the toast says who has it and where, with Change and Undo")
+    check(handoffs.trayOffer?.title == "Change" && workbench.tray?.text == "Handed to Claude Code, in lantern", "the toast says who has it and where, with Change and Undo")
     workbench.undoLast(); stage.spin(0.5)
     check(handoffs.live.isEmpty && workbench.visibleIDs.contains(login.id), "Undo gives it back")
     check(!handoffs.offers(milk) && handoffs.offers(export), "from now on only lists that hand things off offer it")
@@ -290,26 +305,28 @@ func runEndToEnd() throws {
     check(tool("openlist_read_task", ["code": code, "file": file], agent: "claude", shared: shared).content[0]["mimeType"] as? String == "image/png"
           && tool("openlist_read_task", ["code": code, "file": "../\(file)"], agent: "claude", shared: shared).isError, "and its picture, but no other file")
     let recorded = events("claude", code: code)
-    helperSays(["hook", "--agent", "claude"], recorded[0].replacingOccurrences(of: "7a5a2c87", with: "ffffffff"), shared: shared)
-    helperSays(["hook", "--agent", "claude"], recorded[3].replacingOccurrences(of: "7a5a2c87", with: "ffffffff"), shared: shared)
+    helperSays(asHook, recorded[0].replacingOccurrences(of: "7a5a2c87", with: "ffffffff"), shared: shared)
+    helperSays(asHook, recorded[3].replacingOccurrences(of: "7a5a2c87", with: "ffffffff"), shared: shared)
     check(((try? FileManager.default.contentsOfDirectory(atPath: shared.inbox.path)) ?? []).isEmpty && handoffs.live[login.id]?.state == .opened, "another chat leaves nothing")
-    helperSays(["hook", "--agent", "claude"], recorded[1], shared: shared)
+    helperSays(asHook, recorded[1], shared: shared)
     stage.wait("the prompt is sent, and the task says it's going") { handoffs.live[login.id]?.isWorking == true }
     var said: [String] = []
-    for event in recorded[2...4] { said.append(helperSays(["hook", "--agent", "claude"], event, shared: shared)) }
+    for event in recorded[2...4] { said.append(helperSays(asHook, event, shared: shared)) }
     stage.wait("its steps show as they happen") { handoffs.live[login.id]?.line(at: Date()) == "Looking around the project" }
-    said.append(helperSays(["hook", "--agent", "claude"], recorded[5], shared: shared))
+    said.append(helperSays(asHook, recorded[5], shared: shared))
     check(said.last!.contains("\"behavior\":\"allow\"") && said.dropLast().allSatisfy(\.isEmpty), "Openlist's own two tools may run without asking, and it says nothing else")
-    check(helperSays(["hook", "--agent", "claude"], recorded[5].replacingOccurrences(of: code, with: HandoffCode.make().text), shared: shared).isEmpty, "but not with a made-up code")
+    check(helperSays(asHook, recorded[5].replacingOccurrences(of: code, with: HandoffCode.make().text), shared: shared).isEmpty, "but not with a made-up code")
+    check(helperSays(asHook, recorded[5].replacingOccurrences(of: "mcp__plugin_openlist_openlist__", with: "mcp__plugin_other_openlist__"), shared: shared).isEmpty
+          && helperSays(["hook", "--agent", "claude"], recorded[5], shared: shared).isEmpty, "nor another server's tool of the same name")
     stage.picture("working")
-    helperSays(["hook", "--agent", "claude"], recorded[6], shared: shared)
-    check(helperSays(["hook", "--agent", "claude"], recorded[7], shared: shared).isEmpty, "anything else is the person's to allow")
+    helperSays(asHook, recorded[6], shared: shared)
+    check(helperSays(asHook, recorded[7], shared: shared).isEmpty, "anything else is the person's to allow")
     stage.wait("it wants something, so it's the person's turn") { handoffs.live[login.id]?.asksPermission == true }
     check(handoffs.live[login.id]?.command?.hasPrefix("cat > hello.py") == true, "with the exact command")
     stage.wait("and the task comes back to Today, first") { workbench.visibleIDs.first == login.id }
     check(NXAgentsCorner.ids(env).isEmpty, "and leaves Agents")
     stage.picture("asks")
-    for event in recorded[8...12] { helperSays(["hook", "--agent", "claude"], event, shared: shared) }
+    for event in recorded[8...12] { helperSays(asHook, event, shared: shared) }
     stage.wait("allowed there, it goes on") { handoffs.live[login.id]?.isWorking == true }
     stage.wait("a helper's steps are its own") { handoffs.live[login.id]?.updates.map(\.text).contains("Searching for sessionCookie") == true }
     check(handoffs.live[login.id]?.updates.map(\.text).contains("Editing README.md") == true, "a file it edits by name")
@@ -319,7 +336,7 @@ func runEndToEnd() throws {
                                           "links": ["https://github.com/sam/lantern/pull/216", "http://nope.example"], "follow_ups": ["Log failed sign-ins", "Log failed sign-ins twice"]],
                       agent: "claude", shared: shared, session: "7a5a2c87-5da4-4e88-8798-81ac517359ef")
     check(!report.isError, "the agent reports: \(report.text)")
-    helperSays(["hook", "--agent", "claude"], recorded[13], shared: shared)
+    helperSays(asHook, recorded[13], shared: shared)
     stage.wait("ready to check") { handoffs.live[login.id]?.state == .back }
     let back = handoffs.live[login.id]!
     check(back.summary == "Signing in takes people where they were going. Tested in a private window." && back.links.map(\.absoluteString) == ["https://github.com/sam/lantern/pull/216"]
@@ -383,7 +400,7 @@ func runEndToEnd() throws {
     // A permission only T3 Code can give.
     t3("permission", ["title": "Stop the widget flickering in dark mode", "text": "swift package resolve"])
     stage.wait("a permission is the person's too") { handoffs.live[flicker.id]?.asksPermission == true }
-    check(handoffs.live[flicker.id]?.command == "swift package resolve", "with the exact command")
+    check(handoffs.live[flicker.id]?.command == "swift package resolve", "with the command it asks for")
     outside.opened = []; handoffs.openChat(flicker.id)
     check(outside.opened.first?.absoluteString.hasPrefix("t3code://threads/env-1/") == true, "which opens in T3 Code")
     t3("allowed", ["title": "Stop the widget flickering in dark mode"])
@@ -449,7 +466,8 @@ func runEndToEnd() throws {
 
     // MARK: Kept on this Mac
     handoffs.saveNow()
-    let again = HandoffCenter(store: store, settings: env.settings, shared: shared, fileURL: container.appendingPathComponent("Handoffs.json"), t3: T3Client(storage: memory, ports: [t3Port]), system: outside.system)
+    let again = HandoffCenter(store: store, settings: env.settings, shared: shared, fileURL: kept, t3: T3Client(storage: memory, ports: [t3Port]), system: outside.system)
+    again.load()
     check(again.live[notes.id]?.thread?.id == handoffs.live[notes.id]?.thread?.id && again.choices(for: lantern.id)?.place?.name == "lantern" && again.past.count == handoffs.past.count, "after a restart it's all where it was")
     t3("restart")
     t3("step", ["title": "Write the 0.9 release notes", "text": "RELEASE_NOTES.md\n+3 -0", "type": "file_change"])
@@ -504,29 +522,63 @@ func runEndToEnd() throws {
     stage.press("escape")
     check(handoffs.sheet == nil && handoffs.live[clipped.id] == nil, "Esc lets it go")
 
+    try runGuards(stage, memory: memory, lantern: lantern)
+
     // MARK: Suggestions
     let search = task("Search by label"), dentist = task("Ask Robin about the venue"), widget = task("Make the widget pretty")
     for block in [search, dentist, widget, clipped, flicker, notes] { store.block(id: block.id)?.updatedAt = Date().addingTimeInterval(-120) }
     store.save()
-    t3("set", ["brief": ["Search by label": ["suits": true, "plan": ["Add labels to the search index", "Read #label in the search field"], "check": "Runs swift test", "questions": [
+    t3("set", ["brief": ["Search by label": ["suits": true, "plan": ["Add labels to the search index", "Read #label in the search field"], "check": "swift test", "questions": [
         ["kind": "choice", "ask": "Should #label show done tasks too?", "why": "Search hides them today.", "pick": "Only open ones",
          "options": [["label": "Only open ones", "detail": "As search does now"], ["label": "Done ones too", "detail": ""]]],
         ["kind": "text", "ask": "What should the empty result say?", "why": "", "options": [], "pick": "No tasks with that label"]]],
-        "Make the widget pretty": ["suits": true, "plan": ["Match the app’s type"], "check": "", "questions": []]]])
-    let before = threads().count
+        "Make the widget pretty": ["suits": true, "plan": ["Match the app’s type"], "check": "", "questions": []],
+        "Rename the export": ["suits": true, "plan": ["Rename it"], "check": "", "questions": []]]])
+    let rename = task("Rename the export")
+    store.block(id: rename.id)?.updatedAt = Date().addingTimeInterval(-120)
+    store.save()
+    let before = threads().count, news = outside.news.count
     stage.spin(0.6)
     check(!env.settings.suggestsHandoffs && threads().count == before && !handoffs.suggests(search), "nothing reads tasks until that's turned on too")
     env.settings.suggestsHandoffs = true
     handoffs.lookSoon()
-    stage.wait("an agent reads them, one at a time", 40) { handoffs.briefs[search.id] != nil && handoffs.briefs[dentist.id] != nil && handoffs.briefs[widget.id] != nil && handoffs.reading == nil }
+    stage.wait("an agent reads them, one at a time", 40) { [search, dentist, widget, rename].allSatisfy { handoffs.briefs[$0.id] != nil } && handoffs.reading == nil }
     check(handoffs.suggests(search) && handoffs.suggests(widget) && !handoffs.suggests(dentist), "it marks what it could do, and leaves the rest alone")
     check(handoffs.briefs[clipped.id] == nil && handoffs.briefs[milk.id] == nil, "never someone else's words, nor lists with no folder")
     let look = threads().first { (($0["asked"] as? [String: Any])?["title"] as? String)?.hasPrefix("Openlist is reading") == true }!
     check((look["asked"] as! [String: Any])["runtimeMode"] as? String == "approval-required" && ((look["asked"] as! [String: Any])["workspaceStrategy"] as! [String: Any])["type"] as? String == "root", "it can only read")
     stage.wait("and its chats are put away") { threads().filter { (($0["asked"] as? [String: Any])?["title"] as? String)?.hasPrefix("Openlist is reading") == true }.allSatisfy { $0["archived"] as? Bool == true } }
-    check(handoffs.live[search.id] == nil && outside.news.count == 1 && handoffs.sheet == nil, "nothing is handed off, said or asked by itself")
+    check(handoffs.live[search.id] == nil && outside.news.count == news && handoffs.sheet == nil, "nothing is handed off, said or asked by itself")
     workbench.navigator.closeTask(); workbench.focusID = nil; stage.spin(0.3)
     stage.picture("suggestions")
+    workbench.go(.list(lantern.id)); stage.spin(0.5)
+    stage.picture("suggestions-list")
+    workbench.go(.today); stage.spin(0.4)
+
+    // Not wanted: gone for good, unless that's undone.
+    workbench.inspect(rename.id); stage.spin(0.4)
+    handoffs.dismissSuggestion(rename.id); stage.spin(0.3)
+    check(!handoffs.suggests(rename) && handoffs.trayOffer?.title == "Settings…", "✕ takes a suggestion away, with the way to turn them all off beside Undo")
+    workbench.undoLast(); stage.spin(0.3)
+    check(handoffs.suggests(rename), "Undo brings it back")
+    handoffs.dismissSuggestion(rename.id)
+    store.setText("Rename the export file", for: rename); rename.updatedAt = Date().addingTimeInterval(-120); store.save()
+    let looked = handoffs.looksToday
+    handoffs.lookSoon(); stage.spin(1)
+    check(handoffs.nextToRead() == nil && handoffs.looksToday == looked && !handoffs.suggests(rename), "and a no outlives a change to the task")
+    stage.letToastGo()
+
+    // The agent someone chose, or none.
+    t3("set", ["agents": ["codex"]]); outside.asked = false
+    Task { await handoffs.refreshT3(); outside.asked = true }
+    stage.wait("Claude Code is signed out of T3 Code") { outside.asked && !handoffs.canStart(.claude) }
+    let spare = task("Sort the changelog"); spare.updatedAt = Date().addingTimeInterval(-120); store.save()
+    handoffs.lookSoon(); stage.spin(1)
+    check(handoffs.canStart(.codex) && handoffs.suggestingAgent == nil && handoffs.briefs[spare.id] == nil && handoffs.looksToday == looked, "nothing is read by an agent nobody chose")
+    t3("set", ["agents": ["claudeAgent", "codex"]])
+    Task { await handoffs.refreshT3() }
+    stage.wait("it's back") { handoffs.canStart(.claude) }
+
     workbench.inspect(search.id); stage.spin(0.5)
     stage.picture("suggested")
     stage.focus(widget); stage.press("h", then: 0.5)
@@ -537,12 +589,32 @@ func runEndToEnd() throws {
     stage.press("2", then: 0.4)
     check(handoffs.sheet?.answer?.question.kind == .text && handoffs.sheet?.answer?.words == "No tasks with that label", "2 answers, and the next has a line to type, its own words in it")
     stage.picture("clarify-text")
+    handoffs.previousQuestion(); stage.spin(0.4)
+    check(handoffs.sheet?.answer?.said == "Done ones too", "‹ goes back to what was said")
+    stage.press("return", then: 0.4)
+    check(handoffs.destination(handoffs.sheet!.choices) == "Claude Code works in lantern and leaves a branch.", "the last question says where it goes")
     stage.press("return", then: 0.6)
     check(handoffs.sheet == nil && handoffs.live[search.id] != nil, "Return agrees, and it goes")
+    workbench.undoLast(); stage.spin(0.5)
+    stage.focus(search); stage.press("h", then: 0.5)
+    check(handoffs.live[search.id] == nil && handoffs.sheet?.answer?.said == "Done ones too", "after an Undo it asks again, with the same answers")
+    stage.press("return", then: 0.4); stage.press("return", then: 0.6)
     stage.letToastGo()
     stage.wait("it starts") { thread("Search by label") != nil }
     let settled = (thread("Search by label")!["asked"] as! [String: Any])["message"] as! String
-    check(settled.contains("Should #label show done tasks too? Done ones too") && settled.contains("What should the empty result say? No tasks with that label") && settled.contains("- Add labels to the search index"), "with the answers and the plan in what it's told")
+    check(settled.contains("Should #label show done tasks too? Done ones too") && settled.contains("What should the empty result say? No tasks with that label") && settled.contains("- Add labels to the search index") && settled.contains("Check it with swift test"),
+          "with the answers and the plan in what it's told")
+
+    // Several at once aren't asked about one by one.
+    handoffs.takeBack([search.id, widget.id], quietly: true); stage.spin(0.5)
+    handoffs.briefs[search.id]?.questions[1].reply = nil
+    handoffs.handOff([search.id, widget.id]); stage.spin(0.3)
+    check(handoffs.sheet == nil && handoffs.live[search.id] != nil && handoffs.live[widget.id] != nil, "two go at once without a question")
+    stage.letToastGo()
+    stage.wait("both start") { (thread("Search by label")?["asked"] as? [String: Any])?["message"] as? String != settled }
+    let open = (thread("Search by label")!["asked"] as! [String: Any])["message"] as! String
+    check(open.contains("Already decided:\n- Should #label show done tasks too? Done ones too") && open.contains("I haven’t decided these. Do this, unless you find a better way:\n- What should the empty result say? No tasks with that label"),
+          "and what's still open goes along as open")
     store.setText("Make the widget prettier", for: store.block(id: widget.id)!)
     check(handoffs.brief(for: store.block(id: widget.id)!) == nil, "a task that has changed is no longer suggested as it was")
 
@@ -567,7 +639,7 @@ func runEndToEnd() throws {
     check(NXAgentsCorner.ids(env).isEmpty && handoffs.item(of: store.block(id: search.id)!) == nil && !handoffs.offers(search), "turned off, nothing of it shows, and the tasks are the person's as before")
     stage.wait("on Today") { workbench.visibleIDs.contains(search.id) }
     handoffs.deleteEverything()
-    check(handoffs.live.isEmpty && handoffs.past.isEmpty && handoffs.choices.isEmpty, "Delete Everything takes it all")
+    check(handoffs.live.isEmpty && handoffs.past.isEmpty && handoffs.choices.isEmpty && !FileManager.default.fileExists(atPath: kept.path), "Delete Everything takes it all")
     let left = (try? FileManager.default.contentsOfDirectory(atPath: shared.tasks.path)) ?? []
     check(left.isEmpty, "the shared folder's tasks too: \(left)")
 }

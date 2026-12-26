@@ -243,20 +243,21 @@ private struct NXHandoffPlan: View {
     @Environment(\.nextStyle) private var style
     let task: Block
     let brief: HandoffBrief
-    @State private var hovering = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Text("Ready to hand off")
+                // The agent H hands it to, whichever one read it.
+                Text("\(env.handoffs.agent(for: task).name) could do this")
                     .font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button { env.handoffs.dismissSuggestion(task.id) } label: { Image(systemName: "xmark").font(.system(size: NXGlyph.chip, weight: .medium)) }
-                    .buttonStyle(NXIconButtonStyle(size: 24, radius: 7))
-                    .opacity(hovering ? 1 : 0)
+                    .buttonStyle(NXIconButtonStyle(size: 24, radius: 7, foreground: NX.textSecondary))
                     .help("Don’t suggest this one")
                     .accessibilityLabel("Don’t suggest this one")
+                    // Its glyph, not its button, ends where the text does.
+                    .padding(.trailing, -6)
             }
             VStack(alignment: .leading, spacing: 5) {
                 ForEach(Array(brief.plan.enumerated()), id: \.offset) { index, step in
@@ -267,9 +268,8 @@ private struct NXHandoffPlan: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            let foot = [brief.check, brief.open.isEmpty ? nil : brief.open.count == 1 ? "Asks one thing first" : "Asks \(brief.open.count) things first"].compactMap(\.self)
-            if !foot.isEmpty {
-                Text(verbatim: foot.joined(separator: " · "))
+            if !brief.foot.isEmpty {
+                Text(verbatim: brief.foot)
                     .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textSecondary)
                     .padding(.leading, 21)
@@ -278,8 +278,6 @@ private struct NXHandoffPlan: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, task.note.isEmpty ? 0 : 18)
         .overlay(alignment: .top) { if !task.note.isEmpty { NXHairline(NX.border) } }
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
         .transition(NXMotion.appearing(.opacity.combined(with: .offset(y: 6)), style))
     }
 }

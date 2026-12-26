@@ -183,8 +183,10 @@ func runRules() {
     check(short.isShortened && short.text.count <= 5_000 && short.text.contains("Fix it") && short.text.contains(code.text) && short.text.contains("openlist_read_task has all of it"), "too long, only the note is cut")
     prompt.note = ""
     check(prompt.text(.background(leaves: .branch)).text.contains("Don’t push it") && prompt.text(.background(leaves: .pullRequest)).text.contains("draft pull request") && !prompt.text(.background(leaves: .files)).text.contains(code.text), "in the background it's told how to leave its work")
-    prompt.settled = .init(answers: [("Where should the button go?", "In the menu")], plan: ["Add it", "Test it"], check: "Runs swift test")
-    check(prompt.text(.lastMessage).text.contains("Already decided:\n- Where should the button go? In the menu\n\nThe plan I’ve seen, to change if you find a better way:\n- Add it\n- Test it\n- Check it: Runs swift test"), "and what was settled beforehand")
+    prompt.settled = .init(answers: [.init(question: "Where should the button go?", answer: "In the menu")], undecided: [.init(question: "Which icon?", answer: "A tray")],
+                           plan: ["Add it", "Test it"], check: "swift test")
+    check(prompt.text(.lastMessage).text.contains("Already decided:\n- Where should the button go? In the menu\n\nI haven’t decided these. Do this, unless you find a better way:\n- Which icon? A tray\n\n"
+          + "The plan I’ve seen, to change if you find a better way:\n- Add it\n- Test it\n- Check it with swift test"), "and what was settled beforehand, or wasn't")
 
     // MARK: Links and folders
     let link = HandoffLink.url(.claudeTerminal, prompt: "Fix a+b & \"c\"\nnow", folder: "/Users/sam/My Projects/lantern")!
@@ -199,9 +201,17 @@ func runRules() {
     func line(_ command: String) -> String? { HandoffLine.update(tool: "Bash", input: ["command": command]) }
     let lines = ["cd app && swift test": "Running swift test", "cat Sources/App.swift": "Reading App.swift", "sed -n 1,20p a/b.swift": "Reading b.swift", "sed -i '' s/a/b/ c.swift": "Editing c.swift",
                  "rg --files": "Looking around the project", "cat a.txt; echo ---; xxd a.txt | tail -2": "Reading a.txt", "ls -la && cat hello.py": "Looking around the project", "git status --short": "Looking at the changes", "git -c a=b commit -m x": "Committing", "git push origin x": "Pushing its branch",
-                 "gh pr create --draft": "Opening a pull request", "python3 -c 'print(1)'": "Running a script", "for f in *; do cat $f; done": "Running a script", "cat > notes.md <<'EOF'\nhi\nEOF": "Editing notes.md", "npm install": "Running npm install"]
+                 "gh pr create --draft": "Opening a pull request", "python3 -c 'print(1)'": "Running a script", "for f in *; do cat $f; done": "Running a script", "cat > notes.md <<'EOF'\nhi\nEOF": "Editing notes.md", "npm install": "Running npm install",
+                 // Only what it's known by: what comes after the first option could be a key.
+                 "npm run build:web -- --watch": "Running npm run build:web", "xcodebuild -scheme App test": "Running xcodebuild", made("curl -H 'Authorization: Bearer ¤' https://api.example.com"): "Running curl",
+                 made("API_KEY=¤ ./deploy.sh prod"): "Running deploy.sh prod", made("docker login example.com -p ¤"): "Running docker login example.com", made("psql postgres://sam:¤@db/app"): "Running psql"]
     for (command, said) in lines { check(line(command) == said, "\(command): \(line(command) ?? "nothing")") }
     check(HandoffLine.update(tool: "apply_patch", input: ["command": "*** Begin Patch\n*** Update File: a/B.swift\n*** Add File: C.swift\n"]) == "Editing 2 files" && HandoffLine.update(tool: "TodoWrite", input: [:]) == nil && HandoffLine.update(tool: "WebFetch", input: ["url": "https://swift.org/x"]) == "Reading swift.org", "other tools too")
+    let asked = HandoffLine.ask(tool: "Bash", input: ["command": made("curl -u sam:¤ -H \"Authorization: Bearer ¤\" --token ¤ 'https://sam:¤@example.com/x?api_key=¤&page=2' && GITHUB_TOKEN=¤ git push")])
+    check(asked.asked == "Asked to run curl" && asked.command == "curl -u sam:••• -H \"Authorization: •••\" --token ••• 'https://sam:•••@example.com/x?api_key=•••&page=2' && GITHUB_TOKEN=••• git push",
+          "a command it asks for shows with its passwords and keys covered: \(asked.command ?? "")")
+    check(["swift test --filter TokenTests", "git push origin main", "rm -rf build", "echo sk-1"].allSatisfy { HandoffLine.covered($0) == $0 } && !HandoffLine.covered("x sk-" + String(repeating: "abc", count: 8)).contains("abc"),
+          "and everything else as it is")
     check(HandoffLine.plain("## Done\n**Fixed** [it](https://x.y) in `a.swift`") == "Done\nFixed it in a.swift", "Markdown's marks go")
 
     // MARK: Briefs
@@ -213,8 +223,10 @@ func runRules() {
         ["kind": "choice", "ask": "Name?", "why": "", "options": [["label": "Only", "detail": ""]], "pick": "Quiet hours"],
         ["kind": "yes_no", "ask": "Sure?", "why": "", "options": [], "pick": "no"],
     ] as [[String: Any]]])!
-    check(full.plan == ["One", "Two", "Three", "Four"] && full.questions.count == 3 && full.questions[0].options.count == 2 && full.questions[0].picks == [1] && full.questions[1].picks == [0, 2], "a brief is cut to size, with its own picks")
-    check(full.questions[2].kind == .text && full.questions[2].suggestion == "Quiet hours", "one option isn't a choice, so it asks for words")
+    check(full.plan == ["One", "Two", "Three", "Four"] && full.questions.count == 3 && full.questions[0].options.count == 2 && full.questions[0].pick.picks == [1] && full.questions[1].pick.picks == [0, 2], "a brief is cut to size, with its own picks")
+    check(full.questions[2].kind == .text && full.questions[2].pick.words == "Quiet hours", "one option isn't a choice, so it asks for words")
+    check(full.foot == "Checks with swift test · 3 questions first" && brief(["suits": true, "check": "the preview."])?.foot == "Checks with the preview" && brief(["suits": true])?.foot == "", "how it checks and what it asks, in one line")
+    check(full.settled.answers.isEmpty && full.settled.undecided.map(\.answer) == ["Toolbar", "A, C", "Quiet hours"], "nobody asked, it goes along with what the agent would do")
     check(brief(["plan": []]) == nil && brief(["suits": true])?.questions.isEmpty == true && brief(["suits": false])?.isOffered == false, "what isn't a brief isn't one")
     var answer = HandoffAnswer(full.questions[0])
     check(answer.said == "Toolbar", "Return says its pick")
@@ -223,5 +235,32 @@ func runRules() {
     (answer.isWriting, answer.words) = (true, " In the sidebar "); check(answer.said == "In the sidebar", "or the person's own words")
     var several = HandoffAnswer(full.questions[1])
     check(!several.press(2) && !several.press(1) && several.said == "B, C", "several are ticked on and off")
-    _ = several.press(2); _ = several.press(3); check(several.said == "None of them", "down to none")
+    several.words = "and D"; check(several.said == "B, C, and D", "and words of one's own join them")
+    var kept = full
+    (kept.questions[0].reply, kept.questions[1].reply) = (answer.reply, several.reply)
+    kept = try! JSONDecoder().decode(HandoffBrief.self, from: JSONEncoder().encode(kept))
+    let (first, second) = (HandoffAnswer(kept.questions[0]), HandoffAnswer(kept.questions[1]))
+    check(first.isWriting && first.said == "In the sidebar" && second.ticked == [1, 2] && second.words == "and D" && !second.isWriting, "asked again, each is as it was answered")
+    check(kept.settled.answers.map(\.answer) == ["In the sidebar", "B, C, and D"] && kept.settled.undecided.count == 1, "and only the rest is undecided")
+    (several.words, several.ticked) = ("", []); check(several.said == "None of them", "down to none")
+
+    // MARK: The shared folder
+    let place = FileManager.default.temporaryDirectory.appendingPathComponent("openlist-rules-\(UUID().uuidString)", isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: place) }
+    let folder = HandoffFolder(root: place.appendingPathComponent("handoffs", isDirectory: true)), files = FileManager.default
+    let signal = HandoffSignal(at: Date(), agent: "claude", code: code, chat: "a", kind: .prompt)
+    try! folder.post(signal)
+    try! folder.write(Data("{}".utf8), to: folder.taskFile(code))
+    try! Data().write(to: folder.inbox.appendingPathComponent("notes.txt"))
+    check(folder.entries(folder.inbox, HandoffFolder.isSignal).count == 1 && folder.entries(folder.tasks, HandoffFolder.isTask) == [folder.taskFile(code)], "it reads only files under names of its own")
+    try! files.removeItem(at: folder.inbox)
+    try! files.createSymbolicLink(at: folder.inbox, withDestinationURL: folder.tasks)
+    check(folder.entries(folder.inbox) { _ in true }.isEmpty && (try? folder.post(signal)) == nil, "a link to somewhere else in place of a folder isn't followed")
+    folder.remove(folder.inbox.appendingPathComponent(folder.taskFile(code).lastPathComponent))
+    check(files.fileExists(atPath: folder.taskFile(code).path) && !folder.holds(place), "so nothing is deleted through one")
+
+    // MARK: The same work
+    let once = Handoff.Given(title: "Fix it", note: "Now", subtasks: ["  Find it", "  Test it"])
+    check(once.isSameWork(as: .init(title: "Fix it", note: "Now", subtasks: ["x Find it", "  Test it"])), "a step ticked off is the same work")
+    check(!once.isSameWork(as: .init(title: "Fix it", note: "Now", subtasks: ["  Find it", "  Ship it"])) && !once.isSameWork(as: .init(title: "Fix it", note: "Later", subtasks: once.subtasks)), "another step or note isn't")
 }

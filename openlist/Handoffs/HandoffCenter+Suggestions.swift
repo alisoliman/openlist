@@ -17,7 +17,7 @@ extension HandoffCenter {
     static let settledAfter: TimeInterval = 20
 
     /// The agent's view of a task as it stands. Nothing once the task has
-    /// changed, or when it doesn't suit an agent.
+    /// changed, or when it doesn't suit an agent or the person.
     func brief(for task: Block) -> HandoffBrief? {
         guard isOn, settings.suggestsHandoffs, let brief = briefs[task.id], brief.isOffered, live[task.id] == nil, brief.given == given(task) else { return nil }
         return brief
@@ -32,19 +32,27 @@ extension HandoffCenter {
     /// Whether the row says so: an agent could take this one.
     func suggests(_ task: Block) -> Bool { !task.isCompleted && brief(for: task) != nil }
 
-    /// The agent that reads them: the person's choice, if T3 Code still has it.
-    var suggestingAgent: HandoffAgent? {
-        let wish = settings.suggestingAgent
-        return canStart(wish) && wish != .t3 ? wish : suggestingAgents.first
-    }
+    /// The agent that reads them, while T3 Code has it. Never another in its
+    /// place: that would send the person's tasks to a company they didn't choose.
+    var suggestingAgent: HandoffAgent? { suggestingAgents.contains(settings.suggestingAgent) ? settings.suggestingAgent : nil }
 
     var suggestingAgents: [HandoffAgent] { [.claude, .codex].filter(canStart) }
 
     var looksToday: Int { looks[Calendar.current.startOfDay(for: system.now())] ?? 0 }
 
-    /// Not this one. It isn't read again until its words change.
+    /// Not this one, whatever becomes of its words. It isn't read again.
     func dismissSuggestion(_ id: UUID) {
-        withAnimation(NXMotion.snappy) { briefs[id]?.isDismissed = true }
+        guard let title = store.block(id: id)?.displayTitle, briefs[id] != nil else { return }
+        let label = "Won’t suggest “\(title)”"
+        setDismissed(id, true)
+        workbench?.registerUndo(label, undo: { [weak self] _ in self?.setDismissed(id, false) }, redo: { [weak self] _ in self?.setDismissed(id, true) })
+        workbench?.snap(label, icon: "xmark", tone: .neutral, ids: [id])
+        // Someone who doesn't want this one may not want any.
+        offerSettings()
+    }
+
+    private func setDismissed(_ id: UUID, _ dismissed: Bool) {
+        withAnimation(NXMotion.snappy) { briefs[id]?.isDismissed = dismissed }
         save()
     }
 
@@ -62,13 +70,14 @@ extension HandoffCenter {
             let index = BlockTree.childIndex(of: blocks), tasks = Set(blocks.lazy.filter(\.isTask).map(\.id))
             for task in blocks where task.isTask && !task.isCompleted && !task.text.isEmpty && active.includes(task) {
                 guard live[task.id] == nil, workbench?.closing[task.id] == nil, now.timeIntervalSince(task.updatedAt) > Self.settledAfter,
-                      task.parentID.map({ !tasks.contains($0) }) ?? true else { continue }
+                      task.parentID.map({ !tasks.contains($0) }) ?? true, briefs[task.id]?.isDismissed != true else { continue }
                 let below = Self.subtasks(of: task, index)
-                guard briefs[task.id]?.given != Self.given(task, below), !below.contains(where: { live[$0.block.id] != nil }) else { continue }
+                guard briefs[task.id]?.given != given(task, below), !below.contains(where: { live[$0.block.id] != nil }),
+                      outsideSource(task, below: below) == nil else { continue }
                 found.append((task, task.dueDate.map { $0 < tomorrow } ?? false))
             }
         }
-        return found.sorted { $0.isToday != $1.isToday ? $0.isToday : $0.task.updatedAt > $1.task.updatedAt }.first { outsideSource($0.task) == nil }?.task
+        return found.max { $0.isToday != $1.isToday ? !$0.isToday : $0.task.updatedAt < $1.task.updatedAt }?.task
     }
 
     /// Reads one task at a time, while the person is about and there's room in the day.
@@ -111,18 +120,19 @@ extension HandoffCenter {
     /// agent didn't answer in shape.
     private func look(at task: Block, with agent: HandoffAgent) async -> Result<HandoffBrief?, any Error> {
         guard let facts = choices(for: task.listID)?.place?.facts() else { return .success(nil) }
+        // By name, or T3 Code would take the project's own agent.
+        guard let selection = selection(for: agent, quick: true) else { return .failure(T3Failure.closed) }
         let given = given(task)
         do {
             let project = try await project(facts)
             var words = HandoffPrompt(title: task.text, note: task.note)
             words.subtasks = subtasks(of: task).map { HandoffPrompt.Subtask(title: $0.block.text, isDone: $0.block.isCompleted, depth: $0.depth) }
-            var arguments: [String: Any] = [
+            let arguments: [String: Any] = [
                 "projectId": project.id, "title": "Openlist is reading: \(HandoffText.oneLine(task.text, 80))", "message": HandoffBrief.prompt(words.task),
                 // It may read, and has to ask for anything else, which nobody answers.
                 "runtimeMode": "approval-required", "workspaceStrategy": ["type": "root"], "outputSchema": HandoffBrief.schema,
-                "clientRequestId": "openlist-look-\(UUID().uuidString)",
+                "clientRequestId": "openlist-look-\(UUID().uuidString)", "modelSelection": selection,
             ]
-            if let selection = selection(for: agent, quick: true) { arguments["modelSelection"] = selection }
             let started = try await t3.call("t3_thread_launch", arguments)
             guard let threadID = started["threadId"] as? String else { throw T3Failure(message: "T3 Code didn’t start a chat.") }
             defer { Task { await putAway(threadID) } }
@@ -145,10 +155,5 @@ extension HandoffCenter {
             if (facts?["pendingRequestCount"] as? Int ?? 0) > 0 { return nil }
         }
         return nil
-    }
-
-    private func putAway(_ threadID: String) async {
-        _ = try? await t3.call("t3_thread_interrupt", ["threadId": threadID, "stop": true])
-        _ = try? await t3.call("t3_thread_organize", ["threadId": threadID, "action": "archive"])
     }
 }

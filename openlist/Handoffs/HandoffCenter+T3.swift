@@ -103,7 +103,7 @@ extension HandoffCenter {
 
     /// Starts the agent on its task, in a copy of the project of its own.
     func launch(_ id: UUID) async {
-        guard let handoff = live[id], handoff.background, handoff.thread == nil, let task = store.block(id: id) else { return }
+        guard let handoff = live[id], handoff.background, handoff.thread == nil, mayGo(id, handoff), let task = store.block(id: id) else { return }
         do {
             guard let facts = handoff.choices.place?.facts() ?? (handoff.choices.place == nil ? HandoffPlace.Facts(path: "") : nil) else {
                 return fail(id, "Can’t find \(handoff.folderName ?? "its folder")")
@@ -122,23 +122,27 @@ extension HandoffCenter {
                 arguments["workspaceStrategy"] = strategy
             }
             if let selection = selection(for: handoff.agent) { arguments["modelSelection"] = selection }
+            // It takes T3 Code a moment to get ready, in which a lot can happen to a task.
+            guard mayGo(id, handoff) else { return }
             let files = try await upload(task)
             if !files.isEmpty { arguments["attachments"] = files }
-            let words = prompt(for: task, choices: handoff.choices, background: true).whole
+            guard mayGo(id, handoff) else { return }
+            let words = prompt(for: task, handoff).whole, given = given(task)
             arguments["message"] = words
-            // Taken back while T3 Code was getting ready.
-            guard live[id]?.id == handoff.id else { return }
             let started = try await t3.call("t3_thread_launch", arguments)
             guard let threadID = started["threadId"] as? String else { throw T3Failure(message: "T3 Code didn’t say which chat it started.") }
-            var thread = Handoff.Thread(id: threadID, link: started["link"] as? String, runID: started["runId"] as? String)
-            thread.branch = nil
-            guard live[id]?.id == handoff.id else {
-                // Taken back in the meantime, so the agent stops again.
-                _ = try? await t3.call("t3_thread_interrupt", ["threadId": threadID, "stop": true])
-                return
+            let thread = Handoff.Thread(id: threadID, link: started["link"] as? String, runID: started["runId"] as? String)
+            guard isWanted(id, handoff) else {
+                // Not any more, so the agent stops again.
+                var stopped = handoff
+                stopped.thread = thread
+                interrupt(stopped)
+                if live[id]?.id == handoff.id { live[id]?.thread = thread }
+                return standDown(id, handoff)
             }
             live[id]?.thread = thread
             live[id]?.prompt = words
+            live[id]?.given = given
             save()
             follow(id)
         } catch let failure as T3Failure {
@@ -215,15 +219,20 @@ extension HandoffCenter {
     func openThread(_ id: UUID, prompt: String, facts: HandoffPlace.Facts?) async {
         guard let handoff = live[id], let task = store.block(id: id) else { return }
         do {
-            var arguments: [String: Any] = ["title": HandoffText.oneLine(task.text, 120), "clientRequestId": "openlist-\(handoff.id.uuidString)"]
+            // Without a mode it would get the project's own, which can be full access.
+            var arguments: [String: Any] = ["title": HandoffText.oneLine(task.text, 120), "runtimeMode": "auto", "clientRequestId": "openlist-\(handoff.id.uuidString)"]
             if let facts { arguments["projectId"] = try await project(facts).id } else { arguments["scratch"] = true }
+            guard isWanted(id, handoff) else { return }
             let made = try await t3.call("t3_thread_launch", arguments)
-            guard let threadID = made["threadId"] as? String, let link = made["link"] as? String,
-                  let url = HandoffLink.thread(link, prompt: prompt), system.open(url) else { throw T3Failure(message: "T3 Code didn’t open.") }
+            guard let threadID = made["threadId"] as? String, let link = made["link"] as? String else { throw T3Failure(message: "T3 Code didn’t open.") }
+            // Undone or given to another agent meanwhile: nobody needs this chat.
+            guard isWanted(id, handoff) else { return await putAway(threadID) }
+            guard let url = HandoffLink.thread(link, prompt: prompt), system.open(url) else { throw T3Failure(message: "T3 Code didn’t open.") }
             live[id]?.thread = Handoff.Thread(id: threadID, link: link)
             save()
             follow(id)
         } catch {
+            guard isWanted(id, handoff) else { return }
             guard let url = HandoffLink.url(.t3, prompt: prompt, folder: nil, repository: facts?.repository), system.open(url) else {
                 return fail(id, "T3 Code didn’t open", detail: (error as? T3Failure)?.message)
             }
@@ -271,36 +280,44 @@ extension HandoffCenter {
         }
     }
 
+    private static let over: Set = ["completed", "failed", "interrupted", "cancelled", "rolled_back"]
+
     private func catchUp(_ id: UUID, _ thread: Handoff.Thread) async throws {
-        let page = try await t3.call("t3_thread_read", ["threadId": thread.id, "view": "activity", "afterPosition": thread.position ?? -1,
-                                                        "limit": 60, "maxCharsPerItem": 800])
-        guard let facts = page["thread"] as? [String: Any], live[id]?.thread?.id == thread.id else { return }
-        let items = page["items"] as? [[String: Any]] ?? []
+        // All of what happened first, then how it stands: after a night away
+        // that's many pages, and the newest is what counts.
+        var facts: [String: Any] = [:], items: [[String: Any]] = []
+        var position = thread.position ?? -1, isMore = true
+        while isMore {
+            let page = try await t3.call("t3_thread_read", ["threadId": thread.id, "view": "activity", "afterPosition": position, "limit": 60, "maxCharsPerItem": 800])
+            guard let now = page["thread"] as? [String: Any], live[id]?.thread?.id == thread.id else { return }
+            facts = now
+            items = Array((items + (page["items"] as? [[String: Any]] ?? [])).suffix(200))
+            guard let next = page["nextPosition"] as? Int, next > position else { break }
+            position = next
+            isMore = page["hasMore"] as? Bool == true
+        }
+        let status = facts["status"] as? String ?? "", run = facts["latestRunId"] as? String ?? ""
         if let branch = facts["branch"] as? String { live[id]?.thread?.branch = branch }
-        if let run = facts["latestRunId"] as? String, run != live[id]?.thread?.runID {
+        if position >= 0 { live[id]?.thread?.position = position }
+        // Each turn's end is heard once, whatever the person has done since.
+        if Self.over.contains(status), live[id]?.thread?.endedRunID == run { return }
+        if !run.isEmpty, run != live[id]?.thread?.runID {
             // The person sent something in T3 Code, or this chat's prompt at last.
             live[id]?.thread?.runID = run
             if live[id]?.isWorking != true { say(id, .prompt) }
         }
-        for item in items { if let line = Self.line(item) { say(id, .update, line) } }
-        if let next = page["nextPosition"] as? Int { live[id]?.thread?.position = next }
-        let pulls = (facts["pullRequests"] as? [[String: Any]] ?? []).compactMap { $0["url"] as? String }
-
-        let status = facts["status"] as? String ?? ""
-        let run = facts["latestRunId"] as? String ?? ""
-        // Each turn's end is heard once, whatever the person has done since.
-        if ["completed", "failed", "interrupted", "cancelled", "rolled_back"].contains(status) {
-            guard live[id]?.thread?.endedRunID != run else { return }
-            live[id]?.thread?.endedRunID = run
-        }
+        for line in items.compactMap(Self.line) { say(id, .update, line) }
         switch status {
         case "idle": return
-        case "completed": try await finish(id, thread, pulls)
+        case "completed": try await finish(id, thread, run)
         case "failed":
             let words = items.last { $0["type"] as? String == "error" }?["text"] as? String
             let isPlan = words.map { $0.localizedCaseInsensitiveContains("usage limit") || $0.localizedCaseInsensitiveContains("rate limit") } ?? false
+            live[id]?.thread?.endedRunID = run
             fail(id, isPlan ? "Its plan is used up" : "Something went wrong", detail: words.map { HandoffText.oneLine($0) })
-        case "interrupted", "cancelled", "rolled_back": say(id, .interrupted)
+        case "interrupted", "cancelled", "rolled_back":
+            live[id]?.thread?.endedRunID = run
+            say(id, .interrupted)
         default:
             guard (facts["pendingRequestCount"] as? Int ?? 0) > 0 else {
                 if live[id]?.state == .needsYou { say(id, .carriesOn); carryOn(id) }
@@ -319,45 +336,53 @@ extension HandoffCenter {
             let recent = items.last { $0["type"] as? String == "approval_request" }
             let command = items.last { $0["type"] as? String == "command_execution" }?["commandInput"] as? String
             var signal = signal(id, .asks, "Wants your OK in T3 Code")
-            signal?.command = (recent?["text"] as? String ?? command).map { HandoffText.summary($0) }
+            signal?.command = (recent?["text"] as? String ?? command).map { HandoffText.summary(HandoffLine.covered($0)) }
             if let signal { hear(signal) }
             return
         }
         guard live[id]?.thread?.requestID != request else { return }
         let facts = try await t3.call("t3_pending_request", ["action": "read", "threadId": thread.id, "requestId": request])
-        guard let question = (facts["questions"] as? [[String: Any]])?.first, let key = question["id"] as? String else { return }
+        let questions = facts["questions"] as? [[String: Any]] ?? []
+        guard let question = questions.first, let key = question["id"] as? String, live[id]?.thread?.id == thread.id else { return }
+        let options = question["options"] as? [[String: Any]] ?? []
+        // Here there's one line and a few buttons. What doesn't fit them is answered in T3 Code.
+        guard questions.count == 1, question["multiSelect"] as? Bool != true, options.count <= Self.options,
+              !options.isEmpty || question["allowCustomAnswer"] as? Bool != false else {
+            if let signal = signal(id, .asks, questions.count == 1 ? "Has a question in T3 Code" : "Has \(questions.count) questions in T3 Code") { hear(signal) }
+            live[id]?.thread?.requestID = request
+            return
+        }
         var signal = signal(id, .report, question["question"] as? String ?? key)
         signal?.outcome = .question
-        signal?.answers = (question["options"] as? [[String: Any]] ?? []).compactMap { $0["label"] as? String }
-            .map { HandoffText.oneLine($0, HandoffText.answer) }.prefix(HandoffText.answers).map(\.self)
+        signal?.answers = options.map { HandoffText.oneLine($0["label"] as? String ?? $0["value"] as? String ?? "", HandoffText.answer) }
         if let signal { hear(signal) }
         live[id]?.thread?.requestID = request
         live[id]?.thread?.questionID = key
+        live[id]?.thread?.values = options.map { $0["value"] as? String ?? $0["label"] as? String ?? "" }
     }
 
-    private func finish(_ id: UUID, _ thread: Handoff.Thread, _ pulls: [String]) async throws {
-        var wait: [String: Any] = ["threadId": thread.id, "timeoutMs": 1]
-        if let run = live[id]?.thread?.runID { wait["runId"] = run }
-        let ended: [String: Any]
-        do { ended = try await t3.call("t3_thread_wait", wait) } catch {
-            // Heard again next time.
-            live[id]?.thread?.endedRunID = nil
-            throw error
-        }
-        guard ended["timedOut"] as? Bool != true, let handoff = live[id] else {
-            live[id]?.thread?.endedRunID = nil
-            return
-        }
+    /// As many answers as Claude Code gives a question at most.
+    private static let options = 4
+
+    private func finish(_ id: UUID, _ thread: Handoff.Thread, _ run: String) async throws {
+        let ended = try await t3.call("t3_thread_wait", ["threadId": thread.id, "runId": run, "timeoutMs": 1])
+        guard ended["timedOut"] as? Bool != true else { return }
+        // Its newest messages. Only this page also has the pull requests it opened.
+        let page = try await t3.call("t3_thread_read", ["threadId": thread.id, "view": "messages", "limit": 5, "maxCharsPerItem": 6_000])
+        guard let handoff = live[id], handoff.thread?.id == thread.id else { return }
+        let pulls = ((page["thread"] as? [String: Any])?["pullRequests"] as? [[String: Any]] ?? []).compactMap { $0["url"] as? String }
+        // Only now that it's all been read: had T3 Code closed on the way, it would be read again.
+        live[id]?.thread?.endedRunID = run
         if var report = HandoffResult.signal(ended["output"], agent: handoff.agent.rawValue, code: handoff.code, at: system.now()) {
-            report.links = Array(Set((report.links ?? []) + pulls)).sorted()
+            report.links = pulls + (report.links ?? []).filter { !pulls.contains($0) }
             return hear(report)
         }
         // No result in the shape that was asked for: its last message stands in.
-        let page = try await t3.call("t3_thread_read", ["threadId": thread.id, "view": "messages", "limit": 5, "maxCharsPerItem": 6_000])
         let last = (page["items"] as? [[String: Any]] ?? []).last { $0["type"] as? String == "assistant_message" }?["text"] as? String
-        var signal = signal(id, .ended, last.map { HandoffText.summary(HandoffLine.plain($0)) })
-        signal?.links = pulls
-        if let signal { hear(signal) }
+        if var signal = signal(id, .ended, last.map { HandoffText.summary(HandoffLine.plain($0)) }) {
+            signal.links = pulls
+            hear(signal)
+        }
     }
 
     private func signal(_ id: UUID, _ kind: HandoffSignal.Kind, _ text: String? = nil) -> HandoffSignal? {
@@ -414,6 +439,16 @@ extension HandoffCenter {
 
     func interrupt(_ handoff: Handoff) {
         guard let thread = handoff.thread else { return }
-        Task { _ = try? await t3.call("t3_thread_interrupt", ["threadId": thread.id, "stop": true]) }
+        Task {
+            do { try await t3.call("t3_thread_interrupt", ["threadId": thread.id, "stop": true]) }
+            catch let failure as T3Failure where failure.code == "thread_not_found" {}
+            catch { workbench?.showTray("Couldn’t stop \(handoff.agent.name). Stop it in T3 Code", icon: "exclamationmark.triangle") }
+        }
+    }
+
+    /// A chat nobody needs any more: stopped, and archived in T3 Code.
+    func putAway(_ threadID: String) async {
+        _ = try? await t3.call("t3_thread_interrupt", ["threadId": threadID, "stop": true])
+        _ = try? await t3.call("t3_thread_organize", ["threadId": threadID, "action": "archive"])
     }
 }

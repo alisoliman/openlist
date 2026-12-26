@@ -91,7 +91,7 @@ A few need more than the default setup:
 | --- | --- |
 | `run-voice-audio-checks.sh` | The speech model and Apple Intelligence. Plays recordings through both |
 | `run-cloud-sync-checks.sh` | A development-signed build and an iCloud account ([below](#icloud-sync)) |
-| `run-handoff-live-checks.sh` | Claude Code or Codex, signed in. Hands each a small task and uses a little of your plan |
+| `run-handoff-live-checks.sh` | Claude Code, Codex or T3 Code, signed in. Hands each small tasks and uses a little of your plan |
 | `make-rich-text-fixtures.sh` | The iOS simulator. Rewrites the fixtures `rich-text-parity` reads |
 
 CI runs only what a change needs, as `Tools/ci-scope.py` decides from the files it
@@ -217,15 +217,20 @@ T3 Code  ◀──── its MCP server on 127.0.0.1 ─────────
   signing team.
 - **The plugins** are written by `HandoffPlugins` with this app's own path in them, and hold no code.
 - **The states** are a pure function, `Handoff.apply`.
+- **Nothing starts at once.** `HandoffCenter.mayGo` is asked again after every wait, so a task that
+  was finished, thrown away, taken back or changed by someone else meanwhile never reaches an agent.
+- **While it's off,** nothing about it is read or written, on disk or in the Keychain.
 
 ```sh
 ./Tools/run-handoff-checks.sh                               # rules, then end to end with stand-ins
 OPENLIST_HANDOFF_SHOTS=build/handoff ./Tools/run-handoff-checks.sh    # with a picture of each step
+OPENLIST_HANDOFF_SANDBOX=1 ./Tools/run-handoff-checks.sh    # in Openlist Dev's own sandbox, as CI does
 ./Tools/run-handoff-live-checks.sh claude codex             # the real agents, on your own plans
+./Tools/run-handoff-live-checks.sh t3                       # through the real T3 Code, which you approve
 ```
 
-The first drives the app's own window with real keys, the real `openlist-mcp`, events recorded from
-Claude Code and Codex, and a server that answers as T3 Code does. It starts no agent.
+The first three drive the app's own window with real keys, the real `openlist-mcp`, events recorded
+from Claude Code and Codex, and a server that answers as T3 Code does. They start no agent.
 
 ## Review sessions
 

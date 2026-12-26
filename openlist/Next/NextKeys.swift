@@ -594,7 +594,7 @@ final class NextKeyHandler {
         // how to focus one.
         let ids = workbench.targetIDs
         let isTrash = key == Key.delete || key == Key.forwardDelete
-        if ids.isEmpty, isTrash || Self.rowActions.contains(chars) {
+        if ids.isEmpty, isTrash || Self.rowActions.contains(chars), chars != "h" || env.handoffs.isOn {
             hintFocus()
             return true
         }

@@ -326,14 +326,18 @@ struct CaptureParse {
         self.listName = listName
     }
 
-    /// The agents `new` names that `old` didn't, in words that came in at
-    /// once: pasted or dropped, rather than typed a letter at a time.
+    /// The agents `new` names with words that came in at once: pasted or
+    /// dropped, rather than typed a letter at a time. A name only finished
+    /// that way, as the keyboard's own suggestions do, still counts as typed.
     static func pastedAgents(from old: String, to new: String) -> [String] {
         let start = zip(old, new).prefix { $0 == $1 }.count
         let end = zip(old.dropFirst(start).reversed(), new.dropFirst(start).reversed()).prefix { $0 == $1 }.count
-        let piece = String(new.dropFirst(start).dropLast(end))
-        guard piece.count > 1, let regex = patterns.first(where: { $0.0 == .agent })?.1 else { return [] }
-        return regex.matches(in: piece, range: NSRange(piece.startIndex..., in: piece)).compactMap { Range($0.range, in: piece).map { String(piece[$0]) } }
+        guard new.count - start - end > 1, let regex = patterns.first(where: { $0.0 == .agent })?.1 else { return [] }
+        let from = new.index(new.startIndex, offsetBy: start), to = new.index(new.endIndex, offsetBy: -end)
+        return regex.matches(in: new, range: NSRange(new.startIndex..., in: new)).compactMap { Range($0.range, in: new) }.filter { name in
+            let finishes = to <= name.upperBound && name.lowerBound < from && new.distance(from: name.lowerBound, to: from) > 1
+            return name.overlaps(from..<to) && !finishes
+        }.map { String(new[$0]) }
     }
 
     /// How a token typed as `raw` is kept among a draft's literals.

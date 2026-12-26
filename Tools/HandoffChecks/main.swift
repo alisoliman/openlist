@@ -12,6 +12,7 @@ import SwiftUI
 // that answers as T3 Code does (stand_in_t3.py).
 //
 //   handoff-checks <container> <run id> <openlist-mcp> <T3 port> <T3 log> <fixtures>
+//   handoff-checks <container> <run id> live-t3 <a project's folder>     (LiveT3.swift)
 
 var checks = 0
 func check(_ value: @autoclosure () -> Bool, _ message: @autoclosure () -> String, line: UInt = #line) {
@@ -23,15 +24,18 @@ func check(_ value: @autoclosure () -> Bool, _ message: @autoclosure () -> Strin
 }
 
 let container = URL(fileURLWithPath: CommandLine.arguments[1])
-let helper = CommandLine.arguments[3]
-let t3Port = Int(CommandLine.arguments[4])!
-let t3Log = URL(fileURLWithPath: CommandLine.arguments[5])
-let fixtures = URL(fileURLWithPath: CommandLine.arguments[6])
+let helper = CommandLine.arguments[3], isLive = helper == "live-t3"
+let t3Port = isLive ? 0 : Int(CommandLine.arguments[4])!
+let fixtures = URL(fileURLWithPath: isLive ? "/" : CommandLine.arguments[6])
 /// Pictures of the window at each step, for a person to look at.
 let shots = ProcessInfo.processInfo.environment["OPENLIST_HANDOFF_SHOTS"].map { URL(fileURLWithPath: $0) }
 
 _ = NSApplication.shared
 NSApp.setActivationPolicy(.accessory)
+if isLive {
+    try runLiveT3(project: URL(fileURLWithPath: CommandLine.arguments[4]))
+    exit(0)
+}
 runRules()
 try runEndToEnd()
 print("Handoff checks passed (\(checks))")

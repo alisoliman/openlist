@@ -14,14 +14,16 @@ import hashlib
 import json
 import sys
 import threading
+import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
 
 PORT_FILE, LOG_FILE = sys.argv[1], sys.argv[2]
 LOCK = threading.RLock()
-STATE = {'codes': {}, 'tokens': set(), 'sessions': set(), 'threads': {}, 'projects': [], 'uploads': {}, 'level': 'auto', 'closed': False,
-         'brief': {}, 'sse': False}
+STATE = {'codes': {}, 'tokens': set(), 'sessions': set(), 'threads': {}, 'projects': [], 'uploads': {}, 'level': 'auto', 'brief': {}, 'sse': False,
+         # Agents it has set up, seconds it takes over a project, whether it can stop a chat, and what it says it is.
+         'agents': ['claudeAgent', 'codex'], 'slow': 0, 'stops': True, 'name': 'T3 Code', 'greeted': 0, 'strangers': 0}
 
 
 class Refusal(Exception):
@@ -55,12 +57,13 @@ def finish(t, status='completed', output=None, message=None):
 def tool(name, a):
     threads = STATE['threads']
     if name == 'orchestrator_capabilities':
-        return {'runtimeMode': STATE['level'], 'interactionMode': 'default', 'providers': [
+        return {'runtimeMode': STATE['level'], 'interactionMode': 'default', 'providers': [p for p in [
             {'providerInstanceId': 'claudeAgent', 'driverKind': 'claudeAgent', 'displayName': 'Claude', 'constraints': [],
              'models': [{'id': 'claude-opus-5-6', 'options': [{'id': 'effort', 'values': ['low', 'high']}]}]},
             {'providerInstanceId': 'codex', 'driverKind': 'codex', 'displayName': 'Codex', 'constraints': [],
              'models': [{'id': 'gpt-6.3-astra', 'options': [{'id': 'reasoningEffort', 'values': ['low', 'medium']}]}]},
-            {'providerInstanceId': 'cursor', 'driverKind': 'cursor', 'displayName': 'Off', 'constraints': ['Provider instance is disabled.'], 'models': []}]}
+            {'providerInstanceId': 'cursor', 'driverKind': 'cursor', 'displayName': 'Off', 'constraints': ['Provider instance is disabled.'], 'models': []}]
+            if p['constraints'] or p['providerInstanceId'] in STATE['agents']]}
     if name == 't3_project_list':
         return {'projects': STATE['projects'], 'nextCursor': None}
     if name == 't3_project_create':
@@ -106,12 +109,17 @@ def tool(name, a):
     if name == 't3_thread_read':
         t = thread(a)
         kinds = ('user_message', 'assistant_message', 'proposed_plan') if a.get('view', 'messages') == 'messages' else None
-        shown = [i for i in t['items'] if i['position'] > a.get('afterPosition', -1) and (not kinds or i['type'] in kinds)][:a.get('limit', 10)]
+        items = [i for i in t['items'] if not kinds or i['type'] in kinds]
+        limit = a.get('limit', 10)
+        # From a position on, the oldest first. Otherwise the newest page, and only that one names pull requests.
+        newer = [i for i in items if i['position'] > a['afterPosition']] if 'afterPosition' in a else items
+        shown = newer[:limit] if 'afterPosition' in a else newer[-limit:]
         facts = {'threadId': t['id'], 'status': t['status'], 'latestRunId': t['run'], 'branch': t['branch'], 'pendingRequestCount': t['pending'],
                  'link': t['launched']['link']}
-        if t['pulls']:
+        if t['pulls'] and 'afterPosition' not in a:
             facts['pullRequests'] = [{'url': url, 'state': 'open'} for url in t['pulls']]
-        return {'thread': facts, 'items': shown, 'nextPosition': shown[-1]['position'] if shown else None, 'hasMore': False}
+        return {'thread': facts, 'items': shown, 'nextPosition': shown[-1]['position'] if shown else None,
+                'hasMore': 'afterPosition' in a and len(newer) > limit}
     if name == 't3_thread_send':
         t = thread(a)
         t['sent'].append(a['message'])
@@ -120,17 +128,19 @@ def tool(name, a):
     if name == 't3_pending_request':
         t = thread(a)
         if a['action'] == 'list':
-            return {'requestIds': ['req-1'] if t['question'] else []}
+            return {'requestIds': [t['question'][0]['id']] if t['question'] else []}
         if a['action'] == 'read':
-            return {'requestId': 'req-1', 'questions': [t['question']]}
-        if list(a['answers']) != [t['question']['id']]:
+            return {'requestId': a['requestId'], 'questions': t['question']}
+        if list(a['answers']) != [q['id'] for q in t['question']]:
             raise Refusal('orchestration_error', 'No question has that id.')
         t.update(answers=a['answers'], question=None, pending=0)
         return {'sequence': 1}
     if name == 't3_thread_interrupt':
         t = thread(a)
+        if not STATE['stops']:
+            raise Refusal('orchestration_error', 'It could not be stopped.')
         if t['status'] == 'running':
-            t['status'] = 'interrupted'
+            t.update(status='interrupted', pending=0, question=None)
         return {'threadId': t['id'], 'status': 'interrupt_requested'}
     if name == 't3_thread_organize':
         thread(a)['archived'] = a['action'] == 'archive'
@@ -144,7 +154,8 @@ def check(verb, a):
         STATE.update(a)
         return {}
     if verb == 'threads':
-        return {'threads': [{k: v for k, v in t.items() if k != 'launched'} for t in STATE['threads'].values()], 'uploads': [len(u or b'') for u in STATE['uploads'].values()]}
+        return {'threads': [{k: v for k, v in t.items() if k != 'launched'} for t in STATE['threads'].values()], 'uploads': [len(u or b'') for u in STATE['uploads'].values()],
+                'greeted': STATE['greeted'], 'strangers': STATE['strangers']}
     if verb == 'restart':
         STATE['sessions'].clear()
         return {}
@@ -158,7 +169,7 @@ def check(verb, a):
         t['pulls'] = a.get('pulls', t['pulls'])
         finish(t, a.get('status', 'completed'), a.get('output'), a.get('message'))
     elif verb == 'ask':
-        t.update(question=a['question'], pending=1)
+        t.update(question=a['question'] if isinstance(a['question'], list) else [a['question']], pending=1)
     elif verb == 'permission':
         item(t, 'approval_request', a['text'])
         t['pending'] = 1
@@ -190,7 +201,8 @@ class Handler(BaseHTTPRequestHandler):
         base = f'http://127.0.0.1:{PORT}'
         url = urlparse(self.path)
         if url.path == '/.well-known/oauth-protected-resource/mcp':
-            return self.reply(200, {'resource': base + '/mcp', 'authorization_servers': [base], 'resource_name': 'T3 Code'})
+            STATE['greeted'] += 1
+            return self.reply(200, {'resource': base + '/mcp', 'authorization_servers': [base], 'resource_name': STATE['name']})
         if url.path == '/oauth/mcp/authorize':
             # The person approves it at once, or doesn't.
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
@@ -205,11 +217,18 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404)
 
     def do_POST(self):
+        raw = self.body()
+        if len(raw) < int(self.headers.get('Content-Length') or 0):
+            # Openlist let go of this one before it was sent.
+            self.close_connection = True
+            return
+        if STATE['slow'] and b'"t3_project_list"' in raw:
+            time.sleep(STATE['slow'])
         with LOCK:
-            self.post()
+            self.post(raw)
 
-    def post(self):
-        path, raw = urlparse(self.path).path, self.body()
+    def post(self, raw):
+        path = urlparse(self.path).path
         if path.startswith('/_check/'):
             return self.reply(200, check(path.rsplit('/', 1)[1], json.loads(raw or b'{}')))
         if path == '/oauth/mcp/register':
@@ -232,6 +251,10 @@ class Handler(BaseHTTPRequestHandler):
             STATE['uploads'][path.rsplit('/', 1)[1]] = raw
             return self.reply(204)
         if path != '/mcp':
+            return self.reply(404)
+        if STATE['name'] != 'T3 Code':
+            # Another program on T3 Code's port, which must never see its key.
+            STATE['strangers'] += 1
             return self.reply(404)
         if self.headers.get('Authorization', '').removeprefix('Bearer ') not in STATE['tokens']:
             return self.reply(401, {'error': 'invalid_mcp_credential'})

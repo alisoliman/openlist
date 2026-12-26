@@ -483,7 +483,6 @@ struct NXListTaskRow<Title: View>: View {
                     .nxToolKey("F")
                 more
             } else {
-                NXHandoffRowTool(task: task, size: 28, atRest: true)
                 meta
             }
         }

@@ -1,6 +1,6 @@
 //
 //  HandoffHook.swift
-//  openlist-mcp hook --agent <claude|codex>
+//  openlist-mcp hook --agent <claude|codex> [--plugin <name>]
 //
 //  Claude Code and Codex run this at set moments, with what happened on
 //  stdin. In a chat that began as a handoff it leaves one signal for Openlist.
@@ -14,13 +14,13 @@
 import Foundation
 
 enum HandoffHook {
-    static func run(agent: String, folder: HandoffFolder, input: FileHandle = .standardInput) {
+    static func run(agent: String, plugin: String?, folder: HandoffFolder, input: FileHandle = .standardInput) {
         guard let data = try? input.readToEnd(), let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-        if let answer = answer(event, folder: folder) { print(answer) }
+        if let answer = answer(event, agent: agent, plugin: plugin, folder: folder) { print(answer) }
         if event["hook_event_name"] as? String == "SessionStart" {
             hello(agent, hooks: true, agentVersion: nil, folder: folder)
         }
-        guard let signal = signal(event, agent: agent, folder: folder, environment: ProcessInfo.processInfo.environment) else { return }
+        guard let signal = signal(event, agent: agent, plugin: plugin, folder: folder, environment: ProcessInfo.processInfo.environment) else { return }
         try? folder.post(signal)
     }
 
@@ -32,20 +32,25 @@ enum HandoffHook {
 
     /// Claude Code asks before it uses any tool in its manual mode. Openlist's
     /// two only read the task it was handed and report on it, so with the code
-    /// of a handoff that's still on they may run. Anything else is the person's to allow.
-    static func answer(_ event: [String: Any], folder: HandoffFolder) -> String? {
-        guard event["hook_event_name"] as? String == "PermissionRequest", let tool = event["tool_name"] as? String, isOwn(tool),
-              let code = ((event["tool_input"] as? [String: Any])?["code"] as? String).flatMap(HandoffCode.init), folder.task(code) != nil
+    /// of a handoff that's still on they may run. Once the person has finished
+    /// the task there's only a report to take. Anything else is theirs to allow.
+    static func answer(_ event: [String: Any], agent: String, plugin: String?, folder: HandoffFolder) -> String? {
+        guard agent == "claude", event["hook_event_name"] as? String == "PermissionRequest",
+              let tool = (event["tool_name"] as? String).flatMap({ own($0, agent: agent, plugin: plugin) }),
+              let code = ((event["tool_input"] as? [String: Any])?["code"] as? String).flatMap(HandoffCode.init), let task = folder.task(code),
+              !task.isDone || tool == HandoffTools.report
         else { return nil }
         return #"{"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"allow"}}}"#
     }
 
-    /// Whether a tool is one of Openlist's two, by whichever name the agent gives a plugin's.
-    static func isOwn(_ tool: String) -> Bool {
-        tool.hasPrefix("mcp__") && HandoffTools.names.contains { tool.hasSuffix("__" + $0) }
+    /// Which of Openlist's two tools `tool` is, by the whole name its agent
+    /// gives it. Another server's of the same name isn't one of them.
+    static func own(_ tool: String, agent: String, plugin: String?) -> String? {
+        let server = agent == "claude" ? plugin.map { "mcp__plugin_\($0)_openlist__" } : "mcp__openlist__"
+        return HandoffTools.names.first { name in server.map { $0 + name == tool } ?? false }
     }
 
-    static func signal(_ event: [String: Any], agent: String, folder: HandoffFolder, environment: [String: String],
+    static func signal(_ event: [String: Any], agent: String, plugin: String?, folder: HandoffFolder, environment: [String: String],
                        now: Date = .now) -> HandoffSignal? {
         guard let name = event["hook_event_name"] as? String, let chat = event["session_id"] as? String,
               let chatFile = folder.chatFile(agent, chat) else { return nil }
@@ -72,10 +77,10 @@ enum HandoffHook {
         switch name {
         case "PreToolUse":
             // Openlist's own tools would arrive after the report they carried, and hide it.
-            guard !isOwn(tool), let line = HandoffLine.update(tool: tool, input: input) else { return nil }
+            guard own(tool, agent: agent, plugin: plugin) == nil, let line = HandoffLine.update(tool: tool, input: input) else { return nil }
             return make(.update, line)
         case "PermissionRequest":
-            guard !isOwn(tool) else { return nil }
+            guard own(tool, agent: agent, plugin: plugin) == nil else { return nil }
             let ask = HandoffLine.ask(tool: tool, input: input)
             // Codex's own reviewer usually answers, and nothing says whether a person has to.
             return agent == "codex" ? make(.update, ask.asked) : make(.asks, ask.wants, command: ask.command)

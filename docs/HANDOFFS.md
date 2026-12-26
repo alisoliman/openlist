@@ -32,7 +32,8 @@ Tasks in the Inbox are asked about every time.
 **Hand to…** is also in a task's details, its menu, the **Task** menu and **⌘K**.
 
 If a task came from a web page, the Share sheet, a meeting or an agent, Openlist shows you
-what the agent will read first, because someone else may have written it.
+what the agent will read first, because someone else may have written it. If those words
+change before the agent starts, you see them again.
 
 ## See how it's going
 
@@ -45,6 +46,9 @@ In its list it stays where it is, in grey.
 | Black | It's your turn. The task is back on Today |
 
 Openlist never ticks a task off for an agent, unless you chose **it completes the task**.
+Even then, a task that has changed since you handed it off comes back to you.
+
+If you complete a task yourself, an agent working on it in the background stops.
 
 Reminders and calendar times you set stay as they are. Today's count leaves out what
 agents have.
@@ -55,7 +59,7 @@ Open the task to read what the agent did, with its pull request or branch.
 
 - **Complete Task** (**⌘↵**) ticks it off and opens the next one that's back.
 - **Ask for a change…** sends it back with your words. **H** puts the cursor there.
-- **1** to **3** answer a question it asks.
+- **The number keys** answer a question it asks. Longer questions open in T3 Code.
 - **+** adds a task it suggests to your list.
 - **Stop**, or **Take Back**, gives you the task. The work so far stays where it is.
 
@@ -86,22 +90,26 @@ An agent can read your tasks ahead of time and mark the ones it could do. Choose
 agent under **Suggest tasks to hand off** in **Settings › Agents**. It needs T3 Code
 connected.
 
-- **A small arrow** at the end of a row means the agent could do that task. Its details show
-  the plan and how it would check the work.
-- **If something isn't clear,** H asks you first, one question at a time. The agent's own
-  answer is already chosen, so **Return** agrees. **1** to **4** pick another, or type your own.
-  **⌘↵** agrees to the rest.
+- **A small arrow after a task's title** means an agent could do it. Click it to see the plan
+  and how the work would be checked.
+- **If something isn't clear,** H asks you first, one question at a time. The suggested answer
+  is already chosen, so **Return** agrees. **1** to **4** pick another, or type your own. Going
+  back keeps what you said, and the last question says where the task goes.
+- **Several tasks at once** go without questions. The agent is told which ones you haven't
+  decided, and what it suggested.
 - **You always start it.** Nothing is handed off by itself, and suggestions never notify you.
 
-It reads open tasks in lists that have a folder, up to 20 a day, on your own plan. It can't
-change anything. It skips tasks that may be someone else's words.
+It reads open tasks in lists that have a folder, up to 20 a day, on that agent's plan. It can't
+change anything. It skips tasks that may be someone else's words. If T3 Code can't start the
+agent you chose, it reads nothing: another one never takes its place.
 
-To drop a suggestion, point at the plan and choose **✕**.
+To drop a suggestion, choose **✕** beside the plan. That task isn't suggested again.
 
 ## What an agent can do
 
 - **From Openlist,** it gets the task you handed off: its title, note, subtasks, link and
-  files. It can't see or change anything else in your library.
+  files. For a subtask, it also gets the title of the task it's part of. It can't see or change
+  anything else in your library.
 - **On your Mac,** it runs as you, in the folder you chose, with its own rules about what it
   may do. Openlist asks background agents to use their automatic mode, never full access,
   and to leave their work on a branch unless you chose a pull request.

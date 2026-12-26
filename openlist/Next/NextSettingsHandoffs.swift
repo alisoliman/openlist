@@ -19,8 +19,9 @@ struct NXHandoffSettings: View {
     var body: some View {
         let settings = env.settings
         let handoffs = env.handoffs
-        NXSettingsGroup(title: "Hand off tasks", footer: settings.handsOffTasks && !handoffs.agents.isEmpty
-                        ? "An agent gets the task’s title, note, subtasks, link and files, and nothing else from Openlist." : nil) {
+        // The first group on its page, whose switch says what it is.
+        NXSettingsGroup(title: "", footer: settings.handsOffTasks && !handoffs.agents.isEmpty
+                        ? "An agent gets the task’s title, note, subtasks, link and files, and the title of the task it’s part of. Nothing else from Openlist." : nil) {
             NXSettingRow(label: "Hand tasks to agents", hint: "Press H on a task, and Claude Code, Codex or T3 Code does it. You check the result.") {
                 Text("Beta")
                     .font(.system(size: NXType.caption, weight: .semibold))
@@ -88,9 +89,9 @@ struct NXHandoffSettings: View {
         if let failure = failure(agent) { return failure }
         switch agent {
         case .t3: return connected ? "Starts Claude Code and Codex in the background, each in a copy of your project."
-            : "Connect it to start Claude Code and Codex in the background, without opening their windows."
+            : "Connect it to start Claude Code and Codex in the background."
         case .codex where connected && env.handoffs.hookHellos[.codex] == nil: return "Choose Review hooks in Codex to see its steps here."
-        default: return connected ? "Says how each task is going." : "Opens with your task filled in. Connect it to see how it’s going from here."
+        default: return connected ? "You can follow its tasks from here." : "Opens with your task filled in. Connect it to follow it from here."
         }
     }
 
@@ -170,17 +171,24 @@ struct NXHandoffSettings: View {
         let settings = env.settings
         let handoffs = env.handoffs
         let agents = handoffs.suggestingAgents
-        let current = settings.suggestsHandoffs ? handoffs.suggestingAgent : nil
-        let hint = agents.isEmpty ? "Needs T3 Code connected, to start the agent in the background."
-            : current == nil ? "An agent reads your tasks ahead of time and marks the ones it could do."
-            : "\(current!.name) reads tasks in lists with a folder and marks the ones it could do. You always start the work. \(handoffs.looksToday) of \(HandoffCenter.looksADay) read today."
+        let current = settings.suggestsHandoffs ? settings.suggestingAgent : nil
+        let limit = "for up to \(HandoffCenter.looksADay) tasks a day."
+        let hint = if let current {
+            agents.contains(current)
+                ? "\(current.name) reads tasks in lists with a folder and marks the ones it could do. It can’t change anything, and you start the work. Uses your \(current.name) plan, \(limit)"
+                : "T3 Code can’t start \(current.name) now, so it reads nothing."
+        } else {
+            agents.isEmpty ? "An agent reads your tasks ahead of time and marks the ones it could do. Connect T3 Code first."
+                : "An agent reads your tasks ahead of time and marks the ones it could do. Uses its plan, \(limit)"
+        }
+        let choices = [nil] + HandoffAgent.allCases.filter { agents.contains($0) || $0 == current }.map(Optional.some)
         return NXSettingMenu(label: "Suggest tasks to hand off", hint: hint, value: current?.name ?? "Off",
-                             entries: nxChoices([nil] + agents.map(Optional.some), selection: Binding(get: { current }, set: { agent in
+                             entries: nxChoices(choices, selection: Binding(get: { current }, set: { agent in
                                  settings.suggestsHandoffs = agent != nil
                                  if let agent { settings.suggestingAgent = agent }
                                  if agent == nil { handoffs.stopLooking() } else { handoffs.lookSoon() }
                              }), title: { $0?.name ?? "Off" }))
-            .disabled(agents.isEmpty)
+            .disabled(agents.isEmpty && current == nil)
     }
 
     /// The folder each list's tasks go to. Forgetting one asks again next time.

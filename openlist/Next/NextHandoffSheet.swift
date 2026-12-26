@@ -75,7 +75,8 @@ struct NXHandoffSheet: View {
 // MARK: - Questions
 
 /// One question from the agent. Return takes the answer in ink, which starts
-/// as the agent's own pick, so agreeing is one key.
+/// as the agent's own, so agreeing is one key. A click only chooses, and a
+/// number chooses and goes on. The last one says where the task goes.
 private struct NXHandoffQuestion: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -85,8 +86,7 @@ private struct NXHandoffQuestion: View {
     var body: some View {
         let handoffs = env.handoffs
         let question = answer.question
-        let brief = handoffs.sheet?.ids.first.flatMap { handoffs.briefs[$0] }
-        let count = brief?.questions.count ?? 1
+        let count = handoffs.sheet?.ids.first.flatMap { handoffs.briefs[$0]?.questions.count } ?? 1
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 6) {
                 if question.id > 0 {
@@ -96,7 +96,7 @@ private struct NXHandoffQuestion: View {
                         .accessibilityLabel("The question before")
                         .padding(.leading, -5)
                 }
-                Text("Before it starts" + (count > 1 ? " · \(question.id + 1) of \(count)" : ""))
+                Text("Before \(handoffs.sheet?.choices.agent.name ?? "it") starts" + (count > 1 ? " · \(question.id + 1) of \(count)" : ""))
                     .font(.system(size: NXType.callout, weight: .semibold))
                     .foregroundStyle(NX.textSecondary)
                     .monospacedDigit()
@@ -124,14 +124,12 @@ private struct NXHandoffQuestion: View {
             // Its options are never all there is to say.
             field(question)
             HStack(spacing: 12) {
-                if count - question.id > 1 {
-                    Button("Use its answers") { handoffs.takePicks() }
-                        .buttonStyle(NXHoverButtonStyle(hover: .clear, padding: EdgeInsets(), foreground: NX.textSecondary, hoverForeground: NX.ink))
-                        .font(.system(size: NXType.callout))
-                        .help("Answers the rest as \(brief?.agent.name ?? "the agent") would  ⌘↵")
-                }
-                Spacer(minLength: 0)
                 let last = question.id == count - 1 && handoffs.sheet?.wantsSentence != true
+                Text(verbatim: last ? handoffs.sheet.map { handoffs.destination($0.choices) } ?? "" : "")
+                    .font(.system(size: NXType.callout))
+                    .foregroundStyle(NX.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 NXHandoffButton(title: last ? "Hand Off" : "Next", ink: true, key: "↵", height: 34) { handoffs.confirmSheet() }
                     .opacity(answer.said == nil ? 0.4 : 1)
                     .disabled(answer.said == nil)
@@ -146,8 +144,8 @@ private struct NXHandoffQuestion: View {
         let option = answer.question.options[index]
         let ticked = several ? answer.ticked.contains(index) : answer.highlighted == index && !answer.isWriting
         // The one Return says is in ink. Ticked ones carry a tick, and the keyboard's place a rim.
-        let ink = ticked && !several
-        return Button { press(index) } label: {
+        let ink = ticked && !several, isPick = answer.question.pick.picks.contains(index)
+        return Button { choose(index) } label: {
             HStack(alignment: .center, spacing: 10) {
                 if several {
                     ZStack {
@@ -166,6 +164,10 @@ private struct NXHandoffQuestion: View {
                 }
                 .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
+                // Yes and No have no room for the word: what's chosen first says it.
+                if isPick, !fills {
+                    Text("Suggested").font(.system(size: NXType.caption)).foregroundStyle(ink ? NX.onPrimary.opacity(0.72) : NX.textSecondary).fixedSize()
+                }
                 NXCap("\(index + 1)", onInk: ink)
             }
             .padding(.leading, 14)
@@ -182,21 +184,24 @@ private struct NXHandoffQuestion: View {
         }
         .buttonStyle(NXPressable(ink ? .lift : .dim))
         .accessibilityAddTraits(ticked ? .isSelected : [])
-        .accessibilityHint(answer.question.picks.contains(index) ? "The agent’s own pick" : "")
+        .accessibilityHint(isPick ? "Suggested" : "")
     }
 
-    /// A click chooses. A question that takes several goes on with Return.
-    private func press(_ index: Int) {
+    private func choose(_ index: Int) {
         guard var answer = env.handoffs.sheet?.answer else { return }
-        let done = answer.press(index + 1)
+        _ = answer.press(index + 1)
         env.handoffs.sheet?.answer = answer
-        if done { env.handoffs.confirmSheet() }
+        writing = false
     }
 
     private func field(_ question: HandoffBrief.Question) -> some View {
         let isAnswer = question.kind == .text
-        let words = Binding(get: { env.handoffs.sheet?.answer?.words ?? "" }, set: { env.handoffs.sheet?.answer?.words = $0 })
-        return TextField("Something else", text: words, prompt: Text(isAnswer ? "In a few words" : "Something else…").foregroundStyle(NX.textSecondary), axis: .vertical)
+        let prompt = isAnswer ? "In a few words" : question.kind == .several ? "Add something…" : "Something else…"
+        // As its card leaves, a field still says it lost the keyboard: the next question's answer isn't its to change.
+        let isCurrent = { env.handoffs.sheet?.answer?.question.id == question.id }
+        let words = Binding(get: { isCurrent() ? env.handoffs.sheet?.answer?.words ?? "" : answer.words },
+                            set: { if isCurrent() { env.handoffs.sheet?.answer?.words = $0 } })
+        return TextField("Something else", text: words, prompt: Text(prompt).foregroundStyle(NX.textSecondary), axis: .vertical)
             .textFieldStyle(.plain)
             .lineLimit(1...4)
             .font(.system(size: NXType.subhead))
@@ -206,8 +211,13 @@ private struct NXHandoffQuestion: View {
             .padding(.vertical, 9)
             .background(isAnswer || writing ? NX.well : .clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay { if writing { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(NX.ink(0.35), lineWidth: 1) } }
-            .onChange(of: writing) { _, now in env.handoffs.sheet?.answer?.isWriting = now || isAnswer }
-            .accessibilityLabel(isAnswer ? question.ask : "Something else")
+            .onChange(of: writing) { _, now in
+                guard isCurrent() else { return }
+                // Left empty, or for an option, the options have it again.
+                if now || isAnswer { env.handoffs.sheet?.answer?.isWriting = true }
+                else if env.handoffs.sheet?.answer?.words.isEmpty == true { env.handoffs.sheet?.answer?.isWriting = false }
+            }
+            .accessibilityLabel(isAnswer ? question.ask : question.kind == .several ? "Add something" : "Something else")
     }
 }
 
@@ -370,9 +380,7 @@ struct NXConnectOffer: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
                 env.handoffs.closeSheet()
-                // Settings opens on the pane it was last on.
-                ReviewSession.defaults.set(NXSettingsTab.agents.rawValue, forKey: NextSettingsWindow.paneKey)
-                env.workbench.go(.settings)
+                env.handoffs.openSettings()
             } label: {
                 Text("Connect…").font(.system(size: NXType.body, weight: .semibold))
                     .foregroundStyle(NX.ink)
@@ -420,14 +428,18 @@ enum NXHandoffKeys {
         // An input method is still putting a word together.
         if let text = event.window?.firstResponder as? NSTextView, text.hasMarkedText() { return false }
         if event.keyCode == 53 { handoffs.closeSheet(); return true }
-        if isEnter, flags == .command { handoffs.takePicks(); return true }
         if isEnter, flags.isEmpty { handoffs.confirmSheet(); return true }
         // The app's own commands, such as ⌘Q, still work over it.
         guard !flags.contains(.command) else { return false }
-        guard var answer = sheet.answer else { return !isWriting }
+        guard var answer = sheet.answer else {
+            if event.keyCode == 123, !isWriting { handoffs.previousQuestion() }
+            return !isWriting
+        }
         if isWriting, !answer.words.isEmpty || event.keyCode != 126 { return false }
         switch event.keyCode {
-        case 125: answer.move(1)
+        // Past the last option, or with Tab, to a line of one's own.
+        case 48: answer.isWriting = true
+        case 125: if answer.highlighted == answer.question.options.count - 1 { answer.isWriting = true } else { answer.move(1) }
         case 126:
             // Up from an empty line of one's own goes back to the options.
             if answer.isWriting, answer.question.kind != .text { answer.isWriting = false } else { answer.move(-1) }

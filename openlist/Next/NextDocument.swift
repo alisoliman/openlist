@@ -601,18 +601,18 @@ private struct NXDocumentTask: View {
         // A line being written shows only what's typed, as the design's
         // input does; the open card shows its note itself.
         let glyph = editing || role.inCard ? nil : NXNoteGlyph.kind(of: task)
+        let suggested = !editing && !role.inCard && env.handoffs.suggests(task)
         let closing = workbench.closing[id]
         let struck = closing ?? task.isCompleted
         // An open card's head, and a row whose details are open, are semibold.
         let head = role == .head(last: true) || role == .head(last: false)
             || (role == .plain && env.navigator.openTaskID == id && !editing)
         // Use the displayed weight for both the note's position and the strike.
-        let boldTitle = head && (glyph != nil || struck) && !editing
+        let boldTitle = head && (glyph != nil || suggested || struck) && !editing
             ? NXLineText.semibold(context.contents.content(of: task, store: env.store)) : nil
-        let placement = glyph.map { _ in
-            NXNoteGlyph.placement(after: boldTitle ?? context.contents.content(of: task, store: env.store),
-                                  width: titleWidth, topInset: NXEditor.lineBoxInset(for: .task))
-        }
+        let placement = glyph == nil && !suggested ? nil
+            : NXNoteGlyph.placement(after: boldTitle ?? context.contents.content(of: task, store: env.store),
+                                    width: titleWidth, topInset: NXEditor.lineBoxInset(for: .task), count: glyph != nil && suggested ? 2 : 1)
         let strikeWidth = !struck || editing ? 0
             : boldTitle.map { NXTextMeasure.usedWidth(of: $0, width: titleWidth) }
                 ?? context.contents.usedWidth(of: task, store: env.store, width: titleWidth)
@@ -640,6 +640,9 @@ private struct NXDocumentTask: View {
                                 workbench.toggleExpanded(id)
                             }
                         }
+                    }
+                    .overlay(alignment: .topLeading) {
+                        if suggested, let placement { NXHandoffMark(task: task, placement: glyph == nil ? placement : placement.next) }
                     }
             }
         }

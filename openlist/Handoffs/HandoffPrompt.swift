@@ -28,16 +28,19 @@ nonisolated struct HandoffPrompt: Equatable, Sendable {
     enum Leaves: Equatable, Sendable { case branch, pullRequest, files }
 
     /// What was settled before it was handed off: the person's answers and the plan they saw.
-    struct Settled: Equatable, Sendable {
-        var answers: [(question: String, answer: String)] = []
-        var plan: [String] = []
-        var check: String?
-        var isEmpty: Bool { answers.isEmpty && plan.isEmpty && check == nil }
-
-        static func == (a: Settled, b: Settled) -> Bool {
-            a.plan == b.plan && a.check == b.check && a.answers.map(\.question) == b.answers.map(\.question)
-                && a.answers.map(\.answer) == b.answers.map(\.answer)
+    struct Settled: Codable, Equatable, Sendable {
+        struct Answer: Codable, Equatable, Sendable {
+            var question: String
+            var answer: String
         }
+
+        var answers: [Answer] = []
+        /// Questions the person wasn't asked, as when several tasks go at once,
+        /// each with what the agent that asked would do.
+        var undecided: [Answer] = []
+        var plan: [String] = []
+        /// What to check it with, "swift test".
+        var check: String?
     }
 
     var title: String
@@ -81,13 +84,13 @@ nonisolated struct HandoffPrompt: Equatable, Sendable {
         if let link { facts.append("Link: " + link.absoluteString) }
         if !files.isEmpty { facts.append("Files: " + files.map { HandoffText.clean($0, keepsLines: false) }.joined(separator: ", ")) }
         if !facts.isEmpty { parts.append(facts.joined(separator: "\n")) }
-        if !settled.answers.isEmpty {
-            parts.append("Already decided:\n" + settled.answers.map { "- \(HandoffText.oneLine($0.question)) \(HandoffText.oneLine($0.answer, 600))" }
-                .joined(separator: "\n"))
+        for (heading, answers) in [("Already decided:", settled.answers), ("I haven’t decided these. Do this, unless you find a better way:", settled.undecided)]
+        where !answers.isEmpty {
+            parts.append(heading + "\n" + answers.map { "- \(HandoffText.oneLine($0.question)) \(HandoffText.oneLine($0.answer, 600))" }.joined(separator: "\n"))
         }
         if !settled.plan.isEmpty || settled.check != nil {
             var lines = settled.plan.map { "- " + HandoffText.oneLine($0) }
-            if let check = settled.check { lines.append("- Check it: " + HandoffText.oneLine(check)) }
+            if let check = settled.check { lines.append("- Check it with " + HandoffText.oneLine(check)) }
             parts.append("The plan I’ve seen, to change if you find a better way:\n" + lines.joined(separator: "\n"))
         }
         return parts.joined(separator: "\n\n")

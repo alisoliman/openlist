@@ -282,19 +282,16 @@ struct NXHandoffRowEnd: View {
     }
 }
 
-/// Hand off, among a row's tools. At rest it shows only on a task an agent
-/// said it could do, which is all a suggestion says on a page.
+/// Hand off, among a row's tools.
 struct NXHandoffRowTool: View {
     @Environment(AppEnvironment.self) private var env
     let task: Block
     var size: CGFloat = 32
-    var atRest = false
 
     var body: some View {
         let handoffs = env.handoffs
-        if atRest ? handoffs.suggests(task) : handoffs.offers(task) {
-            let agent = handoffs.agent(for: task)
-            let words = handoffs.suggests(task) ? "Ready to hand to \(agent.name)" : "Hand to \(agent.name)"
+        if handoffs.offers(task) {
+            let words = "Hand to \(handoffs.agent(for: task).name)"
             Button { handoffs.handOff([task.id]) } label: {
                 Image(systemName: "arrowshape.turn.up.right").font(.system(size: NXGlyph.row))
             }
@@ -304,6 +301,40 @@ struct NXHandoffRowTool: View {
             .nxToolKey("H")
             .transition(.opacity)
         }
+    }
+}
+
+/// After the title of a task an agent said it could do, as quiet as the note's
+/// glyph, and all a suggestion ever says on a page. It stays put under the
+/// pointer, and a click only shows the plan: handing off is H, or Hand to.
+struct NXHandoffMark: View {
+    @Environment(AppEnvironment.self) private var env
+    let task: Block
+    /// Where it goes, for a title that lays out its own marks.
+    var placement: NXNoteGlyph.Placement?
+    @State private var hovering = false
+
+    var body: some View {
+        let words = "\(env.handoffs.agent(for: task).name) could do this"
+        Button {
+            NXDocumentEditing.end()
+            env.workbench.inspect(task.id)
+        } label: {
+            Image(systemName: "arrowshape.turn.up.right")
+                .font(.system(size: NXType.micro, weight: .medium))
+                .foregroundStyle(hovering ? NX.ink(0.62) : NX.ink(0.3))
+                .frame(width: NXNoteGlyph.box, height: NXNoteGlyph.box)
+                .contentShape(.interaction, Rectangle().inset(by: -4))
+        }
+        .buttonStyle(NXPressStyle())
+        .focusable(false)
+        .onHover { hovering = $0 }
+        .pointerStyle(.link)
+        .help(words)
+        .accessibilityLabel("\(words). Show its plan")
+        .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+        .offset(x: placement?.x ?? 0, y: placement?.y ?? 0)
+        .transition(.opacity)
     }
 }
 

@@ -1108,10 +1108,13 @@ struct NXTodayRow: View {
                 : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
             columns {
                 VStack(alignment: .leading, spacing: 1) {
-                    NXStrikeText(text: task.displayTitle, struck: closing ?? done, closing: closing != nil,
-                                 dimmed: done && closing == nil || handoff.map { !$0.isYours } == true, size: NXType.row,
-                                 dimmedColor: NX.textSecondary, strikeColor: NX.textSecondary,
-                                 weight: opened ? .semibold : .regular)
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        NXStrikeText(text: task.displayTitle, struck: closing ?? done, closing: closing != nil,
+                                     dimmed: done && closing == nil || handoff.map { !$0.isYours } == true, size: NXType.row,
+                                     dimmedColor: NX.textSecondary, strikeColor: NX.textSecondary,
+                                     weight: opened ? .semibold : .regular)
+                        if closing == nil, env.handoffs.suggests(task) { NXHandoffMark(task: task) }
+                    }
                     if let handoff { NXHandoffSaid(handoff: handoff) }
                     if let parent {
                         Text(parent)
@@ -1188,13 +1191,8 @@ struct NXTodayRow: View {
                 NXDateChip(label: chipLabel, open: true) { workbench.closeDatePanel() }
                     .transition(.opacity)
             } else {
-                // An agent said it could do this one, which at rest is all it says.
-                if !tools, !narrow { NXHandoffRowTool(task: task, size: 28, atRest: true) }
                 meta(tools: tools && !narrow)
-                if narrow {
-                    Spacer(minLength: 0)
-                    NXHandoffRowTool(task: task, size: 28, atRest: true)
-                }
+                if narrow { Spacer(minLength: 0) }
                 if tools {
                     Group {
                         if !narrow, handoff == nil {

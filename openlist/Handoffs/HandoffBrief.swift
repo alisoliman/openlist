@@ -32,12 +32,30 @@ nonisolated struct HandoffBrief: Codable, Equatable, Sendable {
         /// Why it matters, in a line.
         var why: String?
         var options: [Option] = []
-        /// Its own picks among them. Return takes them.
+        /// What the agent would answer itself. Return takes it.
+        var pick = Reply()
+        /// What the person said, kept as they said it, so going back shows it.
+        var reply: Reply?
+
+        /// The person's answer in words. Nil until there is one.
+        var answer: String? { reply.flatMap(words) }
+
+        func words(_ reply: Reply) -> String? {
+            let own = HandoffText.oneLine(reply.words, 600)
+            let labels = options.indices.filter(reply.picks.contains).map { options[$0].label }
+            switch kind {
+            case .text: return own.isEmpty ? nil : own
+            case .choice, .yesNo: return own.isEmpty ? labels.first : own
+            case .several: return labels.isEmpty && own.isEmpty ? "None of them" : (labels + (own.isEmpty ? [] : [own])).joined(separator: ", ")
+            }
+        }
+    }
+
+    struct Reply: Codable, Equatable, Sendable {
+        /// The options chosen or ticked.
         var picks: [Int] = []
-        /// Its own words for a `text` question.
-        var suggestion: String?
-        /// What the person said.
-        var answer: String?
+        /// Someone's own words: in place of the options, or beside the ticked ones.
+        var words = ""
     }
 
     static let questions = 3
@@ -52,18 +70,26 @@ nonisolated struct HandoffBrief: Codable, Equatable, Sendable {
     /// It could do the whole task by itself, once its questions are answered.
     var isSuited: Bool
     var plan: [String] = []
-    /// How it would check its work, "Runs swift test".
+    /// What it would check its work with, "swift test".
     var check: String?
     var questions: [Question] = []
-    /// The person doesn't want this one suggested.
+    /// The person doesn't want this one suggested, however its words change.
     var isDismissed = false
 
     var isOffered: Bool { isSuited && !isDismissed }
-    var open: [Question] { questions.filter { $0.answer == nil } }
 
     /// What goes into the prompt.
     var settled: HandoffPrompt.Settled {
-        HandoffPrompt.Settled(answers: questions.compactMap { question in question.answer.map { (question.ask, $0) } }, plan: plan, check: check)
+        func said(_ isOpen: Bool, _ words: (Question) -> String?) -> [HandoffPrompt.Settled.Answer] {
+            questions.filter { ($0.reply == nil) == isOpen }.compactMap { question in words(question).map { .init(question: question.ask, answer: $0) } }
+        }
+        return HandoffPrompt.Settled(answers: said(false, \.answer), undecided: said(true) { $0.words($0.pick) }, plan: plan, check: check)
+    }
+
+    /// Under its plan: "Checks with swift test · 2 questions first".
+    var foot: String {
+        [check.map { "Checks with \($0)" }, questions.isEmpty ? nil : questions.count == 1 ? "1 question first" : "\(questions.count) questions first"]
+            .compactMap(\.self).joined(separator: " · ")
     }
 
     // MARK: Asking an agent
@@ -76,7 +102,7 @@ nonisolated struct HandoffBrief: Codable, Equatable, Sendable {
         Decide whether a coding agent could do the whole task in this folder by itself, without the person watching. \
         Errands, calls, meetings, decisions, purchases and anything that needs their accounts or judgement don't suit. If you're unsure, say it doesn't.
 
-        If it suits, plan it for them: up to \(steps) short steps in plain words, and how you would check it. \
+        If it suits, plan it for them: up to \(steps) short steps in plain words, and what you would check it with. \
         Ask only what you can't find out here and would otherwise have to guess, where a wrong guess would waste the work. \
         Most tasks need no question. Never ask about branches, pull requests or permission to start. \
         For each question pick the control that fits, and always give your own pick, so they can answer by agreeing.
@@ -93,7 +119,7 @@ nonisolated struct HandoffBrief: Codable, Equatable, Sendable {
             "properties": [
                 "suits": ["type": "boolean", "description": "Whether an agent could do the whole task here by itself, once your questions are answered"],
                 "plan": ["type": "array", "items": ["type": "string"], "description": "Up to \(steps) steps of at most 12 words each, for a person to read. Empty if it doesn't suit"],
-                "check": ["type": "string", "description": "How you would check the work, at most 8 words, such as: Runs swift test. Empty if there's no way"],
+                "check": ["type": "string", "description": "What you would check the work with, at most 6 words, to follow \"Checks with\", such as: swift test. Empty if there's no way"],
                 "questions": [
                     "type": "array",
                     "description": "At most \(questions), the most important first. Usually empty",
@@ -130,7 +156,9 @@ nonisolated struct HandoffBrief: Codable, Equatable, Sendable {
         }
         self.init(taskID: taskID, agent: agent, given: given, at: now, isSuited: suits)
         plan = (fields["plan"] as? [Any] ?? []).compactMap { words($0, 140) }.prefix(Self.steps).map(\.self)
-        check = words(fields["check"], 80)
+        // "Runs swift test." is still "swift test".
+        check = words(fields["check"], 80).map { $0.replacingOccurrences(of: #"^(?i:(?:checks? )?with|runs?|running)\s+|\.$"#, with: "", options: .regularExpression) }
+            .flatMap { $0.isEmpty ? nil : $0 }
         questions = (fields["questions"] as? [Any] ?? []).compactMap { item -> Question? in
             guard let item = item as? [String: Any], let ask = words(item["ask"], 140),
                   var kind = (item["kind"] as? String).flatMap(Question.Kind.init) else { return nil }
@@ -147,17 +175,17 @@ nonisolated struct HandoffBrief: Codable, Equatable, Sendable {
                 guard question.options.count > 1 else {
                     kind = .text
                     question.kind = kind
-                    question.suggestion = pick.isEmpty ? question.options.first?.label : pick
+                    question.pick.words = pick.isEmpty ? question.options.first?.label ?? "" : pick
                     question.options = []
                     return question
                 }
                 let picked = Set((kind == .several ? pick.components(separatedBy: "|") : [pick]).map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
-                question.picks = question.options.indices.filter { picked.contains(question.options[$0].label.lowercased()) }
-                if kind == .choice, question.picks.count != 1 { question.picks = [0] }
+                question.pick.picks = question.options.indices.filter { picked.contains(question.options[$0].label.lowercased()) }
+                if kind == .choice, question.pick.picks.count != 1 { question.pick.picks = [0] }
             case .yesNo:
                 question.options = [Option(label: "Yes"), Option(label: "No")]
-                question.picks = [pick.lowercased().hasPrefix("n") ? 1 : 0]
-            case .text: question.suggestion = pick.isEmpty ? nil : pick
+                question.pick.picks = [pick.lowercased().hasPrefix("n") ? 1 : 0]
+            case .text: question.pick.words = pick
             }
             return question
         }.prefix(Self.questions).enumerated().map { index, question in
@@ -176,46 +204,44 @@ nonisolated struct HandoffBrief: Codable, Equatable, Sendable {
     }
 }
 
-/// The question being answered: what Return would say right now.
+/// The question being answered: what Return would say right now. It starts as
+/// what the person said before, or as the agent's own answer.
 nonisolated struct HandoffAnswer: Equatable, Sendable {
     let question: HandoffBrief.Question
-    /// The option under the keyboard, for a choice.
+    /// The option chosen, or where several can be ticked, the one under the keyboard.
     var highlighted: Int
     /// The ones ticked, when it takes several.
     var ticked: Set<Int>
-    /// Their own words: the answer to `text`, or in place of the options.
+    /// Their own words: the answer to `text`, in place of a choice, or beside what's ticked.
     var words: String
     var isWriting: Bool
 
     init(_ question: HandoffBrief.Question) {
         self.question = question
-        highlighted = question.picks.first ?? 0
-        ticked = Set(question.picks)
-        words = question.suggestion ?? ""
-        isWriting = question.kind == .text
+        let start = question.reply ?? question.pick
+        highlighted = start.picks.first ?? question.pick.picks.first ?? 0
+        ticked = Set(start.picks)
+        words = start.words
+        isWriting = question.kind == .text || question.kind != .several && !start.words.isEmpty
+    }
+
+    var reply: HandoffBrief.Reply {
+        switch question.kind {
+        case .text: HandoffBrief.Reply(words: words)
+        case .choice, .yesNo: isWriting ? HandoffBrief.Reply(words: words) : HandoffBrief.Reply(picks: [highlighted])
+        case .several: HandoffBrief.Reply(picks: ticked.sorted(), words: words)
+        }
     }
 
     /// Nil while there's nothing to say yet.
-    var said: String? {
-        if isWriting {
-            let own = HandoffText.oneLine(words, 600)
-            return own.isEmpty ? nil : own
-        }
-        switch question.kind {
-        case .choice, .yesNo: return question.options.indices.contains(highlighted) ? question.options[highlighted].label : nil
-        case .several:
-            let labels = question.options.indices.filter(ticked.contains).map { question.options[$0].label }
-            return labels.isEmpty ? "None of them" : labels.joined(separator: ", ")
-        case .text: return nil
-        }
-    }
+    var said: String? { question.words(reply) }
 
     mutating func move(_ step: Int) {
         guard !isWriting, !question.options.isEmpty else { return }
         highlighted = min(max(0, highlighted + step), question.options.count - 1)
     }
 
-    /// 1 to 4. True when that answers the question, as a choice does.
+    /// 1 to 4, or a click. True when that's a whole answer, as a choice is.
     mutating func press(_ number: Int) -> Bool {
         guard question.options.indices.contains(number - 1) else { return false }
         isWriting = false
