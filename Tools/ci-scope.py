@@ -41,7 +41,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 DOCS = re.compile(r'(^|/)[^/]+\.md$|^docs/|^LICENSE$|^\.gitignore$|^\.github/(dependabot\.yml|ISSUE_TEMPLATE/\w+\.yml|workflows/retry\.yml)$')
 # Tested on Linux in the scope job. A full run takes no notice of the scope, so it can't test it.
-PIPELINE_TESTS = re.compile(r'^Tools/(PipelineTests/|ci-scope\.py$|ci_reuse\.py$)')
+PIPELINE_TESTS = re.compile(r'^Tools/(PipelineTests/|ci-scope\.py$|ci_reuse\.py$|check-changed\.sh$)')
 # CI's own definition: every job, every suite.
 CI = re.compile(r'^(\.github/workflows/ci\.yml|Tools/(ci-scope|ci_reuse)\.py)$')
 # Only the Mac app links the packages, and Tools/PipelineTests keeps Xcode's copy of the pins in step.
@@ -61,7 +61,8 @@ FIND_ROOTS = re.compile(r'\bfind\s+((?:[\w/.+-]+\s+)+)-')
 NESTED = re.compile(r'\./Tools/run-([a-z-]+)-checks\.sh')
 # Inputs that suites read without naming them in their scripts.
 UNNAMED = {
-    'mcp': ['MCPTransport/', 'Tools/MCPTransportTests/', 'Package.swift', 'Package.resolved', XCODE_PINS],
+    'mcp': ['MCPTransport/', 'Tools/MCPTransportTests/', 'Package.swift', 'Package.resolved', XCODE_PINS,
+            'openlist/ThirdPartyNotices.txt', 'Tools/update-mcp-notices.sh'],
     'mcp-helper': ['Tools/verify-release.sh', 'Package.resolved', XCODE_PINS],
     'signing': ['Tools/prepare-release-signing.py'],
 }

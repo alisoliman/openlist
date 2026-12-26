@@ -22,7 +22,9 @@ class ScopeTests(unittest.TestCase):
             ('Tools/ci-scope.py', 'Tools/ci_reuse.py', 'docs/DEVELOPMENT.md'): ('none', '', 'false', []),
             ('Tools/ci-scope.py', 'openlist/Next/NextShell.swift'): ('full', '', 'true', [1, 2, 3, 4]),
             ('Tools/check.sh', 'Tools/run-check-suites.py'): ('full', '', 'true', []),
+            ('Tools/check-changed.sh',): ('none', '', 'false', []),
             ('Package.swift', 'Package.resolved', scope.XCODE_PINS): ('full', 'mcp mcp-helper', 'true', []),
+            ('Tools/update-mcp-notices.sh',): ('full', 'mcp', 'true', []),
             ('.github/workflows/ci.yml',): ('full', '', 'true', [1, 2, 3, 4]),
             ('.github/workflows/release.yml', '.github/actions/setup/action.yml'): ('full', '', 'true', []),
             ('Config/New.entitlements',): ('full', '', 'true', [1, 2, 3, 4]),
@@ -35,6 +37,9 @@ class ScopeTests(unittest.TestCase):
         }.items():
             with self.subTest(files=files):
                 self.assertEqual(self.plan(*files), plan)
+
+    def test_the_bundled_licences_select_the_suite_that_checks_them(self):
+        self.assertIn('mcp', self.plan('openlist/ThirdPartyNotices.txt')[1].split())
 
     def test_xcode_pins_what_the_package_pins(self):
         # Dependabot updates only the first. Every iOS build and the next release then fail.
