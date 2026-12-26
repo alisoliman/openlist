@@ -172,9 +172,11 @@ and example row. **Add your first task** opens the normal editor for Today.
 Calendar access is optional and is requested only after a person chooses it.
 
 An empty page pairs a small ink drawing with a short explanation and a useful
-next step. **Add a task** uses the page's list or date. A filtered page offers
-to clear its filters. A failed read offers a retry, an import shows progress
-and finishing the day earns the full ring. Keep those states distinct.
+next step. **Add a task** uses the page's list or date. For example, on
+[an empty Today](images/mac-empty-today.png), it opens a task for today.
+A filtered page offers to clear its filters. A failed read offers a retry,
+an import shows progress and finishing the day earns the full ring. Keep
+those states distinct.
 
 ## Getting around
 

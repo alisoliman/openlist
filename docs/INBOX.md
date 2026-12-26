@@ -31,8 +31,14 @@ Inbox shows captures under **Added today** and **Earlier**, newest first. The li
 - To file a single task from Inbox, tap the folder beside it. If it has a date or subtasks, hold the row and choose **Move to list…**.
 - **Reviewed** holds tasks you skipped, or only gave a date, while filing. When nothing else is left to file, tap **Review again** to go through them. Relaunching also puts them back in the queue.
 - **Snoozed** shows when each task comes back.
-- Tap **Review 3 undated tasks** under **In your lists** to choose dates for tasks in their current lists. If you no longer need one, tap the trash can on its card or press ⇧⌘D. The task and its subtasks move to **Trash**. Tap **Undo** to bring the card back.
+- Tap **Review 3 undated tasks** under **In your lists** to choose dates for tasks in their current lists.
 - Use **⋯ › Select tasks** for [bulk actions](BLOCK_SELECTION.md).
+
+### Remove an undated task
+
+On the **No date** screen, pull the card down from the top of the page until **Release to move to Trash** appears. Let go to move the task and its subtasks to **Trash**, or slide back up to cancel. You can also tap the trash can or press ⇧⌘D. **Undo** brings the card back.
+
+If you're reading a long note, scroll back to the top first. Then start a new pull on the card.
 
 ## Suggestions and counts
 
