@@ -19,10 +19,9 @@ struct NextCalendarScreen: View {
     @Environment(\.nextLibrary) private var library
     /// The rail slides in from the trailing edge as the Calendar opens.
     @State private var railShown = false
-    @State private var showsPlanner = ReviewSession.identifier != nil
-        && ProcessInfo.processInfo.environment["OpenlistOpenRoute"] == "calendar:plan"
     @State private var drag = NXCalendarDrag()
     @State private var hidden = NXCalendarHidden()
+    @State private var showsPlanner = false
 
     var body: some View {
         let workbench = env.workbench
@@ -441,24 +440,6 @@ private struct NXCalendarWeek: View {
                 env.workbench.calendarHourHeight = Workbench.clampHourHeight(base * value.magnification)
             }
             .onEnded { _ in pinchBase = nil })
-        #if DEBUG
-        // A review script's drag: the task held over a day, as a drag holds it.
-        .onChange(of: env.workbench.reviewDrop) { _, held in
-            guard let held else { return drag.end() }
-            let minutes = env.store.block(id: held.taskID).map {
-                $0.schedulingEstimateMinutes > 0 ? $0.schedulingEstimateMinutes : env.workbench.defaultEstimate
-            } ?? 30
-            if drag.source?.taskID != held.taskID {
-                drag.begin(NXCalendarDrag.Source(taskID: held.taskID, block: nil, minutes: minutes, grab: 0))
-            }
-            drag.target = NXCalendarDrag.Target(day: calendar.startOfDay(for: held.start), start: held.start,
-                                                end: held.start.addingTimeInterval(TimeInterval(minutes * 60)), isOpen: true)
-        }
-        // Rows a review script holds over a day, as a drag from a list holds them.
-        .onChange(of: env.workbench.reviewLift?.day, initial: true) { _, day in
-            drag.dayTarget = day.map { calendar.startOfDay(for: $0) }
-        }
-        #endif
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Zoom in") { env.workbench.zoomCalendar(by: 1) }
         .accessibilityAction(named: "Zoom out") { env.workbench.zoomCalendar(by: -1) }

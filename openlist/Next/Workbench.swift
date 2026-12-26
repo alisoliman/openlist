@@ -113,28 +113,6 @@ final class Workbench {
     let ask = NXAsk()
     /// List ▸ Icon & Colour… or Add Description, for the list page on show.
     var listPageRequest: NXListPageRequest?
-    #if DEBUG
-    /// The row a review script's pointer rests on, which Today's rows take
-    /// as hovered (Services/ReviewScript.swift), as a locked screen has no pointer.
-    var reviewHoverID: UUID?
-    /// Where a review script holds a task over the Calendar, which it draws
-    /// as a drag in progress ("Drop · 11:00").
-    struct ReviewDrop: Equatable {
-        let taskID: UUID
-        let start: Date
-    }
-    var reviewDrop: ReviewDrop?
-    /// Rows a review script holds up as a drag lifts them (MacDragSelect):
-    /// the card at a point in the window, over a list in the sidebar or a
-    /// Calendar day, which draw themselves as the drop target.
-    struct ReviewLift: Equatable {
-        var ids: [UUID]
-        var point: CGPoint
-        var listID: UUID?
-        var day: Date?
-    }
-    var reviewLift: ReviewLift?
-    #endif
 
     // MARK: Row feedback
 
@@ -245,8 +223,6 @@ final class Workbench {
     @ObservationIgnored private(set) var calendarAnchorSetAt = Date.now
     /// The hours a list's menu asked to edit, which Settings opens in view.
     var settingsHours: AvailabilityCategory?
-    /// A pane asked of the Settings window, which it opens on.
-    var settingsPane: NXSettingsTab?
     var searchQuery = "" {
         didSet { if searchQuery != oldValue { searchChoice = nil } }
     }

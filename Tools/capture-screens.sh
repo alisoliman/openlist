@@ -350,13 +350,7 @@ capture_mac() {
             file=$OUT/$variant/$name.png
             open -n -F --env "OpenlistOpenRoute=$route" --env "OpenlistFixtureNow=$FIXTURE_NOW" "$MAC_COPY" --args -settings.appearance "$appearance" \
                 -ApplePersistenceIgnoreState YES "-NSWindow Frame main" "120 120 1280 800 0 0 1920 1050"
-            # ReviewScript starts typing at 1.8 s, then takes 80 ms per
-            # character. Let the last token and its chip settle.
-            if [[ "$route" == new-task:* ]]; then
-                sleep 8
-            else
-                sleep $(( first ? 6 : 3 ))
-            fi
+            sleep $(( first ? 6 : 3 ))
             first=0
             for _ in 1 2 3; do
                 if OPENLIST_APP="$MAC_COPY" OPENLIST_WINDOW="$window" ./Tools/screenshot.sh "$file" > "$WORK/mac-shot.log" 2>&1 \

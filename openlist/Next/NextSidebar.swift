@@ -293,7 +293,7 @@ struct NextSidebar: View {
         let pulsing = inbox != nil && workbench.pulseListID == inbox?.id
         // Meetings' notes waiting to be filed count with the captures.
         let count = library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count
-        let row = NXSidebarRow(on: on, pulsing: pulsing, target: inbox.map { isDropTarget($0.id) } ?? false,
+        let row = NXSidebarRow(on: on, pulsing: pulsing, target: inbox.map { dropTargetID == $0.id } ?? false,
                                title: "Inbox", help: "Inbox · \(AppRoute.inbox.keysHelp)",
                                value: count > 0 ? "\(count) to file" : "") {
             Image(systemName: "tray").font(.system(size: NXGlyph.row))
@@ -431,7 +431,7 @@ struct NextSidebar: View {
         let pulsing = workbench.pulseListID == list.id
         let count = library.openCount(in: list.id)
         let editing = renaming == .list(list.id)
-        NXSidebarRow(on: on, pulsing: pulsing, ring: pulsing ? NX.selectedRing : nil, target: isDropTarget(list.id),
+        NXSidebarRow(on: on, pulsing: pulsing, ring: pulsing ? NX.selectedRing : nil, target: dropTargetID == list.id,
                      title: list.displayTitle,
                      value: "\(count) open \(count == 1 ? "task" : "tasks")", isEditing: editing) {
             NXListIcon(list: list)
@@ -506,15 +506,6 @@ struct NextSidebar: View {
               library.hierarchy.activeIDs.contains(id), library.hierarchy.parent(of: id) == nil,
               let list = library.list(id), !list.isSystemInbox else { return nil }
         return list
-    }
-
-    /// Rows or a list dragged over it: outlined in the ink as the drop
-    /// target (MacDragSelect), or as a review script holds them there.
-    private func isDropTarget(_ id: UUID) -> Bool {
-        #if DEBUG
-        if workbench.reviewLift?.listID == id { return true }
-        #endif
-        return dropTargetID == id
     }
 
     private func setDropTarget(_ id: UUID, _ targeted: Bool) {

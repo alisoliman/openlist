@@ -214,9 +214,6 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             button.attributedTitle = NSAttributedString(string: "")
             button.setAccessibilityLabel("Openlist, Today \(percent)% done")
         }
-        #if DEBUG
-        writeReviewFrame()
-        #endif
     }
 
     /// Focus's time left as the menu bar shows it: "18:42".
@@ -359,24 +356,9 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     }
 
     #if DEBUG
-    // MARK: Review sessions
+    // MARK: Checks
 
-    /// A review script's words typed into the panel's New task, a key's
-    /// pause apart.
-    func reviewType(_ words: String) async {
-        for character in words {
-            draft?.captureText.append(character)
-            try? await Task.sleep(for: .milliseconds(70))
-        }
-    }
-
-    /// A review script's Return in the panel's New task.
-    func reviewAdd() {
-        guard let env else { return }
-        draft?.add(to: env.workbench)
-    }
-
-    /// A review script's click into the panel's New task, which takes the keyboard.
+    /// A click into the panel's New task, which takes the keyboard, for the checks.
     func reviewFocusField() {
         guard let panel, let content = panel.contentView, let field = Self.textField(in: content) else { return }
         panel.makeFirstResponder(field)
@@ -388,7 +370,7 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
         return nil
     }
 
-    /// A review script's Esc, pressed in the panel as the keyboard would.
+    /// Esc, pressed in the panel as the keyboard would.
     func reviewEscape() {
         guard let panel, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                                                        timestamp: ProcessInfo.processInfo.systemUptime,
@@ -398,36 +380,6 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
         panel.sendEvent(event)
     }
 
-    /// A review script's note of whether the panel is open and what has the
-    /// keyboard in it, added to `menubar-state.txt` in the temporary folder.
-    func reviewNoteState(_ label: String) {
-        let responder = panel?.firstResponder.map { String(describing: type(of: $0)) } ?? "none"
-        let line = "\(label): \(isPanelOpen ? "open" : "closed"), keyboard in \(responder)\n"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("menubar-state.txt")
-        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        try? (old + line).write(to: url, atomically: true, encoding: .utf8)
-    }
-
-    /// Status items' windows can't be captured, so a review session with
-    /// `OpenlistReviewMenuBarFrames` writes the item as drawn, each time
-    /// it's drawn, to `menubar-item/` in its temporary folder.
-    private var reviewFrame = 0
-    private func writeReviewFrame() {
-        guard ReviewSession.identifier != nil, ProcessInfo.processInfo.environment["OpenlistReviewMenuBarFrames"] != nil,
-              let button = item?.button, button.bounds.width > 0 else { return }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("menubar-item", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        // At three times its points, to be read beside the artboard's.
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(button.bounds.width * 3),
-                                         pixelsHigh: Int(button.bounds.height * 3), bitsPerSample: 8, samplesPerPixel: 4,
-                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
-                                         bitsPerPixel: 0) else { return }
-        rep.size = button.bounds.size
-        button.cacheDisplay(in: button.bounds, to: rep)
-        let stamp = String(format: "%04d-%.3f", reviewFrame, Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000))
-        reviewFrame += 1
-        try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("\(stamp).png"))
-    }
     #endif
 
     // MARK: What the panel does
@@ -841,7 +793,7 @@ private struct NXMenuBarRow: View {
         }
         .padding(.horizontal, 8)
         .background {
-            NXMenuBarRowHover(reviewLit: workbench.isReviewHovered(task.id))
+            NXMenuBarRowHover()
         }
     }
 }
@@ -866,28 +818,15 @@ private struct NXMenuBarDeadline: View {
     }
 }
 
-/// A row's hover well (120 ms), which a review script's pointer lights too.
+/// A row's hover well (120 ms).
 private struct NXMenuBarRowHover: View {
-    var reviewLit = false
     @State private var hovering = false
 
     var body: some View {
-        let lit = hovering || reviewLit
         RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .fill(lit ? NX.hoverWell : .clear)
-            .animation(NXMotion.hover, value: lit)
+            .fill(hovering ? NX.hoverWell : .clear)
+            .animation(NXMotion.hover, value: hovering)
             .onHover { hovering = $0 }
-    }
-}
-
-extension Workbench {
-    /// Whether a review script's pointer rests on `id`'s row (`hover <title>`).
-    func isReviewHovered(_ id: UUID) -> Bool {
-        #if DEBUG
-        reviewHoverID == id
-        #else
-        false
-        #endif
     }
 }
 
