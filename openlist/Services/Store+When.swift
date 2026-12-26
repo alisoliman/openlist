@@ -153,6 +153,25 @@ extension Store {
         TodayTasks(tasks: tasksInOutlineOrder(), now: now, calendar: calendar)
     }
 
+    /// What's done today of everything Today holds, the same as counting
+    /// `todayTasks`. The menu bar and Dock rings ask after every save, so it
+    /// reads only the tasks whose dates can put them on Today, not every line
+    /// of every list.
+    func todayProgress(now: Date = .now, calendar: Calendar = .current) -> (done: Int, total: Int) {
+        // Two days either way hold today in any calendar, even one the
+        // clocks make longer. `TodayTasks` decides what's on it.
+        let from = now.addingTimeInterval(-2 * 86_400), until = now.addingTimeInterval(2 * 86_400)
+        let past = Date.distantPast, never = Date.distantFuture
+        let tasks = (try? context.fetch(FetchDescriptor<Block>(predicate: #Predicate {
+            $0.trashID == nil && $0.kindRaw == "task"
+                && ($0.isCompleted ? ($0.completedAt ?? past) > from
+                    : ($0.dueDate ?? never) < until || ($0.deadline ?? never) < until || ($0.selectedForDay ?? never) < until)
+        }))) ?? []
+        let active = listHierarchy().activeIDs
+        let today = TodayTasks(tasks: tasks.filter { $0.listID.map(active.contains) == true }, now: now, calendar: calendar)
+        return (today.doneToday.count, today.doneToday.count + today.openCount)
+    }
+
     /// The morning prompt's tasks left from earlier days (`TodayTasks.leftovers`).
     func leftoverTasks(now: Date = .now, calendar: Calendar = .current) -> [Block] {
         TodayTasks.leftovers(in: tasksInOutlineOrder(), now: now, calendar: calendar)

@@ -1248,6 +1248,106 @@ do {
 }
 
 do {
+    // The menu bar's and the Dock's rings read only the tasks whose dates can
+    // put them on Today. For every kind of task, that counts what the whole
+    // library does, on either side of midnight and in calendars a day apart.
+    let store = try makeStore()
+    let home = store.createList(title: "Home")
+    let nested = store.createChildList(in: home)!
+    let past = store.createList(title: "Past")
+    let underPast = store.createChildList(in: past)!
+    store.setArchived(true, for: past)
+    let binned = store.createList(title: "Binned")
+    let underBinned = store.createChildList(in: binned)!
+    binned.trashID = UUID()
+    let notes = store.createList(title: "Planning notes")
+    notes.inboxWaitingSince = now
+    let lists: [UUID?] = [store.inboxList()!.id, home.id, nested.id, past.id, underPast.id, binned.id, underBinned.id, notes.id,
+                          nil, UUID()]
+
+    // The clocks go forward this Sunday, in Beirut at midnight itself.
+    let sunday = ISO8601DateFormatter().date(from: "2026-03-29T09:30:00Z")!
+    let zones: [(id: Calendar.Identifier, zone: String)] = [(.gregorian, "Asia/Beirut"), (.gregorian, "Europe/Paris"),
+                                                           (.buddhist, "Pacific/Kiritimati"), (.islamicUmmAlQura, "Pacific/Pago_Pago")]
+    let calendars = zones.map { id, zone in
+        var calendar = Calendar(identifier: id)
+        calendar.timeZone = TimeZone(identifier: zone)!
+        return calendar
+    }
+
+    /// SplitMix64, so every run makes the same library.
+    struct SeededRandom: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+    }
+    var random = SeededRandom(state: 2026)
+    func chance(_ percent: Int) -> Bool { Int.random(in: 0..<100, using: &random) < percent }
+    /// No date, or one in the days around: often a calendar's midnight, or a
+    /// second to either side of it.
+    func date(_ percent: Int) -> Date? {
+        guard chance(percent) else { return nil }
+        let day = sunday.addingTimeInterval(Double(Int.random(in: -3...3, using: &random)) * 86_400)
+        let midnight = calendars.randomElement(using: &random)!.startOfDay(for: day)
+        let offsets = [0, 0, -1, 1, Int.random(in: 0..<86_400, using: &random)]
+        return midnight.addingTimeInterval(Double(offsets.randomElement(using: &random)!))
+    }
+    func change(_ block: Block) {
+        block.kind = chance(90) ? .task : .paragraph
+        block.listID = lists.randomElement(using: &random)!
+        block.trashID = chance(8) ? UUID() : nil
+        block.dueDate = date(35)
+        block.includesTime = chance(30)
+        block.deadline = date(15)
+        block.selectedForDay = date(15)
+        block.deferredUntil = date(10)
+        block.somedayChosen = chance(15)
+        block.eveningChosen = chance(15)
+        block.isStarred = chance(15)
+        block.recurrence = chance(15) ? .daily : nil
+        block.isCompleted = chance(35)
+        block.completedAt = block.isCompleted ? date(95) : nil
+    }
+    var blocks: [Block] = []
+    for index in 0..<400 {
+        let block = Block(kind: .task, text: "Task \(index)", sortIndex: Double(index))
+        change(block)
+        if chance(40) { block.parentID = blocks.randomElement(using: &random)?.id }
+        store.context.insert(block)
+        blocks.append(block)
+    }
+
+    var totals: Set<Int> = []
+    func countsAgree() -> Bool {
+        let whole = store.tasksInOutlineOrder()
+        return calendars.allSatisfy { calendar in
+            [-1, 0, 1].allSatisfy { offset in
+                let day = calendar.dateInterval(of: .day, for: sunday.addingTimeInterval(Double(offset) * 86_400))!
+                let today = TodayTasks(tasks: whole, now: day.start, calendar: calendar)
+                totals.insert(today.doneToday.count + today.openCount)
+                // The same in the day's first second and its last, so nothing has to count it again before midnight.
+                return [day.start, day.end.addingTimeInterval(-1)].allSatisfy {
+                    store.todayProgress(now: $0, calendar: calendar) == (today.doneToday.count, today.doneToday.count + today.openCount)
+                }
+            }
+        }
+    }
+    check(countsAgree() && totals.count > 3 && totals.min()! > 10,
+          "The rings' quick count is the whole library's, whatever the tasks, the day and the calendar")
+    store.save()
+    for _ in 0..<80 { change(blocks.randomElement(using: &random)!) }
+    for _ in 0..<10 { store.context.delete(blocks.removeLast()) }
+    check(store.context.hasChanges && countsAgree(), "It goes by changes still to be saved, as the whole library's does")
+    store.save()
+    check(!store.context.hasChanges && countsAgree(), "and by them once they are")
+}
+
+do {
     // Repeats: paused, and moving one occurrence.
     let store = try makeStore()
     let home = store.createList(title: "Home")
