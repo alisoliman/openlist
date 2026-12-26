@@ -8,9 +8,10 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
     checks += 1
     guard condition() else { fatalError("FAIL: \(message)") }
 }
-func rejected(_ message: String, _ operation: () throws -> Void) {
+// A read-only save must reach the writer, past the label validation errors.
+func rejected(_ message: String, expecting reason: Store.LabelMaintenanceError? = nil, _ operation: () throws -> Void) {
     do { try operation(); fatalError("FAIL: \(message)") }
-    catch { check(!error.localizedDescription.isEmpty, message) }
+    catch { check((error as? Store.LabelMaintenanceError) == reason, "\(message), got \(error)") }
 }
 
 struct Metadata: Equatable {
@@ -122,12 +123,12 @@ check(store.findOrCreateLabel(named: "  #HOME ")?.id == destinationID, "creation
 check(store.allLabels().count == 4, "discovery and creation do not silently migrate duplicate labels")
 try store.renameLabel(extra, to: "  ##OTHER ")
 check(extra.id == extraID && extra.name == "OTHER", "case-only and whitespace-normalized rename keeps its own identity")
-rejected("blank rename is explicitly rejected") { try store.renameLabel(extra, to: " ### \n") }
+rejected("blank rename is explicitly rejected", expecting: .blankName) { try store.renameLabel(extra, to: " ### \n") }
 check(extra.name == "OTHER", "blank rename leaves the original name intact")
-rejected("colliding rename cannot silently merge") { try store.renameLabel(source, to: "#home") }
+rejected("colliding rename cannot silently merge", expecting: .collision) { try store.renameLabel(source, to: "#home") }
 check(source.name == "Work" && source.accent == .red, "colliding rename preserves source before confirmation")
-rejected("source cannot merge with itself") { _ = try store.labelMergePlan(sourceID: sourceID, destinationID: sourceID) }
-rejected("missing destination cannot be resolved to an arbitrary match") { _ = try store.labelMergePlan(sourceID: sourceID, destinationID: UUID()) }
+rejected("source cannot merge with itself", expecting: .sameLabel) { _ = try store.labelMergePlan(sourceID: sourceID, destinationID: sourceID) }
+rejected("missing destination cannot be resolved to an arbitrary match", expecting: .missingLabel) { _ = try store.labelMergePlan(sourceID: sourceID, destinationID: UUID()) }
 
 let plan = try store.labelMergePlan(sourceID: sourceID, destinationID: destinationID)
 check(plan.affectedTaskCount == 6, "confirmation counts all six source tasks, excluding prose")
@@ -144,13 +145,13 @@ check(exactLabel(sourceID) != nil && open.labelIDs.contains(sourceID), "preview 
 
 destination.accent = .pink
 try store.persistChanges()
-rejected("a changed destination requires a refreshed confirmation") { try store.mergeLabels(plan) }
+rejected("a changed destination requires a refreshed confirmation", expecting: .changedPlan) { try store.mergeLabels(plan) }
 check(exactLabel(sourceID) != nil && open.labelIDs.contains(sourceID), "stale confirmation leaves merge unapplied")
 destination.accent = .blue
 try store.persistChanges()
 unrelated.labelIDs.append(sourceID)
 try store.persistChanges()
-rejected("changed task references require a refreshed affected-task count") { try store.mergeLabels(plan) }
+rejected("changed task references require a refreshed affected-task count", expecting: .changedPlan) { try store.mergeLabels(plan) }
 unrelated.labelIDs = [extraID]
 try store.persistChanges()
 

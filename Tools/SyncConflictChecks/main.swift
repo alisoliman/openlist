@@ -490,10 +490,8 @@ import SwiftData
         }
         mac.store.save()
         mac.exported()
-        var start = Date()
-        for _ in 0..<100 { mac.log.readHistory(mac.container) }
-        let idle = Date().timeIntervalSince(start) / 100
-        check(idle < 0.002, "With nothing watched, a remote change reads no history (\(Int(idle * 1_000_000)) µs a read)")
+        check(mac.log.readHistory(mac.container).isEmpty && mac.log.lastReadCount == 0,
+              "With nothing watched the initial 3,000 inserts require no history")
         tick()
         mac.store.setText("Mine", for: mac.task(ids[1_500])!)
         mac.store.save()
@@ -504,7 +502,7 @@ import SwiftData
             task.text += " (imported)"
         }
         try importer.save()
-        start = Date()
+        let start = Date()
         let found = mac.log.readHistory(mac.container)
         let read = Date().timeIntervalSince(start)
         print("An import of 3,000 changed tasks over one watched edit read in \(Int(read * 1_000)) ms")

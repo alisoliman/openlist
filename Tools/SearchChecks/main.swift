@@ -142,15 +142,19 @@ navigator.go(to: .today)
 check(navigator.contentReveal == nil, "navigation ends temporary expansion")
 navigator.goBack()
 check(navigator.contentReveal == nil, "back does not persist temporary reveal")
-for destination in [SearchDestination.block(UUID()), .block(orphan.id), .block(unfiled.id), .list(UUID()), .list(alias.id)] {
+let unavailable: [(SearchDestination, ContentReveal.Unavailable)] = [
+    (.block(UUID()), .deleted), (.block(orphan.id), .missingList), (.block(unfiled.id), .missingList),
+    (.list(UUID()), .deleted), (.list(alias.id), .deleted),
+]
+for (destination, expected) in unavailable {
     do { _ = try ContentReveal.resolve(destination, blocks: blocks, lists: lists); check(false, "missing hit must fail explicitly") }
-    catch { check(!error.localizedDescription.isEmpty, "missing hit has understandable unavailable message") }
+    catch let reason as ContentReveal.Unavailable { check(reason == expected, "wrong reason for missing result \(destination)") }
 }
 
 let formerTitle = paragraph.text
 paragraph.text = "Replaced content"
 do { _ = try ContentReveal.resolve(.block(paragraph.id), query: "needle", blocks: blocks, lists: lists); check(false, "changed hit cannot reveal unrelated content") }
-catch { check(error is ContentReveal.Unavailable, "stale text explains result is no longer matching") }
+catch ContentReveal.Unavailable.changed {}
 paragraph.note = "needle moved to note"
 let movedField = try ContentReveal.resolve(.block(paragraph.id), field: .text, query: "needle", blocks: blocks, lists: lists)
 check(movedField.field == .note, "resolver follows the live matching field after editing")

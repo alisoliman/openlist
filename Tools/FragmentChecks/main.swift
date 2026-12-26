@@ -171,6 +171,7 @@ undo.undo()
 check(store.block(id: copyID) == nil && store.allLabels().count == 1, "One Undo removes whole insertion without existing labels")
 undo.redo()
 check(BlockTree.descendants(of: copyID, in: store.blocks(inList: target.id)).count == 25, "One Redo restores complete hierarchy")
+check(store.attachments(for: copyID).map(\.filename) == [copiedFilename], "Redo restores the pasted attachment")
 check(store.block(id: copyID)?.inboxMembershipData == nil, "Paste Redo retains clean metadata")
 check(try store.taskActivity(for: copyID).map(\.kind).contains(.restored), "Redo records Restored under pasted UUID")
 var active = fragment

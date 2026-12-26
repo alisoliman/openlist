@@ -411,10 +411,12 @@ typeSlashLine("/", into: "Milk")
 check(lastQuery == "Milk" && queryRange == NSRange(location: 0, length: 5) && OutlineSlashOption.matching("Milk").isEmpty,
     "A “/” typed before a line's text filters by all of it, as the design's, so nothing matches")
 input.isSlashMenuOpen = true
-input.setSelectedRange(NSRange(location: 3, length: 0))
-check(lastQuery == "Milk", "Moving the caret leaves the query as it is")
-input.setSelectedRange(NSRange(location: 1, length: 3))
-check(lastQuery == "Milk", "So does a selection")
+for selection in [NSRange(location: 3, length: 0), NSRange(location: 1, length: 3)] {
+    input.setSelectedRange(selection)
+    lastQuery = nil
+    coordinator.textViewDidChangeSelection(Notification(name: NSTextView.didChangeSelectionNotification, object: input))
+    check(lastQuery == "Milk", "The whole query is reported for a caret or selection at \(selection)")
+}
 coordinator.dismissSlash(in: input)
 input.isSlashMenuOpen = false
 let reportsAfterEscape = slashReports

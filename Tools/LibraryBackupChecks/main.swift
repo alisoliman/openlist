@@ -9,9 +9,15 @@ func check(_ value: @autoclosure () throws -> Bool, _ message: String) rethrows 
     checks += 1
     guard try value() else { fatalError("FAIL: \(message)") }
 }
-func rejects(_ message: String, _ operation: () throws -> Void) {
+func rejects(_ message: String, expecting code: CocoaError.Code? = nil, _ operation: () throws -> Void) {
     do { try operation(); fatalError("FAIL: \(message)") }
-    catch { check(!error.localizedDescription.isEmpty, message) }
+    catch {
+        if let code {
+            check((error as? CocoaError)?.code == code, "\(message), got \(error)")
+        } else {
+            checks += 1
+        }
+    }
 }
 let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 let phase = CommandLine.arguments[2]
@@ -55,7 +61,7 @@ if phase == "read-closed" {
     check(actual.attachments.contains { $0.contentData?.count == 3_000_000 }, "Closed source hydrates external attachment bytes")
     try check(sourceBytes() == before, "Closed read leaves original DB, WAL and external payload bytes unchanged; SHM read marks are excluded")
     try check(manager.contentsOfDirectory(atPath: scratch.path).isEmpty, "Successful read removes its private scratch files")
-    rejects("Injected failure after copying aborts the read") {
+    rejects("Injected failure after copying aborts the read", expecting: .userCancelled) {
         _ = try reader.readClosedStore(at: source, settings: expected.settings, temporaryDirectory: scratch,
                                       afterCopy: { _ in throw CocoaError(.userCancelled) })
     }
@@ -425,7 +431,7 @@ let priorManifest = try Data(contentsOf: package.appendingPathComponent("manifes
 rejects("Existing backup is never overwritten") { try LibraryBackupPackage.write(snapshot, to: package) { _ in legacyBytes } }
 try check(try Data(contentsOf: package.appendingPathComponent("manifest.json")) == priorManifest, "Existing backup remains byte-identical")
 let cancelled = root.appendingPathComponent("Cancelled.openlistbackup")
-rejects("Interrupted write is not published") {
+rejects("Interrupted write is not published", expecting: .userCancelled) {
     try LibraryBackupPackage.write(snapshot, to: cancelled, readMedia: { _ in legacyBytes }, beforePublish: { throw CocoaError(.userCancelled) })
 }
 check(!manager.fileExists(atPath: cancelled.path), "Cancelled package has no published destination")
@@ -438,12 +444,12 @@ rejects("A destination created before publication is never replaced") {
 }
 try check(try Data(contentsOf: raced) == racedBytes, "Concurrent destination remains byte-identical")
 let failedStage = root.appendingPathComponent("FailedStage")
-rejects("Failed staged save leaves original store untouched") {
+rejects("Failed staged save leaves original store untouched", expecting: .fileWriteNoPermission) {
     _ = try BackupStagedStore.create(from: validated.snapshot, in: failedStage, beforeSave: { throw CocoaError(.fileWriteNoPermission) })
 }
 check(!manager.fileExists(atPath: failedStage.path), "Failed stage cleans up its incomplete store")
 try check(try LibraryBackup(context: context, libraryID: libraryID, settings: snapshot.settings, createdAt: fixedDate) == snapshot, "Live source remains exact after staging failure")
-rejects("Missing legacy source media stops the whole backup") { try LibraryBackupPackage.write(snapshot, to: cancelled) { _ in throw CocoaError(.fileReadNoSuchFile) } }
+rejects("Missing legacy source media stops the whole backup", expecting: .fileReadNoSuchFile) { try LibraryBackupPackage.write(snapshot, to: cancelled) { _ in throw CocoaError(.fileReadNoSuchFile) } }
 check(!manager.fileExists(atPath: cancelled.path), "Missing media creates no partial package")
 
 func altered(_ name: String, _ operation: (URL) throws -> Void) throws {
@@ -523,7 +529,7 @@ check(incoming.workSessions[0].endedAt == nil, "Pausing a restored session leave
 try storage.queue(prepared)
 try check(storage.selection() == nil && storage.pending() != nil, "Selecting and confirming staging does not activate it in the live process")
 try check(storage.canCancelPending(), "Prepared restore offers cancellation before selection commits")
-rejects("Interruption before pointer commit preserves original selection") {
+rejects("Interruption before pointer commit preserves original selection", expecting: .userCancelled) {
     _ = try storage.activatePending(currentSettings: snapshot.settings, using: reader) { point in
         if case .beforeSelection = point { throw CocoaError(.userCancelled) }
     }
@@ -534,7 +540,7 @@ let recoveryNames = try manager.contentsOfDirectory(atPath: storage.recoveryDire
 check(recoveryNames.count == 1, "A recoverable logical backup exists before activation")
 let recoverySource = try LibraryBackupPackage.read(at: storage.recoveryDirectory.appendingPathComponent(recoveryNames[0])).snapshot
 check(recoverySource.libraryID == libraryID && recoverySource.blocks.first { $0.id == task.id }?.text == task.text, "Recovery contains the original library identity and task values")
-rejects("Interruption after pointer commit retains validated new and old storage") {
+rejects("Interruption after pointer commit retains validated new and old storage", expecting: .userCancelled) {
     _ = try storage.activatePending(currentSettings: snapshot.settings, using: reader) { point in
         if case .afterSelection = point { throw CocoaError(.userCancelled) }
     }
@@ -594,7 +600,7 @@ check(defaults.integer(forKey: "settings.firstWeekday") == 2, "Corrupt-generatio
 // selected generation goes missing. A fresh original first launch remains valid.
 let missingPrepared = try storage.prepare(incoming, using: reader)
 try storage.queue(missingPrepared)
-rejects("Stop after publishing selection for replay fixture") {
+rejects("Stop after publishing selection for replay fixture", expecting: .userCancelled) {
     _ = try storage.activatePending(currentSettings: snapshot.settings, using: reader) { point in
         if case .afterSelection = point { throw CocoaError(.userCancelled) }
     }
@@ -702,34 +708,28 @@ for crashPhase in ["crash-before-selection", "crash-after-selection", "crash-aft
 // pinned reader. Scalar changes stay outside the snapshot; lost external bytes
 // abort the whole export instead of becoming legacy-file fallbacks.
 let executable = CommandLine.arguments[0]
+func mutation(_ phase: String) -> @Sendable () -> Void {
+    { [root, executable] in
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: executable)
+        process.arguments = [root.path, phase]
+        // A writer that never ran must fail the fixture. Only the reader can
+        // supply the expected rejection of the old external bytes.
+        do { try process.run() } catch { fatalError("Could not run \(phase): \(error)") }
+        process.waitUntilExit()
+        precondition(process.terminationStatus == 0, "Failed to write \(phase)")
+    }
+}
 let oldGeneration = try reader.read(at: storage.originalStoreURL, settings: snapshot.settings, createdAt: fixedDate,
-    afterFirstFetch: { [root, executable] in
-        let process = Process(); process.executableURL = URL(fileURLWithPath: executable)
-        process.arguments = [root.path, "mutate-scalars"]
-        try process.run(); process.waitUntilExit()
-        guard process.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
-    })
+                                    afterFirstFetch: mutation("mutate-scalars"))
 check(oldGeneration == snapshot, "Cross-type snapshot remains exact across a separate-process SwiftData scalar commit")
 let latestGeneration = try reader.read(at: storage.originalStoreURL, settings: snapshot.settings, createdAt: fixedDate)
 check(latestGeneration.blocks.contains { $0.text == "Task committed after snapshot" } && latestGeneration.lists.contains { $0.title == "List committed after snapshot" }, "A new snapshot observes both later committed entity changes")
-rejects("Replacing an external blob during pinned export cannot publish missing bytes") {
-    _ = try reader.read(at: storage.originalStoreURL, settings: snapshot.settings, createdAt: fixedDate,
-        afterFirstFetch: { [root, executable] in
-            let process = Process(); process.executableURL = URL(fileURLWithPath: executable)
-            process.arguments = [root.path, "mutate-media"]
-            try process.run(); process.waitUntilExit()
-            guard process.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
-        })
-}
-
-rejects("Replacing a list cover external blob during pinned export cannot publish missing bytes") {
-    _ = try reader.read(at: storage.originalStoreURL, settings: snapshot.settings, createdAt: fixedDate,
-        afterFirstFetch: { [root, executable] in
-            let process = Process(); process.executableURL = URL(fileURLWithPath: executable)
-            process.arguments = [root.path, "mutate-cover"]
-            try process.run(); process.waitUntilExit()
-            guard process.terminationStatus == 0 else { throw CocoaError(.fileWriteUnknown) }
-        })
+for phase in ["mutate-media", "mutate-cover"] {
+    rejects("Replacing an external blob during pinned export must abort the read (\(phase))") {
+        _ = try reader.read(at: storage.originalStoreURL, settings: snapshot.settings, createdAt: fixedDate,
+                            afterFirstFetch: mutation(phase))
+    }
 }
 
 let freshSuite = "openlist.backup-check.fresh.\(UUID())"

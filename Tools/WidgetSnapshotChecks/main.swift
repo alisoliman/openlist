@@ -261,12 +261,14 @@ func sortedKyoto() -> [UUID] { publisher.buildSnapshot(now: now).list(id: kyoto.
 let splitting = Block(kind: .paragraph, text: "Before the trains", listID: kyoto.id, sortIndex: 3.5)
 store.context.insert(splitting)
 store.save()
-check(sortedKyoto() == ([kyotoOpen[0], kyotoOpen[1], kyotoOpen[2], kyotoOpen[3], planters] + kyotoOpen[4..<8] + [kyotoOpen[8]]).map(\.id),
+let splitOrder = sortedKyoto()
+check(splitOrder == (kyotoOpen.prefix(4) + [planters] + kyotoOpen[4...8]).map(\.id),
       "a paragraph added between tasks splits their run, and each part sorts on its own")
+let readsAfterSplit = publisher.reads.documents
 store.setText("Before the trains, and the ferry", for: splitting)
 store.save()
-check(sortedKyoto() == ([kyotoOpen[0], kyotoOpen[1], kyotoOpen[2], kyotoOpen[3], planters] + kyotoOpen[4..<8] + [kyotoOpen[8]]).map(\.id),
-      "typing in the paragraph leaves the order as it was")
+check(sortedKyoto() == splitOrder && publisher.reads.documents == readsAfterSplit,
+      "editing only the paragraph reuses the order without reading the whole document")
 store.setText("A planter to water", for: planters)
 store.save()
 check(sortedKyoto().first == planters.id, "renaming a task in an alphabetical list moves it")
@@ -518,14 +520,14 @@ check(withErrands.totalOpenCount == beforeErrands.totalOpenCount + 13, "and is c
 // id, however the fetch returns them, so an unchanged library never reloads.
 let ties = (0..<5).map { index -> Block in
     let tie = task("Tie \(index)", in: someday, index: Double(40 + index), due: date(25))
-    tie.createdAt = date(22, 12 - index)
+    tie.createdAt = date(22, 12 - max(1, index))
     return tie
 }
 store.save()
-for _ in 0..<5 {
-    let dayAfter = publisher.buildSnapshot(now: date(24, 8)).tomorrowItems.filter { $0.title.hasPrefix("Tie ") }
-    check(dayAfter.map(\.id) == ties.reversed().map(\.id), "rows due together keep their capture order on every rebuild")
-}
+let dayAfter = publisher.buildSnapshot(now: date(24, 8)).tomorrowItems.filter { $0.title.hasPrefix("Tie ") }
+let sameTime = ties.prefix(2).map(\.id).sorted { $0.uuidString < $1.uuidString }
+check(dayAfter.map(\.id) == ties.dropFirst(2).reversed().map(\.id) + sameTime,
+      "rows due together use capture order, breaking equal capture times by ID")
 store.trashBlocks(ties)
 
 // MARK: - Clearing activity
