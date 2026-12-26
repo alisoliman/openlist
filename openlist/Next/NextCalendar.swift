@@ -942,32 +942,26 @@ private struct NXCalendarBlock: View {
         let foreground = working ? NX.onPrimary : done ? NX.textSecondary : NX.ink
         // A short one is a single 11/600 line and no time, so a narrow day still names it.
         let short = block.end.timeIntervalSince(block.start) < NXCal.shortMinutes * 60
+        // These have their types written out and stay out of the views below:
+        // inside that one long expression they take the compiler many seconds.
+        let verticalPadding: CGFloat = height < 28 || short ? 3 : overlaps ? 5 : 6
+        let horizontalPadding: CGFloat = shared || short ? 5 : overlaps ? 6 : 8
+        let fill: Color = working ? NX.ink : NXCal.taskFill
+        let ringSpread: CGFloat = focused ? 2 : 0
+        let ringOpacity: Double = focused ? 1 : 0
+        let shade: Double = hovering ? -0.03 : 0
+        let rise: CGFloat = shown || !style.slides ? 0 : -8
+        let presence: Double = shown ? 1 : 0
+        let liftedOpacity: Double = lifted ? 0.35 : 1
+        let spokenState: String? = done ? "done" : missed ? "missed" : paused ? "paused" : working ? "working" : nil
         VStack(alignment: .leading, spacing: 2) {
-            Text(title)
-                .font(.system(size: short ? NXType.caption : NXType.callout, weight: .semibold))
-                .strikethrough(done)
-                .lineSpacing(short ? 0 : NXCal.titleLeading)
-                .padding(.vertical, short ? 0 : NXCal.titleLeading / 2)
-                // As many lines as its height holds, cut short at the last.
-                .lineLimit(short ? 1 : NXCal.wraps(title, in: width - (shared ? 8 : overlaps ? 12 : 16))
-                           ? CalendarFreeTime.titleLines(height: height - 2 - (height >= 52 ? 16 : 0),
-                                                         padding: height < 28 ? 3 : overlaps ? 5 : 6, line: NXCal.titleLine) : 1)
-            // The time where the block has room for it under the title.
-            if height >= 52, !short {
-                // A narrow day drops only "working": the dark block says it.
-                Text(time + (working ? (paused ? " · paused" : width < 120 ? "" : " · working") : missed ? " · missed" : ""))
-                    .font(.system(size: NXType.caption).monospacedDigit())
-                    .foregroundStyle(working ? NX.onPrimary.opacity(0.75) : NX.textSecondary)
-                    .lineLimit(1)
-                    // A narrow day keeps the whole span, a little smaller.
-                    .minimumScaleFactor(0.85)
-            }
+            words(title, short: short, done: done, working: working, paused: paused, missed: missed)
         }
         .foregroundStyle(foreground)
-        .padding(.vertical, height < 28 || short ? 3 : overlaps ? 5 : 6)
-        .padding(.horizontal, shared || short ? 5 : overlaps ? 6 : 8)
+        .padding(.vertical, verticalPadding)
+        .padding(.horizontal, horizontalPadding)
         .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
-        .background(working ? NX.ink : NXCal.taskFill, in: shape)
+        .background(fill, in: shape)
         // Solid under the grey, so a block cascading over another reads as its own.
         .background(NX.ground, in: shape)
         .overlay {
@@ -977,53 +971,30 @@ private struct NXCalendarBlock: View {
         }
         .clipShape(shape)
         .overlay {
-            NXFocusRing(spread: focused ? 2 : 0, radius: 10)
-                .fill(NX.ink.opacity(focused ? 1 : 0), style: FillStyle(eoFill: true))
+            NXFocusRing(spread: ringSpread, radius: 10)
+                .fill(NX.ink.opacity(ringOpacity), style: FillStyle(eoFill: true))
                 .animation(NXMotion.state(style), value: focused)
         }
-        .brightness(hovering ? -0.03 : 0)
+        .brightness(shade)
         .animation(NXMotion.hover, value: hovering)
         // A block Plan or a drop just placed comes in from above, one after
         // another when Plan placed several; with Reduce Motion it fades in.
-        .offset(y: shown || !style.slides ? 0 : -8)
-        .opacity(shown ? 1 : 0)
-        .opacity(lifted ? 0.35 : 1)
+        .offset(y: rise)
+        .opacity(presence)
+        .opacity(liftedOpacity)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onContinuousHover { phase in
             if case let .active(point) = phase { pointer.y = point.y }
         }
         .onTapGesture { workbench.inspect(block.taskID) }
-        .modifier(NXCalendarDragSource(isEnabled: movable) {
-            // Held where the pointer was, so the block keeps under it as it moves.
-            NXCalendarDrag.Source(taskID: block.taskID, block: block, minutes: max(5, Int(block.durationMinutes.rounded())),
-                                  grab: Double(pointer.y + 1) / hourHeight * 60)
-        })
+        .modifier(NXCalendarDragSource(isEnabled: movable) { dragSource() })
         // A block just placed comes in, one after another, or all at once with
         // Reduce Motion; a task that starts over as that changes, and leaves
         // the block in once it's no longer new.
-        .task(id: fresh) {
-            guard fresh else {
-                // No longer new before its turn came (a second Plan): it
-                // still comes in, not snaps.
-                if entered == false { withAnimation(NXMotion.state(style)) { entered = true } } else { entered = true }
-                return
-            }
-            entered = false
-            let delay = style.slides ? Double(workbench.freshBlockQueue.firstIndex(of: block.taskID) ?? 0) * 0.14 : 0
-            try? await Task.sleep(for: .milliseconds(Int(delay * 1000) + 16))
-            guard !Task.isCancelled else { return }
-            withAnimation(NXMotion.state(style)) { entered = true }
-        }
+        .task(id: fresh) { await enter(workbench, fresh: fresh) }
         .help("\(title), \(time)")
-        .contextMenu {
-            if movable {
-                Button("Move Planned Time…") { moving = true }
-                Button("Remove from Calendar") { workbench.unplace(block) }
-                Divider()
-            }
-            if task != nil { NXTaskMenu(ids: [block.taskID], surface: .calendar, session: block) }
-        }
+        .contextMenu { menu(movable: movable, hasTask: task != nil) }
         .sheet(isPresented: $moving) {
             WorkMovePicker(block: block) { moving = false }
                 .padding(24)
@@ -1036,23 +1007,85 @@ private struct NXCalendarBlock: View {
         .focusable()
         .onKeyPress(.return) { workbench.inspect(block.taskID); return .handled }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(NXCalendarBlock.spoken(title: title, start: block.start, end: block.end,
-                                                   state: done ? "done" : missed ? "missed" : paused ? "paused" : working ? "working" : nil))
+        .accessibilityLabel(NXCalendarBlock.spoken(title: title, start: block.start, end: block.end, state: spokenState))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default) { workbench.inspect(block.taskID) }
         .accessibilityAction(named: done ? "Reopen" : "Complete") {
             if block.isCompleted { workbench.reopen(block: block) } else { workbench.toggle(block.taskID) }
         }
-        .accessibilityActions {
-            if movable {
-                Button("Move Planned Time…") { moving = true }
-                Button("Remove from Calendar") { workbench.unplace(block) }
-            }
-            if !done, task != nil { Button("Start Focus") { workbench.openFocus(on: block.taskID) } }
+        .accessibilityActions { actions(movable: movable, startsFocus: !done && task != nil) }
+    }
+
+    /// The title and, where the block has room for it, the time under it.
+    @ViewBuilder private func words(_ title: String, short: Bool, done: Bool, working: Bool, paused: Bool, missed: Bool) -> some View {
+        let size: CGFloat = short ? NXType.caption : NXType.callout
+        let leading: CGFloat = short ? 0 : NXCal.titleLeading
+        let room: CGFloat = width - (shared ? 8 : overlaps ? 12 : 16)
+        let tall: CGFloat = height - 2 - (height >= 52 ? 16 : 0)
+        let padding: CGFloat = height < 28 ? 3 : overlaps ? 5 : 6
+        // As many lines as its height holds, cut short at the last.
+        let lines: Int = short || !NXCal.wraps(title, in: room) ? 1
+            : CalendarFreeTime.titleLines(height: tall, padding: padding, line: NXCal.titleLine)
+        // A narrow day drops only "working": the dark block says it.
+        let state: String = working ? (paused ? " · paused" : width < 120 ? "" : " · working") : missed ? " · missed" : ""
+        let timeColor: Color = working ? NX.onPrimary.opacity(0.75) : NX.textSecondary
+        Text(title)
+            .font(.system(size: size, weight: .semibold))
+            .strikethrough(done)
+            .lineSpacing(leading)
+            .padding(.vertical, leading / 2)
+            .lineLimit(lines)
+        if height >= 52, !short {
+            Text(time + state)
+                .font(.system(size: NXType.caption).monospacedDigit())
+                .foregroundStyle(timeColor)
+                .lineLimit(1)
+                // A narrow day keeps the whole span, a little smaller.
+                .minimumScaleFactor(0.85)
         }
     }
 
+    @ViewBuilder private func menu(movable: Bool, hasTask: Bool) -> some View {
+        let workbench = env.workbench
+        if movable {
+            Button("Move Planned Time…") { moving = true }
+            Button("Remove from Calendar") { workbench.unplace(block) }
+            Divider()
+        }
+        if hasTask { NXTaskMenu(ids: [block.taskID], surface: .calendar, session: block) }
+    }
+
+    @ViewBuilder private func actions(movable: Bool, startsFocus: Bool) -> some View {
+        let workbench = env.workbench
+        if movable {
+            Button("Move Planned Time…") { moving = true }
+            Button("Remove from Calendar") { workbench.unplace(block) }
+        }
+        if startsFocus { Button("Start Focus") { workbench.openFocus(on: block.taskID) } }
+    }
+
     private var time: String { "\(NXFormat.clock(block.start))–\(NXFormat.clock(block.end))" }
+
+    /// Held where the pointer was, so the block keeps under it as it moves.
+    private func dragSource() -> NXCalendarDrag.Source {
+        NXCalendarDrag.Source(taskID: block.taskID, block: block, minutes: max(5, Int(block.durationMinutes.rounded())),
+                              grab: Double(pointer.y + 1) / Double(hourHeight) * 60)
+    }
+
+    private func enter(_ workbench: Workbench, fresh: Bool) async {
+        guard fresh else {
+            // No longer new before its turn came (a second Plan): it
+            // still comes in, not snaps.
+            if entered == false { withAnimation(NXMotion.state(style)) { entered = true } } else { entered = true }
+            return
+        }
+        entered = false
+        let place = workbench.freshBlockQueue.firstIndex(of: block.taskID) ?? 0
+        let delay: Double = style.slides ? Double(place) * 0.14 : 0
+        try? await Task.sleep(for: .milliseconds(Int(delay * 1000) + 16))
+        guard !Task.isCancelled else { return }
+        withAnimation(NXMotion.state(style)) { entered = true }
+    }
 
     /// What VoiceOver says: "Draft Q3 OKRs, 13:00 to 14:30, working".
     static func spoken(title: String, start: Date, end: Date, state: String?) -> String {
@@ -1407,37 +1440,31 @@ private struct NXUnplannedRow: View {
         let focused = workbench.focusID == task.id || env.navigator.openTaskID == task.id
         let lifted = drag.source?.taskID == task.id && drag.source?.block == nil
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        // Typed and out of the views below, which take the compiler long enough.
+        let fill: Color = lifted || hovering ? NX.card : NX.rowHover
+        let shadow: Color = lifted ? NX.raisedShadow : .clear
+        let ringSpread: CGFloat = focused ? 2 : 0
+        let ringOpacity: Double = focused ? 1 : 0
+        let tilt: Double = lifted && style.slides ? -1.5 : 0
+        let scale: CGFloat = lifted && style.slides ? 1.01 : 1
+        let spoken: [String?] = [deadline, estimate.map(CalendarFreeTime.estimate)]
         HStack(spacing: 10) {
-            NXGrip().foregroundStyle(NX.textTertiary)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(task.displayTitle)
-                    .font(.system(size: NXType.subhead))
-                    .foregroundStyle(NX.ink)
-                    .lineLimit(2)
-                NXRowDeadline(task: task, now: now)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let estimate {
-                Text(CalendarFreeTime.estimate(estimate))
-                    .font(.system(size: NXType.callout).monospacedDigit())
-                    .foregroundStyle(NX.textSecondary)
-                    .fixedSize()
-            }
+            words(estimate: estimate)
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 12)
         .background {
-            shape.fill(lifted || hovering ? NX.card : NX.rowHover)
-                .shadow(color: lifted ? NX.raisedShadow : .clear, radius: 14, y: 12)
+            shape.fill(fill)
+                .shadow(color: shadow, radius: 14, y: 12)
         }
         .overlay {
-            NXFocusRing(spread: focused ? 2 : 0, radius: 14)
-                .fill(NX.ink.opacity(focused ? 1 : 0), style: FillStyle(eoFill: true))
+            NXFocusRing(spread: ringSpread, radius: 14)
+                .fill(NX.ink.opacity(ringOpacity), style: FillStyle(eoFill: true))
                 .animation(NXMotion.state(style), value: focused)
                 .allowsHitTesting(false)
         }
-        .rotationEffect(.degrees(lifted && style.slides ? -1.5 : 0))
-        .scaleEffect(lifted && style.slides ? 1.01 : 1)
+        .rotationEffect(.degrees(tilt))
+        .scaleEffect(scale)
         .animation(NXMotion.state(style), value: lifted)
         .animation(NXMotion.hover, value: hovering)
         .contentShape(shape)
@@ -1456,7 +1483,7 @@ private struct NXUnplannedRow: View {
         // One element, its title once, the deadline and length in its value.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(task.displayTitle)
-        .accessibilityValue(([deadline] + [estimate.map(CalendarFreeTime.estimate)]).compactMap(\.self).joined(separator: ", "))
+        .accessibilityValue(spoken.compactMap(\.self).joined(separator: ", "))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(.default) { workbench.inspect(task.id) }
         .accessibilityActions {
@@ -1469,6 +1496,25 @@ private struct NXUnplannedRow: View {
         .accessibilityAction(named: "Find a Slot") { workbench.fit(task.id) }
         .accessibilityAction(named: "Plan at…") {
             planning = NXCalendarRail.slot(for: task, minutes: minutes, calendar: env.settings.calendar)
+        }
+    }
+
+    /// Its grip, its title over its deadline, and its estimate.
+    @ViewBuilder private func words(estimate: Int?) -> some View {
+        NXGrip().foregroundStyle(NX.textTertiary)
+        VStack(alignment: .leading, spacing: 2) {
+            Text(task.displayTitle)
+                .font(.system(size: NXType.subhead))
+                .foregroundStyle(NX.ink)
+                .lineLimit(2)
+            NXRowDeadline(task: task, now: now)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        if let estimate {
+            Text(CalendarFreeTime.estimate(estimate))
+                .font(.system(size: NXType.callout).monospacedDigit())
+                .foregroundStyle(NX.textSecondary)
+                .fixedSize()
         }
     }
 }
