@@ -75,6 +75,7 @@ agree on what Today holds, how a title is read and how a row is worded.
 ./Tools/check.sh                          # every Mac suite
 ./Tools/check.sh capture shared-logic     # the suites you name
 OPENLIST_CHECK_JOBS=2 ./Tools/check.sh    # two at a time
+OPENLIST_CHECK_KEEP_GOING=1 ./Tools/check.sh    # carry on after a failure, as CI does
 ```
 
 Each suite is a script, `Tools/run-<name>-checks.sh`, that compiles the real sources

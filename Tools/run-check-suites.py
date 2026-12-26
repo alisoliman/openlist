@@ -1,5 +1,7 @@
-"""Run the check.sh selection in two independent groups on the same Mac."""
+"""Run the check.sh selection on one Mac, in two independent groups or one by one."""
 from concurrent.futures import ThreadPoolExecutor
+import itertools
+import os
 import shutil
 import subprocess
 import sys
@@ -28,15 +30,21 @@ ISOLATED = {'type-scale', 'scheduling', 'calendar-persistence', 'calendar-runtim
 def main(suites):
     stop = threading.Event()
     output = threading.Lock()
+    # A compile error in shared code fails nearly every suite, so a run that keeps
+    # going still stops once five have failed.
+    keep_going = os.environ.get('OPENLIST_CHECK_KEEP_GOING') == '1'
+    limit = 5 if keep_going else 1
+    failures = itertools.count(1)  # across both workers
     large = [suite for suite in suites if suite in LARGE]
     small = [suite for suite in suites if suite not in LARGE and suite not in ISOLATED]
     shared = [suite for suite in suites if suite in ISOLATED]
 
     def run_group(group):
+        failed = []
         while True:
             with output:
                 if stop.is_set() or not (group or shared):
-                    break
+                    return failed
                 suite = (group or shared).pop(0)
                 print(f'Running {suite} checks', flush=True)
             started = time.monotonic()
@@ -49,8 +57,10 @@ def main(suites):
                     stop.set()
                     raise
                 if result.returncode:
-                    # Let the other running suite finish and clean up its fixtures.
-                    stop.set()
+                    failed.append((suite, result.returncode))
+                    if next(failures) >= limit:
+                        # Let the other running suite finish and clean up its fixtures.
+                        stop.set()
                 with output:
                     elapsed = time.monotonic() - started
                     status = f'failed ({result.returncode})' if result.returncode else 'passed'
@@ -58,17 +68,24 @@ def main(suites):
                     log.seek(0)
                     shutil.copyfileobj(log, sys.stdout.buffer)
                     sys.stdout.buffer.flush()
-                if result.returncode:
-                    return result.returncode
-        return 0
 
+    if os.environ.get('OPENLIST_CHECK_JOBS') != '2':
+        # One worker takes everything, in check.sh's order.
+        large, small, shared = list(suites), [], []
     with ThreadPoolExecutor(max_workers=2) as pool:
         first = pool.submit(run_group, large)
         second = pool.submit(run_group, small)
         try:
-            return first.result() or second.result()
+            failed = first.result() + second.result()
         finally:
             stop.set()
+    if failed and keep_going:
+        names, left = [suite for suite, _ in failed], [*large, *small, *shared]
+        print(f'\nFailed: {" ".join(names)}')
+        if left:
+            print(f'Not run, after {len(names)} failures: {" ".join(left)}')
+        print(f'Rerun {"both" if left else "what failed"}: ./Tools/check.sh {" ".join(names + left)}', flush=True)
+    return failed[0][1] if failed else 0
 
 
 if __name__ == '__main__':
