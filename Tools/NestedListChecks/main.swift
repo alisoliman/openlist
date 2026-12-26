@@ -117,7 +117,7 @@ if phase == "write" {
         "A rejected move, put back as it was, offers no save to retry")
     try check(rejecting.createChildList(in: parent) == nil && store.listHierarchy().children(of: parent.id).count == 1,
         "A rejected child creation leaves no phantom owned document")
-    rejecting.markOpened(other)
+    rejecting.setSummary("Not saved yet", for: other)
     try check(rejecting.persistenceError != nil && rejecting.persistenceErrorIsRetryable && rejecting.hasUnsavedChanges,
         "A save that failed with its change still in place has it to retry")
     try store.persistChanges()

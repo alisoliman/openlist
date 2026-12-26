@@ -460,6 +460,7 @@ private struct LabelsPage: View {
         let typed = newName.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "#"))
         guard !typed.isEmpty else { return }
         withAnimation(style.fading(OLStyle.snappy)) { _ = env.store.findOrCreateLabel(named: typed) }
+        env.store.save()
         newName = ""
         adding = true
     }
