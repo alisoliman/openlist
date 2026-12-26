@@ -33,6 +33,7 @@ final class InteractionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["list.empty"].waitForExistence(timeout: 5), "Not all done: there's nothing yet")
         XCTAssertFalse(app.staticTexts["All done"].exists)
         XCTAssertTrue(app.buttons["list.newTask"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(app.dock("capture").label, "New task in Garden")
         app.buttons["list.options"].tap()
         let select = app.buttons["Select tasks"]
         XCTAssertTrue(select.waitForExistence(timeout: 5))

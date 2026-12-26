@@ -60,14 +60,14 @@ final class ShellUITests: XCTestCase {
         app.dock("upcoming").tap()
         app.waitForScreen("screen.upcoming")
         XCTAssertTrue(app.dock("upcoming").isSelected)
+        app.dock("calendar").tap()
+        app.waitForScreen("screen.calendar")
+        XCTAssertTrue(app.dock("calendar").isSelected)
+        XCTAssertFalse(app.dock("upcoming").isSelected)
         app.dock("lists").tap()
         app.waitForScreen("screen.lists")
         XCTAssertFalse(app.buttons["lists.inbox"].exists)
         XCTAssertFalse(app.buttons["lists.someday"].exists)
-
-        app.dock("calendar").tap()
-        app.waitForScreen("screen.calendar")
-        XCTAssertTrue(app.dock("calendar").isSelected)
 
         app.dock("today").tap()
         app.waitForScreen("screen.today")

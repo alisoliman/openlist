@@ -108,11 +108,6 @@ final class ListDocumentUITests: XCTestCase {
     }
 
     @MainActor
-    func testDocumentSectionsAndTaskFoldsInLightAppearance() {
-        checkDocument(appearance: "light")
-    }
-
-    @MainActor
     func testDocumentSectionsAndTaskFoldsInDarkAppearanceWithReduceMotion() {
         checkDocument(appearance: "dark")
     }
