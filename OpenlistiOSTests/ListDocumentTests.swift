@@ -53,6 +53,65 @@ struct ListDocumentTests {
         #expect(document.selectableTasks.map(\.id) == [task.id])
     }
 
+    @Test func headingActionsOnlyInsertTheActiveEditorAtItsSectionEnd() throws {
+        let library = try TestLibrary()
+        let list = library.store.createList(title: "Itinerary")
+        let first = Block(kind: .heading1, text: "Now", listID: list.id, sortIndex: 0)
+        let task = Block(kind: .task, text: "Pack", listID: list.id, sortIndex: 1)
+        let second = Block(kind: .heading2, text: "Later", listID: list.id, sortIndex: 2)
+        let third = Block(kind: .heading1, text: "On the train", listID: list.id, sortIndex: 3)
+        let note = Block(kind: .paragraph, text: "Seat 4B", listID: list.id, sortIndex: 4)
+        try persist([first, task, second, third, note], in: library)
+
+        func actions(_ items: [ListDocument.Item]) -> [UUID] {
+            items.compactMap { item in
+                guard case let .block(row, true) = item else { return nil }
+                return row.id
+            }
+        }
+
+        var document = ListDocument(blocks: library.store.blocks(inList: list.id), sorting: .manual)
+        let rows: [ListDocument.Item.ID] = [.block(first.id), .block(task.id), .block(second.id),
+                                            .block(third.id), .block(note.id)]
+        let resting = document.items(entry: .heading(active: nil))
+        #expect(resting.map(\.id) == rows)
+        #expect(actions(resting) == [first.id, second.id, third.id])
+
+        let entering = document.items(entry: .heading(active: first.id))
+        var firstOpen = rows
+        firstOpen.insert(.taskEntry(first.id), at: 2)
+        #expect(entering.map(\.id) == firstOpen)
+        #expect(actions(entering) == [second.id, third.id])
+
+        var secondOpen = rows
+        secondOpen.insert(.taskEntry(second.id), at: 3)
+        #expect(document.items(entry: .heading(active: second.id)).map(\.id) == secondOpen)
+        #expect(document.items(entry: .hidden).map(\.id) == rows)
+        #expect(actions(document.items(entry: .hidden)).isEmpty)
+
+        let phone = document.items(entry: .footer)
+        var footers = firstOpen
+        footers.insert(.taskEntry(second.id), at: 4)
+        footers.append(.taskEntry(third.id))
+        #expect(actions(phone).isEmpty)
+        #expect(phone.map(\.id) == footers)
+
+        // All done leaves the headings and their add actions, with no fields.
+        task.isCompleted = true
+        let done = ListDocument(blocks: library.store.blocks(inList: list.id), sorting: .manual)
+        let doneRows = done.items(entry: .heading(active: nil))
+        #expect(done.page.completed.map(\.id) == [task.id])
+        #expect(doneRows.map(\.id) == rows.filter { $0 != .block(task.id) })
+        #expect(actions(doneRows) == [first.id, second.id, third.id])
+
+        library.store.toggleCollapse(first)
+        document = ListDocument(blocks: library.store.blocks(inList: list.id), sorting: .manual)
+        let folded = document.items(entry: .heading(active: first.id))
+        let visible: [ListDocument.Item.ID] = [.block(first.id), .block(third.id), .block(note.id)]
+        #expect(folded.map(\.id) == visible)
+        #expect(actions(folded) == [third.id])
+    }
+
     @Test func aStoredTaskFoldReopensAndProgressCountsOnlyImmediateTaskChildren() throws {
         let library = try TestLibrary()
         let list = library.store.createList(title: "Project")

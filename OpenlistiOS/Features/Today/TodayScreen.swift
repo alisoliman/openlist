@@ -218,7 +218,9 @@ private struct TodayPage: View {
         // run's place, beside the iPad's sidebar too, and Done today under it.
         let allDone = clear && completedCount > 0 && !loading
         OLScreen(identifier: PhoneRoute.today.screenIdentifier, mode: .dashboard, scrolls: !loading) {
-            OLPageBar {
+            OLPageHeading {
+                OLPageTitle("Today")
+            } actions: {
                 if env.chatGPT.showsHandoffs, !showsWorkspaceToolbar {
                     Button { navigator.open(.handoffs) } label: {
                         OLRoundGlyph(symbol: "tray.2")
@@ -231,7 +233,6 @@ private struct TodayPage: View {
                 }
                 viewOptions
             }
-            OLPageTitle("Today")
             if !loading {
                 TodayDateLink(now: now, open: agenda.openCount, done: completedCount)
             }

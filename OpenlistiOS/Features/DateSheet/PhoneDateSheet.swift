@@ -304,10 +304,10 @@ struct DatePanel: View {
                         .labelStyle(.iconOnly)
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
-                        .contentShape(.hoverEffect, .circle)
                 }
-                .buttonStyle(OLPressStyle())
+                .olShapeButton(.circle, inset: 2)
                 .foregroundStyle(OL.muted)
+                .accessibilityIdentifier("capture.backToTask")
             }
             VStack(alignment: .leading, spacing: 2) {
                 if let eyebrow {

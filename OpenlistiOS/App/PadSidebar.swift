@@ -18,7 +18,7 @@ struct PadSidebar: View {
     /// The rows' glyphs: 20 pt, growing with the text to 30.
     @ScaledMetric(relativeTo: .callout) private var scaledGlyph: CGFloat = 20
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var glyph: CGFloat { min(30, scaledGlyph) }
+    private var glyph: CGFloat { min(PadLayout.sidebarGlyphLimit, scaledGlyph) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -55,10 +55,10 @@ struct PadSidebar: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .padding(.top, 16)
-        .padding(.horizontal, 12)
-        .frame(width: PadLayout.sidebarWidth)
+        .padding(.horizontal, PadLayout.sidebarSpacing)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(OL.Tint.panel.color, in: RoundedRectangle(cornerRadius: PadLayout.sidebarRadius, style: .continuous))
+        .background(OL.Tint.panel.color)
+        .clipShape(.rect(cornerRadius: PadLayout.sidebarRadius))
         .overlay { PadSidebarEdge() }
         .environment(\.padSidebarSelection, selection)
         .accessibilityElement(children: .contain)
@@ -95,6 +95,7 @@ struct PadSidebar: View {
             Text(title)
                 .font(PadSidebarItem.titleFont(on: on))
                 .foregroundStyle(OL.ink)
+                .allowsTightening(true)
             Spacer(minLength: 4)
         } action: {
             open(tab)
@@ -291,8 +292,8 @@ struct PadSidebarRow<Content: View>: View {
     var body: some View {
         let on = selection == item
         Button(action: action) {
-            HStack(spacing: 12) { content() }
-                .padding(.horizontal, 12)
+            HStack(spacing: PadLayout.sidebarSpacing) { content() }
+                .padding(.horizontal, PadLayout.sidebarSpacing)
                 .padding(.vertical, typeSize.isAccessibilitySize ? 6 : 0)
                 .frame(maxWidth: .infinity, minHeight: wellHeight ?? 44, alignment: .leading)
                 .background {
@@ -306,27 +307,13 @@ struct PadSidebarRow<Content: View>: View {
                 .padding(.vertical, wellHeight.map { max(0, (44 - $0) / 2) } ?? 0)
                 .contentShape(.rect)
         }
-        .buttonStyle(PadSidebarPressStyle())
+        .buttonStyle(OLPressStyle(hover: nil))
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
         .accessibilityLabel(title)
         .accessibilityValue(value)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier(identifier)
-    }
-}
-
-/// A sidebar row's press: 0.96 for 100 ms, as every press (`OLPressStyle`); under the
-/// pointer, the row's own hover well rather than the system's highlight.
-private struct PadSidebarPressStyle: ButtonStyle {
-    @Environment(\.olStyle) private var style
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !style.reduceMotion ? OLStyle.pressScale : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(style.animation(OLStyle.press), value: configuration.isPressed)
-            .hoverEffectDisabled()
     }
 }
 
@@ -358,7 +345,7 @@ private struct PadSearchField: View {
             .padding(.vertical, 2)
             .contentShape(.rect)
         }
-        .buttonStyle(PadSidebarPressStyle())
+        .buttonStyle(OLPressStyle(hover: nil))
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
         .accessibilityLabel("Search")
