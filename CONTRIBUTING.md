@@ -49,6 +49,27 @@ Report security problems [privately](SECURITY.md) instead.
 - New fields on saved data are optional, so older libraries and backups still open.
 - Test data is invented. Never use real people, companies or your own tasks.
 
+## Merge a pull request
+
+For maintainers. Once the repository requires CI's `done` check, let GitHub merge when
+it passes:
+
+```sh
+gh pr merge --auto --merge <number>
+```
+
+`main` then reuses the tests that passed instead of running them again on the same files.
+If `done` fails because GitHub had no Mac for a job, run `gh run rerun <run-id> --failed`,
+and the merge goes ahead once it passes. Without that requirement, as for a pull request
+into another branch, `--auto` merges at once.
+
+`done` passes with a warning when GitHub's Macs can't run the iPhone and iPad tests, and
+the merge doesn't stop for it. If a change could break one,
+[run them yourself](docs/DEVELOPMENT.md#iphone-and-ipad) first.
+
+Don't lift the requirement to get one change in: GitHub would then merge every pull
+request that has auto-merge on, even after a failed check.
+
 ## Code of conduct
 
 Everyone taking part is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
