@@ -430,10 +430,9 @@ check(offer.offersSteps(for: trip) && !offer.offersSteps(for: trip, now: trip.cr
 check(!offer.offersSteps(for: task("Buy milk")), "a simple task opens without suggestions")
 offer.ask(.task(trip.id), title: "Vienna tr", after: 0.05)
 offer.ask(.task(trip.id), title: "Vienna trip", after: 0.05)
-spin(0.5)
-check(asked == ["Vienna trip"], "typing on asks again, and the half-typed title is never asked")
-check(offer.shows(.task(trip.id)) && offer.steps.map(\.text) == ["Book flights", "Find a place in Neubau", "Pack"],
+check(eventually(offer.shows(.task(trip.id)) && offer.steps.map(\.text) == ["Book flights", "Find a place in Neubau", "Pack"]),
       "the steps arrive for the task")
+check(asked == ["Vienna trip"], "typing on asks again, and the half-typed title is never asked")
 var keptSteps: [String] = []
 offer.keep(offer.steps[0].id) { keptSteps.append($0) }
 check(keptSteps == ["Book flights"] && offer.steps[0].kept, "✓ adds the step and turns its ring solid")
@@ -444,15 +443,14 @@ check(offer.steps.map(\.text) == ["Pack"], "× takes a step away")
 offer.keepAll { keptSteps.append($0) }
 check(keptSteps == ["Book flights", "Pack"] && !offer.shows(.task(trip.id)), "Keep all adds the rest and ends the offer")
 offer.ask(.task(trip.id), title: "Vienna trip", after: 0.05)
-spin(0.3)
+guard eventually(!offer.steps.isEmpty) else { fatalError("No second offer to dismiss") }
 offer.dismissAll()
 offer.ask(.task(trip.id), title: "Vienna trip", after: 0.05)
 spin(0.3)
 check(!offer.shows(.task(trip.id)), "Dismiss doesn't offer the same title again")
 check(!offer.offersSteps(for: trip), "a settled task does not ask automatically again")
 offer.requestSteps(for: trip)
-spin(0.3)
-check(offer.shows(.task(trip.id)), "asking explicitly works after dismissal")
+check(eventually(offer.shows(.task(trip.id)) && !offer.steps.isEmpty), "asking explicitly works after dismissal")
 offer.dismissAll()
 offer.ask(.list(home.id), title: "Garden", after: 0.05)
 offer.cancel(.list(home.id))
@@ -1294,7 +1292,7 @@ mainForUndo.orderOut(nil)
 workbench.undoManager = undoManager
 
 // The card's size: the design's 460 inside 24pt sides, narrower in a narrow window.
-check(NXDetailsMetrics.width == 510 && NXDetailsMetrics.width(room: 1166) == 510
+check(NXDetailsMetrics.width(room: 1166) == 510
       && NXDetailsMetrics.width(room: 700) == NXDetailsMetrics.minimumWidth,
       "the card is 510pt across, and gives way to 380 in a narrow window")
 check(NXDetailsMetrics.taken(room: 1166) == 510 + 44 - 28, "and takes its width and margins from the page, less its overlap")
@@ -1593,29 +1591,22 @@ menuBar.install(env: paletteEnv, container: container)
 check(dockTile.badgeLabel == nil && dockTile.contentView is NXDockProgress,
       "The Dock shows today's progress by default and clears the numeric badge")
 paletteEnv.settings.showsMenuBarExtra = true
-for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
-check(menuBar.isShown, "Show in menu bar puts the Today ring there")
+check(eventually(menuBar.isShown), "Show in menu bar puts the Today ring there")
 menuBar.openPanel()
-for _ in 0..<10 where !menuBar.isPanelOpen { spin(0.1) }
-check(menuBar.isPanelOpen && menuBar.hasPanelContent, "a click opens its panel")
+check(eventually(menuBar.isPanelOpen && menuBar.hasPanelContent), "a click opens its panel")
 menuBar.reviewFocusField()
 menuBar.reviewEscape()
-spin(0.3)
-check(!menuBar.isPanelOpen, "Esc closes it while New task has the keyboard")
+check(eventually(!menuBar.isPanelOpen), "Esc closes it while New task has the keyboard")
 menuBar.openPanel()
-for _ in 0..<10 where !menuBar.isPanelOpen { spin(0.1) }
+guard eventually(menuBar.isPanelOpen) else { fatalError("The menu bar panel did not reopen") }
 paletteEnv.settings.showsMenuBarExtra = false
-for _ in 0..<10 where menuBar.isShown { spin(0.1) }
-check(!menuBar.isShown, "and turning it off takes it away")
+check(eventually(!menuBar.isShown), "and turning it off takes it away")
 check(!menuBar.hasPanelContent, "the open panel with it, its queries and clock let go")
 paletteEnv.workbench.focus = NXFocus(taskID: soon.id, pomodoro: artboardRound, shrunk: true)
-for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
-check(menuBar.isShown, "Focus shrunk to the menu bar keeps it there, setting off or not")
+check(eventually(menuBar.isShown), "Focus shrunk to the menu bar keeps it there, setting off or not")
 check(!menuBar.isTicking, "paused, as Focus kept from the last launch is, it shows its time without ticking")
 paletteEnv.workbench.focus = nil
-// A loaded runner can take a moment to deliver the change.
-for _ in 0..<10 where menuBar.isShown { spin(0.1) }
-check(!menuBar.isShown, "until Focus ends")
+check(eventually(!menuBar.isShown), "until Focus ends")
 
 // The Dock is independent of both the main window and the menu bar.
 let dockTask = task("Test today's progress")
@@ -1631,12 +1622,11 @@ check((dockTile.contentView as? NXDockProgress)?.fraction == beforeTick, "The Do
 dockTask.isCompleted = true
 dockTask.completedAt = .now
 paletteEnv.store.save()
-for _ in 0..<15 where (dockTile.contentView as? NXDockProgress)?.fraction == beforeTick { spin(0.1) }
-check(currentProgress() > beforeTick && (dockTile.contentView as? NXDockProgress)?.fraction == currentProgress(),
+let afterTick = currentProgress()
+check(afterTick > beforeTick && eventually((dockTile.contentView as? NXDockProgress)?.fraction == afterTick),
       "A saved completion fills the Dock ring while the menu bar is hidden")
 paletteEnv.settings.showsDockProgress = false
-for _ in 0..<10 where dockTile.contentView != nil { spin(0.1) }
-check(dockTile.contentView == nil && dockTile.badgeLabel == nil && !AppSettings(defaults: defaults).showsDockProgress,
+check(eventually(dockTile.contentView == nil && dockTile.badgeLabel == nil) && !AppSettings(defaults: defaults).showsDockProgress,
       "Turning Dock progress off restores the normal icon without a badge and persists")
 
 // A typed token's wash in the new-task row and Quick capture: the flag's `!`

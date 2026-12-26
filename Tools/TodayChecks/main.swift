@@ -313,8 +313,7 @@ undoManager.undo()
 spin(0.05)
 check(workbench.tray == nil && !workbench.trayHeld, "and Undo, taking it, lets go of the hold")
 workbench.showTray("Next", icon: "calendar", dwell: 0.1)
-spin(0.4)
-check(workbench.tray == nil, "so the next toast goes by itself")
+check(eventually(workbench.tray == nil), "so the next toast goes by itself")
 workbench.holdTray(false, for: UUID())
 check(!workbench.trayHeld, "and the pointer leaving with no toast up holds nothing")
 // Any other toast held as its Undo comes: the "Undid" that replaces it,
@@ -330,8 +329,7 @@ check(workbench.tray?.text.hasPrefix("Undid") == true && !workbench.trayHeld,
 workbench.holdTray(true, for: workbench.tray!.id)
 workbench.showTray("Next", icon: "calendar", dwell: 0.1)
 check(!workbench.trayHeld, "a new message replacing a held toast isn't held")
-spin(0.4)
-check(workbench.tray == nil, "and goes by itself")
+check(eventually(workbench.tray == nil), "and goes by itself")
 // A toast fading out speaks only for itself: its exit leaves the one now up held.
 workbench.showTray("First", icon: "calendar", dwell: 5)
 let leaving = workbench.tray!.id
@@ -364,21 +362,18 @@ workbench.moveDatePanelHighlight(by: 1)
 check(workbench.datePanelHighlight == 1, "with no day, → from today lands on tomorrow")
 workbench.applyDatePanelHighlight()
 check(workbench.datePanel == nil, "↩ sets the highlighted day and closes")
-spin()
-check(dueToday.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow) } == true, "on the next turn, the day is set")
+check(eventually(dueToday.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow) } == true), "on the next turn, the day is set")
 workbench.openDatePanel([dueToday.id], anchor: NXDatePanelAnchor.row(dueToday.id), byKey: true)
 workbench.pickDatePanelDay(3)
 check(workbench.datePanelHighlight == 2, "3 slides the highlight to the third day")
-spin(0.6)
-check(workbench.datePanel == nil && calendar.isDate(dueToday.dueDate!, inSameDayAs: day(2, from: now))
-      && workbench.tray?.text.hasPrefix("Moved to") == true, "then sets it, closes and says so")
+check(eventually(workbench.datePanel == nil && dueToday.dueDate.map { calendar.isDate($0, inSameDayAs: day(2, from: now)) } == true
+      && workbench.tray?.text.hasPrefix("Moved to") == true), "then sets it, closes and says so")
 
 workbench.openDatePanel([later.id], anchor: NXDatePanelAnchor.row(later.id), byKey: true)
 workbench.toggleDatePanelDeadline()
 check(workbench.datePanel?.picksDeadline == true, "the Deadline row turns the days to picking the deadline")
 workbench.applyDatePanel(.day(day(4, from: now)), keepsTime: true)
-spin()
-check(later.deadline == day(4, from: now) && calendar.isDate(later.dueDate!, inSameDayAs: day(3, from: now)),
+check(eventually(later.deadline == day(4, from: now)) && later.dueDate.map { calendar.isDate($0, inSameDayAs: day(3, from: now)) } == true,
       "a day picked then is the deadline, and when it's planned stays")
 
 // MARK: - Deadline mode
@@ -392,8 +387,7 @@ spin()
 check(workbench.datePanel != nil && later.deadline == day(4, from: now) && !later.isSomeday,
       "Someday is no deadline: in Deadline mode it sets nothing and the panel stays")
 workbench.clearDatePanel()
-spin()
-check(workbench.datePanel == nil && later.deadline == nil && later.dueDate != nil,
+check(eventually(workbench.datePanel == nil && later.deadline == nil) && later.dueDate != nil,
       "⌫ in Deadline mode clears the deadline and leaves the planned day")
 
 // MARK: - Undo of the flag and of a cleared date
