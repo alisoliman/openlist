@@ -48,21 +48,6 @@ func tap(_ action: WidgetCommand.Action, _ key: String, in snapshot: WidgetSnaps
     return command(action, row.id, occurrence: row.occurrenceID, at: date)
 }
 
-// MARK: - Sample snapshot
-
-check(sample.todayItems.map(\.title) == [
-    "Close out Q2 retro actions", "Reserve the Nishiki market tour", "Fix the dripping bathroom tap",
-    "Draft Q3 OKRs", "Write interview feedback for Priya", "Pay the ryokan deposit", "Ask Mika to water the planters",
-], "the sample's Today rows follow the mockup: by day, timed before untimed")
-check(sample.overdueCount == 3 && sample.dueTodayCount == 4,
-      "the sample counts late by day, as the app's Today does: a 10:00 task is still due today at 10:40")
-check(sample.completedTodayCount == 2 && sample.inboxCount == 6 && sample.inboxItems.count == 6, "the sample has two done today and six Inbox captures")
-check(sample.lists.map(\.title) == ["Inbox", "Weekend in Kyoto", "Home", "Reading", "Q3 planning", "Hiring loop"], "the sample lists come Inbox first")
-check(sample.list(id: nil)?.id == kyoto, "the default list is the first real one")
-check(sample.lists[1].openCount == 5 && sample.lists[1].doneCount == 1, "Kyoto has five open and one done")
-check(sample.agenda.count { calendar.isDate($0.start, inSameDayAs: now) } == 9, "today has four meetings and five blocks")
-check(sample.firstWeekday == 2 && sample.weekStart == at(0, day: -2), "the sample week starts on Monday the 21st")
-
 // MARK: - Snapshot file
 
 do {

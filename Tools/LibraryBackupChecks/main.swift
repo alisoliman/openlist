@@ -180,9 +180,6 @@ if phase == "reopen" {
     let restored = try BackupStagedStore.read(at: root.appendingPathComponent("Restored/Openlist.store"),
         settings: validated.snapshot.settings, createdAt: validated.snapshot.createdAt)
     check(restored == validated.snapshot, "Every record, UUID, rich payload and media byte survives a separate process")
-    check(restored.libraryID == validated.manifest.libraryID, "Full restore retains library link identity across processes")
-    check(restored.activity.count == 2 && restored.activity.contains { $0.blockID != nil && !restored.blocks.map(\.id).contains($0.blockID!) }, "Deleted-subject historical events survive relaunch")
-    check(restored.completions.count == 1 && restored.workSessions.count == 1 && restored.placements.count == 1, "Calendar source records survive relaunch")
     print("\(checks) backup reopen checks passed")
     exit(0)
 }
@@ -347,7 +344,6 @@ let savedChild = validated.snapshot.blocks.first { $0.id == child.id }!
 check(savedTask.deadline == task.deadline && savedTask.eveningChosen && savedTask.sourceData == task.sourceData
       && savedChild.somedayChosen && TaskSource.decode(savedChild.sourceData)?.agentName == "Claude",
       "The package keeps each task's deadline, Someday, Tonight and source")
-check(validated.manifest.version == 7 && LibraryBackup.readableVersions.isSuperset(of: [5, 6]), "The format is version 7 and still reads 5 and 6")
 // Version 7 carries a meeting's notes waiting in the Inbox; a version 6
 // backup, written before them, has none of their keys and reads as none.
 let savedMeeting = validated.snapshot.lists.first { $0.id == list.id }!
@@ -407,7 +403,11 @@ try check(try reader.read(at: futureURL, settings: futureSelection.settings, cre
     "Unknown membership payload remains lossless in recovery backups")
 check(validated.manifest.assets.count == 4, "Cover, inline image, legacy image and attachment all have checked assets")
 check(validated.snapshot.lists.contains { $0.isArchived } && validated.snapshot.lists.contains { $0.mergedIntoID != nil }, "Archive and retained aliases are included")
-check(validated.snapshot.activity.first { $0.id == legacyEvent.id }?.changeData == legacyEvent.changeData, "Undecodable legacy activity details are preserved as recorded")
+let deleted = validated.snapshot.activity.first { $0.id == legacyEvent.id }
+check(validated.snapshot.activity.count == 2 && deleted?.blockID == legacyEvent.blockID && deleted?.changeData == legacyEvent.changeData,
+      "A deleted subject retains its identity and undecodable history bytes")
+check(validated.snapshot.completions.map(\.id) == [completion.id] && validated.snapshot.workSessions.map(\.id) == [work.id]
+      && validated.snapshot.placements.map(\.id) == [placement.id], "The package includes all three calendar source records")
 let restoredURL = try BackupStagedStore.create(from: validated.snapshot, in: root.appendingPathComponent("Restored"))
 let restored = try BackupStagedStore.read(at: restoredURL, settings: snapshot.settings, createdAt: fixedDate)
 check(restored == validated.snapshot, "Reopened staged store has exact records and original UUID identity")

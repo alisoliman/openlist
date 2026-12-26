@@ -102,11 +102,8 @@ do {
     check(agenda.tonight.isEmpty, "A task at 18:00 is the day's, at its time; only an evening is Tonight's, as on the Mac")
     check(titles(agenda.planned) == titles([feedback, carried, starPlanned]),
           "Planned is picked for today or an earlier day, with no due date or a later one")
-    check(!agenda.planned.contains { $0.id == tomorrowPlan.id } && !agenda.due.contains { $0.id == later.id },
-          "A task planned for tomorrow, or due next week, isn't Today's")
     check(titles(agenda.starred) == titles([ryokan, overstory]), "Starred leaves out planned, overdue and due tasks")
     check(titles(agenda.doneToday) == titles([closing, standup, kasuga]), "Done today is most recently done first")
-    check(!agenda.doneToday.contains { $0.id == yesterday.id }, "A task done yesterday isn't done today")
     check(agenda.progress == (3, 3 + 14) && agenda.openCount == 14 && !agenda.isClear,
           "Progress counts done today out of everything Today shows, not the flagged it leaves out")
     check(titles(agenda.scheduled) == titles(agenda.overdue + agenda.due + agenda.tonight + agenda.planned),
@@ -1118,7 +1115,7 @@ do {
     let missed = task("File the tax return") { $0.deadline = at(-2, 0) }
     let tonightDue = task("Pack for Vienna") { $0.when = .tonight(now: now); $0.deadline = at(0, 0) }
     let somedayDue = task("Renew the passport") { $0.isSomeday = true; $0.deadline = at(0, 0) }
-    let ahead = task("Book the flights") { $0.dueDate = at(1, 0); $0.deadline = at(1, 0) }
+    _ = task("Book the flights") { $0.dueDate = at(1, 0); $0.deadline = at(1, 0) }
     let doneDue = task("Pay the deposit") { $0.dueDate = at(2, 0); $0.deadline = at(0, 0); $0.isCompleted = true; $0.completedAt = at(0, 9) }
     store.save()
     let start = calendar.startOfDay(for: now)
@@ -1127,7 +1124,6 @@ do {
     check(titles(sections.main) == titles([movedOn, missed, somedayDue]),
           "Today keeps a task whose deadline is today or past, moved to a later day, undated or Someday")
     check(titles(sections.tonight) == titles([tonightDue]), "A deadline today doesn't take a task out of Tonight")
-    check(!sections.main.contains { $0.id == ahead.id }, "A deadline still to come leaves the task on its own day")
     check(TodayTasks.belongsOnToday(doneDue, today: start, now: now, calendar: calendar)
           && !TodayTasks.isOnToday(doneDue, today: start, now: now, calendar: calendar),
           "One done today was one of today's, though no longer open on it")

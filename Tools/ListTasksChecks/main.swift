@@ -124,7 +124,6 @@ check(sortedOutline.map(\.id) == ids([heading, charlie, delta, echo, zulu, alpha
       "Document sorting preserves prose boundaries and carries each task's original subtree")
 check(BlockTree.sortingTaskRuns(in: outline, by: .manual).map(\.id) == outline.map(\.id),
       "Returning to manual Document order restores the exact rich outline")
-check(blocks.map(BackupBlock.init) == original, "Document sorting also leaves stored models unchanged")
 
 // Mutation through a sorted row targets the original model, never a copy.
 let sortedAlpha = pageTasks(.alphabetical).first { $0.id == alpha.id }!

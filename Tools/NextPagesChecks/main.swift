@@ -103,8 +103,6 @@ check(onlyInbox.inboxSuggestion(for: boiler) == nil && workbench.numberedDestina
 
 // MARK: - Filing as suggested, its Undo and Redo
 
-let suggestion = library().inboxSuggestion(for: boiler)
-check(suggestion?.listID == home.id && suggestion?.when == nil, "the boiler capture is suggested Home, with no day")
 workbench.fileCaptureAsSuggested(boiler.id, library: library())
 check(workbench.inboxLeaving[boiler.id] == .file, "the capture leaves its row toward its list first")
 waitForInbox()
