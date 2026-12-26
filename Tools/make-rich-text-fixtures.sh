@@ -12,6 +12,9 @@ RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-27-0
 DEVICE_TYPE=${OPENLIST_IOS_DEVICE_TYPE:-com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro}
 xcrun simctl list runtimes | grep -q "$RUNTIME" || {
     echo "The iOS 27 simulator runtime is missing. Install it with: xcodebuild -downloadPlatform iOS" >&2; exit 1; }
+source Tools/ios-simulator.sh
+# It makes its own simulator, so the one OPENLIST_IOS_UDID names counts too.
+OPENLIST_IOS_UDID='' take_simulator_turn
 OUT=$(mktemp -d)
 UDID=
 cleanup() {

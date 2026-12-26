@@ -13,16 +13,17 @@ Prints GitHub step outputs, then why:
   ios       true when the iOS jobs run
   parts     which iOS parts run, as JSON (three iPhone parts and part 4 for iPad)
 
-- Documentation needs nothing.
-- CI's own definition, the project, the packages, Config/, Shared/ and every
-  Mac file the iOS targets also compile (Tools/iOS/shared-sources.txt) need
-  everything.
+- Documentation needs nothing. These rules need only the scope job's own tests,
+  unless other code changes with them: then everything runs.
+- CI's own definition, the project, Config/, Shared/ and every Mac file the
+  iOS targets also compile (Tools/iOS/shared-sources.txt) need everything.
 - The iOS targets' own folders need the iOS jobs, and from `check` only the
   suites that compile iOS files. The iOS tests need only their own part:
   unit tests run in the first; a UI test class in the part that names it,
   unless its file also declares helpers other classes use.
-- Anything else is the Mac's: `check` without the iOS jobs, and the release
-  build unless only check suites and their scripts changed.
+- Anything else is the Mac's, its Swift packages included: `check` without the
+  iOS jobs, and the release build unless only check suites and their scripts
+  changed.
 
 A full `check` runs only the suites whose scripts name a changed file (as a
 path, a glob, a folder they search or one of their own helpers), unless a
@@ -30,6 +31,7 @@ changed file is one no suite names, or CI's own definition: then all of them.
 """
 import fnmatch
 import json
+import os
 import re
 import subprocess
 import sys
@@ -37,11 +39,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 
-DOCS = re.compile(r'(^|/)[^/]+\.md$|^docs/|^LICENSE$|^\.gitignore$')
-PIPELINE_TESTS = re.compile(r'^Tools/PipelineTests/')
+DOCS = re.compile(r'(^|/)[^/]+\.md$|^docs/|^LICENSE$|^\.gitignore$|^\.github/(dependabot\.yml|ISSUE_TEMPLATE/\w+\.yml|workflows/retry\.yml)$')
+# Tested on Linux in the scope job. A full run takes no notice of the scope, so it can't test it.
+PIPELINE_TESTS = re.compile(r'^Tools/(PipelineTests/|ci-scope\.py$|ci_reuse\.py$|check-changed\.sh$)')
 # CI's own definition: every job, every suite.
-CI = re.compile(r'^(\.github/workflows/ci\.yml|Tools/(ci-scope\.py|ci_reuse\.py|check\.sh|run-check-suites\.py))$')
-SHARED = re.compile(r'^(openlist\.xcodeproj/|Package\.(swift|resolved)$|Config/|Shared/|Tools/iOS/'
+CI = re.compile(r'^(\.github/workflows/ci\.yml|Tools/(ci-scope|ci_reuse)\.py)$')
+# Only the Mac app links the packages, and Tools/PipelineTests keeps Xcode's copy of the pins in step.
+XCODE_PINS = 'openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved'
+SHARED = re.compile(rf'^(?!{re.escape(XCODE_PINS)}$)(openlist\.xcodeproj/|Config/|Shared/|Tools/iOS/'
                     r'|Tools/ios-sources\.py$|Tools/add-ios-targets\.py$)')
 IOS_APP = re.compile(r'^(OpenlistiOS|OpenlistiOSWidget|OpenlistiOSShare|SharediOS)/')
 UNIT_TESTS = re.compile(r'^OpenlistiOSTests/')
@@ -56,8 +61,9 @@ FIND_ROOTS = re.compile(r'\bfind\s+((?:[\w/.+-]+\s+)+)-')
 NESTED = re.compile(r'\./Tools/run-([a-z-]+)-checks\.sh')
 # Inputs that suites read without naming them in their scripts.
 UNNAMED = {
-    'mcp': ['MCPTransport/', 'Tools/MCPTransportTests/', 'Package.swift', 'Package.resolved'],
-    'mcp-helper': ['Tools/verify-release.sh'],
+    'mcp': ['MCPTransport/', 'Tools/MCPTransportTests/', 'Package.swift', 'Package.resolved', XCODE_PINS,
+            'openlist/ThirdPartyNotices.txt', 'Tools/update-mcp-notices.sh'],
+    'mcp-helper': ['Tools/verify-release.sh', 'Package.resolved', XCODE_PINS],
     'signing': ['Tools/prepare-release-signing.py'],
 }
 
@@ -165,8 +171,10 @@ def scope(files):
     mac, release, ios_suites = [], False, False
     parts = set()
     reasons = []
+    # Rules that change along with other code don't get to choose that code's checks.
+    alone = all(DOCS.search(path) or PIPELINE_TESTS.search(path) for path in files)
     for path in files:
-        if DOCS.search(path) or PIPELINE_TESTS.search(path):
+        if DOCS.search(path) or PIPELINE_TESTS.search(path) and (alone or not CI.search(path)):
             continue
         if CI.search(path) or SHARED.search(path) or any(names(s, path) for s in shared):
             mac.append(path)
@@ -180,7 +188,8 @@ def scope(files):
         elif UNIT_TESTS.search(path):
             parts.add(1)
             reasons.append(f'{path}: iOS unit tests')
-        elif path.startswith('OpenlistiOSUITests/') or path in ('Tools/run-ios-checks.sh', 'Tools/ios-test-focus.py'):
+        elif path.startswith('OpenlistiOSUITests/') or path in (
+                'Tools/run-ios-checks.sh', 'Tools/ios-simulator.sh', 'Tools/ios-test-focus.py', 'Tools/local-build.sh'):
             part = ui_test_part(path)
             parts |= {part} if part else IOS_PARTS
             reasons.append(f'{path}: iOS UI tests, part {part or "all"}')
@@ -241,6 +250,9 @@ def main(argv):
         # No base to compare with (a manual run, a new branch): everything.
         files = ['.github/workflows/ci.yml']
     outputs, reasons = scope(files)
+    if os.environ.get('SIMULATOR') == 'no':
+        # Only the first iOS job has work there: it builds the app and its tests.
+        outputs['parts'] = json.dumps(json.loads(outputs['parts'])[:1])
     if mode:
         from ci_reuse import reusable
         verified = reusable(argv[0], argv[1], outputs['release'] == 'true') if comparable else set()

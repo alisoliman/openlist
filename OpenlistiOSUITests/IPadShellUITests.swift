@@ -653,7 +653,7 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.today", timeout: 20)
         let row = app.buttons["Close out Q2 retro actions"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        row.press(forDuration: 1.2)
+        openMenu(of: row, in: app)
         for item in ["Change date…", "Move to list…", "Flag", "Start focus", "Copy link",
                      "Move to Trash"] {
             XCTAssertTrue(app.buttons[item].firstMatch.waitForExistence(timeout: 5), "The menu offers \(item)")
@@ -663,7 +663,7 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Tonight"].exists)
         XCTAssertFalse(app.buttons["Tomorrow"].exists)
         snapshot("ipad-task-menu")
-        app.buttons["Change date…"].firstMatch.tap()
+        pickFromRowMenu("Change date…", in: app)
         XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5))
         snapshot("ipad-change-date")
         app.buttons["dateSheet.tomorrow"].tap()
@@ -706,8 +706,10 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(deadline.waitForExistence(timeout: 5))
         XCTAssertEqual(deadline.value as? String, "Due today")
 
-        app.buttons["Reserve the Nishiki market tour"].press(forDuration: 1.2)
-        app.buttons["Tomorrow"].firstMatch.tap()
+        openMenu(of: app.buttons["Reserve the Nishiki market tour"], in: app)
+        pickFromRowMenu("Change date…", in: app)
+        XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5))
+        app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Moved'")).firstMatch
             .waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Complete Reserve the Nishiki market tour"].exists, "Its deadline keeps it on Today")
@@ -779,6 +781,32 @@ final class IPadShellUITests: XCTestCase {
         let shows = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", title), object: field)
         XCTAssertEqual(XCTWaiter().wait(for: [shows], timeout: 10), .completed, "The task column shows \(title)",
                        file: file, line: line)
+    }
+
+    /// Holds `row` until its menu opens.
+    private func openMenu(of row: XCUIElement, in app: XCUIApplication) {
+        setAnimationWaits(false, in: app)
+        row.press(forDuration: 1.2)
+    }
+
+    /// Picks `item` from the menu `openMenu` opened.
+    private func pickFromRowMenu(_ item: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
+        let choice = app.buttons[item].firstMatch
+        XCTAssertTrue(choice.waitForExistence(timeout: 10), "The menu has no \(item)", file: file, line: line)
+        choice.tap()
+        setAnimationWaits(true, in: app)
+        // Openlist is in front already, so this only waits for it to come
+        // to rest, which it does once the menu has closed.
+        app.activate()
+    }
+
+    /// Sets whether XCTest waits for the app's animations to end before and
+    /// after each touch. With a held row's menu open Openlist's never do, so
+    /// each wait would last its whole minute. XCTest's switch for this is
+    /// private: should a later one drop it, these tests only take longer.
+    private func setAnimationWaits(_ waits: Bool, in app: XCUIApplication) {
+        guard app.responds(to: NSSelectorFromString("setIdleAnimationWaitEnabled:")) else { return }
+        app.setValue(waits, forKey: "idleAnimationWaitEnabled")
     }
 
     private func requireIPad() throws {

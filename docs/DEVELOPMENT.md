@@ -47,6 +47,10 @@ and run `./Tools/build-dev.sh --signed --open`.
 `./Tools/build-release.sh 0.1.0 1` makes an unsigned Release build, which checks that
 it compiles and that its metadata is right.
 
+Builds leave a gigabyte or more in each checkout. `python3 Tools/clean-builds.py` shows
+how much, here and in the other worktrees. With `--delete` it removes `.build` and the
+scripts' `DerivedData` folders from this checkout, and keeps everything else in `build/`.
+
 ## Where things live
 
 | Folder | What it holds |
@@ -72,9 +76,11 @@ agree on what Today holds, how a title is read and how a row is worded.
 ## Checks
 
 ```sh
+./Tools/check-changed.sh                  # the suites your change needs
 ./Tools/check.sh                          # every Mac suite
 ./Tools/check.sh capture shared-logic     # the suites you name
 OPENLIST_CHECK_JOBS=2 ./Tools/check.sh    # two at a time
+OPENLIST_CHECK_KEEP_GOING=1 ./Tools/check.sh    # carry on after a failure, as CI does
 ```
 
 Each suite is a script, `Tools/run-<name>-checks.sh`, that compiles the real sources
@@ -92,13 +98,21 @@ A few need more than the default setup:
 | `make-rich-text-fixtures.sh` | The iOS simulator. Rewrites the fixtures `rich-text-parity` reads |
 
 CI runs only what a change needs, as `Tools/ci-scope.py` decides from the files it
-touches. To see its choice, run
+touches. `check-changed.sh` runs the same suites for what you've changed since your
+branch left `origin/main`, committed or not. With `--list` it only shows them. It never
+runs the iOS tests or a release build, and says when your change needs them. To ask
+about other files, run
 `python3 Tools/ci-scope.py --files openlist/Services/DateParser.swift`. After a merge,
 CI reuses passing jobs from the pull request when the merged files are identical. Run
 the CI workflow by hand with no inputs to run everything.
 
+While GitHub's newest Mac image can't run the iOS 27.0 simulator, CI asks for one iOS
+job, which only builds the app and its tests. Run `./Tools/run-ios-checks.sh` on a Mac
+instead. A run of one test, with `ios_test`, uses that image's iOS 27.2.
+
 Release scripts are tested against macOS's `/bin/bash` 3.2. Don't rely on `set -e` to
-catch a mismatch inside `[[ … ]]`; fail explicitly.
+catch a mismatch inside `[[ … ]]`; fail explicitly. The scripts CI relies on have tests
+that need no Mac: `python3 -B -m unittest discover -s Tools/PipelineTests`.
 
 ## iPhone and iPad
 
@@ -117,6 +131,11 @@ OPENLIST_IOS_TEST=IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay ./To
 
 `run-ios-checks.sh` makes a simulator, deletes it afterwards and leaves its logs and
 `Tests.xcresult` in `build/ios`. Set `OPENLIST_IOS_DEVICE_TYPE` to pick another model.
+
+Scripts that use a simulator wait for each other, across checkouts too, and start only
+with 5 GB of disk free and, on a Mac with less than 32 GB of memory, no other simulator
+booted. A script of your own can join in with `source Tools/ios-simulator.sh` and
+`take_simulator_turn || exit 1`.
 
 **Sharing code with the Mac.** The iPhone app compiles the Mac's models, store and
 services. `Tools/iOS/shared-sources.txt` lists them. To share another file, add a line
@@ -190,8 +209,10 @@ SDK and SwiftNIO. Tools are defined in `openlist/Services/MCPTools.swift`.
 OPENLIST_DEV_CHECKS=1 ./Tools/run-mcp-checks.sh    # the Dev build's port and names
 ```
 
-Keep the versions and revisions in `Package.resolved` and the Xcode workspace's copy the
-same. After updating a dependency, refresh the bundled licences with
+Keep the versions and revisions in `Package.resolved` and the Xcode workspace's copy
+(`openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`) the same.
+Dependabot updates only the first, and CI stops until you copy the pins. After updating
+a dependency, refresh the bundled licences with
 `./Tools/update-mcp-notices.sh .build/checkouts`.
 
 ## Review sessions

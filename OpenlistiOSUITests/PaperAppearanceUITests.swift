@@ -5,9 +5,11 @@
 
 import XCTest
 
-/// Captures the complete paper-style journey in a seeded, local-only library.
-/// Attachments are for visual comparison; the assertions verify that the
-/// photographed screens and their essential controls remain usable.
+/// The paper style in light, in dark and at the largest text, in a seeded,
+/// local-only library: the screens' essential controls remain usable.
+/// Attachments are for visual comparison. A screen is launched here only to
+/// check something on it; `Tools/capture-screens.sh` photographs them all,
+/// its large text two sizes smaller.
 final class PaperAppearanceUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
@@ -27,10 +29,6 @@ final class PaperAppearanceUITests: XCTestCase {
         snapshot(app, "paper-light-today-lower")
 
         for (route, screen, name) in [
-            ("inbox", "inbox", "inbox"),
-            ("lists", "lists", "lists-cards"),
-            ("calendar", "calendar", "calendar"),
-            ("list:Weekend in Kyoto", "list", "list-document"),
             ("task:Book the ryokan", "taskDetail", "task-detail"),
             ("settings", "settings", "settings"),
         ] {
@@ -55,14 +53,14 @@ final class PaperAppearanceUITests: XCTestCase {
     func testDarkAppearanceAndReduceMotionActions() {
         // Reduce Motion follows the system's; the launch argument stands in.
         let app = makeApp(appearance: "dark", reducesMotion: true)
-        for (route, screen) in [("today", "today"), ("inbox", "inbox"), ("lists", "lists"),
-                                ("calendar", "calendar"), ("task:Book the ryokan", "taskDetail"), ("settings", "settings")] {
-            open(route, screen: screen, in: app)
-            snapshot(app, "paper-dark-\(screen)")
-        }
-        app.buttons["settings.done"].tap()
-        app.waitForScreenToClose("screen.settings")
-        app.dock("today").tap()
+        open("today", screen: "today", in: app)
+        snapshot(app, "paper-dark-today")
+        // The other screens open in dark too. ScreensUITests turns Settings dark.
+        let task = app.buttons["Fix the dripping bathroom tap"]
+        reveal(task, in: app)
+        task.tap()
+        app.waitForScreen("screen.taskDetail")
+        app.buttons["Back to Today"].tap()
         app.waitForScreen("screen.today")
         let complete = app.buttons["Complete Fix the dripping bathroom tap"]
         reveal(complete, in: app)
@@ -73,8 +71,10 @@ final class PaperAppearanceUITests: XCTestCase {
         snapshot(app, "paper-dark-reduce-motion-undo")
         undo.tap()
         XCTAssertTrue(complete.waitForExistence(timeout: 5))
-        app.dock("calendar").tap()
-        app.waitForScreen("screen.calendar")
+        for place in ["inbox", "lists", "calendar"] {
+            app.dock(place).tap()
+            app.waitForScreen("screen.\(place)")
+        }
         XCTAssertTrue(app.dock("calendar").isSelected)
     }
 
@@ -128,12 +128,13 @@ final class PaperAppearanceUITests: XCTestCase {
         XCTAssertTrue(flagged.isSelected)
         app.buttons["upcoming.clear"].firstMatch.tap()
         XCTAssertFalse(flagged.isSelected)
+        app.dock("calendar").tap()
+        app.waitForScreen("screen.calendar")
+        snapshot(app, "paper-xxxl-calendar")
 
         for (route, screen, name) in [
             ("inbox", "inbox", "inbox"),
             ("lists", "lists", "lists-cards"),
-            ("calendar", "calendar", "calendar"),
-            ("list:Weekend in Kyoto", "list", "list-document"),
             ("task:Book the ryokan", "taskDetail", "task-detail"),
             ("settings", "settings", "settings"),
         ] {

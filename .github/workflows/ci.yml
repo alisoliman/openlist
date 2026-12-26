@@ -40,11 +40,23 @@ jobs:
       release: ${{ steps.scope.outputs.release }}
       ios: ${{ steps.scope.outputs.ios }}
       parts: ${{ steps.scope.outputs.parts }}
+      simulator: ${{ steps.image.outputs.simulator }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 0
+      # On image 20261216.0451 the first iOS job only builds (see there) and the others
+      # start a Mac to do nothing, so ask for the first alone. If this lookup fails, ask
+      # for them all.
+      - name: Newest Mac image
+        id: image
+        run: |
+          image=$(timeout 20 gh api repos/actions/runner-images/git/matching-refs/tags/xcode-27-arm64/ --jq '.[-1].ref' || true)
+          echo "Newest Mac image: ${image:-unknown}"
+          if [[ "$image" == */20261216.0451* ]]; then echo "simulator=no" >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Test pipeline helpers
         run: python3 -B -m unittest discover -s Tools/PipelineTests
       - id: scope
@@ -63,6 +75,7 @@ jobs:
         env:
           BASE: ${{ github.event.before }}
           IOS_TEST: ${{ inputs.ios_test }}
+          SIMULATOR: ${{ steps.image.outputs.simulator }}
           GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
   check:
     needs: scope
@@ -80,12 +93,22 @@ jobs:
           # and 27.3's lost or stalled the simulator.
           xcode-version: '27.2'
       - name: Toolchain
+        id: toolchain
         run: |
           xcodebuild -version
           [[ $(xcodebuild -version | head -n 1) == "Xcode 27."* ]]
           swift --version
           uname -m
           echo "$(sysctl -n hw.ncpu) cores, $(( $(sysctl -n hw.memsize) / 1073741824 )) GB"
+          echo "build=$(xcodebuild -version | awk '/^Build/ { print $3 }')" >> "$GITHUB_OUTPUT"
+      # What the mcp suite compiles besides Openlist's own files, which always compile
+      # again. Only an exact match is used: the same Xcode and the same pins.
+      - name: Compiled Swift packages
+        if: needs.scope.outputs.check == 'full' && (needs.scope.outputs.suites == '' || contains(format(' {0} ', needs.scope.outputs.suites), ' mcp '))
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .build
+          key: swiftpm-built-${{ steps.toolchain.outputs.build }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
       - name: Swift packages
         if: needs.scope.outputs.check == 'full'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -100,8 +123,10 @@ jobs:
         env:
           SUITES: ${{ needs.scope.outputs.suites }}
           OPENLIST_CHECK_JOBS: '2'
+          # One run shows everything that is broken, the release build below included.
+          OPENLIST_CHECK_KEEP_GOING: '1'
       - name: Build and verify Apple Silicon app and widget
-        if: needs.scope.outputs.release == 'true'
+        if: ${{ !cancelled() && needs.scope.outputs.release == 'true' }}
         run: ./Tools/build-release.sh 0.1.0 "$GITHUB_RUN_NUMBER"
       - name: Build log
         if: always() && needs.scope.outputs.release == 'true'
@@ -115,6 +140,10 @@ jobs:
     needs: scope
     if: needs.scope.outputs.ios == 'true'
     runs-on: xcode-27
+    # Runs of a single test wait for each other, without holding a Mac.
+    concurrency:
+      group: ios-${{ inputs.ios_test && 'diagnostic' || format('{0}-{1}', github.run_id, matrix.part) }}
+      queue: max
     strategy:
       fail-fast: false
       matrix:
@@ -146,19 +175,29 @@ jobs:
         with:
           path: ~/Library/Caches/org.swift.swiftpm
           key: swiftpm-${{ hashFiles('Package.resolved', 'openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}
-      # Image 20261216.0451 runs out of memory once a simulator boots, and the tests
-      # time out: https://github.com/actions/runner-images/issues/15553. On that image
-      # one job builds the app and its tests instead. Any later image runs them again.
-      # A single requested test always runs.
+      # Image 20261216.0451 runs out of memory once an iOS 27.0 simulator boots, and the
+      # tests time out: https://github.com/actions/runner-images/issues/15553. On that
+      # image one job builds the app and its tests instead. Any later image runs them
+      # again. A single requested test always runs, there on Xcode's own iOS 27.2.
       - name: Check the machine can run a simulator
         id: machine
-        if: ${{ !inputs.ios_test }}
         run: |
           echo "Image ${ImageOS:-unknown} ${ImageVersion:-unknown}"
           if [[ "${ImageVersion:-}" == 20261216.0451* ]]; then
-            echo "simulator=no" >> "$GITHUB_OUTPUT"
-            echo "::warning title=iPhone and iPad tests did not run::GitHub's current machine image can't run a simulator (actions/runner-images#15553). Run ./Tools/run-ios-checks.sh on a Mac instead."
+            if [[ -n "$IOS_TEST" ]]; then
+              echo "OPENLIST_IOS_RUNTIME=com.apple.CoreSimulator.SimRuntime.iOS-27-2" >> "$GITHUB_ENV"
+            else
+              echo "simulator=no" >> "$GITHUB_OUTPUT"
+              echo "::warning title=iPhone and iPad tests did not run::GitHub's current machine image can't run the iOS 27.0 simulator (actions/runner-images#15553). Run ./Tools/run-ios-checks.sh on a Mac instead."
+            fi
+          elif [[ "$ASSUMED" == no && -z "$IOS_TEST" ]]; then
+            # The scope job left the other parts out, and nothing else would say so.
+            echo "::error title=Only one iPhone and iPad job was asked for::This Mac has a newer image than the one that can't run the simulator. Rerun all jobs. If this happens again, the image has a new name: correct the lookup in the scope job."
+            exit 1
           fi
+        env:
+          IOS_TEST: ${{ inputs.ios_test }}
+          ASSUMED: ${{ needs.scope.outputs.simulator }}
       - name: iOS build only
         if: steps.machine.outputs.simulator == 'no' && strategy.job-index == 0
         run: |
