@@ -13,17 +13,18 @@ import time
 # Keep their shared Swift compilation, SDK type checks, SwiftPM's nested
 # builds and the unsigned Xcode release build on the same worker.
 LARGE = {'widget-workbench', 'today', 'next-pages', 'mac-workflow',
-         'ios-core', 'mcp', 'mcp-helper'}
+         'ios-core', 'mcp'}
 
 # Either worker can take pure computations and suites with private fixtures
 # once its own queue is empty. This also balances partially covered releases.
 # New suites, window tests and the related migration fixtures stay serial
 # with one another until their isolation has been checked.
+# mcp-helper builds in its own directory and uses ephemeral loopback ports.
 ISOLATED = {'type-scale', 'scheduling', 'calendar-persistence', 'calendar-runtime',
             'calendar-layout', 'logic', 'block-selection', 'drag-payload', 'duplication',
             'reusable-copy', 'fragment', 'export', 'export-integration', 'lifecycle',
             'visibility', 'search', 'widget', 'inbox-navigation', 'sync', 'sync-conflict',
-            'widget-snapshot', 'widget-action', 'signing'}
+            'widget-snapshot', 'widget-action', 'signing', 'mcp-helper'}
 
 
 def main(suites, build):
