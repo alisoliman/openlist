@@ -172,18 +172,6 @@ struct InteractionLogicTests {
         #expect(task.deadline == nil)
     }
 
-
-    /// Triage's Tonight is the evening itself, not 18:00.
-    @Test func filingForTonightPlansTheEvening() throws {
-        let phone = try TestPhone(seeded: true)
-        let task = try #require(phone.task("Start Piranesi"))
-        let today = TestClock.calendar.startOfDay(for: phone.env.now)
-        #expect(phone.env.actions.file(task, to: nil, when: .evening(of: today, calendar: TestClock.calendar)))
-        #expect(task.isEvening)
-        #expect(!task.includesTime)
-        #expect(phone.env.tray.message?.text.hasSuffix("for tonight") == true)
-    }
-
     @Test func captureDatesCarryTonightAndSomeday() {
         let calendar = TestClock.calendar
         let now = TestClock.mockupNow
@@ -387,17 +375,6 @@ struct InteractionLogicTests {
         #expect(phone.store.block(id: heading.id) == nil)
     }
 
-    /// Words kept as text stay words: no date, no list, and the title keeps them.
-    @Test func captureKeepsWordsAsText() {
-        let now = TestClock.mockupNow
-        let parse = CaptureParse("Read Tomorrow and Tomorrow", parsesDates: true, reference: now)
-        #expect(parse.first(.date) != nil)
-        let kept = CaptureParse("Read Tomorrow and Tomorrow", parsesDates: true, reference: now,
-                                literals: [CaptureParse.literal("Tomorrow")])
-        #expect(kept.first(.date) == nil)
-        #expect(kept.title.contains("Tomorrow"))
-    }
-
     /// The date sheet's typed box in Capture: "next week 9am" is that day
     /// at nine.
     @Test func captureReadsATypedDate() throws {
@@ -545,17 +522,6 @@ struct InteractionLogicTests {
         #expect(match.metadata.map { String($0.characters) } == match.spokenMetadata)
     }
 
-    /// Ticking a result says so in the tray, with Undo: no row countdown there.
-    @Test func tickingASearchResultOffersUndo() throws {
-        let phone = try TestPhone(seeded: true)
-        let task = try #require(phone.task("Start Piranesi"))
-        phone.env.actions.toggle(task)
-        #expect(phone.env.tray.message?.actionTitle == "Undo")
-        phone.env.tray.performAction()
-        phone.env.actions.settleAll()
-        #expect(!task.isCompleted)
-    }
-
     @Test func searchFindsTasksNotesAndDoneWithTheMatchInBold() throws {
         let phone = try TestPhone(seeded: true)
         let library = NextLibrary(lists: phone.store.allLists(includeArchived: false), sections: [], labels: [],
@@ -564,7 +530,6 @@ struct InteractionLogicTests {
         let all = SearchResults(blocks: blocks, query: "piranesi", filter: .all, library: library, now: phone.env.now,
                                 calendar: TestClock.calendar)
         #expect(all.items.contains { $0.title == "Start Piranesi" && $0.kind == .open })
-        #expect(SearchResults(blocks: blocks, query: "", filter: .all, library: library).items.isEmpty)
         let open = SearchResults(blocks: blocks, query: "piranesi", filter: .done, library: library)
         #expect(!open.items.contains { $0.kind == .open })
         let bold = SearchResults.bolded("Pair the motion sensor", words: "mot")

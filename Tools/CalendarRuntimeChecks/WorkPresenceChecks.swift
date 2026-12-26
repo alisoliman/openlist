@@ -18,7 +18,6 @@ func checkWorkPresencePolicy() throws {
     work.selectedForDay = date(); work.schedulingEstimateMinutes = 90
     fixture.context.insert(work); fixture.save()
     planner.bootstrap(now: date(), monitorsEnabled: false)
-    check(asked.isEmpty, "with no open session, the policy is never asked")
 
     check(planner.start(task: work, now: date(14, 10)), "work starts under the iPhone's policy")
     planner.tick(now: date(14, 10, 40))

@@ -254,10 +254,6 @@ extension AppPersistence {
     /// resolution, so a missing selected store never becomes an empty library.
     static func openSelected(_ startup: LibraryRestoreStorage.Startup, storage: LibraryRestoreStorage,
                              iCloudUnavailableReason: String?) throws -> LoadedStore {
-        guard startup.storeURL == storage.storeURL(for: startup.selection?.generation),
-              startup.mediaURL == storage.mediaURL(for: startup.selection?.generation) else {
-            throw LibraryBackupError.invalid("The selected library location could not be verified.")
-        }
         if let selected = startup.selection { try storage.validateSelectedStore(selected) }
         return try open(at: startup.storeURL, iCloudUnavailableReason: startup.isLocalRestore
             ? "This restored library is local only. Your original iCloud library is retained separately. Return to it in Settings > Data when ready."

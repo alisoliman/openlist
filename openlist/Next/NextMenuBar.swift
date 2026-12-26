@@ -56,7 +56,6 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
 
     /// Whether the item is in the menu bar.
     var isShown: Bool { item != nil }
-    /// Whether its panel is open.
     var isPanelOpen: Bool { panel?.isVisible == true && presentation.shown }
     /// Whether the panel holds its content, and with it its queries and clock.
     var hasPanelContent: Bool { panel?.contentView != nil }
@@ -123,8 +122,6 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             let ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 Task { @MainActor in
                     guard let self, let workbench = self.env?.workbench else { return }
-                    // Work stopped or done from elsewhere ends Focus here too.
-                    workbench.checkFocus()
                     self.draw()
                     // A round run down to 0:00 with nothing changed yet stops
                     // here, drawn once more so the last tick's 0:01 can't stay.
@@ -583,10 +580,6 @@ struct NXMenuBarPanel: View {
         .padding(.horizontal, Self.shadowMargin)
         .padding(.bottom, Self.shadowMargin)
         .padding(.top, Self.topMargin)
-        // Esc closes it; ⌘O opens Openlist.
-        .background {
-            Button("Close", action: actions.close).keyboardShortcut(.cancelAction).hidden()
-        }
     }
 
     private func card(now: Date) -> some View {

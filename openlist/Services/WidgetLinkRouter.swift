@@ -100,7 +100,6 @@ final class WidgetLinkRouter {
             // without a date is due today, so it lands on the widget it came from.
             capture?(QuickCaptureRequest(dueToday: true))
         case .captureVoice:
-            // Quick Add, listening for tasks to be said.
             capture?(QuickCaptureRequest(listens: true))
         case .inbox:
             // This Mac's choice for the Inbox, even straight after a triage visit.
@@ -159,7 +158,6 @@ final class WidgetLinkRouter {
             return missing()
         }
         prepare()
-        navigator.isSearchOpen = false
         navigator.reveal(request)
         activate()
     }

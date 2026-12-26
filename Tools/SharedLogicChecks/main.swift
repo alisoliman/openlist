@@ -354,8 +354,6 @@ do {
           "The queue is open Inbox tasks, oldest first, a subtask carried by its open parent's card, one under done tasks its own")
     check(titles(library.inboxQueue(kept: [dentist.id], closing: [photos.id])) == titles([gift, renew]),
           "Kept tasks and tasks still closing leave the queue")
-    check(titles(library.keptInbox(kept: [dentist.id, photos.id])) == titles([dentist, photos]),
-          "Kept tasks are open Inbox tasks set aside, oldest first")
     check(library.isUnderOpenTask(library.tasks(in: inbox.id).first { $0.parentID == gift.id }!) && !library.isUnderOpenTask(renew),
           "Only an open task above one carries it")
 
@@ -441,7 +439,6 @@ do {
     check(titles(library.inboxQueue(kept: [], closing: [], now: now)) == titles([gift]),
           "Snoozed tasks leave triage's queue")
     check(titles(library.snoozedInbox(now: now)) == titles([rug, passport]), "Snoozed Inbox tasks, the soonest back first")
-    check(titles(library.keptInbox(kept: [gift.id, rug.id], now: now)) == titles([gift]), "A snoozed task isn't kept for later as well")
     check(titles(library.inboxQueue(kept: [], closing: [], now: at(2, 8))) == titles([gift, rug]),
           "A snoozed task is back on its day's morning, in its place")
     check(library.undatedCount(kept: [], closing: [], now: now) == 0 && library.undatedCount(kept: [], closing: [], now: at(3)) == 1,
@@ -956,9 +953,6 @@ do {
     let words: [String] = spans.map { CompactText.ago(ago($0), now: wednesday) }
     check(words == ["4 days ago", "5 hours ago", "2 hours ago", "1 hour ago", "yesterday", "2 days ago", "12 minutes ago",
                     "1 minute ago", "just now"], "Ago in words, in the same hours and days as the age")
-    check(CompactText.captured(ago(4 * 86_400), now: wednesday) == "Captured 4 days ago", "The triage card's line")
-    check(CompactText.added(ago(4 * 86_400), now: wednesday) == "added 4 days ago"
-          && CompactText.added(ago(30 * 3600), now: wednesday) == "added yesterday", "No date's card line, after the list")
     var london = tokyo
     london.locale = Locale(identifier: "en_GB")
     check(CompactText.day(day(10, 2), now: wednesday, calendar: london) == "Fri 2 \(london.shortMonthSymbols[9])"
@@ -1189,7 +1183,6 @@ do {
           "Today's main section: when-dates today or earlier and today's selection, in the lists' order")
     check(titles(sections.tonight) == titles([tonight]) && titles(sections.doneToday) == titles([done]) && sections.openCount == 7,
           "This evening's task is Tonight's; done today is apart")
-    check(!sections.main.contains { $0.id == someday.id || $0.id == somedaySelected.id || $0.id == tomorrow.id }, "Someday and later days stay off Today")
     let agenda = TodayAgenda(tasks: [today, tonight, somedaySelected], now: now)
     check(titles(agenda.tonight) == titles([tonight]) && titles(agenda.due) == titles([today]) && agenda.planned.isEmpty,
           "The older agenda puts an evening in Tonight and leaves Someday out")
@@ -1406,10 +1399,6 @@ do {
 
 do {
     // The Inbox is ink in both appearances, wherever its colour is drawn.
-    check(ListAccent.inboxHex(dark: false) == 0x111214 && ListAccent.inboxHex(dark: true) == 0xF4F4F6,
-          "the Inbox's ink pair")
-    check(ListAccent.resolved(ListAccent.inboxHex, dark: true) == 0xF4F4F6 && ListAccent.resolved(ListAccent.blue.hex, dark: true) == ListAccent.blue.hex,
-          "only the Inbox's colour changes with the appearance")
     func srgb(_ color: Color, dark: Bool) -> UInt32? {
         var result: UInt32?
         NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance {

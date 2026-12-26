@@ -26,7 +26,6 @@ enum WindowID {
 
 /// The MCP server needs its Swift package; the settings screen reads only this.
 @Observable
-@MainActor
 final class MCPIntegration {
     enum Status: Equatable { case off, starting, running, failed(String) }
     enum ClientFormat: String, CaseIterable, Identifiable {

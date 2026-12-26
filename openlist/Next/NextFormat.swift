@@ -133,12 +133,6 @@ enum NXFormat {
 
     static func clock(_ date: Date) -> String { MomentText.clock(date) }
 
-    /// What was typed, echoed in a sentence that has only so much room, as
-    /// the command palette's "No actions match …".
-    static func short(_ text: String) -> String {
-        text.count > 30 ? String(text.prefix(29)) + "…" : text
-    }
-
     /// A task's, list's or file's name, whole, in quotes: the line it sits in
     /// cuts it to the room it has (Activity's rows, `NXChangeLabel`; the
     /// tray's two lines), not at a fixed length.

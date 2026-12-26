@@ -3,7 +3,6 @@ import SwiftData
 
 /// The phone's document projection shares the Mac's heading boundaries,
 /// task folds and completed-task rules, without mutating any stored blocks.
-@MainActor
 struct ListDocument {
     /// The phone keeps a footer under each section. On iPad the heading
     /// opens just one editor, in the same position as that footer.

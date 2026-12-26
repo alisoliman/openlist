@@ -207,8 +207,6 @@ struct CaptureScreen: View {
         if MicrophoneAccess.isOff { micOff = true } else { listens = true }
     }
 
-    /// The field, what it understood, the lists it could name, a note and
-    /// the toolbar; or the lines pasted, waiting as rows.
     private func capture(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
         let compactNote = env.navigator.usesSidebar && writesNote
         return VStack(alignment: .leading, spacing: 0) {
@@ -329,8 +327,6 @@ struct CaptureScreen: View {
 
     // MARK: Toolbar
 
-    /// Date, list, label, flag and note in the bar's grey; the mic; and the
-    /// ink ✓, which fills once there's something to add.
     private func toolbar(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
         let done = spoken.isEmpty && parse.title.isEmpty && added != nil && !hasDraft
         let canAdd = done || !spoken.isEmpty || !parse.title.isEmpty
@@ -897,8 +893,6 @@ struct CaptureScreen: View {
                                  labels: library.labels.map(\.name))
     }
 
-    /// The lists or labels the token could be, under the field: a tap
-    /// spells it out, ready for the next word.
     private func suggestions(_ completion: CaptureCompletion) -> some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
@@ -969,7 +963,6 @@ struct CaptureScreen: View {
         library.lists.first { $0.id == listID } ?? library.inbox
     }
 
-    /// Where the typed task goes: the list its `@` token names, else the picked one.
     private func destination(_ parse: CaptureParse) -> TaskList? {
         library.list(parse.listID) ?? destination
     }
@@ -1011,7 +1004,6 @@ struct CaptureScreen: View {
             labelID = request.labelID
             deadline = nil
             draftDay = nil
-            env.navigator.captureDraft = nil
             noteFocused = false
             padNoteFocused = false
             isFocused = true

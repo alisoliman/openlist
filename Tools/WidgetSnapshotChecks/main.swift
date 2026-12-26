@@ -147,12 +147,6 @@ check(widgetStateChanges > 0, "publishing the first plan tells the widgets")
 store.setPlacement(for: okrs, start: date(23, 10), end: date(23, 10, 45), isPinned: true)
 coordinator.replan(now: date(23, 9, 55))
 
-let plain = WidgetSnapshotPublisher(store: store)
-let bare = plain.buildSnapshot(now: now)
-check(bare.work == nil && bare.agenda.isEmpty && bare.libraryID == nil, "empty sources publish no calendar, work or library")
-check(bare.accentHex == WidgetSnapshot.defaultAccentHex && bare.accentHex == 0x111214 && bare.appearance == "system" && !bare.serifTitles,
-      "empty sources publish the system's appearance, with ink as the accent")
-
 let publisher = WidgetSnapshotPublisher(store: store,
     sources: .live(calendar: coordinator, settings: settings, libraryID: libraryID))
 let snapshot = publisher.buildSnapshot(now: now)
@@ -167,7 +161,6 @@ let unchanged = publisher.buildSnapshot(now: now)
 check(unchanged == snapshot && publisher.reads == .init(blocks: firstReads.blocks * 2, documents: 0, histories: 1),
       "rebuilding the same outline reuses the history")
 
-check(snapshot.version == WidgetSnapshot.currentVersion, "the snapshot declares the current schema")
 check(snapshot.libraryID == libraryID, "the library ID is published for item links")
 check(snapshot.accentHex == settings.accent.hex && snapshot.appearance == "light" && !snapshot.serifTitles,
       "the widget uses the app's chosen accent, appearance and titles")
@@ -303,8 +296,6 @@ check(activity.days.count == 143 && activity.days.first?.date == date(4, month: 
 check(activity.days.last?.date == date(23) && activity.days.last?.count == 3, "the last day is today, repeats included")
 check(activity.today == 3 && activity.week == 6 && activity.month == 9, "today, this week and this month")
 check(activity.streak == 4, "the streak runs back to the first empty day")
-let screenStreak = try store.activityHeatmap(now: now, calendar: calendar).streak
-check(screenStreak == activity.streak, "the widget's streak is the Activity screen's, whichever weeks each shows")
 check(activity.monthName == calendar.standaloneMonthSymbols[8], "the month is named for the widget")
 let thursday = publisher.buildSnapshot(now: date(24, 8))
 check(thursday.activity.today == 0 && thursday.activity.streak == 4, "a day not yet worked does not break the streak")

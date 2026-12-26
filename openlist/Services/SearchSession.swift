@@ -63,8 +63,6 @@ final class SearchSession {
                 answer(projection.hits, for: options)
             } catch {
                 // Cancellation is expected when typing or when live data changes.
-                guard let self, self.generation == generation else { return }
-                answer([], for: options)
             }
         }
     }

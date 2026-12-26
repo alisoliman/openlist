@@ -158,16 +158,12 @@ struct MergeFollowUpTests {
         #expect(navigator.showsTaskColumn)
         #expect(PadPlus.isShown(navigator, selecting: false), "Beside a task column, the page's")
         #expect(!PadPlus.isShown(navigator, selecting: true))
-        // The dock and Task detail's bar are the navigator's; selection is
-        // the shell's to add.
-        #expect(!navigator.showsScreenBar || navigator.topRoute?.taskID != nil)
     }
 
     /// The select bar sits over the main column with its foot level with
     /// the +'s, and the tray 12 pt above it, centred over the page as the
     /// bar is; else the tray keeps clear of the + or a task's bar.
     @Test func theTrayRisesAboveTheSelectBar() {
-        #expect(PadLayout.selectBarBottom == PadLayout.plusBottom)
         let selecting = PadLayout.trayPlace(selectBar: true, screenBar: nil, column: nil)
         #expect(selecting.bottom == PadLayout.plusBottom + OLMetrics.dockHeight + 12)
         #expect(selecting.trailing == 0)

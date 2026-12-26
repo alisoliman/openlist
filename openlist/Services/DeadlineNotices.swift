@@ -120,7 +120,6 @@ final class DeadlineNotices {
         })
         var kept = plan.scheduled
         for notice in changes.add {
-            guard revision == self.revision else { return }
             do {
                 try await client.add(notice)
             } catch {
@@ -132,7 +131,6 @@ final class DeadlineNotices {
             // too, before the next pass, which waits for this one, runs.
             guard revision == self.revision else { return client.removePending([notice.identifier]) }
         }
-        guard revision == self.revision else { return }
         defaults.set(kept.mapValues(\.timeIntervalSinceReferenceDate), forKey: Self.scheduleKey)
     }
 }

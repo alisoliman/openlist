@@ -278,7 +278,6 @@ final class Navigator {
         rowSelection.clear()
     }
 
-    // Overlays.
     var isSearchOpen = false
 
     /// Reusable exact-content navigation, retained only while viewing its page.

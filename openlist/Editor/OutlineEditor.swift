@@ -902,7 +902,6 @@ final class OutlineEditor {
         focus.request(id, caret: caret)
     }
 
-    /// Whether `id` is one of the rows on show.
     func shows(_ id: UUID) -> Bool { rows.contains { $0.id == id } }
 
     /// ← and → on a focused task: fold away the lines under it, or show them,
@@ -1421,7 +1420,6 @@ final class OutlineEditor {
 
     /// As ``editorEdit(_:edit:joiningLine:_:)``, with the edit and its name
     /// read once `body` has run, so what it did names the step.
-    @discardableResult
     private func editorEdit<T>(joiningLine: Bool = true, naming step: @escaping () -> (edit: OutlineEdit?, name: String),
                                _ body: () -> T) -> T {
         defer { drawnRows = nil }
@@ -1554,7 +1552,6 @@ final class OutlineEditor {
     /// that can't go as deep before the line holding it, or inside it, as
     /// its first lines, opening it. Returns the lines they went in as,
     /// `block` among them when the first one fills it.
-    @discardableResult
     private func insertPastedLines(_ pasted: [MarkdownInputRules.ParsedLine], at block: Block,
                                    position: DropPosition = .after, filling: Bool = true) -> [Block] {
         var lines = pasted
@@ -1906,7 +1903,6 @@ final class OutlineEditor {
 
     /// Puts the caret back in the block Escape left, wherever the text view
     /// last had it. `false` when that block has gone or is hidden.
-    @discardableResult
     func resumeEditing() -> Bool {
         guard let id = escapedBlockID else { return false }
         escapedBlockID = nil
@@ -1948,7 +1944,6 @@ final class OutlineEditor {
         if openTaskID == nil { env.activeDocument = document }
     }
 
-    /// The rows on show changed from `old` to `ids`.
     func visibleRowsDidChange(_ ids: [UUID], from old: [UUID] = []) {
         env.navigator.reconcileSelection(scope: selectionScopeID, visible: ids)
         // A line that stops showing while it holds the caret, folded away or

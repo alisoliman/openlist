@@ -16,7 +16,6 @@ import SwiftUI
 ///
 /// A non-activating panel: it takes ↵ and esc without making Openlist the
 /// active app, and the app you were in keeps its place.
-@MainActor
 final class VoicePanel: NSObject, NSWindowDelegate {
     static let shared = VoicePanel()
 
@@ -321,7 +320,6 @@ private final class VoiceHostPanel: NSPanel {
 
 /// The menu bar's dot and mic while voice capture listens, which a click
 /// stops. AppKit's own status item, so the scenes don't redraw as it pulses.
-@MainActor
 final class NXVoiceStatusItem: NSObject {
     static let shared = NXVoiceStatusItem()
     private weak var draft: NXVoiceDraft?

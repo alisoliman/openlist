@@ -103,7 +103,6 @@ extension Workbench {
         }
     }
 
-    /// Files a single capture where it's suggested.
     func fileCaptureAsSuggested(_ id: UUID, library: NextLibrary) {
         guard let task = store.block(id: id), let suggestion = library.inboxSuggestion(for: task) else { return }
         fileCapture(id, into: suggestion.listID, when: suggestion.when, library: library)

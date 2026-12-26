@@ -192,44 +192,6 @@ struct NXKey: View {
     }
 }
 
-/// A shortcut as keycaps, as the menus and System Settings show one: each
-/// key in its own rounded cap, at 11pt in the secondary label colour, so it
-/// reads at a glance. `onPrimary` sets it on a filled button.
-struct NXKeycap: View {
-    @Environment(\.nextStyle) private var style
-    let keys: [String]
-    var onPrimary = false
-
-    /// "G I" is two keys pressed in turn; "⌘Z" one chord, in one cap.
-    init(_ shortcut: String, onPrimary: Bool = false) {
-        keys = shortcut.split(separator: " ").map(String.init)
-        self.onPrimary = onPrimary
-    }
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
-                Text(key)
-                    .font(.system(size: NXType.caption, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(onPrimary ? style.onAccent.opacity(0.85) : NX.textSecondary)
-                    .frame(minWidth: 12)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(onPrimary ? style.onAccent.opacity(0.18) : NX.ink(0.06),
-                                in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .overlay {
-                        if !onPrimary {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(NX.ink(0.1), lineWidth: 0.5)
-                        }
-                    }
-            }
-        }
-        .fixedSize()
-        .accessibilityHidden(true)
-    }
-}
-
 /// The design's 34×20 switch, for `NXSwitchToggleStyle`: the design's
 /// `background 180ms ease` on the track and 200ms spring on the knob, at
 /// those speeds whatever the Motion setting. On, its track is the accent as
@@ -473,7 +435,6 @@ struct NXSegmented<Value: Hashable>: View {
     }
 }
 
-/// Modifiers for current keyboard state.
 enum NXModifiers {
     static var command: Bool { NSEvent.modifierFlags.contains(.command) }
     static var shift: Bool { NSEvent.modifierFlags.contains(.shift) }

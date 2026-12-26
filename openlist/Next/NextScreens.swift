@@ -6,10 +6,7 @@
 import AppKit
 import SwiftData
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// Renders a screen's groups and returns nothing else; screens compose it
-/// under their header.
 struct NXGroupsStack: View {
     let groups: [NXGroup]
     var options = NXRowOptions()
@@ -28,7 +25,6 @@ struct NXGroupsStack: View {
     }
 
     /// Row IDs in on-screen order, skipping collapsed groups.
-    @MainActor
     static func rowIDs(_ groups: [NXGroup], workbench: Workbench) -> [UUID] {
         groups.flatMap { group -> [UUID] in
             group.isOpen(in: workbench) ? group.rows.map(\.id) : []
@@ -148,7 +144,6 @@ struct NextListScreen: View {
     /// task under it still open, isn't listed twice. In the Tasks
     /// presentation the top level is the tasks', so a done task a heading,
     /// list item or text line holds, with no task above it, is listed too.
-    @MainActor
     static func completedGroups(_ tasks: [Block], in listID: UUID, workbench: Workbench, showsCompleted: Bool,
                                 inDocument: Set<UUID> = [], tasksOnly: Bool = false) -> [NXGroup] {
         let byID = tasksOnly ? Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
@@ -400,7 +395,6 @@ private struct NXLabelPage: View {
         let groups = NextListScreen.groups(open: open, done: done, showsCompleted: env.settings.showsCompletedTasks)
         NXPageScroll(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 NXBarePageHeader(title: "#\(label.name)",
                                  subtitle: "\(open.count) open \(open.count == 1 ? "task" : "tasks") with this label") {
                     NXNewTaskButton()

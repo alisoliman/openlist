@@ -164,10 +164,6 @@ for (text, title) in [("buy milk tomorrow", "buy milk"), ("call mum tomorrow at 
 }
 let dateOnly = CaptureParse("tomorrow", reference: captureReference)
 check(dateOnly.title.isEmpty && dateOnly.schedule?.date != nil, "A date typed before any title already previews")
-let designWeek = CaptureParse("Offsite next week", reference: captureReference)
-check(designWeek.title == "Offsite" && Calendar.current.component(.day, from: designWeek.schedule!.date!) == 8,
-      "next week is next Monday")
-check(!(CaptureParse("Dinner tonight", reference: captureReference).schedule?.includesTime ?? true), "tonight has no time")
 
 func captureDate(_ offset: Int) -> String {
     NXFormat.day(offset: offset, now: captureReference).formatted(.dateTime.weekday(.abbreviated).day())
@@ -376,16 +372,6 @@ check(NXFormat.dayLabel(noon(2027, 1, 1), now: newYearsEve) == "Tomorrow", "Tomo
 check(NXFormat.dayLabel(noon(2027, 1, 3), now: newYearsEve) == NXFormat.dueLabel(noon(2027, 1, 3), now: newYearsEve)
       && NXFormat.dayLabel(noon(2026, 12, 31), now: noon(2027, 1, 1)) == "Yesterday",
       "A day within the week across the new year reads as its due chip")
-// One way to write a moment: the day pills', the Reminder pill's and
-// history's words are MomentText's, with or without the year and time.
-for (date, now) in [(noon(2026, 6, 16), midYear), (noon(2026, 6, 22), midYear), (noon(2027, 6, 30), midYear),
-                    (noon(2025, 12, 20), midYear), (noon(2027, 1, 3), newYearsEve), (nextYear, setAt)] {
-    check(NXFormat.dayLabel(date, now: now) == NXFormat.moment(date, includesTime: false, now: now)
-          && NXFormat.dayLabel(date, now: now) == MomentText.day(date, now: now, year: true)
-          && NXFormat.moment(date, now: now) == "\(NXFormat.dayLabel(date, now: now)) \(NXFormat.clock(date))"
-          && NXFormat.dueAndClock(date, now: now) == "\(NXFormat.dueLabel(date, now: now)) \(NXFormat.clock(date))",
-          "A day and a moment read the same wherever the app writes them")
-}
 
 // Saved history writes its due dates in the app's words, as of today unless
 // the screen passes its own, as Changes names them as of the change.

@@ -240,7 +240,6 @@ nonisolated private final class CoreSpotlightIndex: SpotlightIndexing, @unchecke
             attributes.keywords = ["task", "openlist", entry.list].filter { !$0.isEmpty }
             return CSSearchableItem(uniqueIdentifier: entry.id.uuidString, domainIdentifier: domain, attributeSet: attributes)
         }
-        guard !items.isEmpty else { return done() }
         index.indexSearchableItems(items) { _ in done() }
     }
 }

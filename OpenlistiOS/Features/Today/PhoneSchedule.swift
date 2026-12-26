@@ -4,7 +4,6 @@
 //
 
 import Foundation
-import UIKit
 
 /// The day's meetings and planned sessions as the phone reads them, through
 /// the Mac's model (`TodaySchedule`): the blocks the calendar draws and the

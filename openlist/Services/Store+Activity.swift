@@ -39,7 +39,6 @@ struct ActivityHeatmapCache {
 
     /// Rebuilds the heatmap when the history, calendar, day or range changes,
     /// or a completion it held back has come due. Returns whether it did.
-    @MainActor
     mutating func refresh(store: Store, now: Date = .now, calendar: Calendar = .current, weeks: Int = 12) throws -> Bool {
         let day = calendar.startOfDay(for: now)
         let history = try store.completionHistorySignature()

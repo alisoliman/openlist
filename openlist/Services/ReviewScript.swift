@@ -106,10 +106,6 @@ enum ReviewScript {
                     QuickCapturePanel.shared.show()
                     if !argument.isEmpty { QuickCapturePanel.shared.reviewType(argument) }
                 case "voice":
-                    // MacVoice's card: "voice stop", "voice add", "voice esc",
-                    // "voice undo", "voice type" (Type instead, with the
-                    // microphone off), "voice hover <row>" (its ×, from 0) or
-                    // "voice drop <row>".
                     guard let draft = VoicePanel.shared.draft else { continue }
                     let words = argument.split(separator: " ").map(String.init)
                     let row = words.count > 1 ? Int(words[1]).flatMap { draft.rows.indices.contains($0) ? draft.rows[$0].id : nil } : nil
@@ -127,10 +123,8 @@ enum ReviewScript {
                     default: break
                     }
                 case "offline":
-                    // The Offline line coming and going: "offline on" or "offline off".
                     env.sync.reviewOffline = argument != "off"
                 case "pane":
-                    // The Settings window's pane, as its sidebar picks it.
                     env.workbench.settingsPane = NXSettingsTab(rawValue: argument)
                 case "zoom":
                     // The Calendar's hours to this height, frame by frame, as a pinch moves them.
@@ -161,7 +155,6 @@ enum ReviewScript {
                 case "paste":
                     env.workbench.addNewTasks(pasted: argument.replacingOccurrences(of: "/", with: "\n"))
                 case "newtask":
-                    // The open row's date panel, its deadline's, or its Say it instead.
                     switch argument {
                     case "date", "deadline": env.workbench.openNewTaskDatePanel(deadline: argument == "deadline")
                     case "say": if let destination = env.workbench.sayNewTask() { env.presentVoiceCapture(for: destination) }
@@ -247,7 +240,6 @@ enum ReviewScript {
                 case "lift":
                     lift(argument, env: env)
                 case "donefold":
-                    // Today's Done today fold opened or closed, as its button does.
                     withAnimation(NXMotion.state(env.workbench.style)) { env.workbench.todayShowsDone.toggle() }
                 case "bardate":
                     // The select bar's Date, as a click on it opens the panel
@@ -260,10 +252,6 @@ enum ReviewScript {
                     if let listID = held.listID { env.workbench.move(held.ids, to: listID) }
                     else if let day = held.day { env.workbench.plan(held.ids, forDay: day) }
                 case "menubar":
-                    // MacMenuBar's panel: "menubar open", "menubar close",
-                    // "menubar field" (its New task takes the keyboard),
-                    // "menubar type <words>", "menubar add", "menubar esc",
-                    // "menubar state <label>".
                     let pieces = argument.split(separator: " ", maxSplits: 1).map(String.init)
                     switch pieces.first ?? "" {
                     case "open": NXMenuBarItem.shared.openPanel()

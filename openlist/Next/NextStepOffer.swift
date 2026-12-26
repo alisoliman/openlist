@@ -161,10 +161,6 @@ final class NXStepOffer {
     }
 }
 
-/// The offer as PhoneDraft draws it, on the Mac: "✦ Suggested from the
-/// title · on this Mac", each step with its dashed ring, × and ✓, then
-/// Keep all and Dismiss. Steps arrive one after another; ✓ turns the ring
-/// solid and × collapses the row.
 struct NXStepOfferCard: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style

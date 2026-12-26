@@ -4,7 +4,6 @@ import OpenlistMCP
 import SwiftData
 
 /// All MCP reads and edits stay on the context used by SwiftUI's queries.
-@MainActor
 final class MCPStoreAdapter {
     let store: Store
     var calendar: (any MCPCalendarAccess)?

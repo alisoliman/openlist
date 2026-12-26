@@ -124,9 +124,6 @@ struct BlockTextView: NSViewRepresentable {
         let view = BlockNSTextView(frame: .zero, textContainer: container)
         view.coordinator = context.coordinator
         view.delegate = context.coordinator
-        view.isRichText = true
-        view.isEditable = true
-        view.isSelectable = true
         view.allowsUndo = true
         view.drawsBackground = false
         view.isVerticallyResizable = false
@@ -140,7 +137,6 @@ struct BlockTextView: NSViewRepresentable {
         // Spelling is checked only in the line being written (see
         // becomeFirstResponder), so a document at rest reads without squiggles.
         view.isContinuousSpellCheckingEnabled = false
-        view.usesFindBar = false
 
         context.coordinator.apply(attributedText, to: view, kind: kind, isCompleted: isCompleted,
                                   dimsStruck: dimsStruck, drawsStrike: drawsStrike)

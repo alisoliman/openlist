@@ -2,11 +2,6 @@
 //  NextMeeting.swift
 //  openlist
 //
-//  Meeting notes on the Mac (MacMeeting): Record Meeting listens on this
-//  Mac, with a small indicator of the time it has run and Stop; the notes
-//  Apple Intelligence makes from it become a document waiting in the Inbox,
-//  drawn as the artboard's page.
-//
 
 import AppKit
 import SwiftData
@@ -95,10 +90,6 @@ final class NXMeetingSession {
 
     /// Puts a failure away; notes that couldn't be saved go with it.
     func dismissFailure() {
-        switch phase {
-        case .failed, .microphoneOff: break
-        default: return
-        }
         unsaved = nil
         phase = .idle
     }
@@ -389,11 +380,6 @@ struct NXMeetingPage: View {
         .onAppear(perform: loadNotes)
         // Notes not being edited here follow what another device or an agent writes.
         .onChange(of: savedNotes(of: list)) { _, text in notes.receive(text) }
-        // Moving to another meeting's notes keeps what was written in this one's.
-        .onChange(of: list.id) { _, _ in
-            saveNotes()
-            loadNotes()
-        }
         .onDisappear { saveNotes() }
     }
 
@@ -457,9 +443,8 @@ struct NXMeetingPage: View {
         notes.reset(to: savedNotes(of: list))
     }
 
-    /// What was written goes back into the notes it was loaded from, a
-    /// meeting switched away from included. Notes only read are left alone:
-    /// they may have changed since on another device.
+    /// What was written goes back into the notes it was loaded from. Notes
+    /// only read are left alone: they may have changed since on another device.
     private func saveNotes() {
         guard let id = notesLoadedFor, let meeting = env.store.list(id: id) else { return }
         if let edited = notes.editedValue(normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines) }) {
@@ -499,7 +484,6 @@ private struct NXMeetingActionRow: View {
                 ForEach(library.lists.filter { !$0.isSystemInbox && $0.id != task.listID && !$0.waitsInInbox }) { list in
                     Button(list.displayTitle) {
                         withAnimation(NXMotion.state(style)) { env.store.moveToList(task, list: list) }
-                        env.store.save()
                         workbench.showTray("Filed in \(list.displayTitle)", icon: "folder", tone: .neutral)
                     }
                 }

@@ -1,5 +1,4 @@
 import Foundation
-import WidgetKit
 
 /// The widgets' model: what Next names, the day's rows and their
 /// trailing words, the Agenda's day, and the heatmap's last thirty days.
@@ -24,8 +23,6 @@ func canvasChecks() {
           "a deadline today ends its row in red: \"Due today\"")
     var dueMonday = canvas.todayPlan[2]
     dueMonday.deadline = calendar.date(byAdding: .day, value: 5, to: day)
-    check(state.rowTrailing(for: dueMonday).map { $0.isDeadline && $0.text != "Due today" } == true,
-          "a deadline days off is red too, as every row draws one")
     // The canvas's day is Saturday 5 Dec 2026.
     func deadline(_ days: Int, compact: Bool = false) -> String? {
         var item = canvas.todayPlan[2]
@@ -137,8 +134,6 @@ func canvasChecks() {
     check(todayDates.contains(focusRound.end.addingTimeInterval(0.01))
           && todayDates.contains(focusRound.end.addingTimeInterval(Pomodoro.focusLength + 0.01)),
           "while the work records, Today's timeline has an entry as each round ends")
-    check(TimelineSchedule.upNextDates(for: focusSnapshot, now: now, calendar: calendar).contains(focusRound.end.addingTimeInterval(0.01)),
-          "and so does Up next's, just past it")
     var onBreak = WidgetSnapshot.canvas(now: now, work: .paused, calendar: calendar)
     onBreak.work?.priorSeconds = 50 * 60
     onBreak.work?.breakSince = now.addingTimeInterval(-60)

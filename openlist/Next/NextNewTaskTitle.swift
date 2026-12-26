@@ -32,7 +32,6 @@ enum NXNewTaskTitleEdit: Equatable {
     }
 }
 
-/// The title's own field editor.
 final class NXNewTaskTitleEditor: NSTextView {
     /// Lines that came in at once, which the row adds as tasks.
     var onLines: ((String) -> Void)?
@@ -150,7 +149,6 @@ final class NXNewTaskTitleTextField: NSTextField {
     }
 }
 
-/// The title field in SwiftUI.
 struct NXNewTaskTitleField: NSViewRepresentable {
     @Binding var text: String
     let font: NSFont
