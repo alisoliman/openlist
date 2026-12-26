@@ -172,14 +172,19 @@ extension Store {
     /// or erasure; a failed read/save leaves all source records intact.
     @discardableResult
     func reconcileRetainedListDescendants() -> Bool {
-        let lists: [TaskList], blocks: [Block]
+        let lists: [TaskList], arrivingBlocks: [Block]
+        let hierarchy: ListHierarchy, retainedLists: [TaskList]
         do {
             lists = try context.fetch(FetchDescriptor<TaskList>())
-            blocks = try context.fetch(FetchDescriptor<Block>())
+            hierarchy = ListHierarchy(lists)
+            // In Trash, or under a list that is. Every sync comes here, so
+            // read only the blocks these hold.
+            retainedLists = lists.filter { hierarchy.retainedGroup(for: $0.id) != nil }
+            let ids: [UUID?] = retainedLists.map(\.id)
+            arrivingBlocks = try ids.isEmpty ? [] : context.fetch(FetchDescriptor<Block>(
+                predicate: #Predicate { $0.trashID == nil && ids.contains($0.listID) }))
         } catch { trashError = error.localizedDescription; return false }
-        let hierarchy = ListHierarchy(lists)
-        let arrivingLists = lists.filter { !$0.isTrashed && hierarchy.retainedGroup(for: $0.id) != nil }
-        let arrivingBlocks = blocks.filter { !$0.isTrashed && $0.listID.flatMap { hierarchy.retainedGroup(for: $0) } != nil }
+        let arrivingLists = retainedLists.filter { !$0.isTrashed }
         guard !arrivingLists.isEmpty || !arrivingBlocks.isEmpty else { return true }
         let groups = Set(arrivingLists.compactMap { hierarchy.retainedGroup(for: $0.id) }
             + arrivingBlocks.compactMap { $0.listID.flatMap { hierarchy.retainedGroup(for: $0) } })
