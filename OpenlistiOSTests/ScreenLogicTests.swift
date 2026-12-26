@@ -290,9 +290,11 @@ struct ScreenLogicTests {
         let missed = try #require(schedule.items.first { $0.title == "Fix the dripping bathroom tap" && $0.end <= phone.env.now })
         #expect(missed.kind == .missed && missed.movable && missed.emphasis == .none)
         #expect(OLTimeline.spoken(missed, calendar: TestClock.calendar) == "Fix the dripping bathroom tap, missed, carried forward, 08:00 to 08:30")
-        let tomorrow = today.addingTimeInterval(86_400)
-        let next = TimelineSchedule(env: phone.env, library: try library(phone), day: tomorrow, now: phone.env.now)
-        #expect(next.items.allSatisfy { $0.emphasis == .none })
+        // Read the same populated day from the evening before. An empty
+        // tomorrow would pass even if the first upcoming slot were highlighted.
+        let next = TimelineSchedule(env: phone.env, library: try library(phone), day: today,
+                                    now: today.addingTimeInterval(-3600))
+        #expect(next.items.contains { $0.taskID == task.id } && next.items.allSatisfy { $0.emphasis == .none })
     }
 
     @Test func toPlanFitsTasksIntoFreeTimeWithUndo() throws {

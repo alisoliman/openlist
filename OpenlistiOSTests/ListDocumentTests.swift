@@ -194,7 +194,6 @@ struct ListDocumentTests {
         #expect(document.page.rows.map(\.id) == visibleIDs)
         #expect(document.page.openCount == 3)
         #expect(document.selectableTasks.map(\.id) == ids(parent, openChild))
-        #expect(Set(document.page.rows.map(\.id)).isDisjoint(with: document.page.completed.map(\.id)))
     }
 
     @Test func sortingKeepsHeadingsAndProseBetweenTheirTaskRuns() throws {

@@ -26,7 +26,9 @@ extension CalendarPersistenceChecks {
         check(untrackedBlocks.map { CompletionCalendarInterval(start: $0.start, end: $0.end) } == savedIntervals && untrackedBlocks.allSatisfy { $0.isCompleted && !$0.isTimeTracked && $0.keepsSlot }, "Untracked completed blocks retain planned times with explicit untracked metadata")
         untracked.text = "Renamed after completion"
         store.save()
-        check(store.completedCalendarBlocks().filter { $0.completionID == untrackedRecord.id }.allSatisfy { $0.titleSnapshot == "Untracked calendar snapshot" }, "Renaming a task never renames its completed occurrence")
+        let renamedBlocks = store.completedCalendarBlocks().filter { $0.completionID == untrackedRecord.id }
+        check(renamedBlocks.count == savedIntervals.count && renamedBlocks.allSatisfy { $0.titleSnapshot == "Untracked calendar snapshot" },
+              "Renaming a task never renames its completed occurrence")
         store.toggleCompletion(untracked, now: completedAt)
         check(untracked.occurrenceID != originalOccurrence && store.completionRecords(taskID: untracked.id).count == 1, "Normal reopening preserves completed calendar history")
         store.toggleCompletion(untracked, now: completedAt.addingTimeInterval(60))
@@ -57,7 +59,9 @@ extension CalendarPersistenceChecks {
         tracked.text = "Changed live title"
         store.deleteBlock(tracked)
         store.save()
-        check(store.completedCalendarBlocks().filter { $0.completionID == trackedRecord.id }.allSatisfy { $0.titleSnapshot == "Tracked calendar snapshot" && $0.isTimeTracked }, "Deleting or renaming the task preserves immutable completed titles and actual work")
+        let survivingBlocks = store.completedCalendarBlocks().filter { $0.completionID == trackedRecord.id }
+        check(survivingBlocks.count == actual.count && survivingBlocks.allSatisfy { $0.titleSnapshot == "Tracked calendar snapshot" && $0.isTimeTracked },
+              "Deleting or renaming the task preserves immutable completed titles and actual work")
 
         let inSlot = store.appendBlock(kind: .task, text: "Worked inside its slot", to: .init(listID: list.id))
         store.calendarPlannedBlocks = [slot(inSlot, nine, 30), slot(inSlot, nine.addingTimeInterval(7_200), 30)]

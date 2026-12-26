@@ -146,5 +146,6 @@ check(navigation.unavailableMessage != nil && store.block(id: deletedID) == nil,
 navigation.windowReady(false); navigation.receive(task.id)
 check(opens == 3, "Click requests reopening a closed main window")
 navigation.windowReady(true)
-check(navigation.unavailableMessage == nil && navigator.contentReveal?.id != revealID, "Later surviving click clears error and performs fresh reveal")
+check(navigation.unavailableMessage == nil && navigator.contentReveal?.blockID == task.id
+      && navigator.contentReveal?.id != revealID, "Later surviving click clears error and performs fresh reveal")
 print("\(checks) reminder store/navigation checks passed")

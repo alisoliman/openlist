@@ -71,7 +71,7 @@ if phase == "delete" {
     let corpus = SearchCorpus(blocks: [root, child], lists: [list])
     try check(corpus.blocks.isEmpty, "Ordinary search excludes retained content")
     do { _ = try ContentReveal.resolve(.block(root.id), blocks: [root], lists: [list]); fatalError("Retained link revealed") }
-    catch { checks += 1 }
+    catch ContentReveal.Unavailable.deleted { checks += 1 }
     try snapshot().validate()
 } else if phase == "restore" {
     let expected = try JSONDecoder().decode(LibraryBackup.self, from: Data(contentsOf: manifest))

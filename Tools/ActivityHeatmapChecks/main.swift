@@ -359,7 +359,9 @@ check(try batchStore.activityHeatmap(now: now, calendar: calendar).total == befo
       "multi-root bulk completion Undo and Redo preserve captured recurring cycle IDs")
 failBatchSave = true
 do { _ = try batchStore.setBulkCompletion(true, ids: [bulkParent.id], now: second); fatalError("bulk failure expected") }
-catch { check(batchStore.persistenceError != nil, "bulk completion failure reports its atomic rollback") }
+catch let error as CocoaError where error.code == .fileWriteNoPermission {
+    check(batchStore.persistenceError != nil, "bulk completion failure reports its atomic rollback")
+}
 check(try batchStore.activityHeatmap(now: now, calendar: calendar).total == beforeBulk + 3,
       "failed bulk recurring completion adds no activity")
 check(batchStore.pendingCompletionCycleIDs.isEmpty && batchStore.pendingReopenedCycleIDs.isEmpty,

@@ -248,8 +248,10 @@ do {
         saveAttempts += 1
         if saveAttempts == 2 { throw CocoaError(.fileWriteNoPermission) }
     }, wait: { true }, hasPendingWork: { false }, finish: { failureFinished = true })
-} catch {}
-check(!failureFinished && saveAttempts == 2, "Late final save failure never replies to quit successfully")
+    fatalError("Quit swallowed the final save error")
+} catch let error as CocoaError where error.code == .fileWriteNoPermission {
+    check(!failureFinished && saveAttempts == 2, "Late final save failure never replies to quit successfully")
+}
 let hungClient = FakeReminderClient()
 let hung = ReminderRecovery(client: hungClient)
 hungClient.holdNextAdd = true

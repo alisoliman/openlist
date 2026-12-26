@@ -70,7 +70,7 @@ do {
     do {
         _ = try store.saveCapture(.init(title: "Wrong section"), destinationID: list.id, headingID: heading.id)
         preconditionFailure("A heading from another list should reject section capture")
-    } catch {
+    } catch Store.CaptureError.unavailableSection {
         check(store.blocks(inList: list.id).map(\.id) == otherRows
               && BlockTree.children(of: nil, in: store.blocks(inList: sectionList.id)).map(\.id) == expected
               && store.blocks(inList: inbox.id).isEmpty,
@@ -98,13 +98,13 @@ store.save()
 do {
     _ = try store.saveCapture(preview, destinationID: list.id)
     preconditionFailure("Archived destination should reject capture")
-} catch {
+} catch Store.CaptureError.unavailableDestination {
     check(store.blocks(inList: list.id).count == before, "Rejected capture does not create a task")
 }
 do {
     _ = try store.saveCapture(CaptureParse("   ").snapshot(), destinationID: nil)
     preconditionFailure("Whitespace capture should fail")
-} catch {
+} catch Store.CaptureError.emptyTitle {
     check(store.blocks(inList: inbox.id).count == 1, "Empty draft does not create a task")
 }
 let undo = UndoManager()
@@ -299,7 +299,7 @@ let readonlyInbox = failingStore.inboxList()!
 do {
     _ = try failingStore.saveCapture(CaptureParse("Preserve draft tomorrow #failure-label").snapshot(), destinationID: readonlyInbox.id)
     preconditionFailure("Read-only capture must fail")
-} catch {
+} catch where failingStore.failedSaves > 0 {
     check(failingStore.blocks(inList: readonlyInbox.id).isEmpty, "Failed persistence rolls back the inserted task")
     check(failingStore.allLabels().isEmpty, "Failed persistence rolls back new labels")
     check(failingStore.recentActivity().isEmpty, "Failed persistence rolls back creation events")

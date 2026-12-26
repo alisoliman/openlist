@@ -50,7 +50,8 @@ check(coordinator.workExtension?.movedTaskIDs.isEmpty == true && coordinator.res
 coordinator.tick(now: date(14, 9, 31), checkClockGap: false)
 let activeForecast = coordinator.plan.blocks.first { $0.isActive }
 check(activeForecast?.end == date(14, 9, 45), "31-minute overrun extends the original estimate to 45 minutes")
-check(coordinator.plan.blocks.filter { $0.taskID == b.id }.allSatisfy { $0.start >= date(14, 9, 45) }, "active overrun displaces flexible work")
+let displaced = coordinator.plan.blocks.filter { $0.taskID == b.id }
+check(!displaced.isEmpty && displaced.allSatisfy { $0.start >= date(14, 9, 45) }, "active overrun displaces flexible work")
 coordinator.tick(now: date(14, 9, 46), checkClockGap: false)
 check(coordinator.plan.blocks.first { $0.isActive }?.end == date(14, 10), "second overrun grows only as far as the next meeting")
 coordinator.tick(now: date(14, 10, 7), checkClockGap: false)
@@ -401,7 +402,9 @@ func checkSchedulingNudges() throws {
         planner.complete(task: first, now: date(14, 9, 55))
         check(planner.overrunNudge == nil && planner.workExtension == nil && planner.plan.blocks.allSatisfy { $0.taskID != first.id }, "Done clears the extension and flexible work")
         check(planner.completedBlocks.filter { $0.taskID == first.id }.count == 1, "completed calendar retains the actual work segment")
-        check(planner.visibleBlocks.filter { $0.taskID == first.id }.allSatisfy { $0.isCompleted && $0.isTimeTracked }, "completion display distinguishes tracked history from upcoming work")
+        let visibleWork = planner.visibleBlocks.filter { $0.taskID == first.id }
+        check(visibleWork.count == 1 && visibleWork[0].isCompleted && visibleWork[0].isTimeTracked,
+              "completion display distinguishes tracked history from upcoming work")
         check(planner.completedBlocks.filter { $0.taskID == first.id }.reduce(0, { $0 + $1.durationMinutes }) == 55, "completed history keeps the time recorded past the estimate")
     }
     do {
@@ -740,7 +743,8 @@ func checkSchedulingNudges() throws {
         for minute in stride(from: 32, through: 50, by: 2) { planner.tick(now: date(14, 9, minute), checkClockGap: false) }
         check(planner.plan.blocks.first { $0.taskID == next.id }?.start == date(14, 9, 30), "a block the running work runs over stays put instead of hopping every five minutes")
         planner.pause(now: date(14, 9, 50))
-        check(planner.plan.blocks.filter { $0.taskID == next.id }.allSatisfy { $0.start >= date(14, 9, 50) }, "once the work stops, the task it ran over is planned from then")
+        let resumed = planner.plan.blocks.filter { $0.taskID == next.id }
+        check(!resumed.isEmpty && resumed.allSatisfy { $0.start >= date(14, 9, 50) }, "once the work stops, the task it ran over is planned from then")
     }
     do {
         // Away from the Mac, time stops counting at the next fixed event or

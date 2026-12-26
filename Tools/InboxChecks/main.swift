@@ -36,7 +36,7 @@ if phase == "failure" {
     do {
         _ = try failing.moveSelection([task.id], to: id(2), undoManager: manager)
         fatalError("Read-only filing must fail")
-    } catch { }
+    } catch where failing.failedSaves > 0 { }
     check(task.listID == id(1) && task.parentID == id(3), "Real save failure restores Inbox ownership and nesting")
     check(!manager.canUndo, "Failed filing registers no Undo")
     print("\(checks) read-only Inbox checks passed")

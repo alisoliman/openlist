@@ -683,7 +683,7 @@ do {
     for hourHeight: CGFloat in [26, 27, 28, 29] {
         for column in week {
             let placed = window.blocks(for: column.events, hourHeight: hourHeight, width: 280, inset: 5, calendar: calendar)
-            check(placed.allSatisfy { block in
+            check(placed.map(\.id) == column.events.map(\.id) && placed.allSatisfy { block in
                 let frame = window.frame(for: block.event, hourHeight: hourHeight, calendar: calendar)
                 return block.rect == CGRect(x: 5, y: frame.top, width: 270, height: frame.height)
             }, "at \(hourHeight) points an hour, \(column.label)'s blocks are the full width and their own height")
@@ -728,7 +728,8 @@ do {
                 }
             }
             check(apart, "at \(hourHeight) points an hour, no block on \(column.label) is drawn under another")
-            check(placed.allSatisfy { $0.rect.height >= 9 - 0.001 }, "at \(hourHeight) points an hour, no block on \(column.label) is cut below nine points")
+            check(placed.map(\.id) == column.events.map(\.id) && placed.allSatisfy { $0.rect.height >= 9 - 0.001 },
+                  "at \(hourHeight) points an hour, every block on \(column.label) gets at least nine points")
         }
     }
 }

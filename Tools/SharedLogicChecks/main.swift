@@ -212,7 +212,8 @@ do {
     let sameRange = try cache.refresh(store: store, now: now, weeks: 1)
     let shortRangeStart = cache.heatmap?.start
     let longerRange = try cache.refresh(store: store, now: now, weeks: 2)
-    check(shortRange && !sameRange && longerRange && cache.heatmap?.start != shortRangeStart,
+    check(shortRange && !sameRange && longerRange && shortRangeStart != nil
+          && cache.heatmap?.start == shortRangeStart.flatMap { calendar.date(byAdding: .day, value: -7, to: $0) },
           "Changing the visible history range refreshes the cache on the same civil day")
     let actualToday = TodayAgenda(tasks: tasks, on: at(0, 0), now: now, order: .schedule, time: { slots[$0.id] })
     let original = TodayAgenda(tasks: tasks, now: now, order: .schedule, time: { slots[$0.id] })
@@ -765,7 +766,8 @@ do {
     check(draft.captureText == "Typed @Japan trip" && draft.captureListID == groceries.id,
           "Picking a list for the rows leaves the typed text's token alone")
     guard case let .savedSeveral(dishes, _, _) = draft.addCapture() else { preconditionFailure("Rows save together") }
-    check(dishes.allSatisfy { $0.listID == groceries.id }, "The rows go where the lit list says")
+    check(dishes.map(\.text) == ["Plates", "Cups"] && dishes.allSatisfy { $0.listID == groceries.id },
+          "The rows go where the lit list says")
 }
 
 // MARK: - List page rows
