@@ -55,17 +55,20 @@ struct NXTodayModel {
     /// Up next's task, drawn above the run and left out of it.
     var next: UUID?
 
+    /// What agents brought back, drawn between the two and left out of the run.
+    var back: [UUID] = []
+
     /// The run and Tonight, which the rows move and fade by.
     var runIDs: [UUID] { (lines + tonight).map(\.id) }
 
     /// The rows in the order Today draws them, for J/K, ⌘A, ⇧-click and the
-    /// select bar: Up next, the run (under each list when it's given
-    /// `groups`), Tonight, then the Done today fold while it's open; with
-    /// everything done, only the fold.
+    /// select bar: Up next, what's back from agents, the run (under each list
+    /// when it's given `groups`), Tonight, then the Done today fold while it's
+    /// open; with everything done, only the fold.
     func drawnIDs(groups: [NXTodayListGroup]? = nil, foldOpen: Bool, allDone: Bool) -> [UUID] {
         if allDone { return foldOpen ? doneToday.map(\.id) : [] }
         let run = groups?.flatMap(\.lines) ?? lines
-        return (next.map { [$0] } ?? []) + (run + tonight + (foldOpen ? fold : [])).map(\.id)
+        return (next.map { [$0] } ?? []) + back + (run + tonight + (foldOpen ? fold : [])).map(\.id)
     }
     /// Everything on the day done (PhoneAllDone): its rows fold away under
     /// All done.
@@ -249,7 +252,8 @@ struct NXTodayView: View {
         let back = handoffs.back(among: library.tasks).filter { $0.id != model.next }
         if !away.isEmpty || !back.isEmpty {
             model.progress = handoffs.own(model.progress, day: model.lines.map(\.id) + model.tonight.map(\.id), all: library.tasks)
-            let apart = away.union(back.map(\.id))
+            model.back = back.map(\.id)
+            let apart = away.union(model.back)
             model.lines.removeAll { apart.contains($0.id) }
             model.tonight.removeAll { apart.contains($0.id) }
         }
@@ -262,10 +266,8 @@ struct NXTodayView: View {
                 // then the fold while it's open. All done, the rows are
                 // folded away and the keys leave them be until it opens.
                 let allDone = model.isAllDone && workbench.shownNewTask == nil
-                let drawn = model.drawnIDs(groups: workbench.groupsTodayByList ? model.byList(library) : nil,
-                                           foldOpen: workbench.todayShowsDone, allDone: allDone)
-                let first = drawn.first.flatMap { $0 == model.next ? 1 : nil } ?? 0
-                NXPageScroll(rowIDs: Array(drawn.prefix(first)) + back.map(\.id) + Array(drawn.dropFirst(first)),
+                NXPageScroll(rowIDs: model.drawnIDs(groups: workbench.groupsTodayByList ? model.byList(library) : nil,
+                                                    foldOpen: workbench.todayShowsDone, allDone: allDone),
                              footerRoom: NXNewTaskHints.fadeHeight) {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
