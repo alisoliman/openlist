@@ -997,6 +997,7 @@ private struct NXDocumentImage: View {
 private struct NXLineText: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
+    @Environment(\.nxNarrowPage) private var narrow
     let row: BlockRow
     let context: NXLineContext
     let editing: Bool
@@ -1040,11 +1041,16 @@ private struct NXLineText: View {
         // Right-click shows the line's menu, as it does beside the text. Once
         // the line is being written, the text's own menu.
         if !editing {
-            callbacks.contextMenu = { [env, library] in
+            let role = context.roles[id] ?? .plain
+            callbacks.contextMenu = { [env, library, narrow] in
                 let menu = block.isTask
-                    ? AnyView(NXTaskMenu(ids: workbench.selection.contains(id) ? Array(workbench.selection) : [id]))
+                    ? AnyView(NXTaskMenu(ids: workbench.menuTargets(for: id), surface: role.menuSurface(for: block, narrow: narrow)))
                     : AnyView(NXLineMenu(id: id, kind: block.kind, editor: editor))
-                return NSHostingMenu(rootView: menu.environment(env).environment(\.nextLibrary, library))
+                let actions = NSHostingMenu(rootView: menu.environment(env).environment(\.nextLibrary, library))
+                // No text services or AutoFill for the task itself. During
+                // editing the text view continues to build its own menu.
+                if block.isTask { actions.allowsContextMenuPlugIns = false }
+                return actions
             }
         }
         return BlockTextView(

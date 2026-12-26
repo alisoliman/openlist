@@ -284,14 +284,20 @@ final class ScreensUITests: XCTestCase {
             XCTAssertTrue(app.buttons["dateSheet.\(tile)"].waitForExistence(timeout: 5))
         }
         snap(app, "capture-date-panel")
+        let typed = app.textFields["dateSheet.field"]
+        let fieldWasVisible = typed.isHittable
         app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(due.waitForExistence(timeout: 5))
         XCTAssertEqual(due.value as? String, "Tomorrow")
         XCTAssertTrue(due.isSelected, "Lit with a day to show")
         // "none" typed in the panel takes the picked day back off.
         due.tap()
-        let typed = app.textFields["dateSheet.field"]
         XCTAssertTrue(typed.waitForExistence(timeout: 5))
+        if fieldWasVisible {
+            XCTAssertTrue(typed.wait(for: \.isHittable, toEqual: true, timeout: 5),
+                          "Reopening the picker restores its height even while the draft's keyboard closes")
+        }
+        snap(app, "capture-date-reopened")
         typed.tap()
         typed.typeText("none\n")
         XCTAssertTrue(due.waitForExistence(timeout: 5))

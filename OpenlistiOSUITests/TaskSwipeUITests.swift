@@ -24,7 +24,7 @@ final class TaskSwipeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["dateSheet.today"].exists)
         XCTAssertTrue(app.buttons["dateSheet.tonight"].exists)
         XCTAssertTrue(app.buttons["dateSheet.someday"].exists)
-        XCTAssertTrue(app.buttons["dateSheet.day.13"].exists, "Two weeks of days")
+        XCTAssertTrue(app.buttons["dateSheet.month"].exists, "Month navigation")
         XCTAssertTrue(app.buttons["dateSheet.deadline"].exists)
         snapshot(app, "swipe-right-date-sheet")
         app.buttons["dateSheet.tomorrow"].tap()

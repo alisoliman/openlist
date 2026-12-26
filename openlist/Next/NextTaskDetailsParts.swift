@@ -252,7 +252,7 @@ struct NXDetailsChips: View {
         }
     }
 
-    /// The date panel with its Deadline row on, from `anchor`.
+    /// The date panel on the Deadline tab, from `anchor`.
     private func openDeadline(_ anchor: String) {
         let workbench = env.workbench
         workbench.openDatePanel([task.id], anchor: anchor, hangsFromRow: false, deadline: true)
@@ -264,8 +264,8 @@ struct NXDetailsChips: View {
                 set: { if !$0, picker == section { picker = nil } })
     }
 
-    private func schedule(_ section: DetailPicker) -> some View {
-        TaskSchedulePicker(block: task, initialSection: section).environment(env)
+    private func schedule(_ section: TaskSchedulePicker.Section) -> some View {
+        TaskSchedulePicker(block: task, section: section).environment(env)
     }
 
     /// A source without a link, by how it came.
@@ -1011,6 +1011,10 @@ struct NXDetailsPlanningItems: View {
     var body: some View {
         let workbench = env.workbench
         Menu("Planning", systemImage: "calendar.badge.clock") {
+            if !workbench.isDoneOrClosing(task) {
+                Button(workbench.isPlanned(task) ? "Remove from Today" : "Plan for Today") { workbench.plan([task.id]) }
+                Button("Find a Slot") { workbench.fit(task.id) }
+            }
             if let placement = CalendarWeek.shownSlot(of: task.id, occurrenceID: task.occurrenceID,
                                                       in: env.calendar.visibleBlocks, now: .now,
                                                       calendar: env.settings.calendar) {

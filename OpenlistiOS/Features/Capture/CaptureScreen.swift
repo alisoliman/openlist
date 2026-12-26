@@ -29,12 +29,14 @@ struct CaptureScreen: View {
     @State private var dueDate = CaptureDueDate.automatic
     @State private var deadline: Date?
     @State private var draftDay: CaptureDraft.DefaultDay?
-    /// The date sheet's panel, shown in the sheet in place of the field.
-    @State private var showsDatePanel = false
+    // The keyboard may still be leaving as the calendar opens. Give each
+    // view its own height so an outgoing field can't shrink the calendar.
+    @State private var captureHeight: CGFloat = 236
+    @State private var datePanelHeight: CGFloat?
+    private var showsDatePanel: Bool { datePanelHeight != nil }
     @State private var confirmsDiscard = false
     /// Added or discarded: nothing is left to keep for later.
     @State private var isFinished = false
-    @State private var height: CGFloat = 236
     /// Every list, found by name, for the toolbar's list button.
     @State private var picksList = false
     /// Voice (`PhoneVoice`), over the sheet.
@@ -67,8 +69,6 @@ struct CaptureScreen: View {
     /// `@FocusState` can't follow.
     @State private var isFocused = false
     @FocusState private var noteFocused: Bool
-    /// The calendar's meetings, for the date panel's busy dots.
-    @State private var meetings = WidgetSnapshotSources.MeetingCache()
 
     init(request: CaptureRequest, draft: CaptureDraft? = nil, spoken: [SpokenTask] = []) {
         self.request = request
@@ -100,32 +100,30 @@ struct CaptureScreen: View {
         Group {
             if showsDatePanel {
                 ScrollView {
-                    // Only while it's up: going, the field measures the sheet,
-                    // and two measures at once would chase each other.
                     datePanel(parse, snapshot: snapshot)
-                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if showsDatePanel { height = $0 } }
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if showsDatePanel { datePanelHeight = $0 } }
                 }
-                .frame(idealHeight: height)
+                .frame(idealHeight: datePanelHeight)
                 .scrollBounceBehavior(.basedOnSize)
                 .transition(.opacity)
             } else if scrolls {
                 ScrollView {
                     capture(parse, snapshot: snapshot)
-                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !showsDatePanel { height = $0 } }
+                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { captureHeight = $0 }
                 }
                 // As tall as what it holds, as far as there's room.
-                .frame(idealHeight: height)
+                .frame(idealHeight: captureHeight)
                 .scrollBounceBehavior(.basedOnSize)
                 .transition(.opacity)
             } else {
                 capture(parse, snapshot: snapshot)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { captureHeight = $0 }
                     .transition(.opacity)
             }
         }
-        .onGeometryChange(for: CGFloat.self, of: \.size.height) { if !scrolls && !showsDatePanel { height = $0 } }
         // A sheet as tall as what it holds; a popover takes that height
         // itself, and ignores this.
-        .presentationDetents([.height(height)])
+        .presentationDetents([.height(datePanelHeight ?? captureHeight)])
         // A swipe down, often meant only to lower the keyboard, would throw
         // away what's typed, so it asks first rather than springing back
         // without a word.
@@ -303,7 +301,7 @@ struct CaptureScreen: View {
             } action: {
                 isFocused = false
                 noteFocused = false
-                showsDatePanel = true
+                datePanelHeight = DatePanel.initialHeight
             }
             .accessibilityValue(dateValue(snapshot))
             // No × for it on the canvas: VoiceOver's actions, or "none"
@@ -426,10 +424,8 @@ struct CaptureScreen: View {
         let when = TaskWhen(date: snapshot.date, includesTime: snapshot.includesTime, isEvening: snapshot.isEvening,
                             isSomeday: snapshot.isSomeday)
         return DatePanel(title: parse.title.isEmpty ? "New task" : parse.title,
-                         current: when.label(now: now, calendar: calendar),
-                         when: when, deadline: deadline,
-                         busy: PhoneDateSheet.busy(env: env, meetings: meetings, now: now, calendar: calendar),
-                         now: now, calendar: calendar) { change in
+                         selection: TaskDateSelection(when: when, deadline: deadline, calendar: calendar),
+                         now: now, calendar: calendar, back: closeDatePanel) { change in
             switch change {
             case let .when(picked, keepsTime):
                 var picked = picked
@@ -443,23 +439,10 @@ struct CaptureScreen: View {
             env.haptics.play(.selection)
             closeDatePanel()
         }
-        .overlay(alignment: .topLeading) {
-            Button { closeDatePanel() } label: {
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(OL.muted)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
-                    .contentShape(.hoverEffect, .circle)
-            }
-            .buttonStyle(OLPressStyle())
-            .padding(.leading, 12)
-            .accessibilityLabel("Back to the task")
-        }
     }
 
     private func closeDatePanel() {
-        showsDatePanel = false
+        datePanelHeight = nil
         isFocused = true
     }
 
