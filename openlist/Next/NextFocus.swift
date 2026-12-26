@@ -418,15 +418,19 @@ private struct NXFocusRing360: View {
             let clock = focus.clock(at: now)
             let left = clock.remaining(at: now)
             let fraction = clock.remainingFraction(at: now)
+            let sweep: Animation? = clock.isPaused ? NXMotion.fade : style.slides ? .linear(duration: 1) : nil
             ZStack {
                 Circle().stroke(NXFocusInk.track, lineWidth: 6)
                 Circle()
                     .trim(from: 0, to: fraction)
                     .stroke(NXFocusInk.text, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    // Linear, as timers are: it drains on between the seconds.
-                    // With Reduce Motion it steps each second instead.
-                    .animation(clock.isPaused ? NXMotion.fade : style.slides ? .linear(duration: 1) : nil, value: fraction)
+                    // Linear, as timers are: a new phase sweeps, and a break
+                    // drains on between the seconds. A round's end moves less
+                    // than a point a second, so it steps rather than have the
+                    // ring drawn at every frame. With Reduce Motion all step.
+                    .animation(sweep, value: clock)
+                    .animation(clock.phase == .rest ? sweep : nil, value: fraction)
                 VStack(spacing: 0) {
                     if clock.phase == .focus {
                         Text(clock.roundTitle)
