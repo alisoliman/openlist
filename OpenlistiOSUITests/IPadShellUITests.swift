@@ -225,6 +225,34 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(sidebar("today", in: app).isSelected)
     }
 
+    func testKeyboardCancelClosesAboutBeforeSettings() throws {
+        try requireIPad()
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 20)
+        app.pickFromMenu("today.options", "Settings")
+        app.waitForScreen("screen.settings")
+        app.buttons["settings.appearance"].tap()
+        app.waitForScreen("screen.settings.appearance")
+        app.buttons["Back to Settings"].tap()
+        app.waitForScreen("screen.settings")
+        app.swipeUp()
+        let about = app.buttons["settings.about"]
+        XCTAssertTrue(about.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        about.tap()
+        let policy = app.buttons["settings.privacyPolicy"]
+        XCTAssertTrue(policy.waitForExistence(timeout: 5))
+
+        // The simulator drops XCTest’s Escape key. Use Command-period for Cancel.
+        app.typeKey(".", modifierFlags: .command)
+        XCTAssertTrue(policy.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(about.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.typeKey(".", modifierFlags: .command)
+        app.waitForScreenToClose("screen.settings")
+        XCTAssertTrue(app.buttons["today.options"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(sidebar("today", in: app).isSelected)
+    }
+
     func testListShortcutOpensTaskDetailAndKeepsCaptureInThatList() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .landscapeLeft

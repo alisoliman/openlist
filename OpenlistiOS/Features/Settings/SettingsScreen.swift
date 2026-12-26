@@ -33,8 +33,10 @@ struct SettingsScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 OLPageBar {
                     if !showsWorkspaceToolbar {
+                        // On iPad the sheet handles Escape after any open menu.
+                        // A shortcut here also closes Settings from behind the menu.
                         OLRoundButton("xmark", label: "Close", identifier: "settings.done") { navigator.dismissSheet() }
-                            .keyboardShortcut(.cancelAction)
+                            .keyboardShortcut(PhoneCommands.usesMenuBar ? nil : .cancelAction)
                     }
                 }
                 OLTitle("Settings")
