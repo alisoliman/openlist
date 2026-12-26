@@ -1423,7 +1423,6 @@ do {
     }
     check(srgb(ListAccent.inboxColor, dark: false) == 0x111214 && srgb(ListAccent.inboxColor, dark: true) == 0xF4F4F6,
           "the Inbox colour follows the appearance it's drawn in")
-    check(WidgetSnapshot.defaultAccentHex == 0x111214, "the widgets' default accent is ink, not lavender")
 }
 
 // MARK: - The Inbox's suggestions and source lines

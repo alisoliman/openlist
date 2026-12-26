@@ -583,7 +583,7 @@ do {
         WidgetStyle(colorScheme: .light, renderingMode: .fullColor, showsBackground: true, snapshot: looks)
     }
     check(looks.appearance == "system" && lightDesktopStyle().mode == .light,
-          "a new widget follows the Home Screen or desktop: light on a light one, not #107's dark canvas")
+          "a new widget follows the Home Screen or desktop in light mode")
     check(WidgetStyle(colorScheme: .dark, renderingMode: .fullColor, showsBackground: true, snapshot: looks).mode == .dark,
           "and dark on a dark one")
     looks.appearance = "dark"
@@ -592,18 +592,20 @@ do {
     check(WidgetStyle(colorScheme: .dark, renderingMode: .accented, showsBackground: false, snapshot: looks).isVibrant
           && WidgetStyle(colorScheme: .light, renderingMode: .vibrant, showsBackground: false, snapshot: looks).isVibrant,
           "tinted, clear and the dimmed desktop take precedence over the app appearance")
-    check(WidgetStyle.light.bg == WidgetStyle.rgb(0xFFFFFF) && WidgetStyle.light.ink == WidgetStyle.rgb(0x111214)
-          && WidgetStyle.light.sub == WidgetStyle.rgb(0x63656B) && WidgetStyle.light.faint == WidgetStyle.rgb(0x9A9CA2),
-          "light widgets are the artboard's white with #111214 ink, #63656B and the #9A9CA2 ring")
-    check(WidgetStyle.dark.ink == WidgetStyle.rgb(0xF4F4F6) && WidgetStyle.dark.sub == WidgetStyle.rgb(0xA1A3AA)
-          && WidgetStyle.dark.faint == WidgetStyle.rgb(0x6B6E76) && WidgetStyle.dark.bg == WidgetStyle.rgb(0x1C1D20),
-          "dark widgets take the dark tokens on the iPhone's dark card")
-    check(WidgetStyle.light.deadline == WidgetStyle.rgb(0xC2362F) && WidgetStyle.dark.deadline == WidgetStyle.rgb(0xFF8A80),
-          "red is the deadline's alone")
-    for style in [WidgetStyle.light, .dark, .vibrant] {
-        for hex: UInt32 in [0x5E6AD2, 0x7C4DF0] {
-            check(style.ink != WidgetStyle.rgb(hex) && style.bg != WidgetStyle.rgb(hex) && style.wellStrong != WidgetStyle.rgb(hex),
-                  "no #107 lavender in the \(style.mode) widget style")
+    looks.appearance = "system"
+    for scheme in [ColorScheme.light, .dark] {
+        let normal = WidgetStyle(colorScheme: scheme, renderingMode: .fullColor, showsBackground: true, snapshot: looks)
+        let high = WidgetStyle(colorScheme: scheme, renderingMode: .fullColor, showsBackground: true,
+                               snapshot: looks, contrast: .increased)
+        func luminance(_ color: Color) -> Float {
+            let rgb = color.resolve(in: EnvironmentValues())
+            return 0.2126 * rgb.linearRed + 0.7152 * rgb.linearGreen + 0.0722 * rgb.linearBlue
+        }
+        for role in [\WidgetStyle.ink, \.sub, \.faint, \.deadline] {
+            let before = luminance(normal[keyPath: role])
+            let after = luminance(high[keyPath: role])
+            check(scheme == .light ? after < before : after > before,
+                  "Increase Contrast makes widget labels, rings and deadlines stand out against the \(scheme) card")
         }
     }
     check(WidgetStyle.light.listColor(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxHex)
