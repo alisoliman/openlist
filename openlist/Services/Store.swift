@@ -664,12 +664,6 @@ final class Store {
         save()
     }
 
-    func markOpened(_ list: TaskList) {
-        let list = self.list(id: list.id) ?? list
-        list.lastOpenedAt = .now
-        save()
-    }
-
     // MARK: - Section properties
 
     func rename(_ section: SidebarSection, to title: String) {
