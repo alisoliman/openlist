@@ -52,7 +52,7 @@ struct CompletionTaskState: Equatable {
     }
 }
 
-struct CompletionPlacementState: Equatable {
+struct CompletionPlacementState: Codable, Equatable {
     var id: UUID
     var taskID: UUID
     var occurrenceID: UUID

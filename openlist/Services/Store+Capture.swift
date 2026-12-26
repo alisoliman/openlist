@@ -160,9 +160,10 @@ extension Store {
               (try? context.fetchCount(FetchDescriptor<WorkSession>(predicate: #Predicate { $0.taskID == id }))) == 0,
               (try? context.fetchCount(FetchDescriptor<CompletionRecord>(predicate: #Predicate { $0.taskID == id }))) == 0
         else { return nil }
+        // Edits still waiting are saved first, so a failure takes back only this.
+        guard (try? persistChanges()) != nil else { return nil }
         let snapshot = BackupBlock(block)
         do {
-            try persistChanges()
             // Its creation event goes too, and the deletion logs nothing.
             try withoutLogging {
                 for event in try context.fetch(FetchDescriptor<ActivityEvent>(predicate: #Predicate { $0.blockID == id })) {
@@ -188,7 +189,8 @@ extension Store {
     func restoreDiscardedTask(_ snapshot: BackupBlock) -> Block? {
         let id = snapshot.id
         guard (try? context.fetchCount(FetchDescriptor<Block>(predicate: #Predicate { $0.id == id }))) == 0,
-              let destination = list(id: snapshot.listID) ?? inboxList() else { return nil }
+              let destination = list(id: snapshot.listID) ?? inboxList(),
+              (try? persistChanges()) != nil else { return nil }
         let block = snapshot.model()
         block.listID = destination.id
         if block.parentID.flatMap({ self.block(id: $0) })?.listID != destination.id { block.parentID = nil }
@@ -217,9 +219,9 @@ extension Store {
                   $0.parentListID == id || $0.mergedIntoID == id
               }))) == 0
         else { return nil }
+        guard (try? persistChanges()) != nil else { return nil }
         let snapshot = BackupTaskList(list)
         do {
-            try persistChanges()
             let events = try context.fetch(FetchDescriptor<ActivityEvent>(predicate: #Predicate {
                 $0.listID == id && $0.blockID == nil
             }))
@@ -239,7 +241,8 @@ extension Store {
     @discardableResult
     func restoreDiscardedList(_ snapshot: BackupTaskList) -> TaskList? {
         let id = snapshot.id
-        guard (try? context.fetchCount(FetchDescriptor<TaskList>(predicate: #Predicate { $0.id == id }))) == 0 else { return nil }
+        guard (try? context.fetchCount(FetchDescriptor<TaskList>(predicate: #Predicate { $0.id == id }))) == 0,
+              (try? persistChanges()) != nil else { return nil }
         let list = snapshot.model()
         if let sectionID = list.sectionID, !allSections().contains(where: { $0.id == resolvedSectionID(sectionID) }) {
             list.sectionID = defaultSection()?.id
