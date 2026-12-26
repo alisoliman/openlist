@@ -46,6 +46,14 @@ final class HandoffUITests: XCTestCase {
         let account = app.buttons["chatgpt.accounts"]
         XCTAssertTrue(account.waitForExistence(timeout: 10))
         XCTAssertFalse(signIn.exists)
+        let suggestions = app.switches["settings.handoffSuggestions"]
+        reveal(suggestions, in: app)
+        XCTAssertEqual(suggestions.value as? String, "0")
+        suggestions.tap()
+        XCTAssertEqual(suggestions.value as? String, "1")
+        suggestions.tap()
+        XCTAssertEqual(app.switches["settings.handoffAlerts"].value as? String, "0")
+        if !toggle.isHittable { app.swipeDown() }
         toggle.tap()
         let disconnect = app.buttons["Turn off and sign out"]
         XCTAssertTrue(disconnect.waitForExistence(timeout: 10))
@@ -60,6 +68,45 @@ final class HandoffUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+
+    @MainActor
+    func testClarificationsSurviveClosingAndReturnToReview() {
+        let app = openTask()
+        app.buttons["detail.handoff"].tap()
+        let suggest = app.buttons["handoff.suggest"]
+        XCTAssertTrue(suggest.waitForExistence(timeout: 10))
+        suggest.tap()
+        let guests = app.buttons["Two of us"]
+        XCTAssertTrue(guests.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["handoff.send"].isEnabled)
+        guests.tap()
+        let nights = app.buttons["handoff.nights.3"]
+        reveal(nights, in: app)
+        nights.tap()
+        XCTAssertFalse(app.buttons["handoff.send"].isEnabled)
+        let checkIn = app.buttons["handoff.date.Check in"]
+        if !checkIn.isHittable { app.swipeDown() }
+        checkIn.tap()
+        let useDate = app.buttons["handoff.date.confirm"]
+        XCTAssertTrue(useDate.waitForExistence(timeout: 10))
+        useDate.tap()
+        let send = app.buttons["handoff.send"]
+        XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        snapshot("handoff-stay")
+        app.buttons["handoff.close"].tap()
+        let suggestion = app.buttons["detail.suggestion"]
+        XCTAssertTrue(suggestion.waitForExistence(timeout: 10))
+        suggestion.tap()
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertTrue(send.isEnabled)
+        XCTAssertTrue(guests.isSelected)
+        XCTAssertTrue(nights.isSelected)
+        send.tap()
+        let status = app.buttons["detail.handoffStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        status.tap()
+        XCTAssertTrue(app.buttons["handoff.apply"].waitForExistence(timeout: 10))
     }
 
     @MainActor

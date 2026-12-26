@@ -25,13 +25,40 @@ final class HandoffSample: ChatGPTAccountStorage {
         var accounts = ChatGPTAccounts()
         accounts.update(.init(id: "sample", subject: "sample", email: "alex@example.com",
                               tokens: .init(access: "", refresh: nil, idToken: "", expires: .distantFuture,
-                                            scopes: ["resource.invoke", ChatGPTAuthorization.permission])))
+                                            scopes: ["resource.invoke", ChatGPTAuthorization.permission]),
+                              suggestHandoffs: mode == "smart"))
         accounts.selected = "sample"
         return accounts
     }
 
     func read() -> ChatGPTAccounts? { saved ?? (connected ? account : nil) }
     func write(_ value: ChatGPTAccounts) { saved = value }
+
+    func plan(_ title: String) async throws -> HandoffPlan {
+        try await Task.sleep(for: mode == "slow" ? .seconds(30) : .milliseconds(260))
+        if mode == "limit" { throw ChatGPTError.limit }
+        if title.localizedCaseInsensitiveContains("hotel") || title.localizedCaseInsensitiveContains("ryokan") {
+            return HandoffPlan(intent: .research, ask: "Compare three stays by total price, location and cancellation policy.", questions: [
+                .init(kind: .guests, label: "Who’s staying?"),
+                .init(kind: .stay, label: "When are you staying?"),
+                .init(kind: .budget, label: "Budget per night", required: false),
+                .init(kind: .multiple, label: "What matters most?", options: ["Walkable", "Free cancellation", "Breakfast", "Parking"], required: false),
+            ])
+        }
+        if title.localizedCaseInsensitiveContains("milk") || title.localizedCaseInsensitiveContains("bins") {
+            return HandoffPlan(intent: .none, ask: "", questions: [])
+        }
+        if title.localizedCaseInsensitiveContains("email") {
+            return HandoffPlan(intent: .note, ask: "Draft a short email I can review.", questions: [
+                .init(kind: .text, label: "Who is it for?"),
+                .init(kind: .choice, label: "How should it sound?", options: ["Friendly", "Formal", "Direct"]),
+            ])
+        }
+        return HandoffPlan(intent: .checklist, ask: "Make a realistic plan in small steps.", questions: [
+            .init(kind: .date, label: "When do you want to finish?", required: false),
+            .init(kind: .duration, label: "How much time do you have?", required: false),
+        ])
+    }
 
     func run(_ work: TaskHandoff) async throws -> HandoffResult {
         try await Task.sleep(for: mode == "slow" ? .seconds(30) : .seconds(1))
@@ -42,6 +69,15 @@ final class HandoffSample: ChatGPTAccountStorage {
             {"tasks":["Confirm the dates and number of guests","Compare rooms with a private bath","Check the dinner and cancellation policies","Reserve the room and save the confirmation"]}
             """, action: .checklist)
         case .research:
+            if work.title.localizedCaseInsensitiveContains("Auckland") {
+                let url = "https://www.aucklandnz.com/"
+                let source = HandoffResult.Source(url, title: "Auckland visitor guide", end: nil)!
+                return try HandoffResult(text: """
+                Sample comparison · No live rates were checked.
+
+                Start with the waterfront for ferry access, the city centre for restaurants, or Parnell for a quieter stay. Compare the full stay including taxes and confirm cancellation terms before booking. [Auckland visitor guide](\(url))
+                """, action: .research, sources: [source], searched: true)
+            }
             let url = "https://www.japan.travel/en/guide/japanese-ryokan/"
             let source = HandoffResult.Source(url, title: "Japanese ryokan · Japan Travel", end: nil)!
             return try HandoffResult(text: """

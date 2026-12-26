@@ -1697,6 +1697,55 @@ check(NXTokenWash(.priority) == .faint && NXTokenWash(.label) == .faint && NXTok
       && NXTokenWash(.date) == .well && NXTokenWash(.time) == .well && NXTokenWash(.repeatRule) == .well
       && NXTokenWash(.list) == .list, "the flag's token washes as the other tokens do, in the ink")
 
+// MARK: - New-task handoffs
+
+do {
+    let preferences = UserDefaults(suiteName: "Openlist-Capture-\(UUID().uuidString)")!
+    let sample = HandoffSample(mode: "connected")
+    let connection = ChatGPTConnection(defaults: preferences, storage: sample)
+    connection.setEnabled(true)
+    let previous = store.onCommittedTaskActivity
+    defer {
+        store.onCommittedTaskActivity = previous
+        connection.setEnabled(false)
+    }
+    store.connectHandoffs(connection)
+    let planner = connection.planner
+    planner.delay = .zero
+    var classified: [String] = []
+    planner.check = { title in
+        classified.append(title)
+        return HandoffPlan(intent: .research, ask: "Compare stays.", questions: [.init(kind: .stay, label: "When?")])
+    }
+    let before = try store.saveCapture(.init(title: "Private before opt-in"), destinationID: home.id)
+    check(!planner.automatic && planner.entries.isEmpty, "A new account starts with title sharing off")
+    planner.setAutomatic(true)
+    store.setNote("Already here", for: before)
+    let title = "Find hotels in Auckland"
+    let saved = try store.saveCapture(.init(title: title, note: "Keep private"), destinationID: home.id)
+    check(planner.entries[saved.id]?.candidate.title == title, "Local capture reached the planner after commit")
+    _ = try store.saveCapture(.init(title: "Imported by a dot", source: .agent("My dot")), destinationID: home.id)
+    let editorTask = task("New task from the editor")
+    spin()
+    check(classified == [title, editorTask.text] && planner.entries.count == 2, "Backfill, double capture or an agent feedback loop")
+    check(connection.attentionCount == 2 && connection.handoffs.isEmpty, "A suggestion is not a request")
+    planner.dismiss(editorTask.id)
+    saved.text = "Changed destination"
+    try store.persistChanges()
+    check(planner.entries.isEmpty, "The original title no longer matches")
+    let failed = Store(context: ModelContext(container), commitContext: { _ in throw CocoaError(.fileWriteNoPermission) })
+    failed.connectHandoffs(connection)
+    let rolledBack = try? failed.saveCapture(.init(title: "Must not leave"), destinationID: home.id)
+    spin(0.1)
+    check(rolledBack == nil && classified.count == 2 && planner.entries.isEmpty, "A failed save sent the title")
+    store.connectHandoffs(connection)
+    planner.delay = .seconds(30)
+    _ = task("Queued title")
+    check(connection.runningCount == 1, "A new task is waiting for its check")
+    planner.setAutomatic(false)
+    check(connection.runningCount == 0 && classified.count == 2, "Turning off stopped queued title checks")
+}
+
 // MARK: - ChatGPT review and Undo
 
 do {

@@ -16,6 +16,11 @@ nonisolated struct ChatGPTAccounts: Codable {
         var tokens: ChatGPTAPI.Tokens?
         var introduced: Bool = false
         var model: String?
+        var suggestHandoffs: Bool?
+        var handoffAlerts: Bool?
+        var workspaceKey: Data?
+        var dotToken: String?
+        var dotSubscription: Data?
     }
 
     var host = "urn:uuid:\(UUID().uuidString.lowercased())"

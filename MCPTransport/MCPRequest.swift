@@ -11,6 +11,7 @@ actor MCPRequest {
     )
     private var cancelled = false
     private var toolTask: Task<MCPToolResult, any Error>?
+    private var eventTask: Task<MCPEventReply, Never>?
     private var responseFinished = false
     /// The calling client's name, from the session its request carries.
     private var clientName: String?
@@ -32,6 +33,18 @@ actor MCPRequest {
         guard !cancelled, !registry.isStopping else { return unavailable() }
         if let error = RequestValidation.envelope(request) {
             return error
+        }
+        if let events = configuration.events, let body = request.body,
+           let call = MCPEventRequest(body) {
+            let task = Task {
+                guard !Task.isCancelled else { return MCPEventReply.cancelled }
+                return await events(call.method, call.params)
+            }
+            eventTask = task
+            defer { eventTask = nil }
+            let reply = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+            guard !cancelled, !registry.isStopping else { return unavailable() }
+            return call.response(reply)
         }
         let tools = configuration.tools
         clientName = configuration.sessions.name(for: request.headers["mcp-session-id"])
@@ -58,7 +71,8 @@ actor MCPRequest {
             let response = await transport.handleRequest(request)
             await cancel()
             guard let issuedSession else { return response }
-            return response.adding(header: "Mcp-Session-Id", value: issuedSession)
+            let initialized = configuration.events == nil ? response : response.advertisingEvents()
+            return initialized.adding(header: "Mcp-Session-Id", value: issuedSession)
         } catch {
             await cancel()
             return .error(statusCode: 500, .internalError("Unable to process MCP request"))
@@ -70,6 +84,7 @@ actor MCPRequest {
     func cancel() async {
         cancelled = true
         toolTask?.cancel()
+        eventTask?.cancel()
         // SDK stop does not cancel its inbound handler tasks. Cancel the adapter explicitly,
         // and disconnect to resume the stateless transport's response continuation.
         await transport.disconnect()
@@ -77,6 +92,7 @@ actor MCPRequest {
     }
 
     func waitForToolCompletion() async {
+        if let task = eventTask { _ = await task.value }
         if let task = toolTask {
             _ = await task.result
         }

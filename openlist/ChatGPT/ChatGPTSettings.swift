@@ -29,9 +29,22 @@ struct ChatGPTSettings: View {
 
     private var hint: String {
         connection.connected
-        ? "Choose Hand off on a task. Review the result on the task or in Today."
+        ? "Send a task for help. Follow the work and review results in Handoffs."
         : "Research a question, make a list or draft a note with your ChatGPT plan."
     }
+
+    private var automatic: Binding<Bool> {
+        Binding(get: { connection.planner.automatic }, set: connection.planner.setAutomatic)
+    }
+
+    private var alerts: Binding<Bool> {
+        Binding(get: { connection.alertsEnabled }, set: { value in
+            Task { await connection.setAlerts(value) }
+        })
+    }
+
+    private let automaticHint = "Sends the title of each task you add here to ChatGPT using your plan. Notes stay private. You decide what to send next."
+    private let alertsHint = "Get a private alert when a result or question needs you. Task details stay off the Lock Screen."
 
     var body: some View {
         section
@@ -46,8 +59,8 @@ struct ChatGPTSettings: View {
                 Button(next.label, role: .destructive) { perform(next) }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
-                if !connection.handoffs.isEmpty {
-                    Text("Changing accounts stops active handoffs and discards results you haven’t saved.")
+                if connection.hasWork {
+                    Text("Changing accounts stops active handoffs and removes suggestions, answers and unsaved results.")
                 } else {
                     Text("Your tasks and saved results will stay in Openlist.")
                 }
@@ -56,7 +69,7 @@ struct ChatGPTSettings: View {
 
     private func change(_ next: AccountChange) {
         let signedIn = connection.accounts.saved.contains { $0.tokens != nil }
-        if !connection.handoffs.isEmpty || (next == .disable && signedIn) { pending = next }
+        if connection.hasWork || (next == .disable && signedIn) { pending = next }
         else { perform(next) }
     }
 
@@ -79,6 +92,12 @@ struct ChatGPTSettings: View {
             if connection.enabled || connection.notice != nil || connection.signingOut {
                 NXSettingLine { account }
             }
+            if connection.connected {
+                NXSettingToggle(label: "Suggest handoffs on new tasks", hint: automaticHint, isOn: automatic)
+                    .accessibilityIdentifier("settings.handoffSuggestions")
+                NXSettingToggle(label: "Handoff notifications", hint: alertsHint, isOn: alerts)
+                    .accessibilityIdentifier("settings.handoffAlerts")
+            }
         }
         #else
         SettingsCard {
@@ -95,6 +114,16 @@ struct ChatGPTSettings: View {
                     .padding(.horizontal, 16)
                     .padding(.vertical, 12)
                     .overlay(alignment: .top) { Divider() }
+            }
+            if connection.connected {
+                SettingsSwitchLine("Suggest handoffs on new tasks", symbol: "text.magnifyingglass",
+                                   identifier: "settings.handoffSuggestions", isOn: automatic)
+                    .overlay(alignment: .top) { Divider() }
+                explanation(automaticHint).padding(.horizontal, 16).padding(.bottom, 14)
+                SettingsSwitchLine("Handoff notifications", symbol: "bell.badge",
+                                   identifier: "settings.handoffAlerts", isOn: alerts)
+                    .overlay(alignment: .top) { Divider() }
+                explanation(alertsHint).padding(.horizontal, 16).padding(.bottom, 14)
             }
         }
         #endif
@@ -140,7 +169,7 @@ struct ChatGPTSettings: View {
                 } else {
                     if connection.active != nil { accounts }
                     let message = connection.active?.tokens == nil
-                        ? "Only tasks you send go to OpenAI. Each handoff uses your plan or available credits."
+                        ? "You choose what to share. Handoffs and optional suggestions use your plan or available credits."
                         : "You’re signed in. Allow Openlist to use your ChatGPT plan to send tasks."
                     #if os(macOS)
                     HStack(spacing: 16) {

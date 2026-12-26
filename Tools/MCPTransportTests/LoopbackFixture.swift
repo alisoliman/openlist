@@ -131,12 +131,13 @@ struct LoopbackFixture: Sendable {
 
 func withFixture(
     limits: TransportLimits = TransportLimits(),
+    events: LocalMCPServer.EventHandler? = nil,
     _ operation: @Sendable (LoopbackFixture) async throws -> Void
 ) async throws {
     let probe = ToolProbe()
     let server = LocalMCPServer(
         port: 0, token: fixtureToken, tools: fixtureTools, version: "fixture-1",
-        limits: limits, callTool: { try await probe.call($0, arguments: $1) }
+        limits: limits, events: events, callTool: { try await probe.call($0, arguments: $1) }
     )
     let port = try await server.start()
     let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)

@@ -167,7 +167,7 @@ enum RequestValidation {
             if let requestID {
                 return validateParameters(body, method: name, id: requestID)
             }
-            if [Initialize.name, Ping.name, ListTools.name].contains(name) {
+            if [Initialize.name, Ping.name, ListTools.name, "events/list", "events/subscribe", "events/unsubscribe"].contains(name) {
                 return .error(statusCode: 400, .invalidRequest("MCP requests require an ID"))
             }
             return nil

@@ -10,6 +10,12 @@ struct ChatGPTChecks {
         try identity()
         try responses()
         try codex()
+        try await planning()
+        try await dotQueue()
+        try await dotEvents()
+        #if canImport(OpenlistMCP)
+        try await dotTransport()
+        #endif
         print("Passed ChatGPT handoff checks")
     }
 
@@ -252,7 +258,7 @@ struct ChatGPTChecks {
     }
 }
 
-private final class MemoryAccounts: ChatGPTAccountStorage {
+final class MemoryAccounts: ChatGPTAccountStorage {
     var value: ChatGPTAccounts?
     var writable = true
     func read() -> ChatGPTAccounts? { value }

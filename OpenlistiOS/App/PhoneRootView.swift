@@ -53,6 +53,11 @@ private struct PhoneShell: View {
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 })
         .environment(screenBars)
+        .overlay(alignment: .top) {
+            if env.chatGPT.banner != nil, navigator.sheet == nil, navigator.cover == nil {
+                HandoffBanner(connection: env.chatGPT) { navigator.show(.handoffs) }
+            }
+        }
         .overlay(alignment: .top) { PhoneNoticeBanner() }
         .background { KeyboardShortcuts() }
         // The app icon's badge, and Spotlight's results opening their task.
@@ -446,6 +451,7 @@ struct PhoneScreen: View {
         case .calendar: CalendarScreen()
         case .timeline: TimelineScreen()
         case .activity: ActivityScreen()
+        case .handoffs: HandoffsScreen()
         case .upcoming: UpcomingScreen()
         case let .taskDetail(id): TaskDetailScreen(taskID: id)
         case let .taskHistory(id): TaskHistoryScreen(taskID: id)
@@ -478,7 +484,12 @@ private struct PhoneSheetContent: View {
             }
             // Quiet under a page's own date sheet, which announces its toast.
             .overlay(alignment: .bottom) { TrayHost(announces: !env.navigator.hasPageDateSheet).padding(.bottom, 0) }
-            .overlay(alignment: .top) { PhoneNoticeBanner() }
+            .overlay(alignment: .top) {
+            if env.chatGPT.banner != nil, navigator.sheet == nil, navigator.cover == nil {
+                HandoffBanner(connection: env.chatGPT) { navigator.show(.handoffs) }
+            }
+        }
+        .overlay(alignment: .top) { PhoneNoticeBanner() }
             .modifier(RepeatMovePresenter(isActive: true))
             // One height, so no grabber, which would say it resizes.
             .presentationDetents([.large])
@@ -520,6 +531,11 @@ private struct PhoneCoverContent: View {
             TrayHost(announces: !env.navigator.hasPageDateSheet)
                 .frame(maxWidth: OLMetrics.paperWidth)
                 .padding(.bottom, screenBars.trayLift)
+        }
+        .overlay(alignment: .top) {
+            if env.chatGPT.banner != nil, navigator.sheet == nil, navigator.cover == nil {
+                HandoffBanner(connection: env.chatGPT) { navigator.show(.handoffs) }
+            }
         }
         .overlay(alignment: .top) { PhoneNoticeBanner() }
     }

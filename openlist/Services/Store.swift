@@ -114,6 +114,8 @@ final class Store {
     /// Called after every successful save, so downstream caches — currently the
     /// widget snapshot — can refresh themselves.
     var onDidSave: (() -> Void)?
+    /// Only activity facts from a successful local commit, never a remote refetch.
+    @ObservationIgnored var onCommittedTaskActivity: (([ActivityEvent]) -> Void)?
     /// Called with the context just before each save writes it, while it
     /// still holds what the save changes: sync conflicts note the edits
     /// made here (`SyncConflictLog.willCommit`).
@@ -502,6 +504,7 @@ final class Store {
             do {
                 try commitContext(context)
                 didCommit?(true)
+                if announcing, !events.isEmpty { onCommittedTaskActivity?(events) }
             } catch {
                 didCommit?(false)
                 // Keep the user's edits retryable. A failed attempt is never

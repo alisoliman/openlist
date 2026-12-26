@@ -6,7 +6,7 @@
 import SwiftUI
 
 enum HandoffField: Hashable {
-    case instructions, note, item(Int)
+    case instructions, note, item(Int), ask, answer(Int)
 }
 
 /// The task leads. The account and model are available without being steps
@@ -22,6 +22,7 @@ struct TaskHandoffSheet: View {
     @Environment(\.dynamicTypeSize) private var type
     @State private var action: TaskHandoff.Action = .checklist
     @State private var instructions = ""
+    @State private var manual = false
     @State private var shareNote = false
     @State private var revising: UUID?
     @State private var failure: String?
@@ -48,13 +49,34 @@ struct TaskHandoffSheet: View {
     private var task: Block? { store.block(id: taskID) }
     private var handoff: ChatGPTConnection.Handoff? { connection.handoffs[taskID] }
     private var shown: ChatGPTConnection.Handoff? { handoff?.id == revising ? nil : handoff }
+    private var entry: HandoffPlanner.Entry? {
+        guard revising == nil, handoff == nil else { return nil }
+        return connection.planner.entries[taskID]
+    }
+    private var replying: Bool {
+        if case .questions = shown?.state { return true }
+        return false
+    }
+    private var brief: HandoffBrief? {
+        if case .questions(let brief) = shown?.state { return brief }
+        return manual ? nil : entry?.brief
+    }
+    private var checking: Bool {
+        if case .checking = entry?.phase { return true }
+        return false
+    }
+
     private var title: String {
         switch shown?.state {
         case .running: "In progress"
+        case .questions: "A question from my dot"
         case .result: "Review · \(shown?.request.agent.rawValue ?? "ChatGPT")"
         case .failed(.limit): "ChatGPT usage limit"
         case .failed: "Handoff stopped"
-        case nil: revising == nil ? "Hand off" : "Edit request"
+        case nil:
+            if revising != nil { "Edit request" }
+            else if let brief { brief.missing.isEmpty ? "Ready to send" : "A few details" }
+            else { "Hand off" }
         }
     }
 
@@ -72,8 +94,29 @@ struct TaskHandoffSheet: View {
                     if !Task.isCancelled { modelFailure = error as? ChatGPTError ?? .unavailable }
                 }
             }
+            .onAppear {
+                connection.visibleTaskID = taskID
+                if connection.banner?.taskID == taskID { connection.banner = nil }
+            }
+            .onDisappear {
+                if connection.visibleTaskID == taskID { connection.visibleTaskID = nil }
+                if connection.draftSave != nil { connection.checkpoint() }
+            }
+            .onChange(of: brief?.id, initial: true) {
+                guard let brief else { return }
+                #if os(macOS)
+                agent = replying ? .dot : .chatGPT
+                #endif
+                action = brief.plan.intent.action ?? .enrich
+                field = nil
+            }
             .onChange(of: connection.active?.id) { dismiss() }
             .onChange(of: connection.enabled) { dismiss() }
+            #if os(macOS)
+            .onChange(of: connection.dotAvailable) {
+                if !connection.dotAvailable && agent == .dot && !replying { agent = .chatGPT }
+            }
+            #endif
             .onChange(of: task?.note) { shareNote = false }
             .confirmationDialog("Discard this result?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
                 Button("Discard result", role: .destructive) {
@@ -102,11 +145,11 @@ struct TaskHandoffSheet: View {
             .padding(.leading, 24)
             .padding(.trailing, 16)
             .padding(.top, 14)
-            scroll.frame(height: min(406, contentHeight))
+            scroll.frame(height: min(brief != nil ? 448 : 420, contentHeight))
             footer
         }
         .background(HandoffStyle.paper)
-        .frame(width: 516)
+        .frame(width: 542)
         #else
         NavigationStack {
             scroll
@@ -143,6 +186,13 @@ struct TaskHandoffSheet: View {
                     switch job.state {
                     case .running:
                         running(job)
+                    case .questions(let draft):
+                        if let task, store.canHandOff(task), connection.currentTask?(job.request) != false {
+                            HandoffBriefEditor(brief: draft, field: $field, replying: true)
+                            prompt(task)
+                        } else {
+                            Text("The original task changed. Start a new handoff from the task.")
+                        }
                     case .result(let review):
                         HandoffReviewBody(review: review, request: job.request, allowsSteps: allowsSteps,
                                           listTitle: store.list(id: job.request.listID)?.displayTitle ?? "List",
@@ -152,10 +202,19 @@ struct TaskHandoffSheet: View {
                     }
                 } else if let task, store.canHandOff(task), connection.connected {
                     taskTitle(task.text)
-                    choices
-                    prompt(task)
+                    if let brief {
+                        HandoffBriefEditor(brief: brief, field: $field)
+                        prompt(task)
+                        proposalActions
+                    } else {
+                        if revising == nil { suggestion(task) }
+                        if !checking {
+                            choices
+                            prompt(task)
+                        }
+                    }
                     if let handoff, case .result = handoff.state {
-                        Text("Sending again replaces this draft and uses your ChatGPT plan.")
+                        Text("Sending again replaces this draft.")
                             .font(HandoffStyle.meta)
                             .foregroundStyle(HandoffStyle.muted)
                     }
@@ -185,6 +244,74 @@ struct TaskHandoffSheet: View {
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("handoff.title")
+    }
+
+    private var proposalActions: some View {
+        HStack(spacing: 16) {
+            Button { manual = true } label: { Text("Choose another action").handoffTarget() }
+            Spacer(minLength: 0)
+            Button {
+                connection.planner.dismiss(taskID)
+                dismiss()
+            } label: { Text("Dismiss suggestion").handoffTarget() }
+            .accessibilityIdentifier("handoff.dismissSuggestion")
+        }
+        .font(HandoffStyle.meta)
+        .foregroundStyle(HandoffStyle.muted)
+        .handoffPress()
+    }
+
+    @ViewBuilder private func suggestion(_ task: Block) -> some View {
+        switch entry?.phase {
+        case .proposed:
+            Button { manual = false } label: { Label("Back to suggestion", systemImage: "arrow.uturn.backward").handoffTarget() }
+                .handoffPress()
+        case .checking:
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                Text("Looking for a useful handoff…").font(HandoffStyle.label)
+            }
+            Text("ChatGPT is checking the title. You can close this and come back in Handoffs.")
+                .font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
+        case .noMatch:
+            Text("This may be easier to do yourself. You can still ask for help below.")
+                .font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
+        case .failed(let reason):
+            Text(reason.localizedDescription).font(HandoffStyle.meta)
+            if reason == .limit { manageUsage }
+            else { suggestButton(task, again: true) }
+        case nil: suggestButton(task)
+        }
+    }
+
+    private func suggestButton(_ task: Block, again: Bool = false) -> some View {
+        Button {
+            guard let item = store.candidate(for: task) else { return }
+            if again { connection.planner.dismiss(taskID) }
+            failure = nil
+            manual = false
+            field = nil
+            if !connection.planner.suggest(item, automatic: false) {
+                failure = "Couldn’t check this title. Keep it short and try again."
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "text.magnifyingglass").font(HandoffStyle.label)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(again ? "Try another suggestion" : "Suggest a handoff").font(HandoffStyle.label)
+                    Text("Check just the title with ChatGPT using your plan.")
+                        .font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
+                }
+                .multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.forward").font(HandoffStyle.meta)
+            }
+            .frame(minHeight: HandoffStyle.hit)
+            .contentShape(.rect)
+        }
+        .handoffPress()
+        .disabled(connection.busy)
+        .accessibilityIdentifier("handoff.suggest")
     }
 
     private var choices: some View {
@@ -227,13 +354,18 @@ struct TaskHandoffSheet: View {
         }
     }
 
+    private var extra: Binding<String> {
+        guard let brief else { return $instructions }
+        return Binding(get: { brief.extra }, set: { brief.extra = $0 })
+    }
+
     private func prompt(_ task: Block) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text("Instructions (optional)").font(HandoffStyle.label)
+            Text(brief == nil ? "Instructions (optional)" : "Anything else?").font(HandoffStyle.label)
             VStack(alignment: .leading, spacing: 0) {
-                TextField(action.example, text: $instructions, axis: .vertical)
+                TextField(brief == nil ? action.example : "Add a preference or constraint", text: extra, axis: .vertical)
                     .textFieldStyle(.plain)
-                    .lineLimit(2...6)
+                    .lineLimit((brief == nil ? 2 : 1)...6)
                     .focused($field, equals: .instructions)
                     .padding(14)
                     .accessibilityLabel("Instructions")
@@ -280,8 +412,20 @@ struct TaskHandoffSheet: View {
                 Spacer()
                 Text(job.started, style: .timer).monospacedDigit().fixedSize()
             }
-            Text("You can keep working in Openlist. Return to this task or Today to review the result before closing the app.")
-                .foregroundStyle(HandoffStyle.muted)
+            Group {
+                if job.dot == .queued && !connection.dotSubscribed {
+                    Text("This is in your private queue. Ask your dot to check Openlist Handoffs on this Mac.")
+                } else if job.dot != nil {
+                    Text("Keep Openlist open on this Mac so your dot can reply. You’ll find questions and results in Handoffs.")
+                } else {
+                    Text("You can close this window. Keep Openlist running and check Handoffs for the result.")
+                }
+            }
+            .foregroundStyle(HandoffStyle.muted)
+            if !job.request.instructions.isEmpty {
+                Divider()
+                Text(verbatim: job.request.instructions).fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -301,6 +445,12 @@ struct TaskHandoffSheet: View {
                         } primary: {
                             Button("Keep working") { dismiss() }
                         }
+                    case .questions:
+                        if let task, store.canHandOff(task), connection.currentTask?(job.request) != false {
+                            sendActions(task)
+                        }
+                        Button { connection.discard(job); dismiss() } label: { Text("Stop handoff").handoffTarget() }
+                            .handoffPress()
                     case .failed(let reason):
                         actions {
                             Button { connection.discard(job); dismiss() } label: { Text("Dismiss").handoffTarget() }
@@ -311,7 +461,13 @@ struct TaskHandoffSheet: View {
                     case let .result(review):
                         reviewActions(job, review)
                     }
-                } else if let modelFailure {
+                } else if checking {
+                    actions {
+                        Button { connection.planner.dismiss(taskID) } label: { Text("Choose manually").handoffTarget() }
+                    } primary: {
+                        Button("Keep working") { dismiss() }
+                    }
+                } else if let modelFailure, !connection.dotAvailable {
                     Text(modelFailure.localizedDescription).accessibilityIdentifier("handoff.error")
                     if modelFailure == .limit { manageUsage.buttonStyle(HandoffPrimary()) }
                     else if connection.connected {
@@ -348,23 +504,57 @@ struct TaskHandoffSheet: View {
         let work = task.listID.map {
             TaskHandoff(taskID: taskID, listID: $0, title: task.text,
                         note: shareNote && !task.note.isEmpty ? task.note : nil,
-                        instructions: instructions, action: action, agent: agent, model: connection.selectedModel?.id ?? "")
+                        instructions: brief?.instructions ?? instructions,
+                        action: brief?.plan.intent.action ?? action, agent: agent,
+                        model: agent == .dot ? "" : connection.selectedModel?.id ?? "")
         }
-        return VStack(alignment: .leading, spacing: 8) {
-            if work?.canSend == false {
-                Text("Shorten the instructions or leave out the note to send this task.")
-            } else {
-                Text(shareNote && !task.note.isEmpty
-                     ? "OpenAI receives the title, instructions and note."
-                     : "OpenAI receives only the title and instructions.")
-                    .font(HandoffStyle.meta)
-                    .foregroundStyle(HandoffStyle.muted)
+        return VStack(alignment: .leading, spacing: 9) {
+            #if os(macOS)
+            if !replying && (CodexTaskAgent.installed || connection.dotAvailable) {
+                Picker("Send to", selection: $agent) {
+                    Text("ChatGPT").tag(TaskHandoff.Agent.chatGPT)
+                    if CodexTaskAgent.installed { Text("Codex").tag(TaskHandoff.Agent.codex) }
+                    if connection.dotAvailable { Text("My dot").tag(TaskHandoff.Agent.dot) }
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .accessibilityIdentifier("handoff.destination")
             }
+            #endif
+            Group {
+                if work?.canSend == false {
+                    Text("Shorten the instructions or leave out the note to send this task.")
+                } else if let brief, !brief.canSend {
+                    let count = brief.missing.count
+                    if count == 0 { Text("Add a request before sending.") }
+                    else { Text(count == 1 ? "One more answer to send" : "\(count) answers left to send") }
+                } else if agent == .dot {
+                    Text(shareNote ? "Share this title, request and note with your dot." : "Share this title and request with your dot.")
+                } else if brief != nil {
+                    Text(shareNote ? "OpenAI receives the title, request, answers and note." : "OpenAI receives the title, request and answers.")
+                } else {
+                    Text(shareNote && !task.note.isEmpty
+                         ? "OpenAI receives the title, instructions and note."
+                         : "OpenAI receives only the title and instructions.")
+                }
+            }
+            .font(HandoffStyle.meta)
+            .foregroundStyle(HandoffStyle.muted)
+            .fixedSize(horizontal: false, vertical: true)
             #if os(macOS)
             HStack(alignment: .center, spacing: 10) {
-                VStack(alignment: .leading, spacing: 4) {
-                    modelMenu
-                    usage
+                if agent == .dot {
+                    dotStatus
+                } else if let modelFailure {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(modelFailure.localizedDescription).font(HandoffStyle.meta)
+                        Button("Try again") { modelLoad = UUID() }
+                    }
+                } else {
+                    VStack(alignment: .leading, spacing: 4) {
+                        modelMenu
+                        usage
+                    }
                 }
                 Spacer(minLength: 0)
                 send(work)
@@ -377,6 +567,17 @@ struct TaskHandoffSheet: View {
             send(work)
             #endif
         }
+    }
+
+    private var dotStatus: some View {
+        Group {
+            if !connection.dotAvailable { Text("Reconnect your dot in Settings to reply.") }
+            else if connection.dotSubscribed { Label("Your dot will be notified", systemImage: "bell") }
+            else { Label("Ask your dot to check the queue on this Mac.", systemImage: "tray") }
+        }
+        .font(HandoffStyle.meta)
+        .foregroundStyle(HandoffStyle.muted)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var manageUsage: some View {
@@ -398,22 +599,13 @@ struct TaskHandoffSheet: View {
         if let model = connection.selectedModel {
             Menu {
                 if let account = connection.active { Text(connection.accounts.label(account)) }
-                #if os(macOS)
-                if CodexTaskAgent.installed {
-                    Picker("Agent", selection: $agent) {
-                        Text("Codex").tag(TaskHandoff.Agent.codex)
-                        Text("ChatGPT").tag(TaskHandoff.Agent.chatGPT)
-                    }
-                    .pickerStyle(.inline)
-                }
-                #endif
                 Picker("Model", selection: Binding(get: { model.id }, set: connection.chooseModel)) {
                     ForEach(connection.models) { Text(verbatim: $0.display_name).tag($0.id) }
                 }
                 .pickerStyle(.inline)
             } label: {
                 HStack(spacing: 5) {
-                    Text(verbatim: "\(agent.rawValue) · \(model.display_name)")
+                    Text(verbatim: model.display_name)
                         .lineLimit(2)
                     Image(systemName: "chevron.down").font(HandoffStyle.meta)
                 }
@@ -433,20 +625,22 @@ struct TaskHandoffSheet: View {
 
     private func send(_ work: TaskHandoff?) -> some View {
         Button {
-            guard let work, connection.send(work, replacing: revising) else {
+            guard let work, brief?.canSend != false,
+                  connection.send(work, replacing: replying ? shown?.id : revising) else {
                 failure = "The task or account changed. Check this handoff before trying again."
                 return
             }
             dismiss()
         } label: {
             HStack(spacing: 8) {
-                Text("Send to \(agent.rawValue)")
+                Text(replying ? "Reply to my dot" : "Send to \(agent.rawValue)")
                 Image(systemName: "arrow.up.right")
             }
         }
         .buttonStyle(HandoffPrimary())
         .keyboardShortcut(.return, modifiers: .command)
-        .disabled(work?.canSend != true || connection.selectedModel == nil || connection.busy)
+        .disabled(work?.canSend != true || brief?.canSend == false || connection.busy ||
+                  (agent == .dot ? !connection.dotAvailable : connection.selectedModel == nil))
         .accessibilityIdentifier("handoff.send")
     }
 
@@ -478,7 +672,7 @@ struct TaskHandoffSheet: View {
                         failure = "Couldn’t save this result. Check the task and try again."
                         return
                     }
-                    connection.discard(job)
+                    connection.accepted(job, outcome: edit.label)
                     dismiss()
                 }
                 .disabled(conflict != nil || connection.busy)
@@ -506,7 +700,7 @@ struct TaskHandoffSheet: View {
         shareNote = false
         instructions = job.request.instructions
         #if os(macOS)
-        agent = job.request.agent
+        agent = job.request.agent == .dot && !connection.dotAvailable ? .chatGPT : job.request.agent
         #endif
         failure = nil
         revising = job.id

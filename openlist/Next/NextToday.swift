@@ -268,9 +268,6 @@ struct NXTodayView: View {
                         }
                         NXTodayDate(now: now, progress: model.progress)
                         VStack(alignment: .leading, spacing: 0) {
-                            if !env.chatGPT.handoffs.isEmpty {
-                                TodayHandoffs(connection: env.chatGPT).padding(.top, 14)
-                            }
                             if let review {
                                 NXAgentBanner(review: review, now: now, expanded: $reviewing)
                                     .padding(.top, 14)

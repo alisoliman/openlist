@@ -100,6 +100,7 @@ struct HandoffStatusRow: View {
                 Group {
                     switch job.state {
                     case .running: ProgressView().controlSize(.small)
+                    case .questions: Image(systemName: "questionmark.bubble")
                     case .result: Image(systemName: job.request.action.symbol)
                     case .failed: Image(systemName: "exclamationmark.circle")
                     }
@@ -131,23 +132,6 @@ struct HandoffStatusRow: View {
         }
         .handoffPress()
         .accessibilityIdentifier(onToday ? "today.handoff" : "detail.handoffStatus")
-    }
-}
-
-/// Today is also the way back to work sent from a task in another list.
-struct TodayHandoffs: View {
-    let connection: ChatGPTConnection
-    @State private var selected: ChatGPTConnection.Handoff?
-
-    var body: some View {
-        VStack(spacing: 6) {
-            ForEach(connection.handoffs.values.sorted { $0.started < $1.started }) { job in
-                HandoffStatusRow(job: job, onToday: true) { selected = job }
-            }
-        }
-        .sheet(item: $selected) { job in
-            TaskHandoffSheet(taskID: job.request.taskID)
-        }
     }
 }
 

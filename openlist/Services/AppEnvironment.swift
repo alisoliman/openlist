@@ -22,7 +22,10 @@ final class AppEnvironment {
     let sync: ICloudSyncMonitor
     let calendar: CalendarCoordinator
     let mcp: MCPIntegration
-    @ObservationIgnored private(set) lazy var chatGPT = ChatGPTConnection()
+    let chatGPT: ChatGPTConnection
+    #if canImport(OpenlistMCP)
+    let dotHandoffs: DotMCPService
+    #endif
     /// Edits another device's wrote over, and those not yet gone up to iCloud.
     let syncConflicts: SyncConflictLog
     /// Open tasks in Spotlight and Siri, while Settings says so.
@@ -90,6 +93,10 @@ final class AppEnvironment {
         let store = Store(context: context)
         let settings = AppSettings()
         self.store = store
+        chatGPT = ChatGPTConnection(journal: .local(library: libraryID))
+        #if canImport(OpenlistMCP)
+        dotHandoffs = DotMCPService(connection: chatGPT)
+        #endif
         self.settings = settings
         self.sync = sync
         if let libraryStorage, let libraryStartup {
@@ -656,6 +663,14 @@ final class AppEnvironment {
         notificationDelegate.onCalendarAction = { [weak calendarNotifications] action, identifier, taskID, occurrenceID in
             calendarNotifications?.handle(action: action, identifier: identifier, taskID: taskID, occurrenceID: occurrenceID)
         }
+        chatGPT.wireNotices(delegate: notificationDelegate) { [weak self] taskID in
+            guard let self else { return }
+            bootstrap()
+            chatGPT.revealTaskID = taskID
+            openMainWindow()
+            workbench.go(.handoffs)
+            NSApp.activate()
+        }
         notificationDelegate.onTaskResponse = { [weak self] response in self?.handleTaskNotification(response) }
         NotificationService.shared.install(delegate: notificationDelegate)
     }
@@ -789,12 +804,17 @@ final class AppEnvironment {
         terminationObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
             object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    self?.chatGPT.checkpoint()
                     self?.widgetPublisher.prepareForTermination()
                     // Quitting ends any listening.
                     SayTasksState.set(listening: false)
                 }
             }
         calendarNotifications.update()
+        store.connectHandoffs(chatGPT)
+        #if canImport(OpenlistMCP)
+        if store.persistenceError == nil { dotHandoffs.attach() }
+        #endif
         mcp.start(storageAvailable: store.persistenceError == nil)
         if let library = libraryMaintenance,
            library.storage.needsDerivedReset(library.startup, defaults: ReviewSession.defaults) {

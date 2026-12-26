@@ -58,6 +58,7 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     /// A task notification's click or button (a reminder's Done or snooze,
     /// a deadline notice's click), on the main actor; the app has acted by
     /// the time it returns, so a background launch can end.
+    var onHandoffResponse: ((UUID) -> Void)?
     var onTaskResponse: ((TaskNotificationResponse) async -> Void)?
     /// Action id, notification identity, task id and occurrence id. The bridge
     /// validates these against the live nudge before performing an action.
@@ -69,6 +70,7 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     ) async -> UNNotificationPresentationOptions {
         // Calendar nudges already have an in-app banner. Keep those quiet when
         // Openlist comes forward during delivery, without changing reminders.
+        if notification.request.identifier.hasPrefix("handoff.") { return [] }
         if NotificationService.isCalendarCategory(notification.request.content.categoryIdentifier) { return [] }
         // A reminder is worth showing even while Openlist is in front — the
         // point is that you were doing something else.
@@ -81,6 +83,11 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     ) async {
         let content = response.notification.request.content
         let info = content.userInfo
+        if let key = info["handoffID"] as? String, let id = UUID(uuidString: key),
+           response.notification.request.identifier == "handoff." + id.uuidString {
+            if response.actionIdentifier == UNNotificationDefaultActionIdentifier { onHandoffResponse?(id) }
+            return
+        }
         if NotificationService.isCalendarCategory(content.categoryIdentifier) {
             guard ReviewSession.identifier == nil,
                   let id = (info["blockID"] as? String).flatMap(UUID.init(uuidString:)),

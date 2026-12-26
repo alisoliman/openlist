@@ -80,6 +80,19 @@ struct NextSidebar: View {
                     VStack(alignment: .leading, spacing: 18) {
                         VStack(spacing: 1) {
                             ForEach(NavItem.all, id: \.route) { item in navRow(item) }
+                            if env.chatGPT.showsHandoffs {
+                                NXSidebarRow(on: route == .handoffs, pulsing: false, title: "Handoffs",
+                                             value: env.chatGPT.statusSummary) {
+                                    Image(systemName: "tray.2").font(.system(size: NXGlyph.row))
+                                        .foregroundStyle(NX.textSecondary).frame(width: 16)
+                                    Text("Handoffs")
+                                        .font(.system(size: NXType.body, weight: route == .handoffs ? .semibold : .regular))
+                                        .foregroundStyle(NX.ink)
+                                    Spacer(minLength: 4)
+                                    HandoffBadge(connection: env.chatGPT)
+                                } action: { workbench.go(.handoffs) }
+                                .accessibilityIdentifier("sidebar.handoffs")
+                            }
                         }
                         listsBlock
                     }

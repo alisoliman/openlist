@@ -76,6 +76,10 @@ struct TaskDetailPage: View {
                     HandoffStatusRow(job: job, open: openHandoff)
                         .padding(.horizontal, 4)
                         .padding(.top, 16)
+                } else if let entry = env.chatGPT.planner.entries[task.id] {
+                    HandoffTicketRow(ticket: HandoffTicket(entry), compact: true, open: openHandoff)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 16)
                 }
                 noteField
                     .padding(.top, 18)
@@ -187,7 +191,8 @@ struct TaskDetailPage: View {
                 Button("Done") { focus = nil }
                     .buttonStyle(.olLink(strong: true))
                     .accessibilityIdentifier("detail.doneEditing")
-            } else if env.chatGPT.connected, env.store.canHandOff(task), env.chatGPT.handoffs[task.id] == nil {
+            } else if env.chatGPT.connected, env.store.canHandOff(task), env.chatGPT.handoffs[task.id] == nil,
+                   env.chatGPT.planner.entries[task.id] == nil {
                 HandoffButton(open: openHandoff)
             }
             moreMenu

@@ -5,7 +5,7 @@
 
 import Foundation
 
-nonisolated enum ChatGPTError: LocalizedError, Equatable {
+nonisolated enum ChatGPTError: String, LocalizedError, Equatable, Codable, Sendable {
     case browser, timedOut, declined, signIn, identity, keychain, signedOut, permission, policy, limit
     case unavailable, unsupported, interrupted, noSources, invalidReply, noModel, codex, review
 

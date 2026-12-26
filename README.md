@@ -92,9 +92,9 @@ stays where it is.
 ## Your data
 
 - Your library lives on your device. Openlist has no hosted server and collects
-  nothing about you. Optional handoffs send the selected details to OpenAI.
+  nothing about you. Optional handoffs and title suggestions share data with OpenAI.
 - iCloud sync uses a private database in your own Apple Account.
-- Voice capture, suggestions and meeting notes run on your device.
+- Voice capture, on-device suggestions and meeting notes run on your device.
 - You can leave at any time: export every list as Markdown, or save a complete
   backup.
 
@@ -105,20 +105,23 @@ Read the [privacy policy](docs/PRIVACY.md) for every permission and what it's fo
 1. In **Settings › Agents** on Mac, turn on **Hand off tasks**. On iPhone or
    iPad, turn on **ChatGPT handoff** in Settings. Choose **Continue with ChatGPT**
    and approve access to your plan in the browser.
-2. Open a task, choose **Hand off**, then pick an action. Add instructions if
-   you want to. Only the title and instructions go to OpenAI unless you also
-   include the note. Research can send queries to search providers.
-3. Check the agent and model, then send. Handoffs use your own ChatGPT plan
-   or credits. You can [manage usage in ChatGPT](https://chatgpt.com/settings/usage).
-4. Keep Openlist running. Come back to the task or **Today** to stop the work
-   or review the result. Edit the suggestions and add the ones you want as
-   steps or separate tasks. You can also append a draft to the note.
-   One Undo reverses the whole addition.
+2. Open a task and choose **Hand off**. Pick an action yourself or choose
+   **Suggest a handoff** to send just the title to ChatGPT. You can also turn on
+   **Suggest handoffs on new tasks** to check titles as you add them here.
+   Suggestions use your plan and never start the proposed work on their own.
+3. For a task like “Find hotels in Auckland”, answer questions about guests,
+   dates and preferences. Edit the request, choose who should handle it, then
+   send. Your note stays private unless you choose **Include task note**.
+4. Open **Handoffs** to follow progress, answer questions or review the draft.
+   Keep Openlist running during a request. Optional notifications can tell you
+   when a reply arrives. Review the sources, append a note or choose which
+   steps or tasks to add. One Undo reverses the addition.
 
-On Mac, Openlist can use the Codex agent included with the ChatGPT desktop app.
-You can choose ChatGPT directly on all three devices. Both paths leave your
-files alone. Code is a draft you can copy. Handoff is off by default, works
-independently of the MCP server and requires an eligible account and a connection.
+Direct ChatGPT handoffs work on Mac, iPhone and iPad. On Mac you can also
+choose a local Codex agent or [connect your dot](docs/CHATGPT.md#connect-a-dot-on-mac).
+Handoff starts off. Suggestions and direct requests use your eligible ChatGPT
+plan or credits. You can [manage usage in ChatGPT](https://chatgpt.com/settings/usage).
+Research can send queries to search providers.
 [Read what is shared](docs/PRIVACY.md#chatgpt-handoff-beta).
 
 ## AI clients through MCP

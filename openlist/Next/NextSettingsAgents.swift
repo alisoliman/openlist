@@ -20,6 +20,9 @@ struct NXAgentSettings: View {
     var body: some View {
         ChatGPTSettings(connection: env.chatGPT)
             .help("Hand off tasks with your ChatGPT plan. The MCP server can stay off.")
+        #if canImport(OpenlistMCP)
+        if env.chatGPT.connected { NXDotSettings() }
+        #endif
         localServer
     }
 

@@ -218,7 +218,19 @@ private struct TodayPage: View {
         // run's place, beside the iPad's sidebar too, and Done today under it.
         let allDone = clear && completedCount > 0 && !loading
         OLScreen(identifier: PhoneRoute.today.screenIdentifier, mode: .dashboard, scrolls: !loading) {
-            OLPageBar { viewOptions }
+            OLPageBar {
+                if env.chatGPT.showsHandoffs, !showsWorkspaceToolbar {
+                    Button { navigator.open(.handoffs) } label: {
+                        OLRoundGlyph(symbol: "tray.2")
+                            .overlay(alignment: .topTrailing) { HandoffBadge(connection: env.chatGPT) }
+                    }
+                    .buttonStyle(OLPressStyle())
+                    .accessibilityLabel("Handoffs")
+                    .accessibilityValue(env.chatGPT.statusSummary)
+                    .accessibilityIdentifier("today.handoffs")
+                }
+                viewOptions
+            }
             OLPageTitle("Today")
             if !loading {
                 TodayDateLink(now: now, open: agenda.openCount, done: completedCount)
@@ -230,11 +242,6 @@ private struct TodayPage: View {
             } else if clear && first && events.isEmpty {
                 TodaySkeleton { navigator.open(.capture(CaptureRequest(dueToday: true))) }
                     .padding(.top, 20)
-            }
-            if !loading, !env.chatGPT.handoffs.isEmpty {
-                TodayHandoffs(connection: env.chatGPT)
-                    .padding(.horizontal, OLMetrics.contentInset)
-                    .padding(.top, 14)
             }
             // Before the calendar is allowed, where its events would be
             // (⋯'s Show events and Settings › Events on Today hide it too).

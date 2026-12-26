@@ -465,7 +465,7 @@ final class PhoneNavigator {
             dismissModals()
             tab = .lists
             listsPath = [route]
-        case .activity, .find:
+        case .activity, .handoffs, .find:
             dismissModals()
             tab = route.home
             setPath([route], for: tab)

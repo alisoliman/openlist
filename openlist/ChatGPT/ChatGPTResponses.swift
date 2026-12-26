@@ -9,7 +9,11 @@ extension ChatGPTAPI {
     /// A stream can still fail after returning HTTP 200 and emitting text.
     /// No partial draft reaches the review sheet.
     @concurrent func run(_ work: TaskHandoff, bearer: String) async throws -> HandoffResult {
-        let (bytes, response) = try await session.bytes(for: work.request(bearer: bearer))
+        try await complete(work.request(bearer: bearer), action: work.action)
+    }
+
+    @concurrent func complete(_ request: URLRequest, action: TaskHandoff.Action) async throws -> HandoffResult {
+        let (bytes, response) = try await session.bytes(for: request)
         if (response as? HTTPURLResponse)?.statusCode != 200 {
             var data = Data()
             for try await byte in bytes.prefix(65536) { data.append(byte) }
@@ -18,7 +22,7 @@ extension ChatGPTAPI {
         var stream = HandoffStream()
         for try await line in bytes.lines {
             try Task.checkCancellation()
-            if let result = try stream.receive(line: line, for: work.action) { return result }
+            if let result = try stream.receive(line: line, for: action) { return result }
         }
         throw ChatGPTError.interrupted
     }

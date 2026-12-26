@@ -11,16 +11,39 @@ final class ChatGPTConnection {
     static let setting = "chatgpt.handoff.enabled"
     private static let pendingSignOut = "chatgpt.handoff.signOutPending"
     private let defaults: UserDefaults
-    private let storage: (any ChatGPTAccountStorage)?
+    let storage: (any ChatGPTAccountStorage)?
     let api: ChatGPTAPI
     private(set) var enabled: Bool
     private(set) var accounts = ChatGPTAccounts()
-    private(set) var notice: String?
+    var notice: String?
     private(set) var signingIn = false
     private(set) var signingOut = false
     private(set) var ready = false
     private(set) var models = [ChatGPTAPI.Model]()
-    private(set) var handoffs = [UUID: Handoff]()
+    var handoffs = [UUID: Handoff]()
+    var recent: [HandoffReceipt] = []
+    @ObservationIgnored private(set) lazy var planner = HandoffPlanner(connection: self)
+    @ObservationIgnored var journal: HandoffJournal?
+    @ObservationIgnored var draftSave: Task<Void, Never>?
+    @ObservationIgnored var onAttention: ((Handoff) -> Void)?
+    @ObservationIgnored var onWithdraw: ((UUID) -> Void)?
+    @ObservationIgnored var onDotChange: (() -> Void)?
+    @ObservationIgnored var currentTask: ((TaskHandoff) -> Bool)?
+    var dotAvailable = false
+    var dotSubscribed = false
+    var workspaceNotice: String?
+    struct Banner: Identifiable {
+        let id = UUID()
+        let text: String
+        let taskID: UUID?
+    }
+    var banner: Banner?
+    @ObservationIgnored var onSuggestion: ((HandoffBrief) -> Void)?
+    @ObservationIgnored var viewingHandoffs = false
+    @ObservationIgnored var visibleTaskID: UUID?
+    var revealTaskID: UUID?
+    var hasWork: Bool { !handoffs.isEmpty || !planner.entries.isEmpty }
+    var showsHandoffs: Bool { enabled && (connected || hasWork || !recent.isEmpty) }
     @ObservationIgnored private var runs = [UUID: Task<Void, Never>]()
     var showWelcome = false
     var busy: Bool { signingIn || signingOut }
@@ -34,9 +57,10 @@ final class ChatGPTConnection {
     @ObservationIgnored private var attemptID = UUID()
 
     init(defaults: UserDefaults = ReviewSession.defaults, api: ChatGPTAPI = ChatGPTAPI(),
-         storage: (any ChatGPTAccountStorage)? = ReviewSession.identifier == nil ? ChatGPTKeychain() : nil) {
+         journal: HandoffJournal? = nil, storage: (any ChatGPTAccountStorage)? = ReviewSession.identifier == nil ? ChatGPTKeychain() : nil) {
         self.defaults = defaults
         self.api = api
+        self.journal = journal
         #if DEBUG
         if let sample = HandoffSample.current {
             self.storage = sample
@@ -68,10 +92,11 @@ final class ChatGPTConnection {
             else { try storage.write(accounts) } // persist the host before opening a browser
             ready = true
             if defaults.bool(forKey: Self.pendingSignOut) { signOut(all: true) }
+            else if connected { openWorkspace() }
         } catch { notice = ChatGPTError.keychain.errorDescription }
     }
 
-    private func persist(_ next: ChatGPTAccounts) throws {
+    func persist(_ next: ChatGPTAccounts) throws {
         guard let storage else { throw ChatGPTError.review }
         try storage.write(next)
         accounts = next
@@ -114,6 +139,7 @@ final class ChatGPTConnection {
                 next.selected = grant.client
                 try persist(next)
                 resetWork()
+                if connected { openWorkspace() }
                 showWelcome = welcome
             } catch {
                 guard !Task.isCancelled, attemptID == current, !(error is CancellationError) else { return }
@@ -139,6 +165,7 @@ final class ChatGPTConnection {
         do {
             try persist(next)
             resetWork()
+            if connected { openWorkspace() }
             notice = nil
         } catch { notice = ChatGPTError.keychain.errorDescription }
     }
@@ -168,6 +195,11 @@ final class ChatGPTConnection {
         let removing = next.saved.filter { all || $0.id == next.selected }
         for var account in removing {
             account.tokens = nil
+            account.workspaceKey = nil
+            account.suggestHandoffs = nil
+            account.handoffAlerts = nil
+            account.dotToken = nil
+            account.dotSubscription = nil
             next.update(account)
         }
         // Keep the selected registration for Continue with ChatGPT. Returning
@@ -175,6 +207,7 @@ final class ChatGPTConnection {
         // Stop access immediately even offline. Keep only the refresh tokens
         // needed for bounded revocation attempts.
         accounts = next
+        onDotChange?()
         let saved = (try? persist(next)) != nil
         defaults.set(!saved, forKey: Self.pendingSignOut)
         if !saved {
@@ -269,7 +302,11 @@ final class ChatGPTConnection {
     private func expire(_ client: String) {
         guard var account = active, account.id == client, account.tokens != nil else { return }
         account.tokens = nil
+        account.suggestHandoffs = nil
+        account.dotToken = nil
+        account.dotSubscription = nil
         accounts.update(account)
+        onDotChange?()
         models = []
         notice = ChatGPTError.signedOut.errorDescription
         do { try persist(accounts) }
@@ -284,17 +321,37 @@ final class ChatGPTConnection {
         enum State {
             case running
             case result(HandoffReview)
+            case questions(HandoffBrief)
             case failed(ChatGPTError)
         }
 
-        let id = UUID()
-        let started = Date.now
+        enum DotStage: String, Codable, Sendable {
+            case queued, notified, claimed, retry
+        }
+        let id: UUID
+        let started: Date
         let request: TaskHandoff
+        var dot: DotStage?
+        init(id: UUID = UUID(), started: Date = .now, request: TaskHandoff) {
+            self.id = id
+            self.started = started
+            self.request = request
+            if request.agent == .dot { dot = .queued }
+        }
+
         var state: State = .running
 
         var label: String {
             switch state {
-            case .running: request.action.progress
+            case .running:
+                switch dot {
+                case .queued: "Waiting for my dot"
+                case .notified: "Sent to my dot"
+                case .claimed: "My dot is working"
+                case .retry: "Waiting for connection"
+                case nil: request.action.progress
+                }
+            case .questions: "My dot has a question"
             case .result(let review):
                 switch request.action {
                 case .checklist: review.result.tasks.count == 1 ? "Review 1 item" : "Review \(review.result.tasks.count) items"
@@ -313,9 +370,17 @@ final class ChatGPTConnection {
         let taskID = work.taskID
         guard connected, !busy, let client = active?.id, runs[taskID] == nil,
               handoffs[taskID]?.id == previous, work.canSend,
-              models.contains(where: { $0.id == work.model }) else { return false }
+              currentTask?(work) != false,
+              work.agent == .dot ? dotAvailable : models.contains(where: { $0.id == work.model }) else { return false }
         let handoff = Handoff(request: work)
+        if let old = handoffs[taskID] { onWithdraw?(old.id) }
         handoffs[taskID] = handoff
+        planner.dismiss(taskID)
+        checkpoint()
+        if work.agent == .dot {
+            onDotChange?()
+            return true
+        }
         runs[taskID] = Task {
             let state: Handoff.State
             do {
@@ -325,8 +390,8 @@ final class ChatGPTConnection {
             }
             guard !Task.isCancelled, handoffs[taskID]?.id == handoff.id else { return }
             if case .failed(.signedOut) = state { expire(client) }
-            handoffs[taskID]?.state = state
             runs[taskID] = nil
+            receive(handoff, state: state)
         }
         return true
     }
@@ -335,10 +400,12 @@ final class ChatGPTConnection {
         #if DEBUG
         if let sample = storage as? HandoffSample { return try await sample.run(work) }
         #endif
+        guard work.agent != .dot else { throw ChatGPTError.unsupported }
         let bearer = try await access(for: client)
         try Task.checkCancellation()
         switch work.agent {
         case .chatGPT: return try await api.run(work, bearer: bearer)
+        case .dot: throw ChatGPTError.unsupported
         case .codex:
             #if os(macOS)
             return try await CodexTaskAgent.run(work, bearer: bearer)
@@ -353,12 +420,24 @@ final class ChatGPTConnection {
         guard handoffs[taskID]?.id == handoff.id else { return }
         runs.removeValue(forKey: taskID)?.cancel()
         handoffs[taskID] = nil
+        onWithdraw?(handoff.id)
+        checkpoint()
+        if handoff.dot != nil { onDotChange?() }
     }
 
     func cancelHandoffs() {
         for task in runs.values { task.cancel() }
         runs.removeAll()
+        for job in handoffs.values { onWithdraw?(job.id) }
         handoffs.removeAll()
+        planner.clear()
+        recent.removeAll()
+        revealTaskID = nil
+        banner = nil
+        draftSave?.cancel()
+        do { try journal?.clear() }
+        catch { workspaceNotice = "Couldn’t remove the saved handoffs on this device." }
+        onDotChange?()
     }
 }
 
@@ -366,9 +445,10 @@ final class ChatGPTConnection {
 /// Only an explicit Add ever creates or updates library records.
 @MainActor @Observable
 final class HandoffReview {
-    var result: HandoffResult
-    var excluded = Set<Int>()
-    var asTasks = false
+    @ObservationIgnored var changed: (() -> Void)?
+    var result: HandoffResult { didSet { changed?() } }
+    var excluded = Set<Int>() { didSet { changed?() } }
+    var asTasks = false { didSet { changed?() } }
 
     init(_ result: HandoffResult) { self.result = result }
 }

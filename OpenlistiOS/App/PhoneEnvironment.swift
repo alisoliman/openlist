@@ -35,7 +35,7 @@ final class PhoneEnvironment {
 
     let store: Store
     let settings: AppSettings
-    @ObservationIgnored private(set) lazy var chatGPT = ChatGPTConnection()
+    let chatGPT: ChatGPTConnection
     let taskSwipes: TaskSwipePreferences
     let sync: ICloudSyncMonitor
     /// Edits another device's wrote over, and those not yet gone up to iCloud.
@@ -107,6 +107,8 @@ final class PhoneEnvironment {
         let store = Store(context: context, commitContext: commitContext)
         let presence = WorkPresenceHook()
         self.store = store
+        chatGPT = ChatGPTConnection(journal: platform.installsProcessHooks ? .local(library: libraryID) : nil,
+                                     storage: platform.installsProcessHooks && ReviewSession.identifier == nil ? ChatGPTKeychain() : nil)
         self.settings = settings
         taskSwipes = TaskSwipePreferences(defaults: calendarDefaults)
         self.sync = sync
@@ -253,6 +255,12 @@ final class PhoneEnvironment {
     }
 
     private func installNotificationDelegate() {
+        chatGPT.wireNotices(delegate: notificationDelegate) { [weak self] taskID in
+            guard let self else { return }
+            bootstrap()
+            chatGPT.revealTaskID = taskID
+            navigator.show(.handoffs)
+        }
         notificationDelegate.onTaskResponse = { [weak self] response in await self?.handleTaskNotification(response) }
         NotificationService.shared.install(delegate: notificationDelegate)
     }
@@ -343,6 +351,7 @@ final class PhoneEnvironment {
         focus.restore()
         // After the calendar, so the first snapshot has the day's plan.
         widgetPublisher.refreshNow(now: clock.now)
+        store.connectHandoffs(chatGPT)
         links.storeReady()
         if platform.installsProcessHooks { TaskIntentHost.listsChanged() }
         #if DEBUG
@@ -619,6 +628,7 @@ final class PhoneEnvironment {
     /// writes the widget snapshot at once.
     func sceneWillResignActive(toBackground: Bool) {
         isActive = false
+        chatGPT.checkpoint()
         notify(.willResignActive)
         commitDrafts()
         actions.settleAll()
@@ -750,6 +760,7 @@ final class PhoneEnvironment {
         case .today: "Today"
         case .calendar, .timeline: "Calendar"
         case .activity: "Activity"
+        case .handoffs: "Handoffs"
         case .upcoming: "Upcoming"
         case let .taskDetail(id): store.block(id: id)?.displayTitle ?? "Task"
         case .taskHistory: "History"

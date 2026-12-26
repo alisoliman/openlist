@@ -7,8 +7,8 @@ import Foundation
 
 /// A snapshot of exactly one task. Only the user-visible fields in Payload
 /// cross the network. The local ID is for routing and never comes from a model.
-nonisolated struct TaskHandoff: Equatable {
-    enum Action: String, CaseIterable {
+nonisolated struct TaskHandoff: Equatable, Codable, Sendable {
+    enum Action: String, CaseIterable, Codable, Sendable {
         case research = "Research online"
         case checklist = "Build a checklist"
         case enrich = "Add details"
@@ -37,7 +37,7 @@ nonisolated struct TaskHandoff: Equatable {
         }
     }
 
-    enum Agent: String { case chatGPT = "ChatGPT", codex = "Codex" }
+    enum Agent: String, Codable, Sendable { case chatGPT = "ChatGPT", codex = "Codex", dot = "My dot" }
 
     let taskID: UUID
     let listID: UUID
@@ -101,8 +101,8 @@ nonisolated struct TaskHandoff: Equatable {
     }
 }
 
-nonisolated struct HandoffResult: Equatable {
-    struct Source: Equatable, Hashable {
+nonisolated struct HandoffResult: Equatable, Codable, Sendable {
+    struct Source: Equatable, Hashable, Codable, Sendable {
         let url: URL
         let title: String
         let end: Int?

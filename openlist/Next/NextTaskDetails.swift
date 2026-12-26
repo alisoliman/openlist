@@ -250,6 +250,8 @@ struct NXTaskDetails: View {
                         .padding(.top, -6)
                         if let job = env.chatGPT.handoffs[task.id] {
                             HandoffStatusRow(job: job, open: openHandoff)
+                        } else if let entry = env.chatGPT.planner.entries[task.id] {
+                            HandoffTicketRow(ticket: HandoffTicket(entry), compact: true, open: openHandoff)
                         }
                         noteBox
                             .id(ContentReveal.Anchor.taskNote(task.id))
@@ -423,7 +425,8 @@ struct NXTaskDetails: View {
         HStack(spacing: 2) {
             NXDetailsCrumb(task: task, place: place)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if env.chatGPT.connected, env.store.canHandOff(task), env.chatGPT.handoffs[task.id] == nil {
+            if env.chatGPT.connected, env.store.canHandOff(task), env.chatGPT.handoffs[task.id] == nil,
+                           env.chatGPT.planner.entries[task.id] == nil {
                 HandoffButton(open: openHandoff).padding(.trailing, 6)
             }
             if place == .card {
