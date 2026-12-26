@@ -1595,9 +1595,11 @@ menuBar.openPanel()
 check(eventually(menuBar.isPanelOpen && menuBar.hasPanelContent), "a click opens its panel")
 menuBar.reviewFocusField()
 menuBar.reviewEscape()
-check(eventually(!menuBar.isPanelOpen), "Esc closes it while New task has the keyboard")
+// isPanelOpen clears at the start of the exit animation. Reopening before
+// the hosting view is detached can race the deferred orderOut.
+check(eventually(!menuBar.isPanelOpen && !menuBar.hasPanelContent), "Esc closes it while New task has the keyboard")
 menuBar.openPanel()
-guard eventually(menuBar.isPanelOpen) else { fatalError("The menu bar panel did not reopen") }
+check(eventually(menuBar.isPanelOpen && menuBar.hasPanelContent), "The menu bar panel reopens after Escape")
 paletteEnv.settings.showsMenuBarExtra = false
 check(eventually(!menuBar.isShown), "and turning it off takes it away")
 check(!menuBar.hasPanelContent, "the open panel with it, its queries and clock let go")
