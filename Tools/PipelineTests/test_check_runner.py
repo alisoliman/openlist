@@ -71,6 +71,13 @@ class CheckRunnerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertTrue((self.root / 'widget-snapshot.finished').exists())
 
+    def test_long_isolated_suites_go_first_and_overlap_large_ones(self):
+        for large, long in [('widget-workbench', 'ios-core'), ('mcp', 'mcp-helper')]:
+            self.rendezvous(large, long)
+            self.script('logic', f'test -f {long}.started')
+            result = self.checks(large, 'logic', long)
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
     def test_failure_retains_diagnostics_and_stops_queued_work(self):
         for failing, queued in [('today', 'mac-workflow'), ('editor', 'task-text')]:
             self.script(failing, 'echo failed-fixture >&2\nexit 17')
