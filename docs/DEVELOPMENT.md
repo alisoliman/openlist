@@ -75,6 +75,7 @@ agree on what Today holds, how a title is read and how a row is worded.
 ./Tools/check.sh                          # every Mac suite
 ./Tools/check.sh capture shared-logic     # the suites you name
 OPENLIST_CHECK_JOBS=2 ./Tools/check.sh    # two at a time
+./Tools/check.sh --build 0.1.0 1          # include CI's unsigned Mac build and verification
 ```
 
 Each suite is a script, `Tools/run-<name>-checks.sh`, that compiles the real sources
@@ -82,6 +83,12 @@ with a small program and exits on the first failure. They use temporary stores a
 never open your library. Some guard rules rather than behaviour: `type-scale` rejects
 literal font sizes on the Mac, and `ios-core` type-checks the iPhone app without a
 simulator.
+
+Run related suites in one invocation to share compilation. The four Workbench
+suites compile the app once, and the migration suites share a reader. Each suite
+still runs in a separate process with its own fixtures. The shared test binaries are
+private to that invocation. With `--build`, the unsigned build can run alongside
+the smaller suites. Set `OPENLIST_CHECK_JOBS=1` to run them in sequence.
 
 A few need more than the default setup:
 
@@ -94,8 +101,9 @@ A few need more than the default setup:
 CI runs only what a change needs, as `Tools/ci-scope.py` decides from the files it
 touches. To see its choice, run
 `python3 Tools/ci-scope.py --files openlist/Services/DateParser.swift`. After a merge,
-CI reuses passing jobs from the pull request when the merged files are identical. Run
-the CI workflow by hand with no inputs to run everything.
+CI can reuse passing jobs from the pull request when the merged files are identical.
+Run the CI workflow by hand with no inputs to request all suites. A build alone
+cannot count as a passing simulator run.
 
 Release scripts are tested against macOS's `/bin/bash` 3.2. Don't rely on `set -e` to
 catch a mismatch inside `[[ … ]]`; fail explicitly.
@@ -117,6 +125,15 @@ OPENLIST_IOS_TEST=IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay ./To
 
 `run-ios-checks.sh` makes a simulator, deletes it afterwards and leaves its logs and
 `Tests.xcresult` in `build/ios`. Set `OPENLIST_IOS_DEVICE_TYPE` to pick another model.
+To repeat tests on the same revision, run the script with `--build-for-testing`
+once, then use `--test-without-building` with each `OPENLIST_IOS_PART`
+(`1/3`, `2/3`, `3/3` or `ipad`). Rebuild after changing source or tests.
+
+CI checks the app and extensions before sharing the build with the test jobs.
+On the [affected runner image](https://github.com/actions/runner-images/issues/15553)
+the default run stops after the iOS build and warns that the simulators didn't run.
+To exercise them on iOS 27.2, select `try_simulators` in a manual CI run.
+Use `ios_test` to diagnose one UI test by `Class/testMethod`.
 
 **Sharing code with the Mac.** The iPhone app compiles the Mac's models, store and
 services. `Tools/iOS/shared-sources.txt` lists them. To share another file, add a line

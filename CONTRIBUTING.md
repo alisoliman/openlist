@@ -29,9 +29,10 @@ Report security problems [privately](SECURITY.md) instead.
 4. Run the checks for what you touched:
 
    ```sh
-   ./Tools/check.sh                 # everything for the Mac, about 30 minutes
-   ./Tools/check.sh capture voice   # only the suites you name
-   ./Tools/run-ios-checks.sh        # iPhone build, unit and UI tests
+   OPENLIST_CHECK_JOBS=2 ./Tools/check.sh  # all Mac suites, two workers
+   ./Tools/check.sh capture voice          # only the suites you name
+   ./Tools/run-ios-checks.sh               # iPhone build, unit and UI tests
+   OPENLIST_IOS_PART=ipad ./Tools/run-ios-checks.sh
    ```
 
    CI runs the suites your change needs, so running the closest ones first is
