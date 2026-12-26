@@ -143,6 +143,8 @@ OpenlistiOS openlist Services/WidgetSnapshotPublisher.swift
 OpenlistiOS openlist Editor/OutlinePolicy.swift
 OpenlistiOS openlist Planning/UpcomingTasks.swift
 OpenlistiOS openlist Planning/CalendarMonthGrid.swift
+OpenlistiOS openlist Planning/EmptyPage.swift
+OpenlistiOS openlist Planning/PaperIllustration.swift
 OpenlistiOS openlist Planning/TaskDateCalendar.swift
 OpenlistiOS openlist Planning/TaskDateSelection.swift
 OpenlistiOS openlist Planning/UpcomingControls.swift

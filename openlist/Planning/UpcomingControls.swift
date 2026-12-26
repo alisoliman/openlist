@@ -534,7 +534,6 @@ private enum PlanStyle {
     static let icon = OLFont.link
     static let control = OLFont.chip
     static let detail = OLFont.meta
-    static let heading = OLFont.rowTitleStrong
     #else
     static let ink = NX.ink
     static let inverse = NX.onPrimary
@@ -546,58 +545,49 @@ private enum PlanStyle {
     static let icon = Font.system(size: NXGlyph.row, weight: .medium)
     static let control = Font.system(size: NXType.body)
     static let detail = Font.system(size: NXType.callout)
-    static let heading = Font.system(size: NXType.headline, weight: .semibold)
     #endif
 }
 
-/// Distinguish a quiet period from an empty intersection of filters.
+/// Distinguish a first visit, a quiet period and an empty intersection of filters.
 struct UpcomingEmpty: View {
     let plan: UpcomingTasks
     @Binding var filters: UpcomingFilters
+    let first: Bool
     let addTask: () -> Void
 
     var body: some View {
-        VStack(spacing: 8) {
-            Text(title)
-                .font(PlanStyle.heading)
-                .foregroundStyle(PlanStyle.ink)
-            if plan.filters.isFiltering {
-                action("Clear filters") { filters.clear() }
-                    .accessibilityIdentifier("upcoming.empty.clear")
-            } else if plan.period == .someday {
-                action("Add a task", perform: addTask)
-                    .accessibilityIdentifier("upcoming.empty.add")
-            } else {
-                action(plan.period == .week ? "Next week" : "Next month") { filters.browse(plan.filters.offset + 1) }
-                    .accessibilityIdentifier("upcoming.empty.next")
-            }
+        if plan.filters.isFiltering {
+            EmptyPage(scene: .search, title: "No matching tasks",
+                      action: .init(title: clearFilters, id: "upcoming.empty.clear") { filters.clear() }, compact: true)
+        } else if first || plan.period == .someday {
+            EmptyPage(scene: .calendar, title: title, message: hint,
+                      action: .init(title: EmptyPage.addTask, id: "upcoming.empty.add", addsItem: true, perform: addTask))
+        } else {
+            EmptyPage(scene: .calendar, title: title, action: .init(title: next, id: "upcoming.empty.next") {
+                filters.browse(plan.filters.offset + 1)
+            }, compact: true)
         }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-    }
-
-    private func action(_ title: String, perform: @escaping () -> Void) -> some View {
-        Button(action: perform) {
-            Text(title)
-                .font(PlanStyle.control.weight(.semibold))
-                .foregroundStyle(PlanStyle.inverse)
-                .padding(.horizontal, 18)
-                .padding(.vertical, 7)
-                .frame(minHeight: PlanStyle.hit)
-                .background(PlanStyle.ink, in: .capsule)
-                .contentShape(.capsule)
-        }
-        .buttonStyle(PlanPressStyle())
-        .padding(.top, 6)
     }
 
     private var title: String {
-        if plan.filters.isFiltering { return "No matching tasks" }
         if plan.filters.offset > 0 { return "No open tasks · \(plan.rangeTitle)" }
         switch plan.period {
         case .week: return "No open tasks this week"
         case .month: return "No open tasks this month"
-        case .someday: return "Nothing left unscheduled"
+        case .someday: return "No unscheduled tasks"
         }
     }
+
+    private var hint: String {
+        plan.period == .someday ? "Keep tasks here until you’re ready to choose a day."
+            : "Give a task a date to see it in your week and month."
+    }
+
+    #if os(iOS)
+    private let clearFilters = "Clear filters"
+    private var next: String { plan.period == .week ? "Next week" : "Next month" }
+    #else
+    private let clearFilters = "Clear Filters"
+    private var next: String { plan.period == .week ? "Next Week" : "Next Month" }
+    #endif
 }

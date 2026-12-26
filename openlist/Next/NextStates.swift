@@ -190,7 +190,8 @@ struct NXCalendarAllow: View {
 
     private var full: some View {
         VStack(spacing: 0) {
-            blocks(scale: 1)
+            PaperIllustration(scene: .calendar)
+                .frame(maxWidth: 180)
             Text(StateWords.calendarTitle)
                 .font(.system(size: NXType.row, weight: .semibold))
                 .foregroundStyle(NX.ink)

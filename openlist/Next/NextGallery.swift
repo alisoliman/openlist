@@ -125,10 +125,8 @@ struct NextListsGallery: View {
                     }
                     .padding(.top, labelled || shelf.id == "archived" ? 22 : 12)
                 }
-                if library.destinations.isEmpty {
-                    Text("No lists yet. + makes one.")
-                        .font(.system(size: NXType.subhead))
-                        .foregroundStyle(NX.textSecondary)
+                if shelves.isEmpty {
+                    EmptyPage.lists { workbench.createList() }
                         .padding(.top, 18)
                 }
                 if !library.tasks.isEmpty || !library.archived.isEmpty {
@@ -247,8 +245,19 @@ struct NextResultsScreen: View {
                 // How many, once there are any; the empty page says why it's empty.
                 NXBarePageHeader(title: title,
                                  subtitle: count == 0 ? nil : kind == .done ? "\(count) done" : "\(count) \(count == 1 ? "task" : "tasks")")
-                NXGroupsStack(groups: groups, options: NXRowOptions(showList: kind == .done, now: now))
-                    .padding(.top, 18)
+                if count == 0 {
+                    if kind == .done {
+                        EmptyPage(scene: .welcome(checked: true), title: "No completed tasks yet",
+                                  message: "Check off a task to see it here.",
+                                  action: .init(title: "Go to Today") { workbench.go(.today) })
+                    } else {
+                        EmptyPage(scene: .search, title: "No matching tasks",
+                                  message: "Press ⌘K to try another search.")
+                    }
+                } else {
+                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: kind == .done, now: now))
+                        .padding(.top, 18)
+                }
             }
             .nxBarePage()
         }
@@ -342,11 +351,7 @@ struct NextTrashScreen: View {
                 }
                 .padding(.top, 18)
                 if matches.isEmpty && !rows.isEmpty {
-                    NXCentredEmpty(icon: "magnifyingglass", title: "No matches in Trash",
-                                   detail: "Try the task name or its original list.")
-                    Button("Clear search") { query = "" }
-                        .buttonStyle(NXPanelButtonStyle(kind: .secondary))
-                        .frame(maxWidth: .infinity)
+                    EmptyPage.trashSearch { query = "" }
                         .padding(.top, 10)
                 }
                 // Only a read that worked can say it's empty; the notice says why one didn't.
@@ -357,8 +362,7 @@ struct NextTrashScreen: View {
                             Button("Try Again", action: reload)
                                 .buttonStyle(NXPanelButtonStyle(kind: .secondary))
                         } else {
-                            NXCentredEmpty(icon: "trash", title: "Nothing in Trash",
-                                           detail: "Tasks and lists you delete wait here until you empty it. ⌘Z puts back what you just deleted.")
+                            EmptyPage.trash
                                 // The page's middle, as a Mac window shows a
                                 // view with nothing in it, not a strip at its top.
                                 .containerRelativeFrame(.vertical, alignment: .center) { height, _ in max(280, height - 300) }

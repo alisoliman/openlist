@@ -442,18 +442,16 @@ private struct FindPage: View {
 
     // MARK: No results
 
-    /// Nothing found: the ghost of the rows that would be here, and the ways
-    /// on: the done tasks it leaves out, when some would match, and an empty
-    /// search to start again. Open on its own with nothing open says so.
+    /// If completed tasks would match, let the user include them in one tap.
     private func noResults(for query: String, language: TaskQuery) -> some View {
         let done = FindScreen.doneLeftOut(by: query, language: language, pool: pool, now: env.now,
                                           calendar: env.settings.calendar)
         let words = FindScreen.noResultsWords(query: query, done: done)
         return VStack(spacing: 6) {
-            OLSkeletonState(.rows(2), title: words.title, message: words.message,
-                            actionTitle: done > 0 ? "Include done tasks" : "Clear search") {
-                if done > 0 { set(.filter("done"), on: true) } else { clear() }
-            }
+            EmptyPage(scene: .search, title: words.title, message: words.message,
+                      action: .init(title: done > 0 ? "Include done tasks" : "Clear search") {
+                          if done > 0 { set(.filter("done"), on: true) } else { clear() }
+                      }, compact: true)
             if done > 0 {
                 Button("Clear search", action: clear).buttonStyle(.olLink())
             }

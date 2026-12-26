@@ -91,7 +91,7 @@ struct NextListScreen: View {
                     NXListDescription(list: list, editing: $describing)
                     // A list just made, named and still empty, gets steps
                     // suggested from its name on this Mac (PhoneDraft).
-                    let offersSteps = !list.isSystemInbox && !list.title.isEmpty && !renaming
+                    let offersSteps = !list.isSystemInbox && !list.isEffectivelyArchived && !list.title.isEmpty && !renaming
                         && ((tasks.isEmpty && list.createdAt > .now.addingTimeInterval(-3600)) || workbench.stepOffer.shows(.list(list.id)))
                     if offersSteps {
                         NXStepOfferCard(target: .list(list.id), title: list.title) { workbench.addSuggestedStep($0, to: .list(list.id)) }

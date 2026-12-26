@@ -10,8 +10,8 @@ import SwiftUI
 /// ⋯ in glass circles; its progress ring in its colour beside its name; its
 /// summary; then its document straight on the page, headings and tasks with
 /// subtasks under their task, the done ones folded under "N done", and the
-/// lists inside it as white cards; empty, where its first task goes
-/// (`PhoneEmptyList`, `ListEmptyState`). ⋯ selects many, renames, sorts,
+/// lists inside it as white cards. An empty list offers its first task.
+/// ⋯ selects many, renames, sorts,
 /// archives or trashes it, trashing at once with Undo, as its long-press
 /// menu on Lists does. The ring, like the menu's Icon & colour, changes the
 /// list's colour.
@@ -113,17 +113,12 @@ struct ListPageScreen: View {
                 ListSuggestedSteps(list: list)
             }
             if isEmpty && !offersSteps {
-                if list?.isEffectivelyArchived == true {
-                    // Archived, it offers its way back; a list archived with
-                    // its parent comes back with the parent, as on the Mac.
-                    OLSkeletonState(.rows(3), title: "Nothing here yet", message: "This list is archived.",
-                                    actionTitle: list?.isArchived == true ? "Unarchive" : nil) {
-                        if let list { env.actions.setArchived(false, for: list) }
-                    }
-                    .padding(.top, 28)
+                if let list, list.isEffectivelyArchived {
+                    // An inherited archive can only be undone from the parent.
+                    EmptyPage.archivedList(unarchive: list.isArchived ? { env.actions.setArchived(false, for: list) } : nil)
+                        .padding(.top, 24)
                 } else {
-                    // Where its first task goes (`PhoneEmptyList`).
-                    ListEmptyState { navigator.open(.capture(CaptureRequest(listID: listID))) }
+                    EmptyPage.list { navigator.open(.capture(CaptureRequest(listID: listID))) }
                         .padding(.top, 24)
                 }
             }

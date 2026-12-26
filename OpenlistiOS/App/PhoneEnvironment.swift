@@ -127,7 +127,13 @@ final class PhoneEnvironment {
         self.libraryID = libraryID
         self.platform = platform
         self.presence = presence
+        #if DEBUG
+        // Exercise genuine first launch and relaunch in the isolated review store.
+        let emptyReview = ReviewSession.identifier != nil && ProcessInfo.processInfo.environment["OpenlistReviewEmpty"] == "1"
+        self.seedsReviewFixture = seedsReviewFixture && !emptyReview
+        #else
         self.seedsReviewFixture = seedsReviewFixture
+        #endif
         self.restoresPlacesOverride = restoresPlacesOverride
         // Before any task changes: it gives the Store this device's ID, the
         // day's planned slots and the default estimate, which completions and
@@ -135,7 +141,7 @@ final class PhoneEnvironment {
         // works, so a gap in the clock is no reason to pause.
         // A review session's calendar is the fixture's: the mockups' meetings,
         // never the Mac's or the simulator's own calendars.
-        let meetings = seedsReviewFixture ? Self.reviewMeetings(defaults: calendarDefaults, now: clock.now) : nil
+        let meetings = self.seedsReviewFixture ? Self.reviewMeetings(defaults: calendarDefaults, now: clock.now) : nil
         calendar = CalendarCoordinator(store: store, defaults: calendarDefaults, externalCalendars: meetings,
                                        presence: WorkPresencePolicy(pausesAfterClockGap: false,
                                                                     adoptsOpenSession: { [presence] session in presence.adopts(session) }))
@@ -403,11 +409,14 @@ final class PhoneEnvironment {
             && (try? store.context.fetchCount(FetchDescriptor<Block>())) == 0
     }
 
-    /// Start: the welcome hands over to Today, for good.
-    func finishWelcome() {
+    /// Only the standard editor can save a real first task. Cancelling it
+    /// leaves an empty Today and the introduction stays dismissed.
+    func finishWelcome(addingTask: Bool = false) {
+        guard showsWelcome else { return }
         settings.hasWelcomed = true
         navigator.show(.today)
         showsWelcome = false
+        if addingTask { navigator.open(.capture(navigator.captureRequest)) }
     }
 
     /// The Mac's rule for sample data: only an isolated review session's

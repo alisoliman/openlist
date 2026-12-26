@@ -19,7 +19,7 @@ struct FirstsTests {
         #expect(new.env.showsWelcome, "A library with nothing but its Inbox is new")
         new.env.finishWelcome()
         #expect(!new.env.showsWelcome && new.env.settings.hasWelcomed)
-        #expect(new.navigator.tab == .today, "Start hands over to Today")
+        #expect(new.navigator.tab == .today, "Skipping hands over to Today")
 
         let seeded = try TestPhone(seeded: true)
         #expect(!seeded.env.showsWelcome, "The fixture's library isn't new")
@@ -33,6 +33,23 @@ struct FirstsTests {
     /// library may be on its way: First launch waits for the first import,
     /// shows if it brings nothing, never if it brings the library, and goes
     /// if the library arrives while it's up.
+    @Test func welcomeOpensTodayCaptureWithoutCreatingAnExampleTask() throws {
+        let phone = try TestPhone()
+        phone.env.finishWelcome(addingTask: true)
+        #expect(!phone.env.showsWelcome && phone.env.settings.hasWelcomed)
+        #expect(phone.navigator.tab == .today)
+        guard case .capture(let request) = phone.navigator.sheet else {
+            Issue.record("The first task should open in Capture")
+            return
+        }
+        #expect(request.dueToday)
+        #expect(PhoneEnvironment.isNewLibrary(phone.store))
+        phone.navigator.sheet = nil
+        phone.env.settleWelcome()
+        #expect(!phone.env.showsWelcome)
+        #expect(PhoneEnvironment.isNewLibrary(phone.store))
+    }
+
     @Test func firstLaunchWaitsForICloudsFirstImport() throws {
         let pending = try TestPhone(bootstrap: false)
         pending.store.bootstrap()

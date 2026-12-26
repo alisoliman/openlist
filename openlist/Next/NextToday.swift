@@ -800,11 +800,14 @@ private struct NXTodayRuns: View {
                                             removal: .opacity))
                 }
             } else if model.lines.isEmpty && model.tonight.isEmpty && card == nil && !hasNext {
-                Text(workbench.todayFlaggedOnly ? "Nothing flagged for today." : "Nothing for today.")
-                    .font(.system(size: NXType.row))
-                    .foregroundStyle(NX.textSecondary)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 14)
+                if workbench.todayFlaggedOnly {
+                    EmptyPage(scene: .search, title: "No flagged tasks for today",
+                              action: .init(title: "Show All Tasks") { workbench.todayFlaggedOnly = false }, compact: true)
+                        .padding(.top, 14)
+                } else {
+                    EmptyPage.today(first: library.tasks.isEmpty) { workbench.newTask() }
+                        .padding(.top, 18)
+                }
             } else if workbench.groupsTodayByList {
                 if atTop, let card { rows([], card: card, atTop: true).padding(.top, 18) }
                 ForEach(model.byList(library)) { group in

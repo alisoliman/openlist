@@ -167,6 +167,8 @@
 				Openlist.icon,
 				OpenlistDev.icon,
 				Planning/CalendarMonthGrid.swift,
+				Planning/EmptyPage.swift,
+				Planning/PaperIllustration.swift,
 				Planning/TaskDateCalendar.swift,
 				Planning/TaskDateSelection.swift,
 				Planning/UpcomingControls.swift,

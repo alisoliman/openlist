@@ -227,13 +227,11 @@ private struct TodayPage: View {
             if loading {
                 OLLoadingState("Getting your lists from iCloud…")
                     .frame(maxHeight: .infinity)
-            } else if clear && first && events.isEmpty {
-                TodaySkeleton { navigator.open(.capture(CaptureRequest(dueToday: true))) }
-                    .padding(.top, 20)
             }
             // Before the calendar is allowed, where its events would be
             // (⋯'s Show events and Settings › Events on Today hide it too).
-            if showsEvents, !loading, env.calendar.externalCalendars.access != .allowed {
+            // Keep the first task in focus. Calendar can connect events at any time.
+            if showsEvents, !loading, !first, env.calendar.externalCalendars.access != .allowed {
                 PhoneCalendarAllow(compact: true)
                     .padding(.top, 14)
                     .transition(.opacity)
@@ -322,14 +320,12 @@ private struct TodayPage: View {
                     taskRows(run.main, saved: saved, slots: slots, day: day, lined: true)
                         .padding(.top, runGap)
                 }
-                let saysClear = run.main.isEmpty && clear && !first && !loading
+                let saysClear = run.main.isEmpty && clear && !loading && events.isEmpty
                 if saysClear {
-                    Text("Nothing planned for today.")
-                        .font(OLFont.note)
-                        .foregroundStyle(OL.muted)
-                        .padding(.horizontal, OLMetrics.contentInset)
-                        .padding(.top, 20)
-                        .accessibilityIdentifier("today.clear")
+                    EmptyPage.today(first: first) {
+                        navigator.open(.capture(CaptureRequest(dueToday: true)))
+                    }
+                    .padding(.top, 20)
                 }
                 // With no run, the finished repeats are the run: under the
                 // day's message, or where the run would start.

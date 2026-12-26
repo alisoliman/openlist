@@ -561,7 +561,7 @@ struct PadKeysHost: ViewModifier {
         let navigator = env.navigator
         let available = PadKeyGate.isAvailable(sheetUp: navigator.sheet != nil, coverUp: navigator.cover != nil,
                                                selecting: env.selection.isActive)
-            && !keys.isEditingText && !navigator.windowIsCovered && !navigator.layerIsUp
+            && !env.showsWelcome && !keys.isEditingText && !navigator.windowIsCovered && !navigator.layerIsUp
         let commands = PadTaskKeys(
             isAvailable: available,
             hasRow: keys.focusedRow != nil,
