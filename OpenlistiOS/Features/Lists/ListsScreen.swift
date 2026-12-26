@@ -21,12 +21,12 @@ struct ListsScreen: View {
         let navigator = env.navigator
         let lists = library.lists.filter { !$0.isSystemInbox && library.hierarchy.parent(of: $0.id) == nil }
         OLScreen(identifier: PhoneRoute.lists.screenIdentifier, mode: .utility) {
-            OLPageBar {
+            OLPageHeading {
+                OLPageTitle("Lists")
+                    .accessibilityAction(named: "Search") { navigator.openSearch() }
+            } actions: {
                 OLRoundButton("plus", label: "New list", identifier: "lists.new") { makesList = true }
             }
-            OLPageTitle("Lists")
-                // Pulling the page down searches; VoiceOver has it here.
-                .accessibilityAction(named: "Search") { navigator.openSearch() }
         } content: {
             if env.awaitsFirstImport(library) {
                 OLLoadingState("Getting your lists from iCloud…")
