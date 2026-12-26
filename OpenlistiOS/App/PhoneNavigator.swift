@@ -110,6 +110,8 @@ final class PhoneNavigator {
     /// link, a notification, a cover), so a screen's own sheet closes too
     /// rather than staying over a page that changed under it.
     private(set) var arrivals = 0
+    /// A task menu opens its detail and the handoff sheet in one action.
+    var handoffRequest: UUID?
     /// Find landed on from elsewhere (a label in Settings › Labels, a link,
     /// the iPad's sidebar), each time: a Find page already on its query
     /// starts over from it, rather than keeping what was edited there.
@@ -463,7 +465,7 @@ final class PhoneNavigator {
             dismissModals()
             tab = .lists
             listsPath = [route]
-        case .activity, .find:
+        case .activity, .handoffs, .find:
             dismissModals()
             tab = route.home
             setPath([route], for: tab)

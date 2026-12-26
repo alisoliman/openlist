@@ -1,11 +1,11 @@
 # Privacy policy
 
-Updated 22 December 2026. This policy covers Openlist for Mac, iPhone and iPad,
+Updated 26 December 2026. This policy covers Openlist for Mac, iPhone and iPad,
 maintained by Ali Soliman.
 
-**In short:** your tasks stay on your devices and in your own iCloud. Openlist has no
-server, no account, no advertising, no analytics and no tracking. The developer can't
-see your library.
+Openlist stores your library on your devices and in your own iCloud. You can
+choose to share tasks with an AI service. Openlist has no hosted server,
+advertising, analytics or tracking. The developer can't see your library.
 
 ## What Openlist stores
 
@@ -50,7 +50,55 @@ models may be downloaded from Apple the first time you use a language.
 ## AI features
 
 Suggested steps, spoken tasks, answers in Ask Openlist and meeting notes use Apple
-Intelligence on your device. Nothing is sent to an AI service.
+Intelligence on your device.
+
+### ChatGPT handoff (beta)
+
+Handoff starts off on each device. If you turn it on and continue with ChatGPT,
+OpenAI signs you in through a browser and asks for permission to use your plan.
+Openlist saves your account and workspace registration, email if supplied,
+sign-in tokens and model choice in this device's Keychain. It asks OpenAI
+which models are available to that account.
+
+Choosing **Suggest a handoff** sends that task's title to OpenAI. A separate
+setting, **Suggest handoffs on new tasks**, sends the title of each new task
+you add on that device to ChatGPT, even when it turns out there is nothing
+to suggest. It starts off. Turning it on doesn't scan your existing tasks.
+Both kinds of suggestion use your ChatGPT allowance. Turn it off to stop
+queued checks. Openlist waits for you to send any proposed work.
+
+When you send work, the request includes the title, instructions, answers
+and, only if you include it, that task's note. OpenAI also receives the
+requested action and model for direct requests. Attachments, calendar events,
+labels and other tasks stay out of the request. Web research can send search
+queries to search providers. On Mac, choosing Codex passes the request and a
+temporary access token to OpenAI's signed local agent in an isolated session.
+[OpenAI's privacy policy](https://openai.com/policies/privacy-policy/) covers
+how OpenAI handles your data.
+
+On Mac, **Hand off to my dot** enables a separate private queue. Clients with
+its local token can read assignments sent to **My dot**, ask questions and
+return drafts. The queue has no tools to browse or change your library.
+If you connect it to OpenAI through a private tunnel, OpenAI carries the
+requests and replies. Automatic pickup also sends the subscribed callback
+a request ID and time. Openlist keeps connection credentials and the
+subscription in Keychain. Turning the queue off revokes local access.
+Access you grant a dot through other apps or the general MCP server is separate.
+
+Openlist stores pending handoffs, answers, unsaved drafts and the last 20
+saved handoffs in an encrypted file on this device. The key stays in
+Keychain. These drafts stay out of library sync, exports and backups. You can
+clear recent handoffs without removing anything from the library.
+Optional system alerts contain a general status and an opaque ID. Changes you
+accept become part of the library and can sync and appear in backups.
+
+Stopping a request can't recall data already sent. To sign out, open the
+account menu in Settings. Switching accounts clears pending work on this
+device. Turning off handoff signs out all connected accounts here. Openlist
+removes their tokens and asks OpenAI to revoke access. Account labels and
+registration IDs stay in Keychain so you can sign back in to the same workspace.
+
+### Local MCP server
 
 On the Mac, you can choose to connect an AI client through Openlist's local server. It's
 off by default. A connected client can read your whole library, including the web

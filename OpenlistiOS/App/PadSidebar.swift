@@ -35,6 +35,16 @@ struct PadSidebar: View {
                     placeRow(.calendar, title: "Calendar") {
                         OLCalendarGlyph().frame(width: glyph, height: glyph)
                     }
+                    if env.chatGPT.showsHandoffs {
+                        PadSidebarRow(item: .handoffs, title: "Handoffs", value: env.chatGPT.statusSummary,
+                                      identifier: "sidebar.handoffs") {
+                            Image(systemName: "tray.2").font(.system(size: glyph * 0.85, weight: .medium))
+                                .foregroundStyle(OL.muted).frame(width: glyph)
+                            Text("Handoffs").font(PadSidebarItem.titleFont(on: selection == .handoffs)).foregroundStyle(OL.ink)
+                            Spacer(minLength: 4)
+                            HandoffBadge(connection: env.chatGPT)
+                        } action: { env.navigator.show(.handoffs) }
+                    }
                     listsHeader
                     listRows
                 }
@@ -219,6 +229,7 @@ struct PadSidebar: View {
         for route in navigator.path(for: navigator.tab).reversed() {
             switch route {
             case .find: return .search
+            case .handoffs: return .handoffs
             case .triage: return .place(.inbox)
             case let .list(id):
                 if let list = library.list(id), !list.isEffectivelyArchived {
@@ -234,6 +245,7 @@ struct PadSidebar: View {
 /// A row of the sidebar, by what it shows.
 enum PadSidebarItem: Hashable {
     case search
+    case handoffs
     case place(PhoneTab)
     case list(UUID)
 

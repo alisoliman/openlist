@@ -6,6 +6,42 @@ import Testing
 @Suite(.serialized)
 struct LocalMCPServerTests {
     @Test
+    func eventsAreOptInAndUseTheSameAuthentication() async throws {
+        let list = #"{"jsonrpc":"2.0","id":"a","method":"events/list"}"#
+        try await withFixture { fixture in
+            let features = try await fixture.send(initializeBody()).result()["capabilities"]
+            guard case .object(let values) = features else { Issue.record("Missing capabilities"); return }
+            #expect(values["events"] == nil)
+            #expect(try await fixture.send(list).errorCode() == -32601)
+        }
+        try await withFixture(events: { method, _ in
+            switch method {
+            case "events/list": return .success(.object(["events": .array([])]))
+            case "events/subscribe": return .callbackFailed(reason: "challenge_failed")
+            default: return .invalidParams
+            }
+        }) { fixture in
+            let initialized = try await fixture.send(initializeBody())
+            guard case .object(let capabilities) = try initialized.result()["capabilities"] else {
+                Issue.record("Missing capabilities")
+                return
+            }
+            #expect(capabilities["events"] == .object([:]))
+            #expect(capabilities["tools"] != nil)
+            #expect(initialized.headers["mcp-session-id"] != nil)
+            #expect(try await fixture.send(list, removing: ["authorization"]).status == 401)
+            let reply = try await fixture.send(list)
+            #expect(try reply.json()["id"] == .string("a"))
+            #expect(try reply.result()["events"] == .array([]))
+            let malformed = #"{"jsonrpc":"2.0","method":"events/subscribe","params":{}}"#
+            #expect(try await fixture.send(malformed).status == 400)
+            let subscribe = #"{"jsonrpc":"2.0","id":43,"method":"events/subscribe","params":{}}"#
+            #expect(try await fixture.send(subscribe).errorCode() == -32015)
+            #expect(try await fixture.send(list.replacingOccurrences(of: "list", with: "unsubscribe")).errorCode() == -32602)
+        }
+    }
+
+    @Test
     func officialSDKClientRoundTrip() async throws {
         try await withFixture { fixture in
             let endpoint = try #require(URL(string: "http://127.0.0.1:\(fixture.port)/mcp"))

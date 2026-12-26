@@ -25,8 +25,8 @@
 
 ![Openlist's Today page on the Mac, showing an event, the task in hand and the day's other tasks](docs/images/mac-today.png)
 
-No account, no subscription, no analytics. Openlist works offline, stores your
-library on your device and syncs through your own iCloud.
+Openlist works offline without an account or subscription. Your library lives on
+your device and can sync through your own iCloud. Openlist has no analytics.
 
 ## What it does
 
@@ -45,6 +45,10 @@ one with a timer. Openlist reads your calendars and never edits them.
 
 **Write as you plan.** A list is a document: headings, notes, images and files sit
 beside nested tasks.
+
+**Hand off a task (beta).** Ask an agent to research a question with sources,
+make a checklist, write a note or draft code. You decide what to keep.
+[Connect your ChatGPT plan](#hand-off-a-task-beta) to try it.
 
 **Connect your AI client.** Openlist has a built-in [MCP](https://modelcontextprotocol.io)
 server, so assistants can read and update your tasks. It's off until you turn it
@@ -87,14 +91,38 @@ stays where it is.
 
 ## Your data
 
-- Your library is stored on your device. Openlist has no server and collects
-  nothing about you.
+- Your library lives on your device. Openlist has no hosted server and collects
+  nothing about you. Optional handoffs and title suggestions share data with OpenAI.
 - iCloud sync uses a private database in your own Apple Account.
-- Voice capture, suggestions and meeting notes run on your device.
+- Voice capture, on-device suggestions and meeting notes run on your device.
 - You can leave at any time: export every list as Markdown, or save a complete
   backup.
 
 Read the [privacy policy](docs/PRIVACY.md) for every permission and what it's for.
+
+## Hand off a task (beta)
+
+1. In **Settings › Agents** on Mac, turn on **Hand off tasks**. On iPhone or
+   iPad, turn on **ChatGPT handoff** in Settings. Choose **Continue with ChatGPT**
+   and approve access to your plan in the browser.
+2. Open a task and choose **Hand off**. Pick an action yourself or choose
+   **Suggest a handoff** to send just the title to ChatGPT. You can also turn on
+   **Suggest handoffs on new tasks** to check titles as you add them here.
+   Suggestions use your plan and never start the proposed work on their own.
+3. For a task like “Find hotels in Auckland”, answer questions about guests,
+   dates and preferences. Edit the request, choose who should handle it, then
+   send. Your note stays private unless you choose **Include task note**.
+4. Open **Handoffs** to follow progress, answer questions or review the draft.
+   Keep Openlist running during a request. Optional notifications can tell you
+   when a reply arrives. Review the sources, append a note or choose which
+   steps or tasks to add. One Undo reverses the addition.
+
+Direct ChatGPT handoffs work on Mac, iPhone and iPad. On Mac you can also
+choose a local Codex agent or [connect your dot](docs/CHATGPT.md#connect-a-dot-on-mac).
+Handoff starts off. Suggestions and direct requests use your eligible ChatGPT
+plan or credits. You can [manage usage in ChatGPT](https://chatgpt.com/settings/usage).
+Research can send queries to search providers.
+[Read what is shared](docs/PRIVACY.md#chatgpt-handoff-beta).
 
 ## AI clients through MCP
 

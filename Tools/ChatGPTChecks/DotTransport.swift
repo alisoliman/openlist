@@ -1,0 +1,99 @@
+#if canImport(OpenlistMCP)
+import Foundation
+import OpenlistMCP
+
+/// End-to-end through the same loopback listener and stdio executable used
+/// by a local client. The callback never leaves the test process.
+extension ChatGPTChecks {
+    static func dotTransport() async throws {
+        let workspace = Workspace()
+        defer { workspace.remove() }
+        let connection = workspace.connect()
+        let receiver = EventReceiver()
+        let service = DotMCPService(connection: connection, port: 0) { try await receiver.post($0) }
+        service.attach()
+        require(!connection.dotAvailable && service.endpoint == nil, "Dot server should start off")
+        service.setEnabled(true)
+        await service.waitForTransition()
+        guard let address = service.endpoint, let endpoint = URL(string: address),
+              let token = connection.active?.dotToken, let helper = ProcessInfo.processInfo.environment["OPENLIST_MCP_HELPER"]
+        else { fatalError("Private listener or helper unavailable") }
+        let config = try service.configuration()
+        require(config.contains(address) && config.contains(token) && config.contains("openlist-handoffs"), "Wrong dot configuration")
+        let http = URLSession(configuration: .ephemeral)
+        defer { http.invalidateAndCancel() }
+        var invalid = URLRequest(url: endpoint)
+        invalid.httpMethod = "POST"
+        invalid.httpBody = Data(#"{"jsonrpc":"2.0","id":9,"method":"events/list"}"#.utf8)
+        invalid.setValue("Bearer not-the-queue-token", forHTTPHeaderField: "Authorization")
+        invalid.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
+        invalid.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let (_, auth) = try await http.data(for: invalid)
+        require((auth as? HTTPURLResponse)?.statusCode == 401, "Untrusted client could read the queue")
+        let request = work(.checklist, agent: .dot)
+        require(connection.send(request), "Failed to make a pending assignment")
+        let id = connection.handoffs[request.taskID]!.id.uuidString
+        let messages: [[String: Any]] = [
+            ["id": 1, "method": "initialize", "params": ["protocolVersion": "2025-11-25",
+                "capabilities": [String: String](), "clientInfo": ["name": "handoff-check", "version": "1"]] as [String: Any]],
+            ["method": "notifications/initialized"],
+            ["id": 2, "method": "tools/list"],
+            ["id": 3, "method": "events/list"],
+            ["id": 4, "method": "events/subscribe", "params": subscription()],
+            ["id": 5, "method": "tools/call", "params": ["name": "list_handoffs"]],
+            ["id": 6, "method": "tools/call", "params": ["name": "claim_handoff", "arguments": ["handoff_id": id]] as [String: Any]],
+            ["id": 7, "method": "tools/call", "params": ["name": "return_handoff", "arguments": [
+                "handoff_id": id, "tasks": ["Check the itinerary", "Compare hotels"]] as [String: Any]] as [String: Any]],
+            ["id": 8, "method": "events/unsubscribe", "params": subscription()],
+            ["id": 9, "method": "tools/call", "params": ["name": "openlist_list_tasks"]],
+        ]
+        let replies = try await stdio(helper: helper, url: address, token: token, messages: messages)
+        require(replies.count == 9, "Helper lost a request or answered a notification")
+        let features = (replies[0]["result"] as? [String: Any])?["capabilities"] as? [String: Any]
+        require(features?["events"] != nil && features?["tools"] != nil, "Missing event and tool capability")
+        let tools = (replies[1]["result"] as? [String: Any])?["tools"] as? [[String: Any]]
+        require(Set(tools?.compactMap { $0["name"] as? String } ?? []) == Set(DotInbox.Tool.allCases.map(\.rawValue)),
+                "Extra library tool in dot catalog")
+        let catalog = (replies[2]["result"] as? [String: Any])?["events"] as? [[String: Any]]
+        require(catalog?.first?["name"] as? String == DotSubscription.event, "Missing event")
+        require(receiver.verified == 1 && replies[3]["result"] != nil && replies[7]["result"] != nil && !connection.dotSubscribed,
+                "Failed to verify or unsubscribe")
+        require(replies.last?["error"] != nil, "General library tool reached a private handoff")
+        guard case .result(let review) = connection.handoffs[request.taskID]?.state,
+              review.result.tasks == ["Check the itinerary", "Compare hotels"] else { fatalError("Draft missing through stdio") }
+        service.setEnabled(false)
+        await service.waitForTransition()
+        require(service.endpoint == nil && !connection.dotAvailable && connection.active?.dotToken == nil, "Disconnect didn't revoke")
+        print("Passed isolated Dots loopback, stdio and subscription round trip")
+    }
+
+    private static func stdio(helper: String, url: String, token: String,
+                              messages: [[String: Any]]) async throws -> [[String: Any]] {
+        let process = Process(), input = Pipe(), output = Pipe()
+        process.executableURL = URL(fileURLWithPath: helper)
+        process.environment = ["OPENLIST_MCP_URL": url, "OPENLIST_MCP_TOKEN": token]
+        process.standardInput = input
+        process.standardOutput = output
+        let payload = try messages.reduce(into: Data()) { data, message in
+            var fields = message
+            fields["jsonrpc"] = "2.0"
+            data.append(try JSONSerialization.data(withJSONObject: fields))
+            data.append(10)
+        }
+        let deadline = Task {
+            try await Task.sleep(for: .seconds(45))
+            if process.isRunning { process.terminate() }
+        }
+        defer { deadline.cancel() }
+        let status = try await withCheckedThrowingContinuation { (waiter: CheckedContinuation<Int32, any Error>) in
+            process.terminationHandler = { waiter.resume(returning: $0.terminationStatus) }
+            do { try process.run() } catch { waiter.resume(throwing: error); return }
+            input.fileHandleForWriting.write(payload)
+            input.fileHandleForWriting.closeFile()
+        }
+        require(status == 0, "Helper failed")
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        return try data.split(separator: 10).map { try JSONSerialization.jsonObject(with: Data($0)) as! [String: Any] }
+    }
+}
+#endif

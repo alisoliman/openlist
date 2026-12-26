@@ -1,0 +1,165 @@
+import CryptoKit
+import Foundation
+import Network
+
+extension ChatGPTChecks {
+    static func dotQueue() async throws {
+        let workspace = Workspace()
+        defer { workspace.remove() }
+        let connection = workspace.connect()
+        let inbox = DotInbox(connection: connection)
+        let request = work(.research, agent: .dot)
+        require(!connection.send(request), "Accepted a dot without an endpoint")
+        connection.dotAvailable = true
+        connection.updateWorkspaceAccount { $0.dotToken = "synthetic" }
+        let privateWork = work(.code)
+        connection.handoffs[privateWork.taskID] = .init(request: privateWork)
+        require(connection.send(request), "Could not queue explicit assignment")
+        let job = connection.handoffs[request.taskID]!
+        let id = job.id.uuidString
+        let args = ["handoff_id": id]
+        let listed = try inbox.call(.list, arguments: [:])
+        let description = String(decoding: try JSONSerialization.data(withJSONObject: listed), as: UTF8.self)
+        require(description.contains(id) && !description.contains(request.title) && !description.contains(request.taskID.uuidString)
+                && !description.contains(privateWork.taskID.uuidString), "Queue exposed library or another agent's work")
+        require((try? inbox.call(.claim, arguments: ["handoff_id": request.taskID.uuidString])) == nil, "Accepted a task UUID")
+        require((try? inbox.call(.ask, arguments: args)) == nil, "Allowed a reply before claim")
+        let claim = try inbox.call(.claim, arguments: args)
+        let assignment = claim["assignment"] as! [String: String]
+        require(assignment == ["title": request.title, "instructions": request.instructions], "Claim included unrelated fields")
+        require(try inbox.call(.claim, arguments: args)["already_claimed"] as? Bool == true, "Repeat claim wasn't idempotent")
+        let questions: [[String: Any]] = [["kind": "guests", "label": "Who’s staying?", "required": true, "options": [String]()]]
+        let followup: [String: Any] = ["handoff_id": id, "questions": questions]
+        _ = try inbox.call(.ask, arguments: followup)
+        _ = try inbox.call(.ask, arguments: followup)
+        guard case .questions(let brief) = connection.handoffs[request.taskID]?.state else { fatalError("Missing adaptive reply") }
+        require(brief.ask == request.instructions && !brief.canSend, "Overwrote the user's ask")
+        brief.answers[0].choose(.pair)
+        let reply = TaskHandoff(taskID: request.taskID, listID: request.listID, title: request.title,
+                                note: nil, instructions: brief.instructions, action: .research, agent: .dot, model: "")
+        require(connection.send(reply, replacing: job.id), "Could not send follow-up")
+        let revision = connection.handoffs[request.taskID]!
+        require(revision.id != job.id && (try? inbox.call(.claim, arguments: args)) == nil, "Previous claim still valid")
+        let newID = revision.id.uuidString
+        _ = try inbox.call(.claim, arguments: ["handoff_id": newID])
+        let invalid: [String: Any] = ["handoff_id": newID, "text": "No sources"]
+        require((try? inbox.call(.submit, arguments: invalid)) == nil, "Accepted uncited research")
+        let result: [String: Any] = ["handoff_id": newID, "text": "Draft only.",
+                                    "sources": [["title": "Sample", "url": "https://example.com/auckland"]]]
+        _ = try inbox.call(.submit, arguments: result)
+        _ = try inbox.call(.submit, arguments: result)
+        require(connection.recent.isEmpty && connection.attentionCount == 1, "Reply bypassed review")
+        guard case .result(let review) = connection.handoffs[request.taskID]?.state else { fatalError("Missing result") }
+        require(review.result.sources.count == 1, "Source missing")
+        connection.accepted(revision, outcome: "Added a note")
+        require(connection.recent.count == 1 && (try? inbox.call(.submit, arguments: result)) == nil, "Replayed a closed result")
+        let changed = work(.checklist, agent: .dot)
+        require(connection.send(changed), "Can't send another request")
+        let other = connection.handoffs[changed.taskID]!
+        connection.currentTask = { _ in false }
+        let otherID = ["handoff_id": other.id.uuidString]
+        require((try? inbox.call(.claim, arguments: otherID)) == nil, "Returned a stale snapshot")
+        connection.discard(other)
+        connection.currentTask = { _ in true }
+        require((try? inbox.call(.claim, arguments: otherID)) == nil, "Returned a stopped request")
+    }
+
+    static func subscription(url: String = "https://chatgpt.com/mcp-events/fixture", byte: UInt8 = 65) -> [String: Any] {
+        let secret = "whsec_" + Data(repeating: byte, count: 32).base64EncodedString()
+        return ["name": DotSubscription.event, "arguments": [String: Any](), "cursor": NSNull(),
+                "delivery": ["mode": "webhook", "url": url, "secret": secret]]
+    }
+
+    static func dotEvents() async throws {
+        for url in ["https://localhost/", "https://127.0.0.1/", "http://chatgpt.com/", "https://chatgpt.com:8443/",
+                    "https://evilchatgpt.com/", "https://chatgpt.com.example.org/", "https://test@chatgpt.com/", "https://chatgpt.com/#x"] {
+            require((try? DotSubscription.callback(subscription(url: url))) == nil, "Accepted unsafe callback")
+        }
+        for raw in ["127.0.0.1", "10.1.1.1", "172.16.0.1", "192.168.3.2", "169.254.169.254", "0.0.0.0", "224.1.2.3",
+                    "100.85.1.2", "198.18.1.1", "203.0.113.1"] {
+            require(!DotHTTPS.isPublic(IPv4Address(raw)!), "Invalid destination class")
+        }
+        require(DotHTTPS.isPublic(IPv4Address("8.8.8.8")!), "Rejected public address")
+        let chunked = Data("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n1\r\nc\r\n0\r\n\r\n".utf8)
+        require(DotHTTPS.parse(chunked, closed: true)?.data == Data("abc".utf8), "Bad chunked challenge")
+        let redirect = Data("HTTP/1.1 302 Found\r\nLocation: https://example.com\r\n\r\n".utf8)
+        require(DotHTTPS.parse(redirect, closed: true)?.accepted == false, "Accepted redirect")
+        let weak = ["name": DotSubscription.event, "delivery": ["mode": "webhook", "url": "https://chatgpt.com", "secret": "whsec_AA=="]] as [String: Any]
+        let receiver = EventReceiver()
+        let transport: DotSubscription.Transport = { try await receiver.post($0) }
+        let now = Date()
+        for bad in [weak, subscription().merging(["ttlMs": -1]) { _, new in new }] {
+            let item = try? await DotSubscription.prepare(bad, owner: "fixture", saved: nil, now: now, post: transport)
+            require(item == nil, "Accepted bad signing parameters")
+        }
+        let wrongEcho = try? await DotSubscription.prepare(subscription(), owner: "fixture", saved: nil, now: now) { _ in
+            .init(status: 200, data: Data(#"{"challenge":"wrong"}"#.utf8))
+        }
+        require(wrongEcho == nil, "Accepted an unverified endpoint")
+        let workspace = Workspace()
+        defer { workspace.remove() }
+        let connection = workspace.connect()
+        connection.dotAvailable = true
+        connection.updateWorkspaceAccount { $0.dotToken = "test" }
+        let events = DotEvents(connection: connection, post: transport)
+        events.delays = [.milliseconds(1), .milliseconds(1)]
+        connection.onDotChange = { events.dispatch() }
+        defer { events.stop(); connection.onDotChange = nil }
+        let initial = try await events.handle("events/subscribe", parameters: subscription())
+        let second = try await events.handle("events/subscribe", parameters: subscription())
+        require(initial["id"] as? String == second["id"] as? String && initial["cursor"] is NSNull, "Subscription identity drift")
+        require(connection.dotSubscribed && receiver.verified == 1, "Unverified subscription or repeated challenge")
+        let stored = try JSONDecoder().decode(DotSubscription.self, from: connection.active!.dotSubscription!)
+        let rotated = try await DotSubscription.prepare(subscription(byte: 66), owner: "test", saved: stored, now: .now, post: transport)
+        let sample = try rotated.delivery(id: UUID(), started: now, now: .now)
+        require(sample.headers["webhook-signature"]?.split(separator: " ").count == 2, "Missing rotation window")
+        events.stop()
+        events.resume()
+        require(connection.dotSubscribed && receiver.verified == 1, "Subscription lost across restart")
+        let request = work(.code, agent: .dot)
+        require(connection.send(request), "No dot job")
+        try await eventually("Did not retry a transient delivery") { connection.handoffs[request.taskID]?.dot == .notified }
+        let sent = receiver.deliveries
+        require(sent.count == 2 && sent[0].body == sent[1].body && sent[0].headers["webhook-id"] == sent[1].headers["webhook-id"],
+                "Delivery retry changed event identity")
+        let body = try JSONSerialization.jsonObject(with: sent[0].body) as! [String: Any]
+        let identifier = connection.handoffs[request.taskID]!.id.uuidString
+        require(body["data"] as? [String: String] == ["handoff_id": identifier] && body["eventId"] as? String == "evt_" + identifier,
+                "Unexpected data in wake event")
+        receiver.respond = 413
+        let declined = work(.research, agent: .dot)
+        require(connection.send(declined), "Failed to send second job")
+        try await eventually("Missing failed delivery status") { connection.handoffs[declined.taskID]?.dot == .retry }
+        require(receiver.deliveries.count == 3, "Retried 413")
+        let stop = ["name": DotSubscription.event, "arguments": [String: Any](),
+                    "delivery": ["mode": "webhook", "url": "https://chatgpt.com/mcp-events/fixture"]] as [String: Any]
+        _ = try await events.handle("events/unsubscribe", parameters: stop)
+        _ = try await events.handle("events/unsubscribe", parameters: stop)
+        require(!connection.dotSubscribed && connection.active?.dotSubscription == nil, "Unsubscribe didn't persist")
+        let offline = work(.checklist, agent: .dot)
+        require(connection.send(offline) && connection.handoffs[offline.taskID]?.dot == .queued, "Offline assignment lost")
+        require(receiver.deliveries.count == 3, "Sent after unsubscribe")
+    }
+}
+
+@MainActor
+final class EventReceiver {
+    var verified = 0
+    var deliveries: [DotSubscription.Post] = []
+    var respond = 204
+
+    func post(_ item: DotSubscription.Post) throws -> DotSubscription.Response {
+        let headers = item.headers
+        let id = headers["webhook-id"]!, timestamp = headers["webhook-timestamp"]!
+        let key = SymmetricKey(data: Data(repeating: 65, count: 32))
+        let tag = HMAC<SHA256>.authenticationCode(for: Data("\(id).\(timestamp).".utf8) + item.body, using: key)
+        ChatGPTChecks.require(headers["webhook-signature"] == "v1," + Data(tag).base64EncodedString(), "Invalid signature")
+        if id.hasPrefix("msg_") {
+            verified += 1
+            let body = try JSONDecoder().decode([String: String].self, from: item.body)
+            return .init(status: 200, data: try JSONEncoder().encode(["challenge": body["challenge"]!]))
+        }
+        deliveries.append(item)
+        return .init(status: deliveries.count == 1 ? 503 : respond)
+    }
+}

@@ -16,6 +16,11 @@ public actor LocalMCPServer {
     public typealias ToolHandler =
         @Sendable (String, [String: MCPValue]) async throws -> MCPToolResult
 
+    /// Optional draft MCP Events support for a separately authenticated catalog.
+    /// No event methods or capabilities are installed unless a handler is supplied.
+    public typealias EventHandler =
+        @Sendable (String, [String: MCPValue]) async -> MCPEventReply
+
     private enum State {
         case stopped
         case starting(UUID, Task<HTTPListener, any Error>)
@@ -42,11 +47,12 @@ public actor LocalMCPServer {
         token: String,
         tools: [MCPTool],
         version: String,
+        events: EventHandler? = nil,
         callTool: @escaping ToolHandler
     ) {
         configuration = ServerConfiguration(
             port: port, token: token, tools: tools, version: version,
-            limits: TransportLimits(), callTool: callTool
+            limits: TransportLimits(), events: events, callTool: callTool
         )
     }
 
@@ -56,11 +62,12 @@ public actor LocalMCPServer {
         tools: [MCPTool],
         version: String,
         limits: TransportLimits,
+        events: EventHandler? = nil,
         callTool: @escaping ToolHandler
     ) {
         configuration = ServerConfiguration(
             port: port, token: token, tools: tools, version: version,
-            limits: limits, callTool: callTool
+            limits: limits, events: events, callTool: callTool
         )
     }
 
@@ -175,6 +182,7 @@ struct ServerConfiguration: Sendable {
     let tools: [MCPTool]
     let version: String
     let limits: TransportLimits
+    let events: LocalMCPServer.EventHandler?
     let callTool: LocalMCPServer.ToolHandler
     let sessions = ClientSessions()
 

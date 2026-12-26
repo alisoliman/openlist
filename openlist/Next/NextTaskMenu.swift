@@ -48,6 +48,14 @@ struct NXTaskMenu: View {
                     workbench.openFocus(on: task.id)
                 }
             }
+            if !done, env.chatGPT.connected, env.store.canHandOff(task),
+               session == nil || session?.occurrenceID == task.occurrenceID {
+                Button(env.chatGPT.handoffs[task.id]?.label ?? "Hand Off…", systemImage: "paperplane") {
+                    showMain?()
+                    workbench.handoffRequest = task.id
+                    workbench.inspect(task.id)
+                }
+            }
             Button("Open in New Window", systemImage: "macwindow.badge.plus") {
                 workbench.openInWindow(task.id)
             }

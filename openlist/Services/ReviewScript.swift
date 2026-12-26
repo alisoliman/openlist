@@ -126,6 +126,16 @@ enum ReviewScript {
                     case "type": draft.typeInstead()
                     default: break
                     }
+                case "handoff":
+                    // The review app only. A task opened by OpenlistOpenRoute,
+                    // with a sample answer or the empty composer.
+                    guard HandoffSample.current != nil, let id = env.workbench.inspectedTaskID,
+                          let task = env.store.block(id: id), let listID = task.listID else { continue }
+                    if let action = TaskHandoff.Action.allCases.first(where: { $0.identifier == argument }) {
+                        try? await env.chatGPT.loadModels()
+                        env.chatGPT.send(TaskHandoff(taskID: id, listID: listID, title: task.text, note: nil,
+                                                     instructions: "", action: action, agent: .codex, model: "sample"))
+                    } else if argument == "open" { env.workbench.handoffRequest = id }
                 case "offline":
                     // The Offline line coming and going: "offline on" or "offline off".
                     env.sync.reviewOffline = argument != "off"

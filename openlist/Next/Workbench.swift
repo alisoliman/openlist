@@ -519,6 +519,8 @@ final class Workbench {
     /// a page of its own, which the details make room for until it's left.
     /// They come back beside the next screen, still open.
     var inspectedTaskID: UUID? { navigator.route == .settings ? nil : navigator.openTaskID }
+    /// A one-shot request from the task row's context menu, consumed by its card.
+    var handoffRequest: UUID?
 
     var targetTasks: [Block] { targetIDs.compactMap { store.block(id: $0) }.filter(\.isTask) }
 

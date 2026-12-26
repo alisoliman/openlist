@@ -12,6 +12,7 @@ enum AppRoute: Hashable {
     case today
     case calendar
     case activity
+    case handoffs
     case lists
     case thisWeek
     case thisMonth
@@ -43,7 +44,7 @@ enum AppRoute: Hashable {
         case .done: "done"
         case let .query(text): "query:\(text)"
         case .trash: "trash"
-        case .settings: nil
+        case .settings, .handoffs: nil
         case let .list(id): "list:\(id.uuidString)"
         case let .label(id): "label:\(id.uuidString)"
         }

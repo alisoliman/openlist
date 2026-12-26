@@ -92,6 +92,8 @@ struct SettingsScreen: View {
                 #endif
             }
             .padding(.top, 14)
+            ChatGPTSettings(connection: env.chatGPT)
+                .padding(.top, 14)
             footer
                 .padding(.top, 18)
         }

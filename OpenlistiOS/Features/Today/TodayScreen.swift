@@ -221,6 +221,16 @@ private struct TodayPage: View {
             OLPageHeading {
                 OLPageTitle("Today")
             } actions: {
+                if env.chatGPT.showsHandoffs, !showsWorkspaceToolbar {
+                    Button { navigator.open(.handoffs) } label: {
+                        OLRoundGlyph(symbol: "tray.2")
+                            .overlay(alignment: .topTrailing) { HandoffBadge(connection: env.chatGPT) }
+                    }
+                    .buttonStyle(OLPressStyle())
+                    .accessibilityLabel("Handoffs")
+                    .accessibilityValue(env.chatGPT.statusSummary)
+                    .accessibilityIdentifier("today.handoffs")
+                }
                 viewOptions
             }
             if !loading {

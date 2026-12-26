@@ -55,7 +55,7 @@ struct TaskDetailPage: View {
     private enum Field: Hashable { case title, note, step }
 
     enum DetailSheet: Hashable, Identifiable {
-        case date, deadline, labels, planAt
+        case date, deadline, labels, planAt, handoff
         case repeats(RepeatRemindSheet.Part)
         var id: Self { self }
     }
@@ -72,6 +72,15 @@ struct TaskDetailPage: View {
                     .padding(.top, 18)
                     .padding(.horizontal, 4)
                 parentLink
+                if let job = env.chatGPT.handoffs[task.id] {
+                    HandoffStatusRow(job: job, open: openHandoff)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 16)
+                } else if let entry = env.chatGPT.planner.entries[task.id] {
+                    HandoffTicketRow(ticket: HandoffTicket(entry), compact: true, open: openHandoff)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 16)
+                }
                 noteField
                     .padding(.top, 18)
                     .padding(.horizontal, 4)
@@ -104,6 +113,12 @@ struct TaskDetailPage: View {
         }
         // Somewhere else taking the screen takes this page's sheet with it.
         .onChange(of: env.navigator.arrivals) { sheet = nil }
+        .onChange(of: env.navigator.handoffRequest, initial: true) { _, id in
+            if id == task.id {
+                env.navigator.handoffRequest = nil
+                openHandoff()
+            }
+        }
         .onAppear {
             title.reset(to: task.text)
             note.reset(to: task.note)
@@ -134,6 +149,8 @@ struct TaskDetailPage: View {
         case .labels: FlagLabelsSheet(task: task)
         case let .repeats(part): RepeatRemindSheet(task: task, part: part)
         case .planAt: PlanAtSheet(task: task)
+        case .handoff:
+            TaskHandoffSheet(taskID: task.id)
         }
     }
 
@@ -174,6 +191,9 @@ struct TaskDetailPage: View {
                 Button("Done") { focus = nil }
                     .buttonStyle(.olLink(strong: true))
                     .accessibilityIdentifier("detail.doneEditing")
+            } else if env.chatGPT.connected, env.store.canHandOff(task), env.chatGPT.handoffs[task.id] == nil,
+                   env.chatGPT.planner.entries[task.id] == nil {
+                HandoffButton(open: openHandoff)
             }
             moreMenu
         }
@@ -425,6 +445,12 @@ struct TaskDetailPage: View {
             if navigator.topRoute == .taskDetail(copy.id) { navigator.pop() }
         }
         navigator.open(.taskDetail(copy.id))
+    }
+
+    private func openHandoff() {
+        focus = nil
+        commitDrafts()
+        sheet = .handoff
     }
 
     private var moreMenu: some View {

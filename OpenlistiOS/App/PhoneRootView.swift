@@ -53,6 +53,11 @@ private struct PhoneShell: View {
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 })
         .environment(screenBars)
+        .overlay(alignment: .top) {
+            if env.chatGPT.banner != nil, navigator.sheet == nil, navigator.cover == nil {
+                HandoffBanner(connection: env.chatGPT) { navigator.show(.handoffs) }
+            }
+        }
         .overlay(alignment: .top) { PhoneNoticeBanner() }
         .background { KeyboardShortcuts() }
         // The app icon's badge, and Spotlight's results opening their task.
@@ -446,6 +451,7 @@ struct PhoneScreen: View {
         case .calendar: CalendarScreen()
         case .timeline: TimelineScreen()
         case .activity: ActivityScreen()
+        case .handoffs: HandoffsScreen()
         case .upcoming: UpcomingScreen()
         case let .taskDetail(id): TaskDetailScreen(taskID: id)
         case let .taskHistory(id): TaskHistoryScreen(taskID: id)
