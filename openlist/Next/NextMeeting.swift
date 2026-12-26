@@ -30,7 +30,7 @@ final class NXMeetingSession {
     }
 
     @ObservationIgnored private weak var workbench: Workbench?
-    @ObservationIgnored private lazy var recorder = MeetingRecorder()
+    @ObservationIgnored private(set) lazy var recorder = MeetingRecorder()
     @ObservationIgnored private var watcher: Task<Void, Never>?
     @ObservationIgnored nonisolated(unsafe) private var quitObserver: NSObjectProtocol?
     private(set) var phase: Phase = .idle
@@ -54,11 +54,13 @@ final class NXMeetingSession {
         if let quitObserver { NotificationCenter.default.removeObserver(quitObserver) }
     }
 
+    /// There's no time to summarise, but the words so far are kept.
     func stopForQuit() {
         guard isActive else { return }
         watcher?.cancel()
-        recorder.cancel()
+        let notes = recorder.stopNow()
         phase = .idle
+        if let notes { save(notes) }
     }
 
     var isActive: Bool {
@@ -145,8 +147,10 @@ final class NXMeetingSession {
                     }
                 case .summarising: phase = .summarising
                 case let .finished(notes):
+                    let endedEarly = recorder.listener.endedEarly
                     save(notes)
                     recorder.cancel()
+                    if endedEarly, phase == .idle { phase = .failed("Recording stopped early. Notes so far are in Inbox.") }
                     return
                 case let .failed(failure):
                     phase = failure == .microphoneDenied ? .microphoneOff : .failed(failure.message)
@@ -326,7 +330,7 @@ struct NXMeetingPage: View {
     @Environment(\.nextStyle) private var style
     let list: TaskList
     @State private var showsTranscript = false
-    @State private var notes = ""
+    @State private var notes = SyncedTextDraft()
     @State private var notesLoadedFor: UUID?
     @FocusState private var writing: Bool
 
@@ -366,7 +370,7 @@ struct NXMeetingPage: View {
                     .animation(NXMotion.state(style), value: items.map(\.id))
                 }
                 heading("Your notes").padding(.top, 26)
-                TextField("Add your notes", text: $notes, axis: .vertical)
+                TextField("Add your notes", text: $notes.value, axis: .vertical)
                     .textFieldStyle(.plain)
                     .font(.system(size: NXType.row))
                     .lineSpacing(NXType.row * 0.6 - (NX.lineHeight(NXType.row) - NXType.row))
@@ -383,6 +387,8 @@ struct NXMeetingPage: View {
         }
         .modifier(NXPageEntrance())
         .onAppear(perform: loadNotes)
+        // Notes not being edited here follow what another device or an agent writes.
+        .onChange(of: savedNotes(of: list)) { _, text in notes.receive(text) }
         // Moving to another meeting's notes keeps what was written in this one's.
         .onChange(of: list.id) { _, _ in
             saveNotes()
@@ -442,17 +448,24 @@ struct NXMeetingPage: View {
         }
     }
 
-    private func loadNotes() {
-        notesLoadedFor = list.id
-        notes = env.store.meetingNotesBlocks(of: list).map(\.text).joined(separator: "\n")
+    private func savedNotes(of meeting: TaskList) -> String {
+        env.store.meetingNotesBlocks(of: meeting).map(\.text).joined(separator: "\n")
     }
 
-    /// What was written goes back into the document's "Your notes".
+    private func loadNotes() {
+        notesLoadedFor = list.id
+        notes.reset(to: savedNotes(of: list))
+    }
+
     /// What was written goes back into the notes it was loaded from, a
-    /// meeting switched away from included.
+    /// meeting switched away from included. Notes only read are left alone:
+    /// they may have changed since on another device.
     private func saveNotes() {
         guard let id = notesLoadedFor, let meeting = env.store.list(id: id) else { return }
-        env.store.setMeetingNotes(notes, of: meeting)
+        if let edited = notes.editedValue(normalize: { $0.trimmingCharacters(in: .whitespacesAndNewlines) }) {
+            env.store.setMeetingNotes(edited, of: meeting)
+        }
+        notes.reset(to: savedNotes(of: meeting))
     }
 }
 
