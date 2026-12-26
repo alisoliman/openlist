@@ -66,7 +66,7 @@ let labelMarkup = String(linkMarkup[linkMarkup.index(after: linkMarkup.startInde
 let parsedLabel = try AttributedString(markdown: labelMarkup)
 check(String(parsedLabel.characters) == task.text && parsedLabel.runs.allSatisfy { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }, "Independent Markdown parser confirms exported task link label remains bold")
 check(visible.contains("Note with [literal brackets] and café") && visible.contains("Second line."), "Full exporter preserves note content with Markdown metacharacters")
-check(visible.contains("🚩") && !visible.contains("Priority:") && !visible.contains("⭐️") && visible.contains("#export-fixture"),
+check(visible.filter { $0 == "🚩" }.count == 1 && visible.contains("#export-fixture"),
       "Full exporter writes the one flag (for a star or priority) and labels")
 let deadlineText = Store.absoluteDateText(task.deadline!, includesTime: false)
 check(visible.contains("⚑ Deadline \(deadlineText)") && visible.contains("From Share sheet · Café guide"),

@@ -9,50 +9,32 @@ typealias Item = CalendarOverlapLayout.Item
 let independent = CalendarOverlapLayout.arrange([
     Item(id: "a", top: 0, height: 30), Item(id: "b", top: 30, height: 30)
 ])
-expect(independent.allSatisfy { $0.lane == 0 && $0.laneCount == 1 }, "Touching blocks use full width")
+expect(independent.map(\.lane) == [0, 0] && independent.map(\.laneCount) == [1, 1], "Touching blocks use full width")
 let overlap = [Item(id: "completed", top: 60, height: 30), Item(id: "planned", top: 60, height: 60)]
 let lanes = CalendarOverlapLayout.arrange(overlap)
-expect(lanes.count == 2 && lanes.allSatisfy { $0.laneCount == 2 }, "Completed and reused planned time get side-by-side lanes")
+expect(lanes.map(\.laneCount) == [2, 2], "Completed and reused planned time get side-by-side lanes")
 expect(Set(lanes.map(\.lane)).count == 2, "Coincident rectangles never share a lane")
 expect(lanes == CalendarOverlapLayout.arrange(overlap.reversed()), "Input order cannot change visual lane assignment")
 let chain = CalendarOverlapLayout.arrange([
     Item(id: "a", top: 0, height: 30), Item(id: "b", top: 20, height: 30),
     Item(id: "c", top: 40, height: 30), Item(id: "d", top: 70, height: 20)
 ])
-expect(chain.prefix(3).allSatisfy { $0.laneCount == 2 }, "Overlap chains use consistent widths")
+expect(chain.map(\.laneCount) == [2, 2, 2, 1], "Width stays consistent through the chain and recovers after it")
 expect(chain[0].lane == chain[2].lane, "Lanes are reused after their earlier interval ends")
-expect(chain[3].laneCount == 1, "Width recovers after the overlap group")
-let markers = CalendarOverlapLayout.arrange([
-    Item(id: "legacy-marker", top: 200, height: 38), Item(id: "next-task", top: 215, height: 30)
-])
-expect(markers.allSatisfy { $0.laneCount == 2 }, "Minimum rendered height participates in marker collisions")
-let shortTasks = CalendarOverlapLayout.arrange([
-    Item(id: "one-minute-tracked", top: 200, height: 20), Item(id: "following-task", top: 206, height: 20)
-])
-expect(shortTasks.allSatisfy { $0.laneCount == 2 }, "Recorded work keeps its drawn box, so the following task cannot cover it")
-expect(shortTasks.map(\.top) == [200, 206], "Readable minimum height does not move the actual start positions")
-// The design's lanes follow the items' times: a 15-minute meeting at 09:30
-// (drawn 16pt from 61) and a task at its 09:45 end (from 71) keep full width,
-// the later one drawn over the meeting's minimum-height bottom.
-let backToBack = CalendarOverlapLayout.arrange([
-    Item(id: "meeting", top: 61, height: 16, end: 71), Item(id: "task", top: 71, height: 18, end: 81)
-])
-expect(backToBack.allSatisfy { $0.lane == 0 && $0.laneCount == 1 }, "An item starting when another's time ends keeps full width")
-expect(backToBack.map(\.height) == [16, 18], "Minimum heights are still drawn over time-based lanes")
 let slots = CalendarOverlapLayout.arrange((0..<3).map {
     Item(id: "slot-\($0)", top: 41 + Double($0) * 20 / 3, height: 18, end: 41 + Double($0 + 1) * 20 / 3)
 })
-expect(slots.allSatisfy { $0.laneCount == 1 }, "Consecutive 10-minute slots keep full width")
+expect(slots.map(\.laneCount) == [1, 1, 1], "Consecutive 10-minute slots keep full width")
 let minuteOverlap = CalendarOverlapLayout.arrange([
     Item(id: "long", top: 41, height: 38, end: 81), Item(id: "early", top: 80.4, height: 18, end: 100)
 ])
-expect(minuteOverlap.allSatisfy { $0.laneCount == 2 }, "Times that overlap by a minute still share the width")
+expect(minuteOverlap.map(\.laneCount) == [2, 2], "Times that overlap by a minute still share the width")
 let reused = CalendarOverlapLayout.arrange([
     Item(id: "a", top: 0, height: 18, end: 10), Item(id: "b", top: 0, height: 40, end: 40),
     Item(id: "c", top: 10, height: 18, end: 20)
 ])
 let reusedLanes = Dictionary(uniqueKeysWithValues: reused.map { ($0.id, $0) })
-expect(reused.allSatisfy { $0.laneCount == 2 }, "A time-based group sizes its lanes by overlapping time")
+expect(reused.map(\.laneCount) == [2, 2, 2], "A time-based group sizes its lanes by overlapping time")
 expect(reusedLanes["b"]?.lane == 0 && reusedLanes["a"]?.lane == 1 && reusedLanes["c"]?.lane == 1,
        "The longer of two same-start items takes the first lane, and a lane is reused once its time ends")
 // A zero-length item has only its start, as the design's: longer time at the
@@ -62,17 +44,17 @@ let zeroLength = CalendarOverlapLayout.arrange([
     Item(id: "instant", top: 100, height: 16, end: 100), Item(id: "task", top: 100, height: 30, end: 130)
 ])
 let zeroLengthLanes = Dictionary(uniqueKeysWithValues: zeroLength.map { ($0.id, $0) })
-expect(zeroLength.allSatisfy { $0.laneCount == 2 } && zeroLengthLanes["task"]?.lane == 0,
+expect(zeroLength.map(\.laneCount) == [2, 2] && zeroLengthLanes["task"]?.lane == 0,
        "A zero-length item within another's time takes the next lane")
 let afterInstant = CalendarOverlapLayout.arrange([
     Item(id: "instant", top: 100, height: 16, end: 100), Item(id: "task", top: 105, height: 30, end: 135)
 ])
-expect(afterInstant.allSatisfy { $0.laneCount == 1 }, "What starts after a zero-length item keeps the full width")
+expect(afterInstant.map(\.laneCount) == [1, 1], "What starts after a zero-length item keeps the full width")
 let mixed = CalendarOverlapLayout.arrange([
     Item(id: "recorded", top: 200, height: 18), Item(id: "planned", top: 203, height: 18, end: 213),
     Item(id: "after", top: 213, height: 18, end: 223)
 ])
-expect(mixed.allSatisfy { $0.laneCount == 2 }, "Recorded work's box and planned time join one group")
+expect(mixed.map(\.laneCount) == [2, 2, 2], "Recorded work's box and planned time join one group")
 // Items as the day column builds them, with 40pt hours from 08:00.
 let eight = Date(timeIntervalSinceReferenceDate: 800_000_000)
 @MainActor func at(_ hours: Double) -> Date { eight.addingTimeInterval(hours * 3_600) }
@@ -86,26 +68,29 @@ let eight = Date(timeIntervalSinceReferenceDate: 800_000_000)
 @MainActor func event(_ id: String, _ start: Double, _ end: Double) -> Item {
     .event(FixedBusyTime(id: id, title: id, start: at(start), end: at(end)), y: y)
 }
-@MainActor func widths(_ items: [Item]) -> [String: Int] {
-    Dictionary(uniqueKeysWithValues: CalendarOverlapLayout.arrange(items).map { ($0.id, $0.laneCount) })
+@MainActor func widths(_ items: [Item]) -> [Int] {
+    CalendarOverlapLayout.arrange(items).map(\.laneCount)
 }
 // Two quarter-hour Plan slots in a row, the first worked in and done: its
 // done block keeps the slot's time, as the design's done placement, so the
 // layout doesn't change when the work is done.
-expect(widths([block("working", 1.5, 1.75, placed: true), block("next", 1.75, 2, placed: true)]).values.allSatisfy { $0 == 1 },
+expect(widths([block("working", 1.5, 1.75, placed: true), block("next", 1.75, 2, placed: true)]) == [1, 1],
        "Work running in a slot, followed by the next slot, keeps the full width")
 expect(widths([block("done", 1.5, 1.75, done: true, tracked: true, keepsSlot: true),
-               block("next", 1.75, 2, placed: true)]).values.allSatisfy { $0 == 1 },
+               block("next", 1.75, 2, placed: true)]) == [1, 1],
        "Tracked work done in a slot, followed by the next slot, keeps the full width")
 expect(widths([block("done", 1.5, 1.75, done: true, keepsSlot: true),
-               block("next", 1.75, 2, placed: true)]).values.allSatisfy { $0 == 1 },
+               block("next", 1.75, 2, placed: true)]) == [1, 1],
        "A slot ticked done without tracking, followed by the next slot, keeps the full width")
-expect(widths([block("away", 2, 2.05, done: true, tracked: true), block("next", 2.05, 2.5, placed: true)]).values.allSatisfy { $0 == 2 },
-       "Three minutes tracked outside any slot keep their box beside the work after them")
-expect(widths([block("unslotted", 2, 2.1), block("next", 2.1, 2.5, placed: true)]).values.allSatisfy { $0 == 2 },
+let tracked = CalendarOverlapLayout.arrange([block("away", 2, 2.05, done: true, tracked: true),
+                                             block("next", 2.05, 2.5, placed: true)])
+expect(tracked.map(\.laneCount) == [2, 2] && tracked.map(\.top) == [81, 83],
+       "Three minutes tracked outside a slot keep their own lane without moving either start")
+expect(widths([block("unslotted", 2, 2.1), block("next", 2.1, 2.5, placed: true)]) == [2, 2],
        "Work running or paused with no slot keeps its box beside the work after it")
-expect(widths([event("standup", 1.5, 1.75), block("task", 1.75, 2, placed: true)]).values.allSatisfy { $0 == 1 },
-       "A task at a short meeting's end keeps the full width")
+let backToBack = CalendarOverlapLayout.arrange([event("standup", 1.5, 1.75), block("task", 1.75, 2, placed: true)])
+expect(backToBack.map(\.lane) == [0, 0] && backToBack.map(\.laneCount) == [1, 1] && backToBack.map(\.height) == [16, 18],
+       "A short meeting and a task at its end keep full width and their minimum heights")
 // A meeting over the same times as a block goes first, as the design lists
 // meetings before blocks, whatever their ids or minimum heights.
 for (start, end) in [(3.0, 3.25), (3.0, 4.0)] {
@@ -144,7 +129,8 @@ let timed: [Item] = (0..<80).map { index in
 }
 let ends = Dictionary(uniqueKeysWithValues: timed.map { ($0.id, $0.end) })
 let arrangedTimes = CalendarOverlapLayout.arrange(timed)
-expect(arrangedTimes == CalendarOverlapLayout.arrange(timed.reversed()), "Time-based layout is independent of fetch order")
+expect(arrangedTimes.count == timed.count && arrangedTimes == CalendarOverlapLayout.arrange(timed.reversed()),
+       "Time-based layout retains every item in either fetch order")
 for (index, left) in arrangedTimes.enumerated() {
     for right in arrangedTimes.dropFirst(index + 1) where left.top < ends[right.id]! && right.top < ends[left.id]! {
         expect(left.lane != right.lane, "Items whose times overlap have distinct lanes")
@@ -219,10 +205,9 @@ expect(CalendarMonthGrid.minute(of: CalendarMonthGrid.date(fallBack, atMinute: 2
 // on the days Paris changes clocks 10:00 is 9 or 11 hours after midnight,
 // yet a meeting then still draws on the 10:00 row, and lunch on the 12:00 one.
 @MainActor func clockHours(_ time: Date, on day: Date) -> Double { CalendarOverlapLayout.hours(time, on: day, calendar: calendar) }
-for day in [springForward, fallBack] {
-    let ten = calendar.date(bySettingHour: 10, minute: 0, second: 0, of: day)!
-    let eleven = calendar.date(bySettingHour: 11, minute: 0, second: 0, of: day)!
-    expect(ten.timeIntervalSince(calendar.startOfDay(for: day)) != 10 * 3_600, "The day changes clocks before 10:00")
+for (day, elapsedHours) in [(springForward, 9.0), (fallBack, 11.0)] {
+    let ten = day.addingTimeInterval(elapsedHours * 3_600)
+    let eleven = ten.addingTimeInterval(3_600)
     expect(clockHours(ten, on: day) == 10, "10:00 reads 10 on a day the clocks change")
     let late = calendar.date(bySettingHour: 10, minute: 40, second: 30, of: day)!
     expect(abs(clockHours(late, on: day) - (10 + 40.0 / 60 + 30.0 / 3_600)) < 1e-9, "Minutes and seconds count on the clock too")

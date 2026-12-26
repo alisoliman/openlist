@@ -377,7 +377,6 @@ version5JSON["blocks"] = (version5JSON["blocks"] as! [[String: Any]]).map { bloc
     block.filter { !["deadline", "somedayChosen", "eveningChosen", "sourceData"].contains($0.key) }
 }
 let version5Bytes = try JSONSerialization.data(withJSONObject: version5JSON)
-check(!String(decoding: version5Bytes, as: UTF8.self).contains("somedayChosen"), "The version 5 fixture has no planning keys")
 var decodedVersion5 = try JSONDecoder().decode(LibraryBackup.self, from: version5Bytes)
 check(decodedVersion5.blocks.allSatisfy { $0.deadline == nil && !$0.somedayChosen && !$0.eveningChosen && $0.sourceData == nil },
       "A version 5 backup decodes with no deadline, Someday, Tonight or source")

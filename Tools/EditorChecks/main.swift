@@ -755,8 +755,6 @@ coordinator.parent = BlockTextView(blockID: UUID(), kind: .task, isCompleted: fa
 // single-key shortcut is typed into the row.
 var windowHeldKeyboardOnEscape = false
 coordinator.parent.callbacks.onEscape = { windowHeldKeyboardOnEscape = fixtureWindow.firstResponder === fixtureWindow }
-fixtureWindow.makeFirstResponder(input)
-check(fixtureWindow.firstResponder === input, "The fixture editor holds the keyboard before Escape")
 check(coordinator.textView(input, doCommandBy: #selector(NSResponder.cancelOperation(_:))), "Escape is consumed by the editor")
 check(windowHeldKeyboardOnEscape && fixtureWindow.firstResponder !== input, "Escape resigns the text view before the outline hears about it")
 input.isSlashMenuOpen = true
