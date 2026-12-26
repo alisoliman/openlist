@@ -496,17 +496,20 @@ struct TaskDetailPage: View {
     }
 
     private func commitTitle() {
-        guard let text = title.editedValue(normalize: { $0.replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespaces) }), !text.isEmpty else { return }
-        env.store.setText(text, for: task)
-        title.reset(to: text)
+        guard title.value != title.original else { return }
+        if let text = title.editedValue(normalize: { $0.replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespaces) }), !text.isEmpty { env.store.setText(text, for: task) }
+        // A title left blank, or a note with only spaces added, saves nothing.
+        // It still ends the draft, which would stop following the task.
+        title.reset(to: task.text)
     }
 
     private func commitNote() {
-        guard let text = note.editedValue(normalize: { $0.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) })
-        else { return }
-        env.store.setNote(text, for: task)
-        note.reset(to: text)
+        guard note.value != note.original else { return }
+        if let text = note.editedValue(normalize: { $0.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) }) {
+            env.store.setNote(text, for: task)
+        }
+        note.reset(to: task.note)
     }
 }
 

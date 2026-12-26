@@ -575,6 +575,24 @@ final class PhoneActions {
         }
     }
 
+    /// A list's cover photo, chosen or removed, one step with Undo, which puts
+    /// the last one back, its file too.
+    @discardableResult
+    func changeCover(of list: TaskList, _ text: String, failure: String, _ change: (Store) throws -> Void) -> Bool {
+        let before = store.listCoverState(list)
+        return perform(text, icon: "photo", tone: .accent) { [store] changes in
+            do { try change(store) } catch { return false }
+            changes.registerUndo(withTarget: store) { store in
+                MainActor.assumeIsolated {
+                    do { try store.restoreListCover(list, to: before) } catch {
+                        store.actionError = "The photo couldn’t be put back. \(error.localizedDescription)"
+                    }
+                }
+            }
+            return true
+        } failure: { failure }
+    }
+
     func setArchived(_ archived: Bool, for list: TaskList) {
         let title = list.displayTitle
         perform(archived ? "Archived “\(title)”" : "Unarchived “\(title)”", icon: "archivebox", tone: .accent) { [store] changes in
@@ -592,6 +610,8 @@ final class PhoneActions {
     func trashList(_ list: TaskList) -> Bool {
         let id = list.id
         store.trashError = nil
+        // A task just ticked goes to Trash done.
+        settleAll()
         return perform("Moved “\(list.displayTitle)” to Trash", icon: "trash", tone: .danger) { [store] changes in
             guard store.trashList(list) else { return false }
             changes.registerUndo(withTarget: store) { store in
