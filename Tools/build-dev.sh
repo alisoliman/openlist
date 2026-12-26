@@ -12,11 +12,12 @@ for arg in "$@"; do
     esac
 done
 mkdir -p build/dev
+source Tools/local-build.sh
 SIGNING_ARGS=(CODE_SIGNING_ALLOWED=NO ENABLE_DEBUG_DYLIB=NO)
 if "$SIGNED_BUILD"; then SIGNING_ARGS=(CODE_SIGNING_ALLOWED=YES); fi
 xcodebuild -project openlist.xcodeproj -scheme 'Openlist Dev' -configuration Dev \
     -destination 'platform=macOS' -derivedDataPath build/dev/DerivedData \
-    "${SIGNING_ARGS[@]}" build > build/dev/build.log 2>&1 || {
+    ${LOCAL_BUILD[@]+"${LOCAL_BUILD[@]}"} "${SIGNING_ARGS[@]}" build > build/dev/build.log 2>&1 || {
     tail -100 build/dev/build.log
     exit 1
 }
