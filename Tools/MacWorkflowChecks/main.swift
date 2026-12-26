@@ -1640,6 +1640,26 @@ paletteEnv.store.save()
 let afterTick = currentProgress()
 check(afterTick > beforeTick && eventually((dockTile.contentView as? NXDockProgress)?.fraction == afterTick),
       "A saved completion fills the Dock ring while the menu bar is hidden")
+// Midnight and a change to the Mac's time change what's on Today with nothing
+// saved. Here a tick does, with the hook that follows saves taken away.
+let didSave = paletteEnv.store.onDidSave
+paletteEnv.store.onDidSave = nil
+func checkCountsAgain(after cause: String, _ happens: () -> Void) {
+    let before = currentProgress()
+    happens()
+    dockTask.isCompleted.toggle()
+    let after = currentProgress()
+    check(after != before && eventually((dockTile.contentView as? NXDockProgress)?.fraction == after),
+          "The Dock ring counts Today again after \(cause)")
+}
+checkCountsAgain(after: "midnight") {
+    let midnight = day.dateInterval(of: .day, for: .now)!.end
+    menuBar.refreshProgress(animated: false, now: midnight.addingTimeInterval(-0.2))
+}
+checkCountsAgain(after: "a new time zone") { NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil) }
+checkCountsAgain(after: "the clock is set") { NotificationCenter.default.post(name: .NSSystemClockDidChange, object: nil) }
+paletteEnv.store.onDidSave = didSave
+paletteEnv.store.save()
 paletteEnv.settings.showsDockProgress = false
 check(eventually(dockTile.contentView == nil && dockTile.badgeLabel == nil) && !AppSettings(defaults: defaults).showsDockProgress,
       "Turning Dock progress off restores the normal icon without a badge and persists")
