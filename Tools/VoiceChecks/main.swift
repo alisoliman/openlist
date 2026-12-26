@@ -158,6 +158,11 @@ do {
     let tasks = VoiceTaskInterpreter.tasks(from: split, transcript: said, vocabulary: vocabulary, reference: now)
     check(tasks.map(\.snapshot.title) == ["Call mom", "Buy milk and eggs", "Book the dentist"],
           "Each to-do said is a task, once; one never said is dropped")
+    let twice = VoiceTaskInterpreter.tasks(
+        from: [HeardTask(title: "Call mum", said: "Call mum on Monday", when: "Monday"),
+               HeardTask(title: "Call mum", said: "call mum on Friday", when: "Friday")],
+        transcript: "Call mum on Monday and call mum on Friday.", vocabulary: vocabulary, reference: now)
+    check(twice.map { day($0.snapshot.date)?.weekday } == [2, 6], "The same thing said for two days is two tasks")
     check(tasks[0].snapshot.includesTime && day(tasks[0].snapshot.date)?.hour == 17, "Each task's own words give its time")
     check(tasks[1].snapshot.date == nil, "In English, a day the model made up for a task is ignored")
     check(tasks[2].snapshot.priority == .high && tasks[0].snapshot.priority == .none, "Priority is the task's it was said about")
