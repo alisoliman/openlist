@@ -52,9 +52,8 @@ extension XCUIApplication {
         return formatter.string(from: date)
     }
 
-    /// A deadline's day of 2026 as its chip writes it ("30 Oct"), in the
-    /// device's own words (`TaskDeadline.label`).
-    static func fixtureDeadlineDay(month: Int, day: Int) -> String {
+    /// A day of 2026 on a date or deadline chip ("30 Oct"), in the device's language.
+    static func fixtureDayMonth(month: Int, day: Int) -> String {
         let calendar = Calendar.current
         let date = calendar.date(from: DateComponents(year: 2026, month: month, day: day, hour: 12))!
         let formatter = DateFormatter()

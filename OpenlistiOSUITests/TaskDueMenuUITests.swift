@@ -195,7 +195,7 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "A day sets the deadline")
         let deadline = app.buttons["detail.deadline"]
         XCTAssertTrue(deadline.waitForExistence(timeout: 5))
-        let due = XCUIApplication.fixtureDeadlineDay(month: 9, day: 30)
+        let due = XCUIApplication.fixtureDayMonth(month: 9, day: 30)
         XCTAssertTrue(deadline.label.contains(due), "\(deadline.label) names \(due)")
 
         // The deadline's chip opens it on, its day chosen: tapped again,
@@ -224,7 +224,7 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertTrue(app.buttons["dateSheet.understood"].waitForExistence(timeout: 5))
         box.typeText("\n")
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
-        let far = XCUIApplication.fixtureDeadlineDay(month: 12, day: 24)
+        let far = XCUIApplication.fixtureDayMonth(month: 12, day: 24)
         let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", far), object: deadline)
         XCTAssertEqual(XCTWaiter().wait(for: [typed], timeout: 5), .completed, "\(deadline.label) names \(far)")
 
@@ -263,15 +263,16 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertEqual(app.buttons["dateSheet.when"].value as? String, "Yesterday")
         target.tap()
         XCTAssertTrue(app.screen("dateSheet").waitForNonExistence(timeout: 5))
-        XCTAssertTrue(when.label.contains("24"), when.label)
+        let picked = "Date, \(XCUIApplication.fixtureDayMonth(month: 12, day: 24))"
+        XCTAssertTrue(when.wait(for: \.label, toEqual: picked, timeout: 5), when.label)
         when.tap()
         XCTAssertTrue(target.waitForExistence(timeout: 5))
         XCTAssertTrue(target.isSelected)
         app.buttons["dateSheet.clearDate"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Date cleared"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.detailHasNoDueDate, "The task itself has no date before Undo")
         app.buttons.matching(identifier: "tray.action").firstMatch.tap()
-        let restored = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS '24'"), object: when)
-        XCTAssertEqual(XCTWaiter().wait(for: [restored], timeout: 5), .completed)
+        XCTAssertTrue(when.wait(for: \.label, toEqual: picked, timeout: 5), "Undo restores the day and month")
     }
 
     @MainActor
@@ -329,7 +330,8 @@ final class TaskDueMenuUITests: XCTestCase {
         reviewShot(app, "date-sheet-accessibility")
         first.tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(when.label.contains("1"), when.label)
+        let picked = "Date, \(XCUIApplication.fixtureDayMonth(month: 9, day: 1))"
+        XCTAssertTrue(when.wait(for: \.label, toEqual: picked, timeout: 5), when.label)
     }
 
     /// One by one walks yesterday's leftovers in the date sheet, "1 of 3"

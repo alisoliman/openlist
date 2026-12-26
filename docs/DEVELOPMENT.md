@@ -122,7 +122,7 @@ way to reproduce each failure.
 | `ReviewFollowUpTests.fileAllDatesOnlyWhatItMoved` | File All offered Undo even when it skipped every task. |
 | `CaptureTriageUITests.testFileAllThenCaptureInTheEmptyInbox` | The empty Inbox hid the Add button's accessibility identifier. |
 | `IPadShellUITests.testSelectingPutsTheSelectBarInThePlusPlace` | The keyboard moved the selection bar when a menu opened. |
-| `ListsTasksUITests.testUpcomingJumpsToDatesWithoutFiltering` | Jumping to a date made Tomorrow inaccessible. |
+| `ListsTasksUITests.testUpcomingJumpsToDatesWithoutFiltering` | Jumping to a date made Tomorrow inaccessible. The compact bar also exposed two Jump buttons. Check there is exactly one and that it works. |
 | Right swipes in `TaskSwipeUITests` and `InteractionUITests` | A recognised swipe sometimes failed to open the date sheet, including on an archived list. |
 
 Related regression guards cover the release of a swipe on its original page
