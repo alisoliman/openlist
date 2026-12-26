@@ -13,14 +13,16 @@ overloading the Mac you work on, or the five Macs CI can use.
 - **Run one build, check or simulator at a time**, counting other checkouts and agents you start.
   Look first: `lsof -bw -a -d cwd -c xcodebuild -c swift-frontend` shows each build's folder, and
   `xcrun simctl list devices booted` the simulators. Each takes a core or more: shut yours down
-  when you stop testing. Wait for the rest, but don't stop what you didn't start. After half an
-  hour, ask, or leave the check to CI and say so.
+  when you stop testing. Wait for the rest, but don't stop what you didn't start. Scripts that use
+  a simulator take turns by themselves: `Waiting for another simulator run to end`, every five
+  minutes, is not a stall. After half an hour, ask, or leave the check to CI and say so.
 - **Run single UI tests** with `OPENLIST_IOS_TEST=Class/testMethod ./Tools/run-ios-checks.sh`. For
   several, build once with `--build-for-testing`, then add `--test-without-building` until you edit.
-  Ten minutes after building, or thirty on a busy Mac, it should have printed `Booted the simulator`
-  and logged `Test Case` or `Test run started` in `build/ios/test.log`. If not, stop it, any
-  `xcodebuild` it left in your checkout and the simulator `build/ios/boot.log` names. Retry once,
-  with nothing else running and 15 GB of disk free. If that stalls too, say the test didn't run.
+  Ten minutes after waiting and building, or thirty on a busy Mac, it should have printed
+  `Booted the simulator` and logged `Test Case` or `Test run started` in `build/ios/test.log`. If
+  not, stop it, any `xcodebuild` it left in your checkout and the simulator `build/ios/boot.log`
+  names. Retry once, with nothing else running and 15 GB of disk free. If that stalls too, say the
+  test didn't run.
 - **Don't edit sources while a check compiles them.** It fails, or passes on a mix of old and new.
 - **Merge only after the pull request's CI has passed**, within a day, so `main` and releases can
   reuse its results. Wait with one `gh run watch <run-id> --exit-status --interval 60`, and rerun

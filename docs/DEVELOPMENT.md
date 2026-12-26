@@ -177,6 +177,11 @@ The script skips optional review pictures and their animation delays. It keeps
 failure diagnostics and checks the pixels in widget tests. Run in Xcode for
 review attachments or set `TEST_RUNNER_OPENLIST_SHOTS_DIR` to an export folder.
 
+Scripts that use a simulator wait for each other, across checkouts too, and start only
+with 5 GB of disk free and, on a Mac with less than 32 GB of memory, no other simulator
+booted. A script of your own can join in with `source Tools/ios-simulator.sh` and
+`take_simulator_turn || exit 1`.
+
 CI checks the app and extensions before sharing the build with the test jobs.
 On the [affected runner image](https://github.com/actions/runner-images/issues/15553)
 the default run stops after the iOS build and warns that the simulators didn't run.

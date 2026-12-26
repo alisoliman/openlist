@@ -12,6 +12,7 @@
 #   OPENLIST_IOS_RUNTIME       simulator runtime id (default iOS 27.0; e.g. ...SimRuntime.iOS-27-2)
 #   OPENLIST_IOS_PART          test partition: 1/3, 2/3, 3/3 or ipad (default: all iPhone tests)
 #   OPENLIST_IOS_TEST          diagnostic run of one UI test, ClassName/testMethodName
+# Tools/ios-simulator.sh has two more, for a nearly full disk and for other simulators.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 MODE=${1:-}
@@ -104,6 +105,11 @@ grep -Fq "$RUNTIME" <<< "$(xcrun simctl list runtimes)" || {
     echo "The iOS 27 simulator runtime is missing. Install it with: xcodebuild -downloadPlatform iOS" >&2
     exit 1
 }
+# Before the build: compiling beside another run's simulator slows both, and
+# after a long wait this build would be of old sources. A run that only builds
+# has ended above, as it uses no simulator.
+source Tools/ios-simulator.sh
+take_simulator_turn "$OUT/test.log"
 rm -rf "$OUT/Tests.xcresult" "$OUT/Restoration.xcresult" "$OUT/Startup.xcresult"
 create_simulator() {
     UDID=$(xcrun simctl create "Openlist iOS Checks $$" "$DEVICE_TYPE" "$RUNTIME")
@@ -146,11 +152,13 @@ fi
 SECONDS=0
 # A failed connection can leave a booted simulator unusable. Only replace
 # our own device, once, before the first suite in either invocation starts.
-# A crash in app or test code is never a reason to run the suite again.
+# A crash in app or test code is never a reason to run the suite again. Nor is
+# a nearly full disk, for which take_simulator_turn stops the tests.
 replaced=0
 lost_simulator() {
     [[ -z "${OPENLIST_IOS_UDID:-}" && $replaced == 0 ]] || return 1
-    if grep -Eq '^[[:space:]]*Test (Case|Suite) |Test run started|◇ (Test|Suite) |: error: -\[' "$OUT/test.log"; then
+    if grep -Eq -e '^[[:space:]]*Test (Case|Suite) |Test run started|◇ (Test|Suite) |: error: -\[' \
+        -e 'Stopped the tests when the disk' "$OUT/test.log"; then
         return 1
     fi
     grep -Fq -e 'The test runner hung before establishing connection.' \
