@@ -199,8 +199,6 @@ struct OutlineHooks {
     var didEndLine: (_ ids: Set<UUID>) -> Void = { _ in }
     /// A new line took the caret.
     var didAddLine: (UUID) -> Void = { _ in }
-    /// More than one line was pasted, for a host that teaches pasting lines.
-    var didPasteLines: () -> Void = {}
     /// Shift-Return on a task, for a host that edits notes in place. `nil`
     /// leaves the key doing nothing there, as on the other lines.
     var editNote: ((UUID) -> Void)?
@@ -1364,7 +1362,6 @@ final class OutlineEditor {
     /// `false`, pasting nothing, when there are no lines.
     private func paste(_ lines: [MarkdownInputRules.ParsedLine], in block: Block) -> Bool {
         guard !lines.isEmpty else { return false }
-        if lines.count > 1 { hooks.didPasteLines() }
         if Self.isBlank(block.text), !block.kind.isVoid, !fills(block, with: lines) {
             insertBeside(emptyLine: block, lines, position: .after)
         } else {
@@ -1661,7 +1658,6 @@ final class OutlineEditor {
         pasteEdit(includingNewLabels: true) {
             do {
                 let ids = try env.store.pasteFragment(fragment, inList: document.listID, after: blockID)
-                if ids.count > 1 { hooks.didPasteLines() }
                 env.navigator.selection = Set(ids)
                 // The first line pasted that shows takes the caret, as one
                 // settled into Completed or, showing only tasks, one that

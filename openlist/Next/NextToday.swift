@@ -246,14 +246,14 @@ struct NXTodayView: View {
         // The title, +, meetings, review and tasks share both edges.
         let trailing = NXShellMetrics.pageSide + (showsSchedule ? 0 : NXShellMetrics.inset)
         return HStack(spacing: 0) {
-            ZStack(alignment: .topTrailing) {
+            GeometryReader { room in
                 // The rows as drawn: grouped under their lists, then Tonight,
                 // then the fold while it's open. All done, the rows are
                 // folded away and the keys leave them be until it opens.
                 let allDone = model.isAllDone && workbench.shownNewTask == nil
                 NXPageScroll(rowIDs: model.drawnIDs(groups: workbench.groupsTodayByList ? model.byList(library) : nil,
                                                     foldOpen: workbench.todayShowsDone, allDone: allDone),
-                             footerRoom: NXNewTaskHints.fadeHeight) {
+                             footerRoom: NXNewTaskHints.fadeHeight, fillHeight: room.size.height) {
                     VStack(alignment: .leading, spacing: 0) {
                         Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                         // The + (⌘N) on the title's line at the right (MacNewTask).
@@ -296,7 +296,7 @@ struct NXTodayView: View {
                     }
                     .onChange(of: review == nil) { _, empty in if empty { reviewing = false } }
                     .animation(NXMotion.state(style), value: review?.changes.map(\.id))
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
                     .nxTaskPageWidth()
                     .padding(.leading, NXShellMetrics.pageSide)
                     .padding(.trailing, trailing)
@@ -789,16 +789,6 @@ private struct NXTodayRuns: View {
                     // Once the rows have folded away, so nothing's drawn over them.
                     .transition(.asymmetric(insertion: .opacity.animation(NXMotion.state(style).delay(0.25)),
                                             removal: .opacity))
-                // All of the day's done tasks, whatever Show Done Today or
-                // the flagged filter leave in the run.
-                if !model.doneToday.isEmpty {
-                    NXTodayDoneFold(count: model.doneToday.count, open: $showsDone) {
-                        rows(model.doneToday, card: nil, atTop: false)
-                    }
-                    .padding(.top, 56)
-                    .transition(.asymmetric(insertion: .opacity.animation(NXMotion.state(style).delay(0.25)),
-                                            removal: .opacity))
-                }
             } else if model.lines.isEmpty && model.tonight.isEmpty && card == nil && !hasNext {
                 if workbench.todayFlaggedOnly {
                     EmptyPage(scene: .search, title: "No flagged tasks for today",
@@ -842,14 +832,16 @@ private struct NXTodayRuns: View {
                 rows(model.tonight, card: anchored ? card : nil, atTop: false)
                     .padding(.top, 2)
             }
-            // What's done today, folded at the end: a finished row slides
-            // away into it, and its count rolls.
-            if !model.fold.isEmpty, !allDone {
-                NXTodayDoneFold(count: model.fold.count, open: $showsDone) {
-                    rows(model.fold, card: nil, atTop: false)
+            // All done includes every completion, even with a filter on.
+            // Use spare room above the fold so its rows can expand and scroll.
+            let completed = allDone ? model.doneToday : model.fold
+            if !completed.isEmpty {
+                Spacer(minLength: allDone ? 56 : 10)
+                NXTodayDoneFold(count: completed.count, open: $showsDone) {
+                    rows(completed, card: nil, atTop: false)
                 }
-                .padding(.top, 10)
-                .transition(.opacity)
+                .transition(allDone ? .asymmetric(insertion: .opacity.animation(NXMotion.state(style).delay(0.25)),
+                                                  removal: .opacity) : .opacity)
             }
         }
         // Lists never jump: rows coming, going, re-dated, filtered or

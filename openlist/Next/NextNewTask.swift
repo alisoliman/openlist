@@ -409,7 +409,6 @@ extension Workbench {
             draft.aim(at: place)
         }
         guard !added.isEmpty else { return true }
-        hints.record(.paste)
         let lists = Set(added.map(\.listID))
         let name = lists.count == 1 ? store.list(id: added[0].listID)?.displayTitle ?? "Inbox" : "\(lists.count) lists"
         let label = added.count == 1 ? "Added to \(name)" : "Added \(added.count) tasks to \(name)"
@@ -1012,9 +1011,8 @@ struct NXNewTaskButton: View {
     }
 }
 
-/// The quiet line at the foot of a page that takes new tasks: "**Space**
-/// or **⌘N** opens a row where you are · **⌃Space** captures from any app ·
-/// paste lines for many tasks", 13pt secondary with the keys in the ink.
+/// The quiet line at the foot of a page that takes new tasks shows the
+/// shortcuts for opening a row and capturing from any app.
 /// While rows are selected it says how selecting and dropping work
 /// (MacDragSelect), risen over the select bar: the one line fades out as
 /// the other rises 12pt and fades in, or only fades with Reduce Motion.
@@ -1041,7 +1039,6 @@ struct NXNewTaskHints: View {
         ZStack(alignment: .bottomLeading) {
             // As much of it as the page's column has room for, from the start.
             ViewThatFits(in: .horizontal) {
-                line(3)
                 line(2)
                 line(1)
             }
@@ -1073,7 +1070,6 @@ struct NXNewTaskHints: View {
                 switch action {
                 case .row: Text("\(key("Space")) or \(key("⌘N")) opens a row where you are")
                 case .capture: Text("\(key("⌃Space")) captures from any app")
-                case .paste: Text("paste lines for many tasks")
                 default: EmptyView()
                 }
             }
