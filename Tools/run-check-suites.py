@@ -8,10 +8,10 @@ import threading
 import time
 
 
-# The four whole-app harnesses have their own containers and preferences.
+# The five whole-app harnesses have their own containers and preferences.
 # Keep their large Swift compilations, SDK type checks and SwiftPM's nested
 # build parallelism apart. They account for about half the full run.
-LARGE = {'widget-workbench', 'today', 'next-pages', 'mac-workflow',
+LARGE = {'widget-workbench', 'today', 'next-pages', 'mac-workflow', 'handoff',
          'ios-core', 'mcp', 'mcp-helper'}
 
 # Either worker can take pure computations and suites with private fixtures

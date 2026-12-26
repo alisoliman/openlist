@@ -100,6 +100,8 @@ jobs:
         env:
           SUITES: ${{ needs.scope.outputs.suites }}
           OPENLIST_CHECK_JOBS: '2'
+          # The handoff suite with the app's own sandbox around it.
+          OPENLIST_HANDOFF_SANDBOX: '1'
       - name: Build and verify Apple Silicon app and widget
         if: needs.scope.outputs.release == 'true'
         run: ./Tools/build-release.sh 0.1.0 "$GITHUB_RUN_NUMBER"

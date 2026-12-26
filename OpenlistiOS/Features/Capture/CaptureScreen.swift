@@ -828,7 +828,8 @@ struct CaptureScreen: View {
                 let color = library.labelColor(named: String(segment.text.dropFirst()).lowercased())
                 runs.append(.init(text: segment.text, color: OL.Pair.mutedStrong.uiColor,
                                   wash: color.map { UIColor($0).withAlphaComponent(0.16) } ?? Self.inkWash, bold: true))
-            case .date, .time, .repeatRule, .estimate, .priority:
+            // An agent is only ever read on the Mac.
+            case .date, .time, .repeatRule, .estimate, .priority, .agent:
                 runs.append(.init(text: segment.text, color: ink, wash: Self.inkWash, bold: true))
             }
         }

@@ -349,12 +349,14 @@ struct NXListTaskRow<Title: View>: View {
         let opened = env.navigator.openTaskID == id && !role.inCard && !editing
         let outlined = opened && !selected
         let tools = (hovering || (focused && workbench.selection.isEmpty && !opened)) && !open && !editing && !role.inCard
-        let menuOnly = !role.inCard && role.menuSurface(for: task, narrow: narrow) == .compact
+        let handoff = role.inCard ? nil : env.handoffs.item(of: task)
+        let menuOnly = handoff == nil && !role.inCard && role.menuSurface(for: task, narrow: narrow) == .compact
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: role.isStep ? 10 : 12) {
                 NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing,
-                           title: task.displayTitle, size: ring) {
+                           title: task.displayTitle, size: ring, agent: handoff) {
                     NXDocumentEditing.end()
+                    if handoff.map({ !$0.isYours }) == true { return workbench.inspect(id) }
                     workbench.toggle(id)
                 }
                 .help(task.isCompleted || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
@@ -367,7 +369,10 @@ struct NXListTaskRow<Title: View>: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
                     : AnyLayout(HStackLayout(alignment: .top, spacing: role.isStep ? 10 : 12))
                 columns {
-                    title()
+                    VStack(alignment: .leading, spacing: 1) {
+                        title().opacity(handoff.map { !$0.isYours } == true ? 0.62 : 1)
+                        if let handoff { NXHandoffSaid(handoff: handoff) }
+                    }
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     if menuOnly {
                         // With no date line to swap out, keep the actions in
@@ -407,6 +412,7 @@ struct NXListTaskRow<Title: View>: View {
         .onTapGesture(perform: onClick)
         .contextMenu { if !editing { taskMenu } }
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
+        .modifier(NXHandoffAnchor(id: id))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .modifier(NXTaskRowActions(task: task))
@@ -448,7 +454,12 @@ struct NXListTaskRow<Title: View>: View {
                 // A done task's date stays as it was done, as its deadline does.
                 if !task.isCompleted { NXListDateChip(task: task, now: now) }
                 NXRowDeadline(task: task, now: now, pill: true)
+            } else if let handoff = env.handoffs.item(of: task), !role.inCard {
+                NXHandoffRowEnd(handoff: handoff, tools: tools)
+                // What's back keeps its day, as any row does at rest.
+                if tools { more } else if handoff.isYours { meta }
             } else if tools {
+                NXHandoffRowTool(task: task, size: 28)
                 NXRowDeadline(task: task, now: now)
                 // As Today's: a done task's date stays as it was done.
                 if !task.isCompleted {

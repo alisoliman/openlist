@@ -62,8 +62,14 @@ struct openlistApp: App {
                 NSApp.servicesProvider = CaptureService.shared
                 NSUpdateDynamicServices()
             }
-            applicationDelegate.hasPendingNotifications = { NotificationService.shared.reminders.isRefreshing }
-            applicationDelegate.finishPendingNotifications = { await NotificationService.shared.reminders.drainForTermination() }
+            // A task just handed off starts now, its toast still up or not.
+            applicationDelegate.hasPendingNotifications = { [weak environment] in
+                NotificationService.shared.reminders.isRefreshing || environment?.handoffs.hasUnstarted == true
+            }
+            applicationDelegate.finishPendingNotifications = { [weak environment] in
+                await environment?.handoffs.startBeforeQuitting()
+                return await NotificationService.shared.reminders.drainForTermination()
+            }
             applicationDelegate.persistPendingChanges = { [weak environment] in
                 guard let environment else { return }
                 // Rows still in the completion dwell show as done; write them first.

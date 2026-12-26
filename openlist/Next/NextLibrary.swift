@@ -105,6 +105,8 @@ extension NextLibrary {
     /// window's triage kept for later or is still closing.
     @MainActor
     func inboxQueue(_ workbench: Workbench) -> [Block] {
-        inboxQueue(kept: workbench.kept, closing: Set(workbench.closing.keys))
+        // One an agent has is filed once it's back.
+        let away = Set(workbench.handoffs?.away ?? [])
+        return inboxQueue(kept: workbench.kept, closing: Set(workbench.closing.keys)).filter { !away.contains($0.id) }
     }
 }

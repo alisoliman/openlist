@@ -155,6 +155,9 @@ final class NextKeyHandler {
             return true
         }
 
+        // What hangs from a task being handed off: Return goes on, 1–4 answer, Esc lets it go.
+        if NXHandoffKeys.handle(event, env: env) { return true }
+
         // "Changed on two devices" over the window takes its keys first.
         if env.syncConflicts.offered != nil, !flags.contains(.command) { return NXConflictKeys.handle(key, env: env) }
 
@@ -236,7 +239,8 @@ final class NextKeyHandler {
         // its footer says, while its row or the card has the keys.
         if flags == .command, isEnter, workbench.selection.isEmpty, let open = workbench.inspectedTaskID,
            workbench.detailsHaveKeys || workbench.focusID == nil || workbench.focusID == open {
-            workbench.toggleCompletion([open])
+            // On one an agent brought back, the details go on to the next.
+            if env.handoffs.item(open) != nil { env.handoffs.complete(open) } else { workbench.toggleCompletion([open]) }
             return true
         }
 
@@ -563,8 +567,13 @@ final class NextKeyHandler {
             break
         }
 
+        // An open question's answers, by number, as the Inbox's lists.
+        if let number = Int(chars), let open = workbench.inspectedTaskID, env.handoffs.answer(open, number) { return true }
+
         switch chars {
         case "j", "k":
+            // After the page's last row they go on into Agents, and back.
+            if !shift, NXHandoffKeys.move(by: chars == "j" ? 1 : -1, env: env) { announceFocus(); return true }
             workbench.moveFocus(by: chars == "j" ? 1 : -1, extending: shift)
             announceFocus()
             return true
@@ -585,7 +594,7 @@ final class NextKeyHandler {
         // how to focus one.
         let ids = workbench.targetIDs
         let isTrash = key == Key.delete || key == Key.forwardDelete
-        if ids.isEmpty, isTrash || Self.rowActions.contains(chars) {
+        if ids.isEmpty, isTrash || Self.rowActions.contains(chars), chars != "h" || env.handoffs.isOn {
             hintFocus()
             return true
         }
@@ -602,6 +611,8 @@ final class NextKeyHandler {
         // F, or the select bar's !, flags them.
         case "f", "!": workbench.star(ids)
         case "p": workbench.plan(ids)
+        // H hands them to an agent; with Shift it says how first.
+        case "h" where env.handoffs.isOn: if shift { env.handoffs.choose(ids) } else { env.handoffs.press(ids) }
         // L moves them, in ⌘K's Move to list….
         case "l": workbench.pickListToMove()
         // D changes the date, in the date panel by the focused row; ⌫ trashes.
@@ -785,8 +796,8 @@ final class NextKeyHandler {
     }
 
     /// The design's letter keys besides J/K: x, the row actions, N and G.
-    private static let actionKeys: Set<String> = ["x", "e", "t", "m", "f", "!", "p", "d", "s", "n", "g", "r", "l"]
+    private static let actionKeys: Set<String> = ["x", "e", "t", "m", "f", "!", "p", "d", "s", "n", "g", "r", "l", "h"]
 
     /// The letters that act on the focused, selected or inspected tasks.
-    private static let rowActions: Set<String> = ["e", "t", "m", "f", "!", "p", "d", "l"]
+    private static let rowActions: Set<String> = ["e", "t", "m", "f", "!", "p", "d", "l", "h"]
 }

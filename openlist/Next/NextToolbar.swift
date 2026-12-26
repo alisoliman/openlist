@@ -24,6 +24,7 @@ struct NextToolbar: View {
                 Button { workbench.toggleSidebar() } label: {
                     Image(systemName: "sidebar.left").font(.system(size: NXType.body, weight: .medium))
                         .frame(width: 17, height: 17)
+                        .overlay(alignment: .topTrailing) { NXAgentsDot().offset(x: 3, y: -2) }
                 }
                 .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.06), radius: 6,
                                                 padding: EdgeInsets(top: 3, leading: 3, bottom: 3, trailing: 3),

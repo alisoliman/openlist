@@ -52,6 +52,7 @@ struct NXTaskMenu: View {
                 workbench.openInWindow(task.id)
             }
         }
+        if !done { agent([task]) }
         if surface == .calendar {
             CopyItemLinkButton(target: .task(task.id), iconed: true)
         } else {
@@ -106,9 +107,29 @@ struct NXTaskMenu: View {
         if !open.isEmpty {
             Button("Change Date…", systemImage: "calendar") { workbench.openSelectBarDatePanel(open) }
         }
+        agent(tasks.filter { !workbench.isDoneOrClosing($0) })
         flag(tasks)
         move(tasks)
         trash(tasks.map(\.id))
+    }
+
+    /// Handing tasks to an agent, or taking back the one an agent has.
+    @ViewBuilder private func agent(_ tasks: [Block]) -> some View {
+        let handoffs = env.handoffs
+        if tasks.count == 1, let task = tasks.first, let handoff = handoffs.item(of: task) {
+            Divider()
+            if handoffs.canOpenChat(handoff) { Button("Open Chat", systemImage: "bubble.left") { handoffs.openChat(task.id) } }
+            Button(handoff.background && !handoff.isYours ? "Stop \(handoff.agent.name)" : "Take Back from \(handoff.agent.name)", systemImage: "arrow.uturn.backward") {
+                handoffs.takeBack(task.id)
+            }
+            if let other = handoffs.other(than: handoff.agent) {
+                Button("Hand to \(other.name) Instead", systemImage: "arrowshape.turn.up.right") { showMain?(); handoffs.pass(task.id, to: other) }
+            }
+        } else if handoffs.isOn, !handoffs.agents.isEmpty, tasks.contains(where: { handoffs.refusal($0) == nil }) {
+            Divider()
+            Button("Hand to \(handoffs.agent(for: tasks.first).name)", systemImage: "arrowshape.turn.up.right") { showMain?(); handoffs.handOff(tasks.map(\.id)) }
+            Button("Hand Off…") { showMain?(); handoffs.choose(tasks.map(\.id)) }
+        }
     }
 
     private func flag(_ tasks: [Block]) -> some View {

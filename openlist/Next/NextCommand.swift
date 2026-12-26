@@ -83,6 +83,8 @@ struct NXCommandState {
     var recordsMeeting = false
     var showsShortcuts = false
     var canUndo = false
+    /// The agent the targets can be handed to. Nil when none can go, and while the feature is off.
+    var handsTo: String?
 
     init(targets: [Block] = []) { self.targets = targets }
 
@@ -104,6 +106,10 @@ struct NXCommandState {
         recordsMeeting = workbench.meeting.isActive
         showsShortcuts = env.isShowingShortcuts
         canUndo = workbench.undoLabel != nil
+        let handoffs = env.handoffs
+        if handoffs.isOn, !handoffs.agents.isEmpty, targets.contains(where: { handoffs.refusal($0) == nil }) {
+            handsTo = handoffs.agent(for: targets.first).name
+        }
     }
 }
 
@@ -112,13 +118,13 @@ struct NXCommandState {
 /// key on the page, its menu key and when it can run, defined once.
 enum NXCommandAction: String, CaseIterable {
     case done, flag, today, tonight, tomorrow, someday, changeDate, clearDate, deadline
-    case planToday, findSlot, startFocus, moveToList, openDetails, openInWindow, trash
+    case planToday, findSlot, startFocus, handOff, handOffHow, moveToList, openDetails, openInWindow, trash
     case snooze, snoozeWeek
 
     /// The ones ⌘K lists with nothing typed, in its order; the rest wait
     /// to be typed.
     static let listed: [NXCommandAction] = [.done, .flag, .today, .tomorrow, .someday, .changeDate, .deadline,
-                                            .planToday, .startFocus, .moveToList]
+                                            .planToday, .startFocus, .handOff, .moveToList]
 
     /// The ones listed under what a search finds, as MacCommand draws them.
     static let withResults: [NXCommandAction] = [.changeDate, .planToday, .moveToList]
@@ -138,6 +144,8 @@ enum NXCommandAction: String, CaseIterable {
         case .planToday: "Plan for Today"
         case .findSlot: "Find a Slot"
         case .startFocus: "Start Focus"
+        case .handOff: "Hand to \(state.handsTo ?? "an Agent")"
+        case .handOffHow: "Hand Off…"
         case .moveToList: "Move to List…"
         case .openDetails: "Open Details"
         case .openInWindow: "Open in New Window"
@@ -155,6 +163,8 @@ enum NXCommandAction: String, CaseIterable {
         case .clearDate: "Clear date"
         case .planToday: "Plan for today"
         case .findSlot: "Find a slot"
+        case .handOff: "Hand to \(state.handsTo ?? "an agent")"
+        case .handOffHow: "Hand off, and say how…"
         case .moveToList: "Move to list…"
         case .openDetails: "Open details"
         case .openInWindow: "Open in new window"
@@ -187,6 +197,7 @@ enum NXCommandAction: String, CaseIterable {
         case .planToday: "clock"
         case .findSlot: "sparkles"
         case .startFocus: "play"
+        case .handOff, .handOffHow: "arrowshape.turn.up.right"
         case .moveToList: "folder"
         case .openDetails: "sidebar.right"
         case .openInWindow: "macwindow"
@@ -206,6 +217,8 @@ enum NXCommandAction: String, CaseIterable {
         case .tomorrow: "M"
         case .changeDate: "D"
         case .planToday: "P"
+        case .handOff: "H"
+        case .handOffHow: "⇧H"
         case .moveToList: "L"
         case .openDetails: state.inspectsTarget ? "" : state.onInbox ? menuShortcut?.display ?? "" : "↩"
         case .openInWindow: "⇧⌘↩"
@@ -239,6 +252,7 @@ enum NXCommandAction: String, CaseIterable {
         case .today, .tonight, .tomorrow, .someday, .changeDate, .clearDate, .deadline: return state.canSchedule
         case .planToday, .findSlot: return state.canPlan
         case .startFocus: return state.canFocus
+        case .handOff, .handOffHow: return state.handsTo != nil
         case .openDetails, .openInWindow: return state.targets.count == 1
         case .snooze, .snoozeWeek: return state.onInbox
         case .done, .flag, .moveToList, .trash: return true
@@ -761,6 +775,8 @@ enum NXCommandPanel {
         case .planToday: workbench.plan(ids)
         case .findSlot: workbench.fit(ids)
         case .startFocus: workbench.openFocus(on: first)
+        case .handOff: env.handoffs.press(ids)
+        case .handOffHow: env.handoffs.choose(ids)
         case .moveToList: break
         case .openDetails: workbench.inspect(first)
         case .openInWindow: workbench.openInWindow(first)
@@ -1107,7 +1123,7 @@ private struct NXCommandRow: View {
         case .task:
             if let block {
                 NXCheckbox(filled: block.isCompleted || env.workbench.closing[block.id] != nil,
-                           closing: env.workbench.closing[block.id], title: block.displayTitle, size: 18) {
+                           closing: env.workbench.closing[block.id], title: block.displayTitle, size: 18, agent: env.handoffs.item(of: block)) {
                     env.workbench.toggle(block.id)
                 }
             } else {
