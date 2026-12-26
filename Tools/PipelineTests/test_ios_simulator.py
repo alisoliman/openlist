@@ -28,6 +28,8 @@ case "$*" in
         "identifier": "ios", "supportedDeviceTypes": [{"identifier": "phone"}]}]}' ;;
     "simctl list devicetypes -j") echo '{"devicetypes": [{"identifier": "phone", "name": "iPhone"}]}' ;;
     "simctl create"*) echo 0000-CCCC ;;
+    "simctl getenv"*) echo "$FAKE_MAC/ios" ;;
+    "simctl spawn"*) exit "${SPAWN_FAILS:-0}" ;;
     "xcresulttool get"*) echo '{"testNodes": []}' ;;
 esac'''
 # The tests take a screenshot, nearly fill the disk and go on until they are stopped
@@ -37,6 +39,7 @@ if [[ "$1" == -xctestrun ]]; then
     shots=${TEST_RUNNER_OPENLIST_CAPTURE_DIR:-$FAKE_MAC/shots}
     mkdir -p "$shots"
     echo picture > "$shots/01-today.png"
+    if [[ -n "${NO_WAIT:-}" ]]; then exit 1; fi
     echo 0.9 > "$FAKE_MAC/free"
     trap 'trap - TERM' TERM
     for ((i = 0; i < 600; i++)); do sleep 1; done
@@ -282,6 +285,30 @@ class SimulatorTurnTests(unittest.TestCase):
         self.assertEqual({failure['reason'].split(';')[0] for failure in index['failures']},
                          {'Stopped the tests when the disk had under 1 GB free'})
         self.assertEqual(len({failure['variant'] for failure in index['failures']}), 6)
+
+    def test_boots_without_the_services_openlist_does_not_use(self):
+        services = self.root / 'ios/System/Library/LaunchDaemons'
+        unused = [f'{services}/com.apple.{name}.plist' for name in ('passd', 'Safari.passwordbreachd')]
+        taken_out = [' '.join(['xcrun simctl spawn 0000-CCCC launchctl bootout user/foreground', *unused])]
+        # What this iOS has. Without any that aren't used, the command would take out all the others.
+        for present, env, spawned in [
+            ([*unused, f'{services}/com.apple.calaccessd.plist'], {}, taken_out),
+            (unused, {'SPAWN_FAILS': '113'}, taken_out),
+            (unused, {'OPENLIST_IOS_ALL_SERVICES': '1'}, []),
+            ([f'{services}/com.apple.calaccessd.plist'], {}, []),
+        ]:
+            shutil.rmtree(services, ignore_errors=True)
+            services.mkdir(parents=True)
+            for path in present:
+                Path(path).touch()
+            for script in ('run-ios-checks.sh',), ('capture-screens.sh', 'shots', 'iphone'):
+                with self.subTest(script=script[0], present=len(present), env=env):
+                    calls = self.finish('one', *script, OPENLIST_CAPTURE_IPHONE='phone', NO_WAIT='1', **env)[2].splitlines()
+                    self.assertEqual([call for call in calls if 'spawn' in call], spawned)
+                    # Between the boot and the tests, which run whatever becomes of the services.
+                    tests = next(i for i, call in enumerate(calls) if call.startswith('xcodebuild -xctestrun'))
+                    self.assertTrue(all(calls.index('xcrun simctl bootstatus 0000-CCCC -b') < calls.index(call) < tests
+                                        for call in spawned))
 
     def test_a_change_to_the_shared_script_runs_the_ios_jobs(self):
         plan, _ = runpy.run_path(str(TOOLS / 'ci-scope.py'))['scope'](['Tools/ios-simulator.sh'])

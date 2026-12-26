@@ -5,6 +5,41 @@
 # `take_simulator_turn || exit 1`. Until it ends, what it runs shares its turn.
 #   OPENLIST_IOS_MIN_FREE_GB   free disk a run needs to start (default 5)
 #   OPENLIST_IOS_ALLOW_BOOTED  1 goes on beside a simulator that is already booted
+#   OPENLIST_IOS_ALL_SERVICES  1 boots with everything iOS runs, to see whether a test needs it
+
+# What boot_simulator takes out: Siri and suggestions, Photos, Health and Fitness, Wallet,
+# stores and ads, Mail, Reminders and other accounts, Safari's data, Home and Watch, places,
+# Screen Time. Everything Openlist or its tests use must stay: calendars, notifications,
+# widgets, Live Activities, Spotlight, Shortcuts, speech, on-device models, iCloud.
+UNUSED_SERVICES=(assistantd siriknowledged sirittsd intelligenceflowd intelligenceplatformd generativeexperiencesd
+    suggestd spotlightknowledged.updater hybridsearchd parsec-fbf triald
+    assetsd
+    fitcore activityawardsd fitnesscoachingd healthappd healthd
+    passd storekitd appstored itunesstored amsengagementd amsaccountsd videosubscriptionsd ap.adprivacyd
+    email.maild icloudmailagent remindd dataaccess.dataaccessd
+    Safari.passwordbreachd SafariBookmarksSyncAgent
+    homed nanoprefsyncd nanoregistrylaunchd nanotimekitcompaniond wcd
+    weatherd navd geoanalyticsd findmy.findmylocated
+    ScreenTimeAgent)
+
+# Boots the simulator $1 and waits until it's ready. A new one then starts all of iOS, and
+# for a quarter of an hour the services above keep the Mac busier than the tests do.
+# They're back the next time it boots.
+boot_simulator() {
+    local root service services=()
+    xcrun simctl bootstatus "$1" -b || return 1
+    if [[ "${OPENLIST_IOS_ALL_SERVICES:-}" == 1 ]]; then return; fi
+    # Another iOS may not have them all, and the tests can do with any that stay.
+    root=$(xcrun simctl getenv "$1" IPHONE_SIMULATOR_ROOT) || return 0
+    for service in "${UNUSED_SERVICES[@]}"; do
+        service="$root/System/Library/LaunchDaemons/com.apple.$service.plist"
+        if [[ -f "$service" ]]; then services+=("$service"); fi
+    done
+    # Without a service this would take out every one of them.
+    if (( ${#services[@]} == 0 )); then return; fi
+    xcrun simctl spawn "$1" launchctl bootout user/foreground "${services[@]}" ||
+        echo "Some of iOS's unused services are still running, so the tests may take longer."
+}
 
 # In megabytes, on the checkout's disk or the one with the simulators and swap,
 # whichever has less.

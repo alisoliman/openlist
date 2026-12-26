@@ -206,7 +206,7 @@ print(max(found, key=version)["identifier"] if found else "")' "$type")
     fi
     udid=$(xcrun simctl create "Openlist Capture $label $$" "$type" "$runtime")
     SIMULATORS+=("$udid")
-    xcrun simctl bootstatus "$udid" -b > "$WORK/$label-boot.log" 2>&1 || { tail -20 "$WORK/$label-boot.log" >&2; return 1; }
+    boot_simulator "$udid" > "$WORK/$label-boot.log" 2>&1 || { tail -20 "$WORK/$label-boot.log" >&2; return 1; }
     # The fixture's Wednesday 23 September 2026, 10:40 (an ISO time also sets
     # the iPad's date; simctl takes it only with milliseconds), and a full,
     # quiet status bar.

@@ -10,7 +10,7 @@
 #   OPENLIST_IOS_RUNTIME       simulator runtime id (default iOS 27.0; e.g. ...SimRuntime.iOS-27-2)
 #   OPENLIST_IOS_PART          test partition: 1/3, 2/3, 3/3 or ipad (default: all iPhone tests)
 #   OPENLIST_IOS_TEST          diagnostic run of one UI test, ClassName/testMethodName
-# Tools/ios-simulator.sh has two more, for a nearly full disk and for other simulators.
+# Tools/ios-simulator.sh has three more, for a nearly full disk, other simulators and all of iOS.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 # The UI test classes of the first two parts, about a third of the suite's
@@ -96,7 +96,7 @@ if [[ -z "${OPENLIST_IOS_UDID:-}" ]]; then
     # runners a booting or freshly booted simulator slowed the build from
     # two minutes to as many as sixteen.
     SECONDS=0
-    xcrun simctl bootstatus "$UDID" -b > "$OUT/boot.log" 2>&1 || { tail -20 "$OUT/boot.log"; exit 1; }
+    boot_simulator "$UDID" > "$OUT/boot.log" 2>&1 || { tail -20 "$OUT/boot.log"; exit 1; }
     echo "Booted the simulator in $((SECONDS / 60)) min $((SECONDS % 60)) s"
 fi
 # From the build's .xctestrun, as the project would have xcodebuild resolve
