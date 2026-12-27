@@ -71,7 +71,8 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -enable-upcoming
     Tools/EditorChecks/Support.swift Tools/MCPChecks/HelperRoundTrip.swift Tools/MCPChecks/main.swift
 HELPER=${OPENLIST_MCP_HELPER:-"$OUT/openlist-mcp"}
 if [[ -z "${OPENLIST_MCP_HELPER:-}" ]]; then
-    xcrun swiftc -wmo -swift-version 6 -parse-as-library "${CHECK_FLAGS[@]}" -o "$HELPER" OpenlistMCPHelper/*.swift
+    xcrun swiftc -wmo -swift-version 6 -parse-as-library "${CHECK_FLAGS[@]}" -o "$HELPER" \
+        OpenlistMCPHelper/*.swift openlist/Handoffs/HandoffWire.swift openlist/Handoffs/HandoffLine.swift
 fi
 [[ -x "$HELPER" ]] || { echo "MCP helper is missing: $HELPER" >&2; exit 1; }
 FIXTURE_ID=$(uuidgen)
