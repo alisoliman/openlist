@@ -40,7 +40,6 @@ struct PhoneCommands: Commands {
             ForEach(PhoneShortcuts.places, id: \.key) { place in
                 Button(place.title) { shortcuts?.select(place.route) }
                     .keyboardShortcut(KeyEquivalent(place.key))
-                    .buttonRepeatBehavior(.disabled)
                     .disabled(shortcuts?.isAvailable != true)
             }
             Divider()

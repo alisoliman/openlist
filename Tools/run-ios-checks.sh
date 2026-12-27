@@ -39,14 +39,6 @@ if [[ -n "$FOCUS" ]]; then
     device_part=$(python3 Tools/ios-test-focus.py "$FOCUS")
     if [[ "$device_part" == 4 ]]; then OPENLIST_IOS_PART=ipad; else OPENLIST_IOS_PART=1/3; fi
     echo "Diagnostic run of $FOCUS only"
-    if [[ $MODE == --build-for-testing ]] && command -v xcode-select >/dev/null; then
-        for framework in XCUIAutomation XCTest; do
-            headers="$(xcode-select -p)/Platforms/iPhoneSimulator.platform/Developer/Library/Frameworks/$framework.framework/Headers"
-            if [[ -d $headers ]]; then
-                grep -h -E -i -- 'typeKey:|performWithKeyModifiers:|keyRepeat|pressKey:|sendKey:|keyDown:|keyUp:' "$headers"/*.h | sed 's/^/APIKEY /' || true
-            fi
-        done
-    fi
 fi
 SELECT=()
 BUNDLES="OpenlistiOSTests OpenlistiOSUITests"
@@ -116,7 +108,7 @@ create_simulator() {
 }
 discard_simulator() {
     [[ -n "$UDID" ]] || return 0
-    if [[ $FOCUS == "IPadShellUITests/testListShortcutOpensTaskDetailAndKeepsCaptureInThatList" ]]; then
+    if [[ "${OPENLIST_IOS_PART:-}" == ipad ]]; then
         container=$(xcrun simctl get_app_container "$UDID" solimanali.openlist.ios data) || container=
         if [[ -n $container ]]; then
             for report in "$container"/Library/Caches/OpenlistCommands-*.txt; do

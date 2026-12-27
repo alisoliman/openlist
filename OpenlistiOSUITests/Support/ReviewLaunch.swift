@@ -152,6 +152,20 @@ extension XCUIApplication {
         return matches.allElementsBoundByIndex.last(where: \.isHittable) ?? matches.firstMatch
     }
 
+    /// XCTest can wait a minute for each touch in a system context menu on
+    /// iOS 27. Skip its animation wait only while opening and using the menu.
+    /// This switch is private. Keep ordinary waits if XCTest doesn't offer it.
+    func withSystemContextMenu(_ interact: () -> Void) {
+        let key = "idleAnimationWaitEnabled"
+        let canSet = responds(to: NSSelectorFromString("setIdleAnimationWaitEnabled:"))
+        let canRead = responds(to: NSSelectorFromString(key))
+            || responds(to: NSSelectorFromString("isIdleAnimationWaitEnabled"))
+        let waits = canSet && canRead ? value(forKey: key) as? Bool : nil
+        if waits == true { setValue(false, forKey: key) }
+        defer { if waits == true { setValue(true, forKey: key) } }
+        interact()
+    }
+
     /// An item of a page's ⋯ menu (`today.options`,
     /// `list.options`, `inbox.more`), by its title.
     func pickFromMenu(_ menu: String, _ item: String, file: StaticString = #filePath, line: UInt = #line) {

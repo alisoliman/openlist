@@ -232,7 +232,9 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertEqual(app.textFields["detail.title"].value as? String, "Renew passports")
         let add = app.buttons["pad.capture"]
         for _ in 0..<14 {
-            app.typeKey("1", modifierFlags: .command)
+            XCUIElement.perform(withKeyModifiers: .command) {
+                app.typeKey("1", modifierFlags: [])
+            }
             app.waitForScreen("screen.today")
             XCTAssertTrue(sidebar("today", in: app).wait(for: \.isSelected, toEqual: true, timeout: 5))
             // The sidebar switches before the task column leaves and the
@@ -243,7 +245,9 @@ final class IPadShellUITests: XCTestCase {
             // Today's new stack to take input before sending the next command.
             let todayTask = app.buttons["Close out Q2 retro actions"]
             XCTAssertTrue(todayTask.wait(for: \.isHittable, toEqual: true, timeout: 10))
-            app.typeKey("4", modifierFlags: .command)
+            XCUIElement.perform(withKeyModifiers: .command) {
+                app.typeKey("4", modifierFlags: [])
+            }
             guard list.wait(for: \.isSelected, toEqual: true, timeout: 10) else {
                 // Distinguish a lost key from a key that reset the Lists stack.
                 reviewShot(nil, "ipad-return-to-list", onFailure: true)
@@ -842,18 +846,7 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.today", timeout: 20)
         let row = app.buttons["Close out Q2 retro actions"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        do {
-            // The system menu never reports idle animations on iOS 27.
-            // Avoid minute-long waits around its touches only. This XCTest
-            // switch is private, so keep ordinary waits on other versions.
-            let key = "idleAnimationWaitEnabled"
-            let canSet = app.responds(to: NSSelectorFromString("setIdleAnimationWaitEnabled:"))
-            let canRead = app.responds(to: NSSelectorFromString(key))
-                || app.responds(to: NSSelectorFromString("isIdleAnimationWaitEnabled"))
-            let waits = canSet && canRead ? app.value(forKey: key) as? Bool : nil
-            if waits == true { app.setValue(false, forKey: key) }
-            defer { if waits == true { app.setValue(true, forKey: key) } }
-
+        app.withSystemContextMenu {
             row.press(forDuration: 1.2)
             for item in ["Change date…", "Move to list…", "Flag", "Start focus", "Copy link",
                          "Move to Trash"] {

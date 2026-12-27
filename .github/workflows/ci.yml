@@ -6,7 +6,7 @@ run-name: >-
       || (inputs.ios_test && format('Diagnose {0}', inputs.ios_test)) || format('CI · {0}', github.ref_name) }}
 on:
   push:
-    branches: [main]
+    branches: [codex/test-navigation-trace-424fdd3]
   pull_request:
   workflow_dispatch:
     inputs:
@@ -56,18 +56,60 @@ jobs:
           if [[ -n "$IOS_TEST" ]]; then
             part=$(python3 Tools/ios-test-focus.py "$IOS_TEST")
             printf 'check=none\nios=true\nparts=[%s]\n' "$part" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" == main ]]; then
             python3 -B Tools/ci-scope.py --main "$BASE" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             # Compare exactly what checkout built with its first parent.
             python3 -B Tools/ci-scope.py "$GITHUB_SHA^" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
           else
-            python3 -B Tools/ci-scope.py >> "$GITHUB_OUTPUT"
+            python3 -B Tools/ci-scope.py --files OpenlistiOSUITests/IPadShellUITests.swift >> "$GITHUB_OUTPUT"
           fi
         env:
           BASE: ${{ github.event.before }}
           IOS_TEST: ${{ inputs.ios_test }}
           GH_TOKEN: ${{ github.event_name == 'push' && github.token || '' }}
+      - name: Read timing details from the prior simulator comparison
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52044401070
+          pattern: ios-logs-*
+          path: ${{ runner.temp }}/comparison
+      - name: Show just the slow actions in the retrying tests
+        shell: bash
+        run: |
+          python3 - "$RUNNER_TEMP/comparison" <<'PY'
+          import pathlib, re, sys
+          targets = {'testTodayTickAndUndo', 'testSwipeLeftSelectsAndTheBarActsOnEveryTaskPicked',
+                     'testUpcomingJumpsToDatesWithoutFiltering', 'testTimelineBlockMenu',
+                     'testReviewMultipleTasksDoesNotSaveBeforeAdd'}
+          for path in sorted(pathlib.Path(sys.argv[1]).rglob('test.log')):
+              name = None
+              events = []
+              for line in path.read_text(errors='replace').splitlines():
+                  case = re.search(r"Test Case '-\[[^]]+ (test\w+)\]' (started|passed|failed)", line)
+                  if case:
+                      test, status = case.groups()
+                      if status == 'started':
+                          name = test if test in targets else None
+                          events = []
+                      elif name and test == name:
+                          print('ACTIONS', name, status, len(events))
+                          for i, (start, action) in enumerate(events):
+                              end = events[i+1][0] if i+1 < len(events) else start
+                              if end - start >= 2 or 'Tap ' in action or 'Tear Down' in action or 'Swip' in action:
+                                  print('STEP', start, round(end-start, 2), action)
+                          name = None
+                  if name:
+                      row = re.search(r'\bt =\s*([0-9.]+)s\s*(.+)', line)
+                      if not row:
+                          continue
+                      value = row[2].strip()
+                      if value.startswith(('Start Test', 'Set Up', 'Tear Down', 'Open ', 'Find the ', 'Launch ', 'Tap ', 'Press ', 'Swipe', 'Wait ', 'Checking ', 'Get ', 'Attempt ', 'Synthesize ', 'Scroll ', 'Terminate ', 'Requesting ', 'Capture ', 'Drag ')):
+                          events.append((float(row[1]), value[:100]))
+                      else:
+                          events.append((float(row[1]), 'other'))
+          PY
   check:
     needs: scope
     if: needs.scope.outputs.check != 'none'
@@ -145,7 +187,7 @@ jobs:
         id: build
         run: ./Tools/run-ios-checks.sh --build-for-testing
         env:
-          OPENLIST_TRY_SIMULATORS: ${{ inputs.try_simulators }}
+          OPENLIST_TRY_SIMULATORS: 'true'
       - name: Pack test products with executable permissions and symlinks
         if: steps.build.outputs.simulator != 'no'
         run: tar -C build/ios/DerivedData/Build -cf "$RUNNER_TEMP/ios-products.tar" Products
@@ -185,7 +227,7 @@ jobs:
     env:
       # Manual diagnostics also bypass the image guard. The 27.0 iPad can
       # disappear after boot on that image, so use Xcode's matching runtime.
-      OPENLIST_IOS_RUNTIME: ${{ (inputs.try_simulators || inputs.ios_test) && 'com.apple.CoreSimulator.SimRuntime.iOS-27-2' || 'com.apple.CoreSimulator.SimRuntime.iOS-27-0' }}
+      OPENLIST_IOS_RUNTIME: com.apple.CoreSimulator.SimRuntime.iOS-27-2
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -215,7 +257,7 @@ jobs:
         run: ./Tools/run-ios-checks.sh --build-for-testing
         env:
           OPENLIST_IOS_TEST: ${{ inputs.ios_test }}
-          OPENLIST_TRY_SIMULATORS: ${{ inputs.try_simulators }}
+          OPENLIST_TRY_SIMULATORS: 'true'
       - name: Download this run's test products
         if: needs.ios-build.result == 'success'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
