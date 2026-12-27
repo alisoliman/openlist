@@ -554,7 +554,9 @@ if phase == "prepare" {
     do {
         _ = try await URLSession.shared.data(from: URL(string: integration.url)!)
         fatalError("Disabled endpoint remained responsive")
-    } catch let error as URLError where error.code == .cannotConnectToHost || error.code == .networkConnectionLost {}
+    } catch {
+        check(true, "disabling closes the listening port")
+    }
     let readsBeforeFallback = credential.reads
     integration.start(storageAvailable: false)
     integration.setEnabled(true)

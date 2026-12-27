@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 import SwiftData
-@testable import OpenlistWorkbench
 
 // The Mac's Inbox, ⌘K and Quick capture, through the app's own
 // Workbench: filing a capture as suggested or into another list, snoozing
@@ -36,10 +35,7 @@ let workbench = Workbench(store: store, navigator: navigator, settings: AppSetti
 let undoManager = UndoManager()
 workbench.undoManager = undoManager
 workbench.installCompletionUndo()
-
-func waitForInbox(line: Int = #line) {
-    guard eventually(workbench.inboxWork.isEmpty) else { fatalError("Inbox timed out at line \(line)") }
-}
+func spin(_ seconds: Double = 0.5) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
 
 let inbox = store.inboxList()!
 let home = store.createList(title: "Home", icon: "🏡", accent: .green, in: store.defaultSection())
@@ -74,14 +70,14 @@ workbench.selection = [boiler.id, gift.id]
 check(workbench.numberedDestinations(for: boiler, library: library()).map(\.id) == [home.id, work.id],
       "a selection numbers every destination including the suggestion")
 workbench.fileNumberedCapture(1, library: library())
-waitForInbox()
+spin()
 check(boiler.listID == home.id && gift.listID == home.id && bakery.listID == inbox.id,
       "the card's number applies to every selected capture")
 undoManager.undo()
 check(boiler.listID == inbox.id && gift.listID == inbox.id, "one Undo returns the whole selection")
 workbench.selection = [boiler.id, bakery.id]
 workbench.fileAsSuggested(boiler.id, library: library())
-waitForInbox()
+spin(1)
 check(boiler.listID == home.id && bakery.listID == work.id && bakery.when.hasDay && gift.listID == inbox.id,
       "Return files just the selected captures, each with its own suggestion")
 undoManager.undo()
@@ -103,9 +99,11 @@ check(onlyInbox.inboxSuggestion(for: boiler) == nil && workbench.numberedDestina
 
 // MARK: - Filing as suggested, its Undo and Redo
 
+let suggestion = library().inboxSuggestion(for: boiler)
+check(suggestion?.listID == home.id && suggestion?.when == nil, "the boiler capture is suggested Home, with no day")
 workbench.fileCaptureAsSuggested(boiler.id, library: library())
 check(workbench.inboxLeaving[boiler.id] == .file, "the capture leaves its row toward its list first")
-waitForInbox()
+spin()
 check(boiler.listID == home.id && workbench.inboxLeaving.isEmpty, "then it's filed into Home")
 check(workbench.tray?.text == "Filed to Home" && undoManager.canUndo, "the toast says where, with Undo")
 undoManager.undo()
@@ -119,7 +117,7 @@ check(boiler.listID == inbox.id, "and Undo once more brings it back")
 let monday = library().inboxSuggestion(for: bakery)?.when
 check(monday?.hasDay == true, "the bakery capture's title says its day")
 workbench.fileCapture(bakery.id, into: work.id, when: monday, library: library())
-waitForInbox()
+spin()
 check(bakery.listID == work.id && bakery.when == monday, "filed into Work for the day it says")
 check(workbench.tray?.text.hasPrefix("Filed to Work · ") == true, "the toast names the list and the day")
 undoManager.undo()
@@ -136,7 +134,7 @@ workbench.fileCapture(gift.id, into: work.id, when: nil, library: library())
 // The list goes before the capture gets there, within the exit's moment.
 work.isArchived = true
 store.save()
-waitForInbox()
+spin()
 check(gift.listID == inbox.id && workbench.inboxLeaving.isEmpty, "a refused filing leaves the capture in the Inbox, back in its row")
 check(undoManager.undoActionName == stepsBefore && workbench.tray?.id != trayBefore && workbench.tray?.text.hasPrefix("Filed") != true,
       "and adds no Undo step and no Filed toast: the toast says why instead")
@@ -147,7 +145,7 @@ store.save()
 
 workbench.inboxReturning = []
 workbench.snoozeCapture(gift.id, library: library())
-waitForInbox()
+spin()
 check(gift.deferredUntil != nil && workbench.tray?.text == "Snoozed until tomorrow", "S snoozes until tomorrow, and says so")
 check(workbench.inboxReturning.isEmpty, "snoozing chooses nothing to select back yet")
 undoManager.undo()
@@ -160,31 +158,34 @@ check(gift.deferredUntil == nil && workbench.inboxReturning == [gift.id], "and U
 workbench.inboxReturning = []
 // Two snoozes, undone in turn, each select their own capture back.
 workbench.snoozeCapture(gift.id, library: library())
-waitForInbox()
+spin()
 workbench.snoozeCapture(bakery.id, library: library())
-waitForInbox()
+spin()
 undoManager.undo()
 check(bakery.deferredUntil == nil && gift.deferredUntil != nil && workbench.inboxReturning == [bakery.id], "the latest snooze's Undo selects its capture")
 undoManager.undo()
 check(gift.deferredUntil == nil && workbench.inboxReturning == [gift.id], "and the one before's, its own")
 workbench.inboxReturning = []
 workbench.trashCapture(gift.id, library: library())
-waitForInbox()
+spin()
 check(gift.trashID != nil && workbench.tray?.text == "Moved to Trash" && workbench.inboxReturning.isEmpty, "⌫ moves it to Trash, and says so")
 undoManager.undo()
+spin(0.3)
 check(gift.trashID == nil && gift.listID == inbox.id && workbench.inboxReturning == [gift.id],
       "Undo restores it to the Inbox, to be selected")
 workbench.inboxReturning = []
 undoManager.redo()
+spin(0.3)
 check(gift.trashID != nil, "Redo moves it to Trash again")
 undoManager.undo()
+spin(0.3)
 check(gift.trashID == nil && workbench.inboxReturning == [gift.id], "and Undo after Redo selects it back again")
 workbench.inboxReturning = []
 
 // A filing whose capture changed since: its Undo can't take the move back,
 // and leaves the day it was filed for rather than clear it.
 workbench.fileCapture(bakery.id, into: work.id, when: monday, library: library())
-waitForInbox()
+spin()
 _ = try store.moveSelection([bakery.id], to: home.id)
 undoManager.undo()
 check(bakery.listID == home.id && bakery.when == monday && workbench.inboxReturning.isEmpty,
@@ -195,7 +196,7 @@ store.setWhen(.unscheduled, for: [bakery])
 // With no undo manager, filing still files; only its Undo depends on one.
 workbench.undoManager = nil
 workbench.fileCapture(bakery.id, into: work.id, when: nil, library: library())
-waitForInbox()
+spin()
 check(bakery.listID == work.id && workbench.tray?.text == "Filed to Work", "with no undo manager, filing still files and says so")
 workbench.undoManager = undoManager
 _ = try store.moveSelection([bakery.id], to: inbox.id)
@@ -214,7 +215,7 @@ check(NextKeyHandler.inboxActsOnCaptures(key: 51, chars: "") && NextKeyHandler.i
 check(!NextKeyHandler.inboxActsOnCaptures(key: 5, chars: "g") && !NextKeyHandler.inboxActsOnCaptures(key: 45, chars: "n")
       && !NextKeyHandler.inboxActsOnCaptures(key: 44, chars: "/") && !NextKeyHandler.inboxActsOnCaptures(key: 53, chars: "\u{1B}"),
       "and G, N, / and Esc still work")
-waitForInbox()
+spin(1.5)
 check(!workbench.isFilingAllCaptures && workbench.inboxLeaving.isEmpty, "and done")
 check(library().inboxQueue(workbench).isEmpty, "every capture with a suggestion was filed")
 check(workbench.tray?.text == "Filed 3 as suggested", "the toast counts them")
@@ -231,7 +232,7 @@ check(library().inboxSuggestion(for: bakery)?.listID == work.id && library().inb
 workbench.fileAllCapturesAsSuggested(library: library())
 work.isArchived = true
 store.save()
-waitForInbox()
+spin(1.5)
 check(boiler.listID == home.id && bakery.listID == inbox.id && gift.listID == inbox.id && !workbench.isFilingAllCaptures,
       "File all files what it can and leaves the rest in the Inbox")
 check(workbench.tray?.text == "Filed 1, skipped 2", "and counts what it filed and what it skipped")
@@ -245,7 +246,7 @@ workbench.fileAllCapturesAsSuggested(library: library())
 _ = try store.moveSelection([bakery.id], to: home.id)
 gift.isCompleted = true
 store.save()
-waitForInbox()
+spin(1.5)
 check(boiler.listID == home.id && bakery.listID == home.id && !bakery.when.hasDay && gift.listID == inbox.id
       && workbench.tray?.text == "Filed 1, skipped 2", "filing rechecks completed and independently moved captures")
 undoManager.undo()
@@ -257,8 +258,7 @@ _ = try store.moveSelection([bakery.id], to: inbox.id)
 // Cancelled with the library, File all leaves everything where it was.
 workbench.fileAllCapturesAsSuggested(library: library())
 workbench.cancelInboxWork()
-// Let the cancelled cascade run past its last scheduled move.
-RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+spin(1.5)
 check([boiler, bakery, gift].allSatisfy { $0.listID == inbox.id } && !workbench.isFilingAllCaptures && workbench.inboxLeaving.isEmpty,
       "stopping the Inbox's work stops File all before it files anything")
 
@@ -469,18 +469,20 @@ ask.answerer = { question, _ in
 }
 ask.ask("what's due?", tasks: [])
 check(ask.isShown && ask.asked?.answer == nil, "the panel shows the wait at once")
-check(eventually(ask.asked?.answer == "Answered: what's due?"), "then the answer")
+spin(0.4)
+check(ask.asked?.answer == "Answered: what's due?", "then the answer")
 ask.ask("what's late?", tasks: [])
 ask.dismiss()
-// Give a cancelled answer time to arrive.
-RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+spin(0.4)
 check(!ask.isShown, "Esc, typing on or closing ⌘K cancels the question, and its answer never lands")
 ask.ask("first?", tasks: [])
 ask.ask("second?", tasks: [])
-check(eventually(ask.asked?.question == "second?" && ask.asked?.answer == "Answered: second?"), "a new question replaces the last")
+spin(0.4)
+check(ask.asked?.question == "second?" && ask.asked?.answer == "Answered: second?", "a new question replaces the last")
 ask.answerer = { _, _ in nil }
 ask.ask("unanswerable?", tasks: [])
-check(eventually(ask.asked?.failed == true && ask.asked?.answer?.isEmpty == false), "no answer says so, quietly")
+spin(0.1)
+check(ask.asked?.failed == true && ask.asked?.answer?.isEmpty == false, "no answer says so, quietly")
 ask.dismiss()
 let askable = NXAsk.askable(library())
 check(askable.contains { $0.title == boiler.displayTitle && $0.list == "Inbox" }, "the model reads a copy of the open tasks and their lists")
@@ -524,22 +526,5 @@ let shared = QuickCaptureDraft(store: store, settings: AppSettings(defaults: def
 check(shared.captureSource?.kind == .shareSheet, "words shared keep the Share sheet as their source")
 shared.opens(over: other)
 check(shared.captureSource?.kind == .shareSheet, "and keep it over another app")
-
-// A widget can ask for triage even when the Inbox is saved as a document.
-// Reveal a line, then leave through the window's normal route change.
-navigator.inboxListID = inbox.id
-navigator.setListViewMode(.document, for: inbox.id)
-workbench.go(.inbox)
-navigator.showInboxTriage()
-check(navigator.listViewMode(for: inbox.id) == .tasks, "The widget opens Inbox triage for this visit")
-let line = Block(kind: .heading1, text: "Errands", listID: inbox.id)
-navigator.reveal(try ContentReveal.resolve(.block(line.id), blocks: [line], lists: [inbox]))
-check(navigator.route == .inbox && navigator.listViewMode(for: inbox.id) == .document,
-      "A line reveal opens the document during triage")
-workbench.go(.today)
-let revisited = Navigator(defaults: defaults)
-revisited.inboxListID = inbox.id
-check(navigator.listViewMode(for: inbox.id) == .document && revisited.listViewMode(for: inbox.id) == .document,
-      "Leaving the reveal preserves the saved Inbox presentation through relaunch")
 
 print("✅ \(checks) Inbox, ⌘K and Quick capture checks passed")

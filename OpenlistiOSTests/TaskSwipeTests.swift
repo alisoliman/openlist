@@ -106,9 +106,11 @@ struct TaskSwipeTests {
     }
 
     @Test func flagSaysUnflagOnAFlaggedTask() {
+        #expect(TaskSwipeAction.star.rawValue == "star")
         #expect(TaskSwipeAction.star.title == "Flag")
         #expect(TaskSwipeAction.star.actionTitle(flagged: false) == "Flag")
         #expect(TaskSwipeAction.star.actionTitle(flagged: true) == "Unflag")
+        #expect(TaskSwipeAction.allCases.count == 5)
     }
 
     @Test func addingToTodayKeepsDueDateAndUndoRestoresMembership() throws {
