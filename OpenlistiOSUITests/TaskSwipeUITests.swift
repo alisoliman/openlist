@@ -75,8 +75,10 @@ final class TaskSwipeUITests: XCTestCase {
         let count = app.staticTexts["select.count"]
         XCTAssertTrue(count.waitForExistence(timeout: 5), "Swiping left selects")
         XCTAssertEqual(count.label, "1 selected")
-        XCTAssertTrue(app.screen("select.bar").waitForExistence(timeout: 5), "The select bar takes the dock's place")
         XCTAssertTrue(app.dock("today").waitForNonExistence(timeout: 5))
+        let changeDate = app.buttons["select.Change date"]
+        XCTAssertTrue(changeDate.wait(for: \.isHittable, toEqual: true, timeout: 5),
+                      "The bar offers actions on the task selected by the swipe")
         app.buttons["Finish The Overstory"].tap()
         XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5), "A tap picks another")
         XCTAssertFalse(app.screen("screen.taskDetail").exists, "Selecting, a tap doesn't open the task")

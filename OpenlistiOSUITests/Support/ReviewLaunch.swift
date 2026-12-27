@@ -152,10 +152,10 @@ extension XCUIApplication {
         return matches.allElementsBoundByIndex.last(where: \.isHittable) ?? matches.firstMatch
     }
 
-    /// XCTest can wait a minute for each touch in a system context menu on
-    /// iOS 27. Skip its animation wait only while opening and using the menu.
-    /// This switch is private. Keep ordinary waits if XCTest doesn't offer it.
-    func withSystemContextMenu(_ interact: () -> Void) {
+    /// On iOS 27, XCTest can wait for a countdown to finish before tapping
+    /// Undo, or wait a minute between touches in a system context menu.
+    /// Keep ordinary waits when XCTest doesn't offer this private switch.
+    func withoutAnimationWait(_ interact: () -> Void) {
         let key = "idleAnimationWaitEnabled"
         let canSet = responds(to: NSSelectorFromString("setIdleAnimationWaitEnabled:"))
         let canRead = responds(to: NSSelectorFromString(key))

@@ -162,10 +162,10 @@ final class ListsTasksUITests: XCTestCase {
 
     @MainActor
     func testUpcomingJumpsToDatesWithoutFiltering() {
-        let app = launch()
-        app.dock("upcoming").tap()
-        app.waitForScreen("screen.upcoming")
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "week"])
+        app.launch()
         let carried = app.buttons["Close out Q2 retro actions"]
+        XCTAssertTrue(carried.waitForExistence(timeout: 20), "There is a carried-over task to fold")
         app.buttons["upcoming.earlier"].tap()
         XCTAssertTrue(carried.waitForNonExistence(timeout: 5))
 

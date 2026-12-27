@@ -147,7 +147,7 @@ final class InteractionUITests: XCTestCase {
         let app = launch("timeline")
         let block = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Update the design role scorecard, 13:00 to 13:30'")).firstMatch
         XCTAssertTrue(block.waitForExistence(timeout: 5))
-        app.withSystemContextMenu {
+        app.withoutAnimationWait {
             block.press(forDuration: 1.2)
             XCTAssertTrue(app.buttons["Move 15 minutes earlier"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.buttons["Move 15 minutes later"].exists)

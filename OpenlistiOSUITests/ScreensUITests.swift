@@ -32,12 +32,14 @@ final class ScreensUITests: XCTestCase {
         // next, where a tap lands on the dock; the dock doesn't stop
         // XCUITest calling it hittable, so it's brought above the dock's top.
         revealTodayControl(tick, in: app)
-        tick.tap()
-        let undo = app.buttons["Undo completing Fix the dripping bathroom tap"]
-        XCTAssertTrue(undo.waitForExistence(timeout: 5), "The row's countdown offers Undo")
-        XCTAssertFalse(app.screen("tray").exists, "No second Undo in a toast")
-        snap(app, "today-dwell")
-        undo.tap()
+        app.withoutAnimationWait {
+            tick.tap()
+            let undo = app.buttons["Undo completing Fix the dripping bathroom tap"]
+            XCTAssertTrue(undo.waitForExistence(timeout: 5), "The row's countdown offers Undo")
+            XCTAssertFalse(app.screen("tray").exists, "No second Undo in a toast")
+            snap(app, "today-dwell")
+            undo.tap()
+        }
         XCTAssertTrue(app.buttons["Complete Fix the dripping bathroom tap"].waitForExistence(timeout: 5))
     }
 

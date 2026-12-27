@@ -839,7 +839,7 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.today", timeout: 20)
         let row = app.buttons["Close out Q2 retro actions"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
-        app.withSystemContextMenu {
+        app.withoutAnimationWait {
             row.press(forDuration: 1.2)
             for item in ["Change date…", "Move to list…", "Flag", "Start focus", "Copy link",
                          "Move to Trash"] {
