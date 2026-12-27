@@ -33,108 +33,35 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import json, os, re, subprocess
+          import json, os, re, subprocess, plistlib
           temp = Path(os.environ["RUNNER_TEMP"])
-          needle = 'testTimelineDragToPlan'
-          summary = ['plan.chip', 'Close out Q2 retro actions', 'Planned', "screen.timeline", 'timeline.card', 'taskDetail', 'tray', 'plan.more', 'New task', 'Find a slot', 'interview feedback', 'screen.today']
-          def run(args):
-              p = subprocess.run(['xcrun', 'xcresulttool', *args],capture_output=True, text=True)
-              if p.returncode:
-                  print('ERROR',p.returncode, p.stderr[:220])
-              return p
-          images = []
           for number in ['192','195']:
-              root = temp / ('timelines-' + number)
-              result = next(root.rglob('Tests.xcresult'))
-              export = temp / ('attachments-' + number)
-              print('COMPARE', number)
-              run(['export','attachments','--path',str(result),'--output-path',str(export)])
-              manifest = export / 'manifest.json'
-              if not manifest.exists():
-                  print('NO EXPORT')
-                  continue
-              groups = json.loads(manifest.read_bytes())
-              print('GROUPS',len(groups))
-              if not isinstance(groups, list):
-                  print('KEYS',list(groups)[:10])
-                  continue
-              for group in groups:
-                  if needle not in json.dumps(group): continue
-                  print('TIMELINE', list(group)[:12])
+              root=temp / ('timelines-' + number)
+              result=next(root.rglob('Tests.xcresult'))
+              export=temp / ('attachments-' + number)
+              print('COMPARE',number)
+              subprocess.run(['xcrun','xcresulttool','export','attachments','--path',str(result),'--output-path',str(export)], check=True,capture_output=True)
+              for group in json.loads((export/'manifest.json').read_bytes()):
+                  if 'testTimelineDragToPlan' not in group.get('testIdentifier',''): continue
                   for info in group['attachments']:
-                      f = export / info['exportedFileName']
+                      f=export / info['exportedFileName']
                       if not f.exists(): continue
-                      print('FILE', f.suffix, f.stat().st_size, re.sub(r'[0-9A-Fa-f-]{12,}', 'id',info.get('suggestedHumanReadableName',''))[:75])
-                      if f.suffix.lower() in ('.png','.jpg','.jpeg','.heic'):
-                          images.append((number, f))
-                      elif f.suffix.lower() in ('.mp4','.mov','.m4v'):
-                          print('MOVIE', number, f.stat().st_size)
-                          movie = temp / "frames.swift"
-                          movie.write_text(r'''
-                      import Foundation
-                      import AVFoundation
-                      import AppKit
-                      let input = URL(fileURLWithPath: CommandLine.arguments[1])
-                      let dir = CommandLine.arguments[2]
-                      let asset = AVURLAsset(url:input)
-                      let generator = AVAssetImageGenerator(asset: asset)
-                      generator.appliesPreferredTrackTransform = true
-                      generator.maximumSize = CGSize(width: 720, height: 1560)
-                      let duration = Int(asset.duration.seconds)
-                      print("DURATION",duration)
-                      for i in stride(from: max(duration-12,0), to: duration, by: 3) {
-                          let time = CMTime(seconds: Double(i), preferredTimescale: 600)
-                          if let frame = try? generator.copyCGImage(at:time,actualTime:nil) {
-                              let rep = NSBitmapImageRep(cgImage:frame)
-                              try? rep.representation(using: .png, properties: [:])?.write(to:URL(fileURLWithPath: dir + "/" + String(i) + ".png"))
-                          }
-                      }
-                      ''')
-                          frames = temp / ('frames-' + number + '-' + f.stem)
-                          frames.mkdir(exist_ok=True)
-                          p = subprocess.run(['xcrun','swift',str(movie),str(f),str(frames)],capture_output=True,text=True)
-                          print(p.stdout.strip())
-                          if p.returncode: print('EXTRACT',p.stderr[-260:])
-                          for frame in sorted(frames.glob("*.png")):
-                              images.append((number,frame))
-                      elif f.suffix.lower() in ('.txt','.log','.json','.xml','.html',''):
-                          value = f.read_bytes().decode('utf-8',errors='ignore')
-                          print('KEYWORDS',[(k,value.count(k)) for k in summary if k in value])
-                          for line in value.splitlines():
-                              if any(s in line for s in ['Close out Q2 retro actions','plan.chip','Planned','screen.taskDetail','timeline.card']):
-                                  print('HIERARCHY',line.strip()[:170])
-              for tid in ('ScreensUITests/testTimelineDragToPlan()', 'ScreensUITests/testTimelineDragToPlan'):
-                  p = run(['get','test-results','activities','--path', str(result),'--test-id',tid,'--compact'])
-                  if p.returncode == 0:
-                      s=p.stdout
-                      print('ACTIVITY',len(s),[(k,s.count(k)) for k in summary if k in s])
-                      break
-          if images:
-              source = temp / 'scan.swift'
-              source.write_text(r'''
-          import Foundation
-          import Vision
-          let terms = ["close out", "retro action", "planned", "interview", "feedback", "today", "tomorrow", "task details", "undo", "plan", "schedule", "find a slot", "more", "hour", "min"]
-          for (i, path) in CommandLine.arguments.dropFirst().enumerated() {
-              let request = VNRecognizeTextRequest()
-              request.recognitionLevel = .accurate
-              let url = URL(fileURLWithPath: path)
-              do {
-                  try VNImageRequestHandler(url: url).perform([request])
-                  print("IMAGE",i,request.results?.count ?? 0)
-                  for observation in request.results ?? [] {
-                      guard let text = observation.topCandidates(1).first?.string.lowercased() else {continue}
-                      let words = terms.filter {text.contains($0)}
-                      if !words.isEmpty {
-                          print("TERMS",i,words,Int(observation.boundingBox.midX*100),Int((1-observation.boundingBox.midY)*100))
-                      }
-                  }
-              } catch {print("VISION ERROR", i)}
-          }
-          ''')
-              print('IMAGES',[(i,x[0]) for i,x in enumerate(images)])
-              p = subprocess.run(['xcrun','swift',str(source)]+[str(f) for n,f in images],capture_output=True,text=True)
-              if p.returncode: print('SWIFT',p.stderr[:220])
-              print(p.stdout.strip())
-          
+                      title=info.get('suggestedHumanReadableName','')
+                      if title.startswith("App UI hierarchy") and f.suffix=='.txt':
+                          app=f.read_text(errors='replace').splitlines()
+                          print('APP', len(app))
+                          for line in app:
+                              value=re.sub(r'0x[0-9a-fA-F]+,? ', '',line.strip().split('<AX element')[0]).strip()
+                              if any(s in value for s in ["tray", "plan.chip", "timeline.card", "dock.today", "plan.more", "Planned", "Drag", "screen.", "Close out Q2", "Write interview feedback", "Change date", "15 minutes earlier", "Move to list", "taskDetail", "New task", "Moving", "Cannot", "could not", "Couldn’t", "Could not", "planned", "selected", "Keyboard"]):
+                                  print('UI',value[:145])
+                      if title.startswith("Synthesized Event") and f.stat().st_size>2000:
+                          try:
+                              p=plistlib.loads(f.read_bytes())
+                              print("TOUCH FORMAT",list(p.keys())[:5])
+                              for item in p.get('$objects',[]):
+                                  if isinstance(item,dict) and any(str(k).lower().endswith(('location','timeoffset','point')) for k in item.keys()):
+                                      print('TOUCH',[(k,v) for k,v in item.items() if isinstance(v,(float,int))][:12])
+                                  if isinstance(item,str) and re.fullmatch(r'\{[\d .,y=x:-]+\}',item):
+                                      print('POINT',item)
+                          except Exception: print('EVENT DATA',f.stat().st_size)
           PY
