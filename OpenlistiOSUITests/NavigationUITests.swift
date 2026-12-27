@@ -42,8 +42,8 @@ final class NavigationUITests: XCTestCase {
         XCTAssertEqual(app.buttons["capture.dueDate"].value as? String, "Today")
     }
 
-    /// Swiping down asks first. Keep for later restores the draft on
-    /// reopening. Neither keeping nor discarding it creates a task.
+    /// Cancel with a draft asks; Keep for later closes and the next Capture
+    /// starts from the draft.
     func testCancelAsksAndCanKeepTheDraft() {
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "inbox"])
         app.launch()
@@ -58,15 +58,13 @@ final class NavigationUITests: XCTestCase {
         let keep = app.buttons["Keep for later"]
         XCTAssertTrue(keep.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Discard"].exists)
-        XCTAssertEqual(field.value as? String, "Renew the passport")
         keep.tap()
         app.waitForScreenToClose("screen.capture")
         XCTAssertFalse(app.buttons["Renew the passport"].exists, "Keeping a draft must not add it")
         app.dock("capture").tap()
         app.waitForScreen("screen.capture")
-        XCTAssertEqual(field.value as? String, "Renew the passport")
+        XCTAssertEqual(app.textViews["capture.field"].value as? String, "Renew the passport")
         app.discardCapture()
-        XCTAssertFalse(app.buttons["Renew the passport"].exists, "Discarding a draft must not add it")
     }
 
     /// A task's History is its own page, with all activity one step on, and

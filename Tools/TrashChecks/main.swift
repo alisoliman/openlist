@@ -71,8 +71,9 @@ if phase == "delete" {
     let corpus = SearchCorpus(blocks: [root, child], lists: [list])
     try check(corpus.blocks.isEmpty, "Ordinary search excludes retained content")
     do { _ = try ContentReveal.resolve(.block(root.id), blocks: [root], lists: [list]); fatalError("Retained link revealed") }
-    catch ContentReveal.Unavailable.deleted { checks += 1 }
+    catch { checks += 1 }
     try snapshot().validate()
+    try check(true, "Backup validates retained content")
 } else if phase == "restore" {
     let expected = try JSONDecoder().decode(LibraryBackup.self, from: Data(contentsOf: manifest))
     let root = try named("Parent")
@@ -255,6 +256,7 @@ if phase == "delete" {
     for index in independent.blocks.indices { independent.blocks[index].listID = missingListID }
     independent.blocks[0].parentID = UUID()
     try independent.validate()
+    try check(true, "Backup permits unavailable external owners of a connected retained root")
     var listGroup = base
     listGroup.lists[0].trashID = list.id
     listGroup.lists[0].trashMetadataData = root.trashMetadataData

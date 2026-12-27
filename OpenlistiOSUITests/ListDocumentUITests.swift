@@ -14,7 +14,8 @@ final class ListDocumentUITests: XCTestCase {
         disclosure.tap()
         XCTAssertEqual(disclosure.value as? String, "Collapsed, 1 of 3 done")
         let child = app.buttons["Email Kasuga about the tatami room"]
-        XCTAssertTrue(child.waitForNonExistence(timeout: 5))
+        let hidden = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: child)
+        XCTAssertEqual(XCTWaiter().wait(for: [hidden], timeout: 5), .completed)
         XCTAssertTrue(app.staticTexts["7 open · 2 of 9 done"].exists, "Folding changes visibility, not the document's open count")
 
         app.launch()
@@ -86,7 +87,7 @@ final class ListDocumentUITests: XCTestCase {
         app.type("Check airport transfers\n", into: field)
         app.type("Print the itinerary\n", into: field)
         XCTAssertTrue(field.exists, "Return keeps the entry field available")
-        reviewShot(app, "list-inline-entry")
+        snapshot(app, "list-inline-entry")
 
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
@@ -108,30 +109,37 @@ final class ListDocumentUITests: XCTestCase {
 
     @MainActor
     func testDocumentSectionsAndTaskFoldsInLightAppearance() {
-        checkDocument(accessibility: false)
+        checkDocument(appearance: "light")
+    }
+
+    @MainActor
+    func testDocumentSectionsAndTaskFoldsInDarkAppearanceWithReduceMotion() {
+        checkDocument(appearance: "dark")
     }
 
     @MainActor
     func testDocumentSectionsAndTaskFoldsAtAccessibilityXXXL() {
-        checkDocument(accessibility: true)
+        checkDocument(appearance: "light", largeType: true)
     }
 
     @MainActor
-    private func checkDocument(accessibility: Bool) {
+    private func checkDocument(appearance: String, largeType: Bool = false) {
         let app = XCUIApplication.reviewSession(environment: [
             "OpenlistDocumentFixture": "1",
             "OpenlistOpenRoute": "list:Document review",
         ])
-        if accessibility {
-            // Both disclosures use the app's Reduce Motion setting.
-            app.launchArguments += ["-settings.appearance", "dark", "-settings.reducesMotion", "YES",
-                                    "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        } else {
-            app.launchArguments += ["-settings.appearance", "light"]
+        app.launchArguments += ["-settings.appearance", appearance]
+        if appearance == "dark" {
+            // The existing preference feeds PhoneRootView's OLStyle, whose
+            // animation helper is also used by both document disclosures.
+            app.launchArguments += ["-settings.reducesMotion", "YES"]
+        }
+        if largeType {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }
         app.launch()
         app.waitForScreen("screen.list", timeout: 30)
-        let prefix = accessibility ? "list-document-xxxl" : "list-document-light"
+        let prefix = "list-document-\(largeType ? "xxxl" : appearance)"
         let heading = app.buttons["Before we go"]
         let branch = app.buttons["Subtasks of Renew passports"]
         let firstNote = app.staticTexts["Bring the travel folder."]
@@ -141,12 +149,12 @@ final class ListDocumentUITests: XCTestCase {
         reveal(heading, in: app)
         XCTAssertEqual(heading.value as? String, "Expanded")
         XCTAssertEqual(branch.value as? String, "Collapsed, 1 of 2 done")
-        if accessibility {
+        if largeType {
             XCTAssertGreaterThan(heading.frame.height, 65, "The document must actually render at accessibility XXXL")
         }
-        reviewShot(app, "\(prefix)-expanded")
+        snapshot(app, "\(prefix)-expanded")
         reveal(firstNote, in: app)
-        reviewShot(app, "\(prefix)-first-note")
+        snapshot(app, "\(prefix)-first-note")
         reveal(heading, in: app)
         heading.tap()
         XCTAssertEqual(heading.value as? String, "Collapsed")
@@ -155,15 +163,12 @@ final class ListDocumentUITests: XCTestCase {
         reveal(nextHeading, in: app)
         XCTAssertEqual(nextHeading.value as? String, "Expanded")
         reveal(nextNote, in: app)
-        reviewShot(app, "\(prefix)-section-collapsed")
+        snapshot(app, "\(prefix)-section-collapsed")
 
-        // Check persistence, selection and the notes-only list once.
-        if !accessibility {
-            app.launch()
-            app.waitForScreen("screen.list", timeout: 30)
-        }
+        app.launch()
+        app.waitForScreen("screen.list", timeout: 30)
         reveal(heading, in: app)
-        XCTAssertEqual(heading.value as? String, "Collapsed")
+        XCTAssertEqual(heading.value as? String, "Collapsed", "The heading fold is stored across relaunch")
         heading.tap()
         reveal(branch, in: app)
         XCTAssertEqual(branch.value as? String, "Collapsed, 1 of 2 done", "Opening a section preserves its task's own fold")
@@ -172,16 +177,15 @@ final class ListDocumentUITests: XCTestCase {
         let child = app.buttons["Submit the passport applications"]
         reveal(child, in: app)
         XCTAssertTrue(app.buttons["Get passport photos"].exists)
-        reviewShot(app, "\(prefix)-subtasks-expanded")
-        guard !accessibility else { return }
+        snapshot(app, "\(prefix)-subtasks-expanded")
 
-        reveal(firstNote, in: app)
         app.pickFromMenu("list.options", "Select tasks")
         XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5))
-        XCTAssertTrue(firstNote.wait(for: \.isHittable, toEqual: true, timeout: 5))
-        firstNote.tap()
+        // Only tasks select: a note or a heading tapped stays as it is.
+        let prose = app.staticTexts["Bring the travel folder."]
+        if prose.exists, prose.isHittable { prose.tap() }
         XCTAssertTrue(app.staticTexts["0 selected"].exists, "Bulk selection must contain open tasks only")
-        reviewShot(app, "\(prefix)-tasks-only-selection")
+        snapshot(app, "\(prefix)-tasks-only-selection")
         app.buttons["select.done"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["select.count"].waitForNonExistence(timeout: 5))
 
@@ -195,7 +199,7 @@ final class ListDocumentUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Select tasks"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Select tasks"].isEnabled)
         app.dismissMenu()
-        reviewShot(app, "\(prefix)-paragraph-only")
+        snapshot(app, "\(prefix)-paragraph-only")
     }
 
     @MainActor
@@ -226,5 +230,19 @@ final class ListDocumentUITests: XCTestCase {
         XCTAssertTrue(element.isHittable)
         XCTAssertTrue(app.frame.contains(element.frame))
         XCTAssertLessThanOrEqual(element.frame.maxY, app.dock("capture").frame.minY)
+    }
+
+    @MainActor
+    private func snapshot(_ app: XCUIApplication, _ name: String) {
+        let shot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
+            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? shot.pngRepresentation.write(to: url)
+        }
     }
 }

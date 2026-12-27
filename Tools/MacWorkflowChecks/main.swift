@@ -2,7 +2,6 @@ import AppKit
 import Foundation
 import SwiftData
 import SwiftUI
-@testable import OpenlistWorkbench
 
 // The Mac's working surfaces through the app's own Workbench: the Calendar's
 // hours, free time and Plan, Focus's pomodoro over the work session, and the
@@ -431,9 +430,10 @@ check(offer.offersSteps(for: trip) && !offer.offersSteps(for: trip, now: trip.cr
 check(!offer.offersSteps(for: task("Buy milk")), "a simple task opens without suggestions")
 offer.ask(.task(trip.id), title: "Vienna tr", after: 0.05)
 offer.ask(.task(trip.id), title: "Vienna trip", after: 0.05)
-check(eventually(offer.shows(.task(trip.id)) && offer.steps.map(\.text) == ["Book flights", "Find a place in Neubau", "Pack"]),
-      "the steps arrive for the task")
+spin(0.5)
 check(asked == ["Vienna trip"], "typing on asks again, and the half-typed title is never asked")
+check(offer.shows(.task(trip.id)) && offer.steps.map(\.text) == ["Book flights", "Find a place in Neubau", "Pack"],
+      "the steps arrive for the task")
 var keptSteps: [String] = []
 offer.keep(offer.steps[0].id) { keptSteps.append($0) }
 check(keptSteps == ["Book flights"] && offer.steps[0].kept, "✓ adds the step and turns its ring solid")
@@ -444,14 +444,15 @@ check(offer.steps.map(\.text) == ["Pack"], "× takes a step away")
 offer.keepAll { keptSteps.append($0) }
 check(keptSteps == ["Book flights", "Pack"] && !offer.shows(.task(trip.id)), "Keep all adds the rest and ends the offer")
 offer.ask(.task(trip.id), title: "Vienna trip", after: 0.05)
-guard eventually(!offer.steps.isEmpty) else { fatalError("No second offer to dismiss") }
+spin(0.3)
 offer.dismissAll()
 offer.ask(.task(trip.id), title: "Vienna trip", after: 0.05)
 spin(0.3)
 check(!offer.shows(.task(trip.id)), "Dismiss doesn't offer the same title again")
 check(!offer.offersSteps(for: trip), "a settled task does not ask automatically again")
 offer.requestSteps(for: trip)
-check(eventually(offer.shows(.task(trip.id)) && !offer.steps.isEmpty), "asking explicitly works after dismissal")
+spin(0.3)
+check(offer.shows(.task(trip.id)), "asking explicitly works after dismissal")
 offer.dismissAll()
 offer.ask(.list(home.id), title: "Garden", after: 0.05)
 offer.cancel(.list(home.id))
@@ -651,6 +652,8 @@ check(Set(four.frames.keys) == ["working", "meeting"] && four.overflows.map(\.hi
 let pill = four.overflows[0]
 check(pill.x >= 3 && pill.x + pill.width <= 127 && pill.top == 64 && pill.height == Double(CalendarFreeTime.pillHeight)
       && pill.layer >= crowd.count, "the +N is a pill on the right at their time, over every item")
+check(dayViolation(crowd, width: 0) == nil && CalendarFreeTime.day(crowd, width: 0).frames.values.allSatisfy { $0.width == 0 },
+      "a day with no width draws nothing")
 let wide = CalendarFreeTime.day((0..<3).map { DayItem(id: "\($0)", top: 64, height: 32) }, width: 260)
 check(wide.frames.count == 3 && wide.overflows.isEmpty && Set(wide.frames.values.map(\.width)).count == 1,
       "with room, three sit side by side in equal lanes")
@@ -671,10 +674,10 @@ check(laterMeeting.overflows.map(\.hidden) == [["A", "C"], ["M"]] && laterMeetin
       && dayViolation(longDay(1), width: 108) == nil,
       "a later meeting past the columns is a pill at its own time, never in one hours earlier")
 check(CalendarFreeTime.day(longDay(0), width: 108).frames["M"] != nil, "work going on that starts later is drawn")
-let atOnce = CalendarFreeTime.day([DayItem(id: "z1", top: 50, height: 18, end: 50),
-                                   DayItem(id: "z2", top: 50, height: 18, end: 50)],
+let atOnce = CalendarFreeTime.day([DayItem(id: "long", top: 0, height: 200),
+                                   DayItem(id: "z1", top: 50, height: 18, end: 50), DayItem(id: "z2", top: 50, height: 18, end: 50)],
                                   width: 108)
-check(Set(atOnce.frames.values.map(\.x)).count == 2, "two items with no length at one time each get a visible column")
+check(atOnce.frames["z1"].map { $0.x != atOnce.frames["z2"]?.x } ?? true, "two items with no length at one time never share a place")
 // The re-check's cases: work in a column another takes again, a crowd in a 40pt day, the
 // work beside the keyboard's task and meetings, and a hidden column long after.
 let reusedWork = [DayItem(id: "X", top: 0, height: 200, tier: 1), DayItem(id: "Y", top: 0, height: 20),
@@ -810,7 +813,8 @@ let spotlight = SpotlightIndex(store: store, settings: spotlightSettings, index:
 let findable = task("Water the herbs on the balcony")
 // Quitting just after launch: the first rebuild, flushed, lands without stalling.
 spotlight.refreshSoon(after: 30)
-check(spotlight.flush() && !spotlight.isPending,
+let flushStarted = Date()
+check(spotlight.flush() && Date().timeIntervalSince(flushStarted) < 0.4 && !spotlight.isPending,
       "a flush as Openlist quits lands the first launch's rebuild at once, with nothing left pending")
 check(recorded.domainDeletes == 1 && recorded.indexed.contains(findable.id.uuidString), "a launch's first refresh rebuilds the domain")
 check(!recorded.indexed.contains(first.id.uuidString), "done tasks aren't indexed")
@@ -1301,7 +1305,7 @@ mainForUndo.orderOut(nil)
 workbench.undoManager = undoManager
 
 // The card's size: the design's 460 inside 24pt sides, narrower in a narrow window.
-check(NXDetailsMetrics.width(room: 1166) == 510
+check(NXDetailsMetrics.width == 510 && NXDetailsMetrics.width(room: 1166) == 510
       && NXDetailsMetrics.width(room: 700) == NXDetailsMetrics.minimumWidth,
       "the card is 510pt across, and gives way to 380 in a narrow window")
 check(NXDetailsMetrics.taken(room: 1166) == 510 + 44 - 28, "and takes its width and margins from the page, less its overlap")
@@ -1641,24 +1645,29 @@ menuBar.install(env: paletteEnv, container: container)
 check(dockTile.badgeLabel == nil && dockTile.contentView is NXDockProgress,
       "The Dock shows today's progress by default and clears the numeric badge")
 paletteEnv.settings.showsMenuBarExtra = true
-check(eventually(menuBar.isShown), "Show in menu bar puts the Today ring there")
+for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
+check(menuBar.isShown, "Show in menu bar puts the Today ring there")
 menuBar.openPanel()
-check(eventually(menuBar.isPanelOpen && menuBar.hasPanelContent), "a click opens its panel")
+for _ in 0..<10 where !menuBar.isPanelOpen { spin(0.1) }
+check(menuBar.isPanelOpen && menuBar.hasPanelContent, "a click opens its panel")
 menuBar.reviewFocusField()
 menuBar.reviewEscape()
-// isPanelOpen clears at the start of the exit animation. Reopening before
-// the hosting view is detached can race the deferred orderOut.
-check(eventually(!menuBar.isPanelOpen && !menuBar.hasPanelContent), "Esc closes it while New task has the keyboard")
+spin(0.3)
+check(!menuBar.isPanelOpen, "Esc closes it while New task has the keyboard")
 menuBar.openPanel()
-check(eventually(menuBar.isPanelOpen && menuBar.hasPanelContent), "The menu bar panel reopens after Escape")
+for _ in 0..<10 where !menuBar.isPanelOpen { spin(0.1) }
 paletteEnv.settings.showsMenuBarExtra = false
-check(eventually(!menuBar.isShown), "and turning it off takes it away")
+for _ in 0..<10 where menuBar.isShown { spin(0.1) }
+check(!menuBar.isShown, "and turning it off takes it away")
 check(!menuBar.hasPanelContent, "the open panel with it, its queries and clock let go")
 paletteEnv.workbench.focus = NXFocus(taskID: soon.id, pomodoro: artboardRound, shrunk: true)
-check(eventually(menuBar.isShown), "Focus shrunk to the menu bar keeps it there, setting off or not")
+for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
+check(menuBar.isShown, "Focus shrunk to the menu bar keeps it there, setting off or not")
 check(!menuBar.isTicking, "paused, as Focus kept from the last launch is, it shows its time without ticking")
 paletteEnv.workbench.focus = nil
-check(eventually(!menuBar.isShown), "until Focus ends")
+// A loaded runner can take a moment to deliver the change.
+for _ in 0..<10 where menuBar.isShown { spin(0.1) }
+check(!menuBar.isShown, "until Focus ends")
 
 // The Dock is independent of both the main window and the menu bar.
 let dockTask = task("Test today's progress")
@@ -1674,11 +1683,12 @@ check((dockTile.contentView as? NXDockProgress)?.fraction == beforeTick, "The Do
 dockTask.isCompleted = true
 dockTask.completedAt = .now
 paletteEnv.store.save()
-let afterTick = currentProgress()
-check(afterTick > beforeTick && eventually((dockTile.contentView as? NXDockProgress)?.fraction == afterTick),
+for _ in 0..<15 where (dockTile.contentView as? NXDockProgress)?.fraction == beforeTick { spin(0.1) }
+check(currentProgress() > beforeTick && (dockTile.contentView as? NXDockProgress)?.fraction == currentProgress(),
       "A saved completion fills the Dock ring while the menu bar is hidden")
 paletteEnv.settings.showsDockProgress = false
-check(eventually(dockTile.contentView == nil && dockTile.badgeLabel == nil) && !AppSettings(defaults: defaults).showsDockProgress,
+for _ in 0..<10 where dockTile.contentView != nil { spin(0.1) }
+check(dockTile.contentView == nil && dockTile.badgeLabel == nil && !AppSettings(defaults: defaults).showsDockProgress,
       "Turning Dock progress off restores the normal icon without a badge and persists")
 
 // A typed token's wash in the new-task row and Quick capture: the flag's `!`

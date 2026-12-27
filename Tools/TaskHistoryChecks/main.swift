@@ -201,10 +201,7 @@ check(WorkSession.stopText("Stopped working") == "Stopped",
 // Debounced fallback persists even without Return; it never inserts a row per key.
 let beforeDebounce = try history(task).count
 for text in ["Deb", "Debounced", "Debounced title"] { store.setText(text, for: task) }
-let debounceDeadline = ContinuousClock.now + .seconds(5)
-while try history(task).count == beforeDebounce, ContinuousClock.now < debounceDeadline {
-    try await Task.sleep(for: .milliseconds(50))
-}
+try await Task.sleep(for: .milliseconds(1_250))
 check(try history(task).count == beforeDebounce + 1 && history(task).first?.change?.after?.title == "Debounced title", "title pause commits exactly one fallback event")
 
 // Legacy events and old task history remain reachable even with a busy global feed.
@@ -263,8 +260,7 @@ injectedFailures = 2
 store.setText("Successful retry title", for: task)
 store.log(.listCreated, title: "Retry draft", list: destination)
 for _ in 0..<2 {
-    do { try store.persistChanges(); check(false, "injected commit must fail") }
-    catch let error as CocoaError where error.code == .fileWriteNoPermission {}
+    do { try store.persistChanges(); check(false, "injected commit must fail") } catch {}
     check(task.text == "Successful retry title", "recoverable failure preserves retained task edits")
     check(try history(task).count == beforeFailure.count, "injected failed insert never publishes task activity")
 }

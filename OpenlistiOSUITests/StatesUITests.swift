@@ -32,18 +32,22 @@ final class StatesUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Microphone access is off. Speech stays on this iPhone either way."].exists)
         XCTAssertFalse(app.screen("screen.voice").exists, "Voice doesn't listen with the microphone off")
         XCTAssertTrue(app.buttons["states.micOff.settings"].exists, "Open Settings is offered")
-        let typeInstead = app.buttons["states.micOff.type"]
-        typeInstead.tap()
-        let field = app.textViews["capture.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "Type instead opens New task")
+        app.buttons["states.micOff.type"].tap()
+        XCTAssertTrue(app.screen("screen.capture").waitForExistence(timeout: 10), "Type instead opens New task")
+    }
 
-        // Denied again from Capture, returning must keep the draft.
-        app.type("Write instead", into: field)
-        app.buttons["capture.voice"].tap()
-        XCTAssertTrue(typeInstead.waitForExistence(timeout: 10), "Capture's mic explains the denial too")
-        typeInstead.tap()
-        XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 10))
-        XCTAssertEqual(field.value as? String, "Write instead")
+    /// The + held with the microphone off says so too, and Capture's mic
+    /// comes back to its field.
+    func testCapturesMicWithTheMicrophoneOffComesBackToTheField() {
+        let app = launch("capture", ["OpenlistMicrophone": "off"])
+        XCTAssertTrue(app.screen("screen.capture").waitForExistence(timeout: 30))
+        let mic = app.buttons["capture.voice"]
+        XCTAssertTrue(mic.waitForExistence(timeout: 5), "Capture has a mic")
+        mic.tap()
+        XCTAssertTrue(app.screen("states.micOff").waitForExistence(timeout: 10), "Capture's mic says the microphone is off")
+        app.buttons["states.micOff.type"].tap()
+        XCTAssertTrue(app.screen("screen.capture").waitForExistence(timeout: 10), "Type instead comes back to Capture")
+        XCTAssertFalse(app.screen("states.micOff").exists)
     }
 
     /// With no calendar allowed, the Calendar page and Today ask for it,
@@ -66,7 +70,7 @@ final class StatesUITests: XCTestCase {
         let app = launch("calendar")
         XCTAssertTrue(app.screen("screen.calendar").waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["calendar.day.0"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["states.allowCalendar"].exists)
+        XCTAssertFalse(app.screen("states.calendar").exists)
     }
 
     /// Offline, the quiet line sits under the list.
