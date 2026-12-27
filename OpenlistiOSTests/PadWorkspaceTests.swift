@@ -38,7 +38,7 @@ struct PadWorkspaceTests {
         #expect(PadLayout.sidebarExpansion(in: PadLayout.leastWidth, placeWidth: 250) == 0)
     }
 
-    @Test func theUndoTrayStaysInTheMainColumnDuringInlineEntry() {
+    @Test func undoClearsTheInlineEditorAndStaysInTheMainColumn() {
         let typing = PadLayout.trayPlace(selectBar: false, screenBar: nil, column: nil, entering: true)
         #expect(typing.trailing == 0)
         #expect(typing.bottom == PadLayout.margin)

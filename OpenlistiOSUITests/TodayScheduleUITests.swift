@@ -29,6 +29,7 @@ final class TodayScheduleUITests: XCTestCase {
         XCTAssertTrue(app.element(beginningWith: "14:00, Design sync").exists)
         XCTAssertEqual(app.buttons["today.toFile"].label, "6 tasks to file")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Now · '")).firstMatch.exists)
+        XCTAssertTrue(app.element(beginningWith: "Now · 50 min left").exists || app.element(beginningWith: "Now · ").exists)
         let play = app.buttons["today.upNext.play"]
         XCTAssertEqual(play.label, "Back to focus")
         snap(app, "today-running-work")
@@ -192,6 +193,17 @@ final class TodayScheduleUITests: XCTestCase {
     /// The screen now, attached to the test and, with a folder given, saved.
     @MainActor
     private func snap(_ app: XCUIApplication, _ name: String) {
-        reviewShot(app, "\(appearance)-\(name)", settle: 800_000)
+        // Let springs and the tray settle.
+        usleep(800_000)
+        let shot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = "\(appearance)-\(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
+            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(appearance)-\(name).png")
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? shot.pngRepresentation.write(to: url)
+        }
     }
 }

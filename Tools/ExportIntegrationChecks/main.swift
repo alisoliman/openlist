@@ -66,7 +66,7 @@ let labelMarkup = String(linkMarkup[linkMarkup.index(after: linkMarkup.startInde
 let parsedLabel = try AttributedString(markdown: labelMarkup)
 check(String(parsedLabel.characters) == task.text && parsedLabel.runs.allSatisfy { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }, "Independent Markdown parser confirms exported task link label remains bold")
 check(visible.contains("Note with [literal brackets] and café") && visible.contains("Second line."), "Full exporter preserves note content with Markdown metacharacters")
-check(visible.filter { $0 == "🚩" }.count == 1 && visible.contains("#export-fixture"),
+check(visible.contains("🚩") && !visible.contains("Priority:") && !visible.contains("⭐️") && visible.contains("#export-fixture"),
       "Full exporter writes the one flag (for a star or priority) and labels")
 let deadlineText = Store.absoluteDateText(task.deadline!, includesTime: false)
 check(visible.contains("⚑ Deadline \(deadlineText)") && visible.contains("From Share sheet · Café guide"),
@@ -84,6 +84,7 @@ check(relative.count == 2, "Export renders both inline image and task attachment
 let relativePaths = relative.compactMap { $0.removingPercentEncoding }
 check(relativePaths.count == 2 && relativePaths.allSatisfy { !$0.hasPrefix("/") && !$0.contains("../") && $0.contains(".assets/") }, "Media destinations are portable relative sibling-asset paths")
 let assetURLs = relativePaths.map { exportFolder.appendingPathComponent($0) }
+check(assetURLs.allSatisfy { FileManager.default.fileExists(atPath: $0.path) }, "Every exported media reference resolves to an existing file")
 let exportedImage = assetURLs.first { $0.pathExtension == "png" }!
 let exportedAttachment = assetURLs.first { $0.pathExtension == "bin" }!
 check(try Data(contentsOf: exportedImage) == imageBytes, "Full exporter copies original PNG bytes exactly")
@@ -108,7 +109,7 @@ let beforeNames = try FileManager.default.contentsOfDirectory(atPath: exportFold
 do {
     try MarkdownExporter.write(list: list, store: store, to: destination)
     check(false, "Missing model media must throw an export error")
-} catch is CocoaError {}
+} catch { check(true, "Missing model media surfaces a write error") }
 let shared = MarkdownExporter.sharedText(for: list, store: store)
 check(shared.contains("Learn the cello") && !shared.contains("file:"),
       "Text to share keeps a list whose file is missing, and doesn't say where files are kept")

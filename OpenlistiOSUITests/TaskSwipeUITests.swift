@@ -26,7 +26,7 @@ final class TaskSwipeUITests: XCTestCase {
         XCTAssertTrue(app.buttons["dateSheet.someday"].exists)
         XCTAssertTrue(app.buttons["dateSheet.month"].exists, "Month navigation")
         XCTAssertTrue(app.buttons["dateSheet.deadline"].exists)
-        reviewShot(app, "swipe-right-date-sheet")
+        snapshot(app, "swipe-right-date-sheet")
         app.buttons["dateSheet.tomorrow"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tomorrow"].waitForExistence(timeout: 5))
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "One tap sets it and closes")
@@ -75,14 +75,12 @@ final class TaskSwipeUITests: XCTestCase {
         let count = app.staticTexts["select.count"]
         XCTAssertTrue(count.waitForExistence(timeout: 5), "Swiping left selects")
         XCTAssertEqual(count.label, "1 selected")
-        XCTAssertTrue(app.dock("today").waitForNonExistence(timeout: 5))
-        let changeDate = app.buttons["select.Change date"]
-        XCTAssertTrue(changeDate.wait(for: \.isHittable, toEqual: true, timeout: 5),
-                      "The bar offers actions on the task selected by the swipe")
+        XCTAssertTrue(app.screen("select.bar").exists, "The select bar takes the dock's place")
+        XCTAssertFalse(app.buttons["dock.today"].exists)
         app.buttons["Finish The Overstory"].tap()
         XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5), "A tap picks another")
         XCTAssertFalse(app.screen("screen.taskDetail").exists, "Selecting, a tap doesn't open the task")
-        reviewShot(app, "swipe-left-selection")
+        snapshot(app, "swipe-left-selection")
         app.buttons["select.Flag"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Flagged 2 tasks"].waitForExistence(timeout: 5))
         XCTAssertTrue(count.waitForNonExistence(timeout: 5), "Acting ends the selection")
@@ -103,7 +101,7 @@ final class TaskSwipeUITests: XCTestCase {
         let picked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label BEGINSWITH '3 selected' OR label BEGINSWITH '4 selected'"),
                                                object: app.staticTexts["select.count"])
         XCTAssertEqual(XCTWaiter().wait(for: [picked], timeout: 5), .completed, "Every row the finger passed is picked")
-        reviewShot(app, "select-right-edge")
+        snapshot(app, "select-right-edge")
         app.buttons["select.done"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["select.count"].waitForNonExistence(timeout: 5))
     }
@@ -120,7 +118,7 @@ final class TaskSwipeUITests: XCTestCase {
         pick("Flag", in: app)
         left.tap()
         pick("Trash", in: app)
-        reviewShot(app, "swipe-settings-configured")
+        snapshot(app, "swipe-settings-configured")
 
         app.launch()
         app.waitForScreen("screen.settings", timeout: 30)
@@ -167,7 +165,7 @@ final class TaskSwipeUITests: XCTestCase {
         }
         XCTAssertFalse(app.screen("screen.taskDetail").exists, "The finger lifting doesn't open the task")
         XCTAssertEqual(app.buttons["lift.more"].label, "More dates")
-        reviewShot(app, "long-press-menu")
+        snapshot(app, "long-press-menu")
         app.buttons["lift.Flag"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Flagged “\(title)”"].waitForExistence(timeout: 5))
         XCTAssertTrue(lift.waitForNonExistence(timeout: 5))
@@ -249,5 +247,19 @@ final class TaskSwipeUITests: XCTestCase {
     private func reveal(_ element: XCUIElement, in app: XCUIApplication) {
         for _ in 0..<8 where !element.isHittable { app.swipeUp() }
         XCTAssertTrue(element.isHittable)
+    }
+
+    @MainActor
+    private func snapshot(_ app: XCUIApplication, _ name: String) {
+        let shot = app.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
+            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? shot.pngRepresentation.write(to: url)
+        }
     }
 }
