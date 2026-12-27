@@ -54,7 +54,9 @@ jobs:
                   name = None
                   actions = []
                   for line in source:
-                      success = re.search(r'✔ Test (\w+)\([^)]*\) passed after', line)
+                      success = re.search(r'✔ Test (\w+)\([^)]*\)(?: with \d+ test cases?)? passed after', line)
+                      if 'sceneDepartureRequiresReview' in line and '✔ Test' in line:
+                          print('TEST FORMAT',line[:170])
                       if success:
                           tests[success[1]] += 1
                       case = re.search(r"Test Case '-\[[^]]+ (test\w+)\]' (started|passed|failed)", line)
@@ -71,7 +73,7 @@ jobs:
                           if event:
                               value=event[2].strip()
                               if value.startswith(('Start Test', 'Set Up', 'Tear Down', 'Open ', 'Find the ', 'Launch ', 'Tap ', 'Press ', 'Swipe', 'Wait ', 'Checking ', 'Get ', 'Attempt ', 'Synthesize ', 'Scroll ', 'Terminate ', 'Requesting ', 'Capture ', 'Drag ', 'Check ')):
-                                  actions.append((float(event[1]),value[:108]))
+                                  actions.append((float(event[1]),value[:186]))
                   if path.parent.name.endswith('-1'):
                       unit=[s for s in source if '✔ Test ' in s and 'passed after' in s]
                       print('UNIT TOTAL',run.name,len(unit), 'logs',len(source))
