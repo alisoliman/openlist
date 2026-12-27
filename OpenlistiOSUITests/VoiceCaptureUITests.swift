@@ -108,7 +108,8 @@ final class VoiceCaptureUITests: XCTestCase {
     }
 
     func testReviewMultipleTasksDoesNotSaveBeforeAdd() {
-        let app = launch(transcript: "Water the ferns\nBuy compost")
+        let app = launch(route: "inbox", transcript: "Water the ferns\nBuy compost")
+        XCTAssertTrue(app.waitForInboxToFile(6))
         app.dock("capture").press(forDuration: 0.7)
         let voice = app.waitForScreen("screen.voice")
         voice.buttons["voice.stop"].tap()
@@ -116,7 +117,7 @@ final class VoiceCaptureUITests: XCTestCase {
         XCTAssertTrue(add.wait(for: \.label, toEqual: "Add 2 tasks", timeout: 5), "Each task heard waits for Add")
         voice.buttons["voice.cancel"].tap()
         app.waitForScreenToClose("screen.voice")
-        assertInboxCount(6, app: app)
+        XCTAssertTrue(app.waitForInboxToFile(6), "Cancelling the review leaves the Inbox unchanged")
     }
 
     func testNoSpeechDoesNotSaveInAutomaticMode() {

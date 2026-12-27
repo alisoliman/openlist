@@ -22,8 +22,8 @@ esac
 # The UI test classes of the first two parts, about a third of the suite's
 # time each, the unit tests going with the first. The third part runs every
 # other iPhone UI test class, so a new class always runs somewhere.
-PART1=(ScreensUITests TaskSwipeUITests ListAppearanceUITests LaunchTests)
-PART2=(InteractionUITests PaperAppearanceUITests CaptureTriageUITests TaskDueMenuUITests TaskDetailContextUITests ShellUITests
+PART1=(ScreensUITests TaskSwipeUITests ListAppearanceUITests LaunchTests TaskDueMenuUITests)
+PART2=(InteractionUITests PaperAppearanceUITests CaptureTriageUITests TaskDetailContextUITests ShellUITests
     ListsTasksUITests)
 PART4=(IPadShellUITests)
 # Tools/capture-screens.sh's gallery, the motion frames and the system's
