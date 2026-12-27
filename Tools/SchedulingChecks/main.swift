@@ -188,14 +188,19 @@ check(!pinConflict.blocks[0].conflicts.isEmpty, "Pinned meeting conflict is flag
 check(pinConflict.assessments[0].scheduledMinutes == 0, "Conflicting pin is not counted as safe coverage")
 check(pinConflict.assessments[0].status == .cannotFitBeforeDeadline, "Unsafe pinned work cannot falsely satisfy a deadline")
 let flexibleAroundPin = plan([task(1, minutes: 60), task(2, minutes: 180)], placements: [pinned])
-check(flexibleAroundPin.blocks.filter { !$0.isPinned }.allSatisfy { $0.end <= eleven || $0.start >= noon }, "Flexible blocks cannot overlap pins")
+let flexibleBlocks = flexibleAroundPin.blocks.filter { !$0.isPinned }
+check(near(flexibleBlocks.reduce(0) { $0 + $1.durationMinutes }, 180)
+      && flexibleBlocks.allSatisfy { $0.end <= eleven || $0.start >= noon }, "Flexible work fits around the full pin")
 var secondPin = pinned
 secondPin.id = UUID()
 secondPin.taskID = task(2).taskID
 secondPin.occurrenceID = task(2).occurrenceID
 let pinsConflict = plan([task(1, minutes: 60), task(2, minutes: 60)], placements: [pinned, secondPin])
-check(pinsConflict.blocks.allSatisfy { !$0.conflicts.isEmpty }, "Both mutually conflicting pins are flagged")
-check(pinsConflict.assessments.allSatisfy { $0.scheduledMinutes == 0 }, "Overlapping pins never double count safe work")
+let pinnedTasks = Set([pinned.taskID, secondPin.taskID])
+check(Set(pinsConflict.blocks.map(\.taskID)) == pinnedTasks && pinsConflict.blocks.allSatisfy { !$0.conflicts.isEmpty },
+      "Both mutually conflicting pins are flagged")
+check(Set(pinsConflict.assessments.map(\.taskID)) == pinnedTasks && pinsConflict.assessments.allSatisfy { $0.scheduledMinutes == 0 },
+      "Overlapping pins never double count safe work")
 
 let missedPin = PlacementInput(id: UUID(), taskID: task(1).taskID, occurrenceID: task(1).occurrenceID,
     start: now.addingTimeInterval(-3600), end: now.addingTimeInterval(-1800), isPinned: true)
@@ -220,7 +225,9 @@ check(carriedForward.blocks.count == 1 && !carriedForward.blocks[0].isPinned && 
 check(plan([task(1, today: false)]).blocks.isEmpty && plan([task(1, today: false)]).assessments.isEmpty,
       "Unplaced, unpicked undated work stays out of the plan")
 let wrongPin = PlacementInput(id: UUID(), taskID: task(99).taskID, occurrenceID: task(1).occurrenceID, start: eleven, end: noon, isPinned: true)
-check(plan([task(1)], placements: [wrongPin]).blocks.allSatisfy { !$0.isPinned }, "Mismatched task and occurrence cannot capture another task's pin")
+let mismatched = plan([task(1)], placements: [wrongPin]).blocks
+check(mismatched.map(\.taskID) == [task(1).taskID] && !mismatched[0].isPinned,
+      "Mismatched task and occurrence cannot capture another task's pin")
 let shortPinned = plan([task(1, minutes: 15)], placements: [pinned])
 check(near(shortPinned.blocks.reduce(0) { $0 + $1.durationMinutes }, 15), "Long saved placement never overcounts a reduced estimate")
 let unavailablePin = PlacementInput(id: UUID(), taskID: task(1).taskID, occurrenceID: task(1).occurrenceID,
@@ -252,7 +259,8 @@ var adjacentPin = secondPin
 adjacentPin.start = ten
 adjacentPin.end = eleven
 let trimConflict = plan([task(1, minutes: 30), task(2, minutes: 60)], placements: [trimmedPin, adjacentPin])
-check(trimConflict.blocks.allSatisfy { $0.conflicts.isEmpty }, "Unused pin extent after reduced estimate does not block another pin")
+check(Set(trimConflict.blocks.map(\.taskID)) == pinnedTasks && trimConflict.blocks.allSatisfy { $0.conflicts.isEmpty },
+      "Unused pin extent after reduced estimate does not block another pin")
 let duringMeetingActive = plan([task(1, minutes: 60)], busy: [FixedBusyTime(id: "current", title: "Meeting", start: now.addingTimeInterval(-60), end: ten)], active: active)
 check(duringMeetingActive.blocks.allSatisfy { !$0.isActive } && duringMeetingActive.blocks[0].start == ten, "Active forecast cannot occupy a meeting already underway")
 check(plan([task(1, minutes: 0)]).blocks.isEmpty, "Zero remaining work creates no duration")

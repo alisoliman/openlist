@@ -36,7 +36,7 @@ struct TaskPagesTests {
         let due = task.dueDate
         phone.env.actions.schedule([task], on: friday)
         #expect(task.dueDate == due)
-        try await Task.sleep(for: .milliseconds(600))
+        try await waitUntil { !phone.env.actions.asksRepeatMove }
         #expect(phone.env.actions.pendingRepeatMove == question)
 
         // Just this time: the occurrence moves, the series stays on Wednesdays.

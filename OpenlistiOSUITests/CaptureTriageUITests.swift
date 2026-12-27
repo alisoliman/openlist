@@ -125,8 +125,7 @@ final class CaptureTriageUITests: XCTestCase {
         XCTAssertEqual(title.label, "Gift ideas for Mika’s birthday")
         snap(app, "triage-snooze")
         app.buttons["triage.snooze"].tap()
-        let next = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Return the library books'"), object: title)
-        XCTAssertEqual(XCTWaiter().wait(for: [next], timeout: 5), .completed, "The next card comes")
+        XCTAssertTrue(title.wait(for: \.label, toEqual: "Return the library books", timeout: 5), "The next card comes")
         XCTAssertEqual(app.descendants(matching: .any)["triage.position"].label, "2 of 6")
         app.buttons["triage.close"].tap()
         app.waitForScreen("screen.inbox")
@@ -146,17 +145,16 @@ final class CaptureTriageUITests: XCTestCase {
         let list = app.buttons["triage.list"]
         XCTAssertTrue(list.waitForExistence(timeout: 5))
         list.tap()
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Home'")).firstMatch.tap()
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'List, Home'"), object: list)
-        XCTAssertEqual(XCTWaiter().wait(for: [changed], timeout: 5), .completed, "The card shows the list picked")
+        let picker = app.waitForScreen("screen.listPicker")
+        picker.buttons["Home"].tap()
+        app.waitForScreenToClose("screen.listPicker")
+        XCTAssertTrue(list.wait(for: \.label, toEqual: "List, Home", timeout: 5), "The card shows the list picked")
         snap(app, "triage-changed")
         app.buttons["triage.next"].tap()
         let moved = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@",
                                                          "Moved “Gift ideas for Mika’s birthday” to Home")).firstMatch
         XCTAssertTrue(moved.waitForExistence(timeout: 5))
-        let next = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Return the library books'"),
-                                             object: app.buttons["triage.title"])
-        XCTAssertEqual(XCTWaiter().wait(for: [next], timeout: 5), .completed)
+        XCTAssertTrue(app.buttons["triage.title"].wait(for: \.label, toEqual: "Return the library books", timeout: 5))
     }
 
     /// The card's title opens its task over filing; Back returns to the card.
@@ -280,16 +278,6 @@ final class CaptureTriageUITests: XCTestCase {
     /// The screen now, attached to the test and, with a folder given, saved.
     @MainActor
     private func snap(_ app: XCUIApplication, _ name: String) {
-        usleep(600_000)
-        let shot = app.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
+        reviewShot(app, name, settle: 600_000)
     }
 }
