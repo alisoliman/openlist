@@ -48,7 +48,7 @@ jobs:
               result = next(root.rglob('Tests.xcresult'))
               export = temp / ('attachments-' + number)
               print('COMPARE', number)
-              run(['export','attachments','--path',str(result),'--output-path',str(export),'--only-failures'])
+              run(['export','attachments','--path',str(result),'--output-path',str(export)])
               manifest = export / 'manifest.json'
               if not manifest.exists():
                   print('NO EXPORT')
@@ -67,6 +67,36 @@ jobs:
                       print('FILE', f.suffix, f.stat().st_size, re.sub(r'[0-9A-Fa-f-]{12,}', 'id',info.get('suggestedHumanReadableName',''))[:75])
                       if f.suffix.lower() in ('.png','.jpg','.jpeg','.heic'):
                           images.append((number, f))
+                      elif f.suffix.lower() in ('.mp4','.mov','.m4v'):
+                          print('MOVIE', number, f.stat().st_size)
+                          movie = temp / "frames.swift"
+                          movie.write_text(r'''
+                      import Foundation
+                      import AVFoundation
+                      import AppKit
+                      let input = URL(fileURLWithPath: CommandLine.arguments[1])
+                      let dir = CommandLine.arguments[2]
+                      let asset = AVURLAsset(url:input)
+                      let generator = AVAssetImageGenerator(asset: asset)
+                      generator.appliesPreferredTrackTransform = true
+                      generator.maximumSize = CGSize(width: 720, height: 1560)
+                      let duration = Int(asset.duration.seconds)
+                      print("DURATION",duration)
+                      for i in stride(from: max(duration-12,0), to: duration, by: 3) {
+                          let time = CMTime(seconds: Double(i), preferredTimescale: 600)
+                          if let frame = try? generator.copyCGImage(at:time,actualTime:nil) {
+                              let rep = NSBitmapImageRep(cgImage:frame)
+                              try? rep.representation(using: .png, properties: [:])?.write(to:URL(fileURLWithPath: dir + "/" + String(i) + ".png"))
+                          }
+                      }
+                      ''')
+                          frames = temp / ('frames-' + number + '-' + f.stem)
+                          frames.mkdir(exist_ok=True)
+                          p = subprocess.run(['xcrun','swift',str(movie),str(f),str(frames)],capture_output=True,text=True)
+                          print(p.stdout.strip())
+                          if p.returncode: print('EXTRACT',p.stderr[-260:])
+                          for frame in sorted(frames.glob("*.png")):
+                              images.append((number,frame))
                       elif f.suffix.lower() in ('.txt','.log','.json','.xml','.html',''):
                           value = f.read_bytes().decode('utf-8',errors='ignore')
                           print('KEYWORDS',[(k,value.count(k)) for k in summary if k in value])
