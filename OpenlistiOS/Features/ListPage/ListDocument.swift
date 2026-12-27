@@ -5,13 +5,21 @@ import SwiftData
 /// task folds and completed-task rules, without mutating any stored blocks.
 @MainActor
 struct ListDocument {
+    /// The phone keeps a footer under each section. On iPad the heading
+    /// opens just one editor, in the same position as that footer.
+    enum Entry {
+        case hidden
+        case footer
+        case heading(active: UUID?)
+    }
+
     enum Item: Identifiable {
         enum ID: Hashable {
             case block(UUID)
             case taskEntry(UUID)
         }
 
-        case block(BlockRow, previousTaskDepth: Int?)
+        case block(BlockRow, offersAdd: Bool)
         case taskEntry(heading: Block)
 
         var id: ID {
@@ -53,20 +61,26 @@ struct ListDocument {
 
     /// Entry rows keep their heading's identity as new tasks push them down.
     /// Finish each direct section before starting the next heading at any level.
-    func items(allowsTaskEntry: Bool) -> [Item] {
+    func items(entry: Entry) -> [Item] {
         var items: [Item] = []
-        var heading: Block?
-        var previousTaskDepth: Int?
+        var footer: Block?
         for row in page.rows {
+            var offersAdd = false
             if row.depth == 0, BlockTree.sectionLevel(of: row.block.kind) != nil {
-                if let heading { items.append(.taskEntry(heading: heading)) }
-                heading = allowsTaskEntry && row.block.parentID == nil && (!row.block.isCollapsed || !canDisclose(row))
-                    ? row.block : nil
+                if let footer { items.append(.taskEntry(heading: footer)) }
+                footer = nil
+                if row.block.parentID == nil, !row.block.isCollapsed || !canDisclose(row) {
+                    switch entry {
+                    case .hidden: break
+                    case .footer: footer = row.block
+                    case .heading(let active):
+                        if active == row.id { footer = row.block } else { offersAdd = true }
+                    }
+                }
             }
-            items.append(.block(row, previousTaskDepth: previousTaskDepth))
-            previousTaskDepth = row.block.isTask ? row.depth : nil
+            items.append(.block(row, offersAdd: offersAdd))
         }
-        if let heading { items.append(.taskEntry(heading: heading)) }
+        if let footer { items.append(.taskEntry(heading: footer)) }
         return items
     }
 

@@ -311,7 +311,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             if let onClick { onClick() } else { workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift) }
         }
         .simultaneousGesture(TapGesture(count: 2).onEnded { workbench.inspect(id) })
-        .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? Array(workbench.selection) : [id]) }
+        .contextMenu { NXTaskMenu(ids: workbench.menuTargets(for: id)) }
         .modifier(NXRowDrag(id: id, isEnabled: draggable))
         // D's date panel hangs from the row it was pressed on.
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
@@ -1074,120 +1074,4 @@ struct NXGroupView: View {
     }
 
     private func toggle() { group.toggle(in: env.workbench) }
-}
-
-/// What a task's details change in their own ⋯ menu: no Open Details,
-/// their planning after Find a Slot, and the note written in them.
-struct NXTaskMenuDetails {
-    let place: NXDetailsPlace
-    var planning: AnyView
-    /// Edit Note and Add Note: the details' own note takes the keyboard.
-    var writeNote: () -> Void
-}
-
-/// Right-click actions for a row or the current selection, and a task's
-/// details' ⋯ (`NXTaskMenuDetails`).
-struct NXTaskMenu: View {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextLibrary) private var library
-    let ids: [UUID]
-    /// The details' own menu, for the task they show.
-    var details: NXTaskMenuDetails?
-    /// Before what shows in the main window (a task's details, Focus, a
-    /// copy, Use as Template…): from a task's own window, the main window
-    /// comes forward, opened again if it was closed.
-    var showMain: (() -> Void)?
-    /// Where Change Date… and Deadline… hang the date panel when it isn't
-    /// the row's place in the main window: a step in its task's details.
-    var dateAnchor: String?
-
-    var body: some View {
-        let workbench = env.workbench
-        let tasks = workbench.tasks(ids)
-        // A task in the completion dwell isn't completed yet; Reopen cancels the pending completion.
-        let pending = tasks.filter { workbench.closing[$0.id] != nil }.map(\.id)
-        let completed = tasks.filter(\.isCompleted).map(\.id)
-        if tasks.count > pending.count + completed.count {
-            Button("Mark as Done", systemImage: "checkmark.circle") { workbench.complete(ids) }
-        }
-        if !pending.isEmpty || !completed.isEmpty {
-            Button("Reopen", systemImage: "arrow.uturn.backward.circle") {
-                if !pending.isEmpty { workbench.cancelClosing(pending) }
-                // One Undo step for the whole selection.
-                workbench.reopen(completed)
-            }
-        }
-        // A done task has no date to change, as the date panel says: off
-        // when every target is done.
-        let state = NXCommandState(env: env, targets: tasks)
-        ForEach(NXCommandAction.dates, id: \.self) { action in
-            Button(action.menuTitle(state), systemImage: action.symbol) {
-                if let dateAnchor, action == .changeDate || action == .deadline {
-                    workbench.openDatePanel(ids, anchor: dateAnchor, hangsFromRow: false, deadline: action == .deadline)
-                } else if let details, let task = tasks.first, action == .changeDate || action == .deadline {
-                    let part = action == .changeDate ? "date" : task.deadline == nil ? "add" : "deadline"
-                    let anchor = NXDatePanelAnchor.details(task.id, part, in: details.place)
-                    workbench.openDatePanel(ids, anchor: anchor, hangsFromRow: false, deadline: action == .deadline)
-                } else {
-                    NXCommandPanel.perform(action, on: ids, env: env)
-                }
-            }
-            .disabled(!action.isEnabled(state))
-        }
-        // Both skip completed tasks, so they're off when every target is done,
-        // as Task ▸'s items are.
-        let plans = workbench.canPlan(tasks)
-        Button("Plan for Today", systemImage: "calendar.badge.clock") { workbench.plan(ids) }
-            .disabled(!plans)
-        Button("Find a Slot", systemImage: "sparkles") { workbench.fit(ids) }
-            .disabled(!plans)
-        if let details { details.planning }
-        // The one flag toggles, so it reads every target as Task ▸ does: all flagged unflags them.
-        let unflags = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
-        Button(unflags ? "Unflag" : "Flag", systemImage: unflags ? "flag.slash" : "flag") { workbench.star(ids) }
-        // The palette's subdirectory_arrow_right.
-        Menu("Move To", systemImage: "arrow.turn.down.right") {
-            ForEach(library.lists, id: \.id) { list in
-                NXListMenuButton(list: list) { workbench.move(ids, to: list.id) }
-            }
-        }
-        Divider()
-        if ids.count == 1 {
-            if details == nil {
-                Button("Open Details", systemImage: "sidebar.right") {
-                    showMain?()
-                    workbench.inspect(ids[0])
-                }
-            }
-            // Written in the details, never in the row.
-            Button(tasks.first?.note.isEmpty == false ? "Edit Note" : "Add Note", systemImage: "text.alignleft") {
-                if let details {
-                    details.writeNote()
-                } else {
-                    showMain?()
-                    workbench.writeNote(ids[0])
-                }
-            }
-            // Off where work can't start, a done task included, as Task ▸'s is.
-            Button("Start Focus", systemImage: "play") {
-                showMain?()
-                workbench.openFocus(on: ids[0])
-            }
-                .disabled(tasks.first.flatMap { env.calendar.validWorkTask(WorkTaskReference($0)) } == nil)
-            CopyItemLinkButton(target: .task(ids[0]), iconed: true)
-            Button("Copy Text", systemImage: "doc.on.clipboard") { workbench.copyText(ids[0]) }
-            Button("Copy Content and Subtasks", systemImage: "list.bullet.clipboard") { workbench.copyContent(ids[0]) }
-            Divider()
-            Button("Duplicate", systemImage: "plus.square.on.square") {
-                showMain?()
-                workbench.duplicate(ids[0])
-            }
-            Button("Use as Template…", systemImage: "doc.on.doc") {
-                showMain?()
-                env.templateCopyRequest = TemplateCopyRequest(source: .task(ids[0]))
-            }
-        }
-        Divider()
-        Button("Move to Trash", systemImage: "trash", role: .destructive) { workbench.trash(ids) }
-    }
 }

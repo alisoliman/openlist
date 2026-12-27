@@ -259,6 +259,13 @@ enum NXListRowRole: Equatable {
     case step(level: Int, last: Bool)
 
     var inCard: Bool { self != .plain }
+    /// Both the text view and the surrounding SwiftUI row use these tools.
+    func menuSurface(for task: Block, narrow: Bool) -> NXTaskMenu.Surface {
+        if case .head = self { return .listCard }
+        let hasMeta = !task.isCompleted && (task.deadline != nil || task.when.hasDay || task.when.isSomeday || task.isFlagged)
+        return isStep || (narrow && !hasMeta) ? .compact : .row
+    }
+
     var isStep: Bool { if case .step = self { true } else { false } }
     var isLast: Bool {
         switch self {
@@ -342,8 +349,7 @@ struct NXListTaskRow<Title: View>: View {
         let opened = env.navigator.openTaskID == id && !role.inCard && !editing
         let outlined = opened && !selected
         let tools = (hovering || (focused && workbench.selection.isEmpty && !opened)) && !open && !editing && !role.inCard
-        let hasMeta = !task.isCompleted && (task.deadline != nil || task.when.hasDay || task.when.isSomeday || task.isFlagged)
-        let menuOnly = narrow && !role.inCard && !hasMeta
+        let menuOnly = !role.inCard && role.menuSurface(for: task, narrow: narrow) == .compact
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: role.isStep ? 10 : 12) {
                 NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing,
@@ -399,6 +405,7 @@ struct NXListTaskRow<Title: View>: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: onClick)
+        .contextMenu { if !editing { taskMenu } }
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -472,11 +479,12 @@ struct NXListTaskRow<Title: View>: View {
         .transition(.opacity)
     }
 
+    private var taskMenu: some View {
+        NXTaskMenu(ids: env.workbench.menuTargets(for: task.id), surface: role.menuSurface(for: task, narrow: narrow))
+    }
+
     private var more: some View {
-        let selection = env.workbench.selection
-        return Menu {
-            NXTaskMenu(ids: selection.contains(task.id) ? Array(selection) : [task.id])
-        } label: {
+        Menu { taskMenu } label: {
             Image(systemName: "ellipsis").font(.system(size: NXGlyph.row))
         }
         .menuStyle(.button)

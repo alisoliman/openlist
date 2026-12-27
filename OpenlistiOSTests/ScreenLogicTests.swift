@@ -272,6 +272,7 @@ struct ScreenLogicTests {
         #expect(OLTimeline.spoken(try #require(drawn["Design sync"]), calendar: TestClock.calendar)
                 == "Design sync, meeting, 14:00 to 15:00, Studio, 3rd floor, Work calendar")
         #expect(schedule.hours == 0...24)
+        #expect(schedule.scrollHour == 9, "Open the day an hour before now")
         #expect(Set(schedule.toPlan.map(\.displayTitle)) == ["Close out Q2 retro actions", "Reserve the Nishiki market tour",
                                                               "Fix the dripping bathroom tap", "Ask Mika to water the planters"])
     }
@@ -289,9 +290,11 @@ struct ScreenLogicTests {
         let missed = try #require(schedule.items.first { $0.title == "Fix the dripping bathroom tap" && $0.end <= phone.env.now })
         #expect(missed.kind == .missed && missed.movable && missed.emphasis == .none)
         #expect(OLTimeline.spoken(missed, calendar: TestClock.calendar) == "Fix the dripping bathroom tap, missed, carried forward, 08:00 to 08:30")
-        let tomorrow = today.addingTimeInterval(86_400)
-        let next = TimelineSchedule(env: phone.env, library: try library(phone), day: tomorrow, now: phone.env.now)
-        #expect(next.items.allSatisfy { $0.emphasis == .none })
+        // Read the same populated day from the evening before. An empty
+        // tomorrow would pass even if the first upcoming slot were highlighted.
+        let next = TimelineSchedule(env: phone.env, library: try library(phone), day: today,
+                                    now: today.addingTimeInterval(-3600))
+        #expect(next.items.contains { $0.taskID == task.id } && next.items.allSatisfy { $0.emphasis == .none })
     }
 
     @Test func toPlanFitsTasksIntoFreeTimeWithUndo() throws {
@@ -310,16 +313,6 @@ struct ScreenLogicTests {
     }
 
     // MARK: Inbox and triage
-
-    @Test func theInboxListsNewestFirstAndTriageOldestFirst() throws {
-        let phone = try TestPhone(seeded: true)
-        let lib = try library(phone)
-        #expect(InboxContents.captures(in: lib, closing: []).map(\.displayTitle).first == "Send Jun the photos from Nara")
-        let queue = lib.inboxQueue(kept: [], closing: [])
-        #expect(queue.count == 6)
-        #expect(queue.first?.displayTitle == "Gift ideas for Mika’s birthday")
-        #expect(CompactText.captured(try #require(queue.first).createdAt, now: phone.env.now) == "Captured 4 days ago")
-    }
 
     @Test func inboxGroupsKeepTheFilingCountSeparateFromRowsAndOtherLists() throws {
         let phone = try TestPhone(seeded: true)
@@ -363,10 +356,16 @@ struct ScreenLogicTests {
     @Test func triageKeepsWhatItSetsAside() throws {
         let phone = try TestPhone(seeded: true)
         let session = phone.env.triage
-        let gift = try #require(phone.task("Gift ideas for Mika’s birthday"))
         session.begin()
+        let libraryAtStart = try library(phone)
+        // The list leads with the newest capture. Filing starts with the oldest.
+        #expect(InboxContents.captures(in: libraryAtStart, closing: []).first?.displayTitle == "Send Jun the photos from Nara")
+        var queue = libraryAtStart.inboxQueue(triage: session, closing: [], now: phone.env.now)
+        let gift = try #require(queue.first)
+        #expect(gift.displayTitle == "Gift ideas for Mika’s birthday")
+        #expect(CompactText.captured(gift.createdAt, now: phone.env.now) == "Captured 4 days ago")
         session.keep(gift.id)
-        var queue = try library(phone).inboxQueue(triage: session, closing: [], now: phone.env.now)
+        queue = libraryAtStart.inboxQueue(triage: session, closing: [], now: phone.env.now)
         #expect(session.reviewed(queue: queue) == 1)
         #expect(queue.first?.displayTitle == "Return the library books")
         // Scheduled from the card, a task stays in the Inbox with its day.
@@ -456,6 +455,38 @@ struct ScreenLogicTests {
         #expect(lib.undatedCount(kept: [], closing: []) == 3)
         #expect(phone.env.triage(for: .undated) === phone.env.undatedTriage)
         #expect(phone.env.triage(for: .inbox) === phone.env.triage)
+    }
+
+    @Test func trashingAnUndatedCardMovesItsBranchAndUndoReturnsItInPlace() throws {
+        let phone = try TestPhone(seeded: true)
+        let env = phone.env
+        let session = env.undatedTriage
+        let task = try #require(phone.task("Finish The Overstory"))
+        let listID = task.listID
+        let child = phone.store.insertChild(text: "Read the last chapter", of: task, at: .last)
+        func queue() throws -> [Block] {
+            try library(phone).undatedQueue(blocks: blocks(phone), triage: session, closing: [], now: env.now)
+        }
+        let original = try queue().map(\.id)
+        #expect(original.first == task.id)
+        #expect(!original.contains(child.id))
+
+        let decider = TriageDecider(env: env, mode: .undated)
+        #expect(decider.trash(task))
+        #expect(env.tray.message?.text == "Moved “Finish The Overstory” to Trash")
+        #expect(env.haptics.lastPlayed == .warning)
+        #expect(task.trashID == task.id && child.trashID == task.id)
+        #expect(try phone.store.trashEntries().first { $0.id == task.id }?.subtaskCount == 1)
+        #expect(!task.isCompleted && task.dueDate == nil)
+        #expect(try queue().map(\.id) == Array(original.dropFirst()))
+        #expect(session.reviewed(queue: try queue()) == 1)
+        #expect(env.triage.finished.isEmpty)
+
+        env.tray.performAction()
+        #expect(task.trashID == nil && task.listID == listID)
+        #expect(child.trashID == nil && child.parentID == task.id)
+        #expect(try queue().map(\.id) == original)
+        #expect(session.reviewed(queue: try queue()) == 0)
     }
 
     /// A day from a No date card dates it in one step, which takes it off the
@@ -837,17 +868,6 @@ struct ScreenLogicTests {
         #expect(ActivityScreen.finished(matching: "no such task", in: heatmap).isEmpty)
     }
 
-    @Test func theLatestStepCanBeUndoneFromActivity() throws {
-        let phone = try TestPhone(seeded: true)
-        let task = try #require(phone.task("Start Piranesi"))
-        phone.env.actions.edit([task], "Starred “Start Piranesi”") { phone.store.toggleStar($0) }
-        #expect(task.isStarred)
-        #expect(phone.env.actions.latest?.text == "Starred “Start Piranesi”")
-        phone.env.actions.undoLatest()
-        #expect(!task.isStarred)
-        #expect(phone.env.actions.latest == nil)
-    }
-
     @Test func planHoursReadAsTheMockupDoes() {
         #expect(PlanHours.summary(CalendarPreferences()) == "09–17 · 18–21")
         #expect(PlanHours.clock(9 * 60 + 30) == "09:30")
@@ -983,7 +1003,7 @@ struct ScreenLogicTests {
         let phone = try TestPhone(seeded: true)
         let draft = try #require(phone.task("Draft Q3 OKRs"))
         let session = try #require(phone.env.calendar.activeSession)
-        #expect(session.taskID == draft.id)
+        #expect(session.taskID == draft.id && session.endedAt == nil)
         #expect(phone.env.actions.latest?.sessionID == session.id)
         #expect(phone.env.actions.latest?.text == "Started “Draft Q3 OKRs”")
         phone.env.actions.undoLatest()
@@ -993,19 +1013,6 @@ struct ScreenLogicTests {
     }
 
     // MARK: Timeline
-
-    /// The timeline is the whole day, opening an hour before now, with the
-    /// day's unplaced tasks to drag onto it.
-    @Test func theTimelineIsTheWholeDay() throws {
-        let phone = try TestPhone(seeded: true)
-        let now = phone.env.now
-        let day = phone.env.settings.calendar.startOfDay(for: now)
-        let schedule = TimelineSchedule(env: phone.env, library: try library(phone), day: day, now: now)
-        #expect(schedule.hours == 0...24)
-        #expect(schedule.scrollHour == 9)
-        #expect(schedule.toPlan.contains { $0.displayTitle == "Fix the dripping bathroom tap" })
-        #expect(!schedule.toPlan.contains { $0.displayTitle == "Update the design role scorecard" })
-    }
 
     /// A drop lands on the nearest quarter hour, ends by midnight, and on
     /// today never before the next quarter hour from now; a day gone, or too

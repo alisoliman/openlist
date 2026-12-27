@@ -507,7 +507,8 @@ class PackagingChecks(unittest.TestCase):
 
     @staticmethod
     def verifier_shells():
-        shells = [None, "/bin/bash"]
+        # The verifier's shebang already exercises macOS's /bin/bash.
+        shells = [None]
         path_bash = shutil.which("bash")
         if path_bash and not os.path.samefile(path_bash, "/bin/bash"):
             shells.append(path_bash)
@@ -661,26 +662,16 @@ class PackagingChecks(unittest.TestCase):
                     self.assertFalse(plist.exists(), "Verification must not create missing bundle metadata")
             plist.write_bytes(original)
 
-    def test_review_fixture_marker_is_rejected_in_both_bundles(self):
+    def test_nonrelease_markers_are_rejected_in_both_bundles(self):
         for bundle in (self.app, self.app / "Contents/PlugIns/OpenlistWidget.appex"):
             plist = bundle / "Contents/Info.plist"
             original = plistlib.loads(plist.read_bytes())
-            for marker in (True, False, ""):
-                plist.write_bytes(plistlib.dumps({**original, "OpenlistReviewSession": marker}))
-                for shell in self.verifier_shells():
-                    with self.subTest(bundle=bundle.name, marker=marker, shell=shell or "shebang"):
-                        self.assert_invalid_bundle(self.verify(shell), bundle, "OpenlistReviewSession")
-            plist.write_bytes(plistlib.dumps(original))
-
-    def test_development_marker_is_rejected_in_both_bundles(self):
-        for bundle in (self.app, self.app / "Contents/PlugIns/OpenlistWidget.appex"):
-            plist = bundle / "Contents/Info.plist"
-            original = plistlib.loads(plist.read_bytes())
-            for marker in (True, False, ""):
-                plist.write_bytes(plistlib.dumps({**original, "OpenlistDevelopment": marker}))
-                for shell in self.verifier_shells():
-                    with self.subTest(bundle=bundle.name, marker=marker, shell=shell or "shebang"):
-                        self.assert_invalid_bundle(self.verify(shell), bundle, "OpenlistDevelopment")
+            for key in ("OpenlistReviewSession", "OpenlistDevelopment"):
+                for value in (True, False, ""):
+                    plist.write_bytes(plistlib.dumps({**original, key: value}))
+                    for shell in self.verifier_shells():
+                        with self.subTest(bundle=bundle.name, key=key, value=value, shell=shell or "shebang"):
+                            self.assert_invalid_bundle(self.verify(shell), bundle, key)
             plist.write_bytes(plistlib.dumps(original))
 
     def test_bundle_metadata_must_not_be_a_symlink(self):

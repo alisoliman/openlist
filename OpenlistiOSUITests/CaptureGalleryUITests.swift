@@ -70,7 +70,7 @@ final class CaptureGalleryUITests: XCTestCase {
     func test55_row_deadline() {
         let app = open(nil, screen: "screen.today")
         app.buttons["task.due.Reserve the Nishiki market tour"].tap()
-        expect(app.buttons["dateSheet.day.0"], "The two weeks")
+        expect(app.buttons["dateSheet.day.0"], "The month")
         snap(app, settle: 1)
     }
 
@@ -370,44 +370,41 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app, settle: 1)
     }
 
-    /// The task page's + Deadline: the date sheet with its Deadline row on.
+    /// The task page's + menu opens the date sheet on Deadline.
     func test38_date_sheet_deadline() {
         let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
         app.pickFromMenu("detail.add", "Deadline")
-        expect(app.buttons["dateSheet.deadline"], "The Deadline row")
+        expect(app.buttons["dateSheet.deadline"], "The Deadline tab")
         revealDeadline(in: app)
         snap(app, settle: 1)
     }
 
-    /// The Deadline row on with today the deadline: today chosen in the
-    /// ink, in light, dark and with Increase Contrast.
+    /// Today selected as a deadline in light, dark and Increase Contrast.
     func test47_deadline_today() {
         let app = open("task:Reserve the Nishiki market tour", screen: "screen.taskDetail")
         app.buttons["detail.deadline"].tap()
-        expect(app.buttons["dateSheet.day.0"], "The two weeks")
+        expect(app.buttons["dateSheet.day.0"], "The month")
         snap(app, settle: 1)
     }
 
-    /// The Deadline row off with a deadline set: its day in red and ×, at
+    /// The planned date alongside its deadline in red, at
     /// every size (stacked at the accessibility sizes).
     func test48_deadline_set() {
         let app = open("task:Reserve the Nishiki market tour", screen: "screen.taskDetail")
         app.buttons["detail.when"].tap()
-        expect(app.buttons["dateSheet.clearDeadline"], "The deadline's ×")
+        expect(app.buttons["dateSheet.deadline"], "The deadline alongside the planned date")
         revealDeadline(in: app)
         snap(app, settle: 1)
     }
 
-    /// At the accessibility sizes the sheet scrolls: up until its Deadline
-    /// row is in sight, whole.
+    /// At accessibility sizes, bring the full Deadline control into view.
     private func revealDeadline(in app: XCUIApplication) {
         let row = app.buttons["dateSheet.deadline"]
         let foot = app.windows.firstMatch.frame.maxY - 40
         for _ in 0..<6 where row.frame.maxY > foot { app.screen("dateSheet").swipeUp() }
     }
 
-    /// Typing a deadline: the row stays on over the box, which asks for a
-    /// deadline and says a time isn't one.
+    /// The selected Deadline tab and a hint for an invalid timed deadline.
     func test49_deadline_typing() {
         let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
         app.pickFromMenu("detail.add", "Deadline")
@@ -415,7 +412,7 @@ final class CaptureGalleryUITests: XCTestCase {
         expect(field, "The box")
         field.tap()
         field.typeText("fri 3pm")
-        expect(app.staticTexts["A deadline is a whole day: try “fri” or “14 dec”"], "What the box says")
+        expect(app.staticTexts["A deadline is a whole day. Try “Fri” or “14 Dec”."], "What the box says")
         snap(app, settle: 1)
     }
 
@@ -471,14 +468,14 @@ final class CaptureGalleryUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1.2)
         app.buttons["dateSheet.tomorrow"].tap()
         Thread.sleep(forTimeInterval: 2)
-        // The Deadline row on and off (the mode switch), then on, and a day.
+        // Switch between When and Deadline, then choose a deadline.
         app.buttons["detail.when"].tap()
         let row = app.buttons["dateSheet.deadline"]
         expect(row, "The date sheet")
         Thread.sleep(forTimeInterval: 1)
         row.tap()
         Thread.sleep(forTimeInterval: 1.2)
-        row.tap()
+        app.buttons["dateSheet.when"].tap()
         Thread.sleep(forTimeInterval: 1.2)
         row.tap()
         Thread.sleep(forTimeInterval: 1)

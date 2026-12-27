@@ -5,14 +5,35 @@ import SwiftUI
 struct ListDocumentTextRow: View {
     let row: BlockRow
     let canDisclose: Bool
+    let hasDraft: Bool
+    let addTask: (() -> Void)?
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
+    @Environment(\.olPadMetrics) private var pad
 
     var body: some View {
         Group {
             if BlockTree.sectionLevel(of: row.block.kind) != nil {
-                heading
-                    .padding(.leading, CGFloat(row.depth) * 20)
+                HStack(spacing: 8) {
+                    heading
+                    if let addTask {
+                        Spacer(minLength: 0)
+                        Button(action: addTask) {
+                            Image(systemName: hasDraft ? "pencil" : "plus")
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(hasDraft ? OL.ink : OL.muted)
+                                .frame(width: 44, height: 44)
+                                .contentShape(.rect)
+                        }
+                        .olShapeButton(.circle, inset: 4)
+                        .accessibilityLabel(hasDraft ? "Continue task under \(row.block.displayTitle)"
+                                            : "Add task under \(row.block.displayTitle)")
+                        .accessibilityIdentifier("list.inlineAdd.\(row.id)")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.top, 10)
+                .padding(.leading, CGFloat(row.depth) * 20)
             } else if row.block.kind == .divider {
                 OLSeparatorLine(separator: .inset(16 + CGFloat(row.depth) * 20))
                     .padding(.vertical, 12)
@@ -49,18 +70,13 @@ struct ListDocumentTextRow: View {
                         .foregroundStyle(OL.muted)
                         .rotationEffect(.degrees(row.block.isCollapsed ? 0 : 90))
                         .accessibilityHidden(true)
-                    Spacer(minLength: 0)
                 }
-                // Keep the space between sections outside the pointer highlight.
                 .padding(.vertical, 4)
-                .padding(.horizontal, OLTaskRowMetrics.highlightOutset)
-                .contentShape(.hoverEffect, OLTaskRowMetrics.highlightShape)
-                .padding(.horizontal, -OLTaskRowMetrics.highlightOutset)
-                .padding(.top, 16)
-                .frame(minHeight: 44)
+                .frame(minWidth: 44, maxWidth: pad || addTask != nil ? nil : .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLRowPressStyle())
+            .olTaskRowButton()
+            .olTaskHighlight(false)
             .accessibilityLabel(row.block.displayTitle)
             .accessibilityValue(row.block.isCollapsed ? "Collapsed" : "Expanded")
             .accessibilityHint(row.block.isCollapsed ? "Expand section" : "Collapse section")
@@ -68,9 +84,7 @@ struct ListDocumentTextRow: View {
             .accessibilityIdentifier("list.disclosure.\(row.id)")
         } else {
             title
-                .padding(.top, 20)
-                .padding(.bottom, 4)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(minHeight: 44, alignment: .leading)
                 .accessibilityAddTraits(.isHeader)
         }
     }

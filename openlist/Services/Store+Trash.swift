@@ -117,7 +117,7 @@ extension Store {
         if let cover = try list.validatedCover(), list.coverData == nil {
             let bytes = try MediaStore.shared.readFile(filename: cover.filename)
             guard bytes.count == cover.metadata.byteCount else { throw ListCoverError.unavailable }
-            trashMediaRollbacks.append { list.coverData = nil }
+            trashMediaRollbacks.append { if list.coverData != nil { list.coverData = nil } }
             list.coverData = bytes
         }
     }
@@ -213,12 +213,12 @@ extension Store {
         for block in members {
             if let name = block.mediaFilename, block.mediaData == nil {
                 let bytes = try MediaStore.shared.readFile(filename: name)
-                trashMediaRollbacks.append { block.mediaData = nil }
+                trashMediaRollbacks.append { if block.mediaData != nil { block.mediaData = nil } }
                 block.mediaData = bytes
             }
             for attachment in attachments(for: block.id) where attachment.contentData == nil {
                 let bytes = try MediaStore.shared.readFile(filename: attachment.filename)
-                trashMediaRollbacks.append { attachment.contentData = nil }
+                trashMediaRollbacks.append { if attachment.contentData != nil { attachment.contentData = nil } }
                 attachment.contentData = bytes
             }
             pauseWorkSessions(for: block, reason: "Moved to Trash")
@@ -530,7 +530,8 @@ struct TrashRecovery {
 }
 
 /// SwiftData rollback can leave retained view instances with attempted values.
-/// Restore every field this transaction owns on those same objects as well.
+/// Only repair fields that still differ. Writing an already restored value
+/// marks the model as edited and can block the next decision in Filing.
 private enum TrashMutationScope {
     case subtrees(Set<UUID>), lists(Set<UUID>), groups(Set<UUID>), all
 }
@@ -565,17 +566,32 @@ private struct TrashMutationSnapshot {
         let blocks = affected.map { block in
             let id = block.trashID, metadata = block.trashMetadataData, list = block.listID, parent = block.parentID
             let labels = block.labelIDs
-            return { block.trashID = id; block.trashMetadataData = metadata; block.listID = list
-                block.parentID = parent; block.labelIDs = labels }
+            return {
+                if block.trashID != id { block.trashID = id }
+                if block.trashMetadataData != metadata { block.trashMetadataData = metadata }
+                if block.listID != list { block.listID = list }
+                if block.parentID != parent { block.parentID = parent }
+                if block.labelIDs != labels { block.labelIDs = labels }
+            }
         }
         let lists = affectedLists.map { list in
             let id = list.trashID, metadata = list.trashMetadataData, section = list.sectionID, pinned = list.isPinned, parent = list.parentListID
-            return { list.trashID = id; list.trashMetadataData = metadata; list.sectionID = section; list.isPinned = pinned; list.parentListID = parent }
+            return {
+                if list.trashID != id { list.trashID = id }
+                if list.trashMetadataData != metadata { list.trashMetadataData = metadata }
+                if list.sectionID != section { list.sectionID = section }
+                if list.isPinned != pinned { list.isPinned = pinned }
+                if list.parentListID != parent { list.parentListID = parent }
+            }
         }
         let taskIDs = Set(affected.map(\.id))
         let sessions = try context.fetch(FetchDescriptor<WorkSession>()).filter { taskIDs.contains($0.taskID) }.map { session in
             let end = session.endedAt, heartbeat = session.lastHeartbeatAt, reason = session.pauseReason
-            return { session.endedAt = end; session.lastHeartbeatAt = heartbeat; session.pauseReason = reason }
+            return {
+                if session.endedAt != end { session.endedAt = end }
+                if session.lastHeartbeatAt != heartbeat { session.lastHeartbeatAt = heartbeat }
+                if session.pauseReason != reason { session.pauseReason = reason }
+            }
         }
         restoreModels = { for restore in blocks + lists + sessions { restore() } }
     }

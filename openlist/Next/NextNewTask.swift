@@ -80,7 +80,7 @@ final class NXNewTaskDraft: NXCaptureDraft {
     private var period: PlanningPeriod?
     /// The Flag button's flag, besides a typed `!`.
     var flagged = false
-    /// The deadline the date panel set, its Deadline row on.
+    /// The day set on the date panel's Deadline tab.
     var deadline: Date?
     /// When the date panel planned it, over the row's own day.
     var picked: TaskWhen?
@@ -409,7 +409,6 @@ extension Workbench {
             draft.aim(at: place)
         }
         guard !added.isEmpty else { return true }
-        hints.record(.paste)
         let lists = Set(added.map(\.listID))
         let name = lists.count == 1 ? store.list(id: added[0].listID)?.displayTitle ?? "Inbox" : "\(lists.count) lists"
         let label = added.count == 1 ? "Added to \(name)" : "Added \(added.count) tasks to \(name)"
@@ -458,8 +457,7 @@ extension Workbench {
                                  someday: place.route == .someday)
     }
 
-    /// The date panel for the row's task: its day, or with `deadline` its
-    /// Deadline row on, hanging from the chip or button that opened it.
+    /// The new task's date panel, anchored to the date or deadline control.
     func openNewTaskDatePanel(deadline: Bool) {
         guard shownNewTask != nil else { return }
         datePanelAnchor = nil
@@ -1013,9 +1011,8 @@ struct NXNewTaskButton: View {
     }
 }
 
-/// The quiet line at the foot of a page that takes new tasks: "**Space**
-/// or **⌘N** opens a row where you are · **⌃Space** captures from any app ·
-/// paste lines for many tasks", 13pt secondary with the keys in the ink.
+/// The quiet line at the foot of a page that takes new tasks shows the
+/// shortcuts for opening a row and capturing from any app.
 /// While rows are selected it says how selecting and dropping work
 /// (MacDragSelect), risen over the select bar: the one line fades out as
 /// the other rises 12pt and fades in, or only fades with Reduce Motion.
@@ -1042,7 +1039,6 @@ struct NXNewTaskHints: View {
         ZStack(alignment: .bottomLeading) {
             // As much of it as the page's column has room for, from the start.
             ViewThatFits(in: .horizontal) {
-                line(3)
                 line(2)
                 line(1)
             }
@@ -1074,7 +1070,6 @@ struct NXNewTaskHints: View {
                 switch action {
                 case .row: Text("\(key("Space")) or \(key("⌘N")) opens a row where you are")
                 case .capture: Text("\(key("⌃Space")) captures from any app")
-                case .paste: Text("paste lines for many tasks")
                 default: EmptyView()
                 }
             }

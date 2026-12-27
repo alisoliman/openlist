@@ -218,8 +218,11 @@ private struct TodayPage: View {
         // run's place, beside the iPad's sidebar too, and Done today under it.
         let allDone = clear && completedCount > 0 && !loading
         OLScreen(identifier: PhoneRoute.today.screenIdentifier, mode: .dashboard, scrolls: !loading) {
-            OLPageBar { viewOptions }
-            OLPageTitle("Today")
+            OLPageHeading {
+                OLPageTitle("Today")
+            } actions: {
+                viewOptions
+            }
             if !loading {
                 TodayDateLink(now: now, open: agenda.openCount, done: completedCount)
             }

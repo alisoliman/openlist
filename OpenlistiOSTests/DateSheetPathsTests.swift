@@ -17,9 +17,15 @@ struct DateSheetPathsTests {
     /// The page's deadline opens the sheet with its Deadline row on; its
     /// date, and every row, with it off.
     @Test func aDeadlineOpensTheSheetOnItsDeadline() {
-        let id = UUID()
-        #expect(DateSheetRequest(ids: [id], picksDeadline: true).picksDeadline)
-        #expect(!DateSheetRequest(ids: [id]).picksDeadline)
+        let navigator = PhoneNavigator()
+        let deadline = UUID(), day = UUID()
+        navigator.openDateSheet([deadline], picksDeadline: true)
+        #expect(navigator.dateSheet?.picksDeadline == true)
+        navigator.openDateSheet([day])
+        #expect(navigator.dateSheet?.ids == [deadline], "A second request must not replace the open sheet")
+        navigator.dateSheet = nil
+        navigator.openDateSheet([day])
+        #expect(navigator.dateSheet?.ids == [day] && navigator.dateSheet?.picksDeadline == false)
     }
 
     /// A repeating task's day picked in the sheet asks there, as `setWhen`
@@ -67,17 +73,6 @@ struct DateSheetPathsTests {
                 == "Good morning. 1 left from yesterday.")
     }
 
-    /// A sheet's change is made once, when it has gone, however often it's
-    /// asked to.
-    @Test func aDateSheetsChangeRunsOnce() {
-        let followUp = DateSheetFollowUp()
-        var runs = 0
-        followUp.set { runs += 1 }
-        followUp.run()
-        followUp.run()
-        #expect(runs == 1)
-    }
-
     /// The trays under a page's own date sheet stay quiet while it's up,
     /// counted by its id: a sheet that appears twice is still one, and its
     /// going leaves none.
@@ -101,8 +96,8 @@ struct DateSheetPathsTests {
     @Test func theDeadlineModeReadsTypedDays() throws {
         let calendar = TestClock.calendar
         let now = TestClock.mockupNow
-        let panel = DatePanel(title: "Task", current: "Today", when: nil, deadline: nil, busy: [], now: now,
-                              calendar: calendar, startsOnDeadline: true) { _ in }
+        let selection = TaskDateSelection(when: .today(now: now, calendar: calendar), deadline: nil, calendar: calendar)
+        let panel = DatePanel(title: "Task", selection: selection, now: now, calendar: calendar, startsOnDeadline: true) { _ in }
         let friday = try #require(calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now)))
         #expect(panel.deadlineChange(.day(friday, calendar: calendar)) == .deadline(friday))
         #expect(panel.deadlineChange(.unscheduled) == .deadline(nil))
@@ -117,7 +112,7 @@ struct DateSheetPathsTests {
         let fri = try #require(DateParser.parseWhen("fri", reference: now, calendar: calendar))
         #expect(panel.deadlineChange(fri) != nil)
         #expect(DatePanel.hint(typed: "", parsed: nil, deadline: true) == "“fri”, “next week”, “14 dec”, “none”")
-        #expect(DatePanel.hint(typed: "blue", parsed: nil, deadline: true).hasPrefix("Not a day yet"))
+        #expect(DatePanel.hint(typed: "blue", parsed: nil, deadline: true).contains("14 Dec"))
         #expect(DatePanel.hint(typed: "", parsed: nil, deadline: false).contains("tonight"))
         #expect(DatePanel.words(.deadline(nil), now: now, calendar: calendar) == "No deadline")
         #expect(DatePanel.words(.deadline(friday), now: now, calendar: calendar)
@@ -188,7 +183,7 @@ struct DateSheetPathsTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(acted == 0)
         dwell.start(after: .milliseconds(30)) { acted += 1 }
-        try await Task.sleep(for: .milliseconds(200))
+        try await waitUntil { acted > 0 }
         #expect(acted == 1)
     }
 

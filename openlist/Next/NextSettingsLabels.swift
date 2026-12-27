@@ -10,6 +10,7 @@ import SwiftUI
 
 struct NXLabelSettings: View {
     @Environment(AppEnvironment.self) private var env
+    let title: String
 
     @Query(sort: [SortDescriptor(\TaskLabel.name)])
     private var labels: [TaskLabel]
@@ -21,17 +22,17 @@ struct NXLabelSettings: View {
     @State private var mergeRequest: LabelMergePlan.Request?
 
     var body: some View {
-        NXSettingsGroup(title: "Labels") {
+        NXSettingsGroup(title: title) {
             NXSettingLine {
                 Image(systemName: "tag")
                     .font(.system(size: NXType.callout, weight: .medium))
                     .foregroundStyle(NX.ink(0.35))
-                NXSettingField(placeholder: "New label name", text: $newLabelName, onSubmit: create)
+                NXSettingField(placeholder: "New label", text: $newLabelName, onSubmit: create)
                 Button("Add", action: create)
                     .disabled(TaskLabel.normalize(newLabelName).isEmpty)
             }
             if labels.isEmpty {
-                NXSettingRow(label: "No labels yet", hint: "Add one above, or type #something in any task.")
+                NXSettingRow(label: "No labels yet", hint: "Type # in a task to add a label.")
             } else {
                 let usage = Self.usage(unfinished)
                 let duplicated = Self.duplicated(labels)

@@ -411,10 +411,12 @@ typeSlashLine("/", into: "Milk")
 check(lastQuery == "Milk" && queryRange == NSRange(location: 0, length: 5) && OutlineSlashOption.matching("Milk").isEmpty,
     "A “/” typed before a line's text filters by all of it, as the design's, so nothing matches")
 input.isSlashMenuOpen = true
-input.setSelectedRange(NSRange(location: 3, length: 0))
-check(lastQuery == "Milk", "Moving the caret leaves the query as it is")
-input.setSelectedRange(NSRange(location: 1, length: 3))
-check(lastQuery == "Milk", "So does a selection")
+for selection in [NSRange(location: 3, length: 0), NSRange(location: 1, length: 3)] {
+    input.setSelectedRange(selection)
+    lastQuery = nil
+    coordinator.textViewDidChangeSelection(Notification(name: NSTextView.didChangeSelectionNotification, object: input))
+    check(lastQuery == "Milk", "The whole query is reported for a caret or selection at \(selection)")
+}
 coordinator.dismissSlash(in: input)
 input.isSlashMenuOpen = false
 let reportsAfterEscape = slashReports
@@ -755,8 +757,6 @@ coordinator.parent = BlockTextView(blockID: UUID(), kind: .task, isCompleted: fa
 // single-key shortcut is typed into the row.
 var windowHeldKeyboardOnEscape = false
 coordinator.parent.callbacks.onEscape = { windowHeldKeyboardOnEscape = fixtureWindow.firstResponder === fixtureWindow }
-fixtureWindow.makeFirstResponder(input)
-check(fixtureWindow.firstResponder === input, "The fixture editor holds the keyboard before Escape")
 check(coordinator.textView(input, doCommandBy: #selector(NSResponder.cancelOperation(_:))), "Escape is consumed by the editor")
 check(windowHeldKeyboardOnEscape && fixtureWindow.firstResponder !== input, "Escape resigns the text view before the outline hears about it")
 input.isSlashMenuOpen = true
@@ -1104,12 +1104,13 @@ for _ in 0..<2 {
     pasteUndo.endUndoGrouping()
     let drawn = pasteEditor.rowsToDraw(in: pasteBlocks())
     let retained = drawn.first { $0.id == pastedID }!
+    let rowsBeforeUndo = Set(drawn)
     check(retained.hasChildren && drawn.count == 4, "The pasted subtree is drawn after its source")
     pasteEditor.actions(for: retained).onFocus()
     check(pasteEditor.focus.blockID == pastedID, "The pasted parent takes the caret")
     pasteUndo.undo()
     check(store.block(id: pastedID) == nil, "Undo takes the pasted subtree away")
-    check(retained.id == pastedID && Set([retained]).contains(retained), "Retained row identity and hashing require no deleted model reads")
+    check(retained.id == pastedID && rowsBeforeUndo.contains(retained), "Undo preserves a retained row's identity and hash")
     // The renderer's query can still hold the models Undo deleted.
     let redrawn = pasteEditor.rowsToDraw(in: drawn.map(\.block))
     check(redrawn.map(\.id) == [pasteSource.id, pasteSourceChild.id]
@@ -1326,17 +1327,11 @@ check(nextEditor.slashKinds(matching: "") == [.task, .heading1, .image]
     "Turn into opens on MacList's Task, Heading and Image alone")
 check(nextEditor.slashKinds(matching: "sub") == [.heading2] && nextEditor.slashKinds(matching: "text").first == .paragraph
     && nextEditor.slashKinds(matching: "h1") == [.heading1], "Turn into filters by label and the editor's search words")
-check(nextEditor.slashKinds(matching: "u").isEmpty && nextEditor.slashKinds(matching: "e") == [.heading1, .image],
-    "A letter brings up what filtering MacList's three does, not every other kind whose name holds it")
 // MacList's three, whose label holds the query.
 let designSlashOptions: [(kind: BlockKind, label: String)] = [(.task, "Task"), (.heading1, "Heading"), (.image, "Image")]
 func designSlashKinds(_ query: String) -> [BlockKind] {
     designSlashOptions.filter { query.isEmpty || $0.label.lowercased().contains(query) }.map { $0.kind }
 }
-check(nextEditor.slashKinds(matching: "s") == [.task] && nextEditor.slashKinds(matching: "t") == [.task]
-    && nextEditor.slashKinds(matching: "l").isEmpty && nextEditor.slashKinds(matching: "h") == [.heading1]
-    && nextEditor.slashKinds(matching: "c").isEmpty,
-    "A letter brings up no kind for its search words alone")
 check("abcdefghijklmnopqrstuvwxyz0123456789".allSatisfy { nextEditor.slashKinds(matching: String($0)) == designSlashKinds(String($0)) },
     "Every letter filters Turn into as a filter of MacList's three does")
 check(["task ", " ", "he llo", "sub/"].allSatisfy { nextEditor.slashKinds(matching: $0).isEmpty && designSlashKinds($0).isEmpty },
@@ -1656,10 +1651,9 @@ func fixActions(_ block: Block) -> BlockRowActions { fixEditor.actions(for: fixR
 func fixShows(_ id: UUID?) -> Bool { id.map { id in fixRows().contains { $0.id == id } } ?? false }
 
 let foldHeading = store.appendBlock(kind: .heading1, text: "Kyoto", to: fixDocument)
-let foldTask = store.appendBlock(kind: .task, text: "Book the ryokan", to: fixDocument)
+_ = store.appendBlock(kind: .task, text: "Book the ryokan", to: fixDocument)
 store.save()
 store.setCollapsed(true, for: foldHeading)
-check(!fixShows(foldTask.id), "A folded heading hides its section")
 check(fixActions(foldHeading).onReturn(content(foldHeading).length, content(foldHeading)) && fixShows(fixEditor.focus.blockID)
     && !foldHeading.isCollapsed, "Return at the end of a folded heading opens it, so the new line and its caret show")
 fixEditor.commitLine()

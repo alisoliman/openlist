@@ -67,22 +67,29 @@ struct OLPageBar<Leading: View, Trailing: View>: View {
         self.trailing = trailing()
     }
 
+    // Keep the same gap between round buttons in the compact bar.
+    private var actions: some View {
+        HStack(spacing: 8) { trailing }
+    }
+
     var body: some View {
         let selecting = selection?.isSelecting(in: selectionScope) == true
         ZStack {
             // Keep the page's title measurement when selection takes over.
             // Upcoming's title lives here and also anchors the compact bar.
             HStack(spacing: 8) {
+                // Hiding the whole row only during selection would override
+                // the covered buttons' visibility when selection is off.
                 leading
+                    .accessibilityHidden(true, isEnabled: selecting)
                 Spacer(minLength: 0)
                 if !selecting {
-                    HStack(spacing: 8) { trailing }
+                    actions
                         .accessibilityHidden(covered)
                 }
             }
             .opacity(selecting ? 0 : 1)
             .allowsHitTesting(!selecting)
-            .accessibilityHidden(selecting)
             if selecting, let selection {
                 // Selecting, "3 selected" and Done take the bar (`PhoneSelect`).
                 OLSelectionHeader(count: selection.count) { selection.end() }
@@ -93,7 +100,7 @@ struct OLPageBar<Leading: View, Trailing: View>: View {
         .frame(minHeight: 44)
         .animation(style.fading(OLStyle.snappy), value: selecting)
         .preference(key: OLScreenTrailingKey.self,
-                    value: Trailing.self == EmptyView.self || selecting ? nil : OLScreenTrailing(view: AnyView(trailing)))
+                    value: Trailing.self == EmptyView.self || selecting ? nil : OLScreenTrailing(view: AnyView(actions)))
     }
 }
 

@@ -23,7 +23,7 @@ final class ExternalCalendarSource {
     private(set) var busyTimes: [FixedBusyTime] = []
     private(set) var isConnected: Bool
     private(set) var isAuthorized = false
-    private(set) var authorizationDescription = "Connect calendars to avoid meetings."
+    private(set) var authorizationDescription = "Plan around events without changing them."
     private(set) var error: String?
     var onChange: (() -> Void)?
     /// Bumped on every reload, so readers of `busyTimes(in:)` can keep what
@@ -146,9 +146,9 @@ final class ExternalCalendarSource {
     private func updateAuthorization() {
         let status = EKEventStore.authorizationStatus(for: .event)
         isAuthorized = isConnected && status == .fullAccess
-        if !isConnected { authorizationDescription = "Connect calendars to avoid meetings." }
-        else if isAuthorized { authorizationDescription = "External events are fixed busy time. Openlist never changes them." }
-        else { authorizationDescription = "Calendar access is unavailable. Your schedule cannot account for meetings." }
+        if !isConnected { authorizationDescription = "Plan around events without changing them." }
+        else if isAuthorized { authorizationDescription = "Events block time and stay read-only." }
+        else { authorizationDescription = "Calendar access is off. Planning ignores events." }
     }
 
     private func reload() {

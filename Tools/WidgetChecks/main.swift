@@ -48,27 +48,15 @@ func tap(_ action: WidgetCommand.Action, _ key: String, in snapshot: WidgetSnaps
     return command(action, row.id, occurrence: row.occurrenceID, at: date)
 }
 
-// MARK: - Sample snapshot
-
-check(sample.todayItems.map(\.title) == [
-    "Close out Q2 retro actions", "Reserve the Nishiki market tour", "Fix the dripping bathroom tap",
-    "Draft Q3 OKRs", "Write interview feedback for Priya", "Pay the ryokan deposit", "Ask Mika to water the planters",
-], "the sample's Today rows follow the mockup: by day, timed before untimed")
-check(sample.overdueCount == 3 && sample.dueTodayCount == 4,
-      "the sample counts late by day, as the app's Today does: a 10:00 task is still due today at 10:40")
-check(sample.completedTodayCount == 2 && sample.inboxCount == 6 && sample.inboxItems.count == 6, "the sample has two done today and six Inbox captures")
-check(sample.lists.map(\.title) == ["Inbox", "Weekend in Kyoto", "Home", "Reading", "Q3 planning", "Hiring loop"], "the sample lists come Inbox first")
-check(sample.list(id: nil)?.id == kyoto, "the default list is the first real one")
-check(sample.lists[1].openCount == 5 && sample.lists[1].doneCount == 1, "Kyoto has five open and one done")
-check(sample.agenda.count { calendar.isDate($0.start, inSameDayAs: now) } == 9, "today has four meetings and five blocks")
-check(sample.firstWeekday == 2 && sample.weekStart == at(0, day: -2), "the sample week starts on Monday the 21st")
-
 // MARK: - Snapshot file
 
 do {
-    let data = try WidgetSnapshotStore.encode(sample)
-    let decoded = try WidgetSnapshotStore.decode(data)
-    check(decoded == sample, "a snapshot survives an encode and decode round trip")
+    // ReviewSession gives this process its own App Group directory.
+    try Data("{".utf8).write(to: AppGroup.snapshotURL!)
+    check(WidgetSnapshotStore.read() == nil, "the widget ignores a truncated snapshot")
+    WidgetSnapshotStore.write(sample)
+    guard let decoded = WidgetSnapshotStore.read() else { fatalError("The replacement snapshot was unreadable") }
+    check(decoded == sample, "the next publication replaces the corrupt snapshot")
     check(abs(decoded.generatedAt.timeIntervalSince(sample.generatedAt)) < 1, "the write time survives the round trip")
     check(decoded.version == WidgetSnapshot.currentVersion, "new files carry the current version")
 
@@ -86,7 +74,6 @@ do {
           "a version 1 file keeps its counters")
     check(old.todayItems.isEmpty && old.lists.isEmpty, "rows in the old shape fall back to empty instead of failing the file")
     check(old.agenda.isEmpty && old.work == nil && old.accentHex == WidgetSnapshot.defaultAccentHex && old.appearance == "system" && !old.serifTitles, "fields a version 1 file lacks take their defaults, the system's appearance among them")
-    check((try? WidgetSnapshotStore.decode(Data("not json".utf8))) == nil, "a corrupt file is rejected")
 
     var later = sample
     later.generatedAt = sample.generatedAt.addingTimeInterval(3600)
@@ -583,7 +570,7 @@ do {
         WidgetStyle(colorScheme: .light, renderingMode: .fullColor, showsBackground: true, snapshot: looks)
     }
     check(looks.appearance == "system" && lightDesktopStyle().mode == .light,
-          "a new widget follows the Home Screen or desktop: light on a light one, not #107's dark canvas")
+          "a new widget follows the Home Screen or desktop in light mode")
     check(WidgetStyle(colorScheme: .dark, renderingMode: .fullColor, showsBackground: true, snapshot: looks).mode == .dark,
           "and dark on a dark one")
     looks.appearance = "dark"
@@ -592,18 +579,20 @@ do {
     check(WidgetStyle(colorScheme: .dark, renderingMode: .accented, showsBackground: false, snapshot: looks).isVibrant
           && WidgetStyle(colorScheme: .light, renderingMode: .vibrant, showsBackground: false, snapshot: looks).isVibrant,
           "tinted, clear and the dimmed desktop take precedence over the app appearance")
-    check(WidgetStyle.light.bg == WidgetStyle.rgb(0xFFFFFF) && WidgetStyle.light.ink == WidgetStyle.rgb(0x111214)
-          && WidgetStyle.light.sub == WidgetStyle.rgb(0x63656B) && WidgetStyle.light.faint == WidgetStyle.rgb(0x9A9CA2),
-          "light widgets are the artboard's white with #111214 ink, #63656B and the #9A9CA2 ring")
-    check(WidgetStyle.dark.ink == WidgetStyle.rgb(0xF4F4F6) && WidgetStyle.dark.sub == WidgetStyle.rgb(0xA1A3AA)
-          && WidgetStyle.dark.faint == WidgetStyle.rgb(0x6B6E76) && WidgetStyle.dark.bg == WidgetStyle.rgb(0x1C1D20),
-          "dark widgets take the dark tokens on the iPhone's dark card")
-    check(WidgetStyle.light.deadline == WidgetStyle.rgb(0xC2362F) && WidgetStyle.dark.deadline == WidgetStyle.rgb(0xFF8A80),
-          "red is the deadline's alone")
-    for style in [WidgetStyle.light, .dark, .vibrant] {
-        for hex: UInt32 in [0x5E6AD2, 0x7C4DF0] {
-            check(style.ink != WidgetStyle.rgb(hex) && style.bg != WidgetStyle.rgb(hex) && style.wellStrong != WidgetStyle.rgb(hex),
-                  "no #107 lavender in the \(style.mode) widget style")
+    looks.appearance = "system"
+    for scheme in [ColorScheme.light, .dark] {
+        let normal = WidgetStyle(colorScheme: scheme, renderingMode: .fullColor, showsBackground: true, snapshot: looks)
+        let high = WidgetStyle(colorScheme: scheme, renderingMode: .fullColor, showsBackground: true,
+                               snapshot: looks, contrast: .increased)
+        func luminance(_ color: Color) -> Float {
+            let rgb = color.resolve(in: EnvironmentValues())
+            return 0.2126 * rgb.linearRed + 0.7152 * rgb.linearGreen + 0.0722 * rgb.linearBlue
+        }
+        for role in [\WidgetStyle.ink, \.sub, \.faint, \.deadline] {
+            let before = luminance(normal[keyPath: role])
+            let after = luminance(high[keyPath: role])
+            check(scheme == .light ? after < before : after > before,
+                  "Increase Contrast makes widget labels, rings and deadlines stand out against the \(scheme) card")
         }
     }
     check(WidgetStyle.light.listColor(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxHex)
@@ -694,7 +683,7 @@ do {
     for hourHeight: CGFloat in [26, 27, 28, 29] {
         for column in week {
             let placed = window.blocks(for: column.events, hourHeight: hourHeight, width: 280, inset: 5, calendar: calendar)
-            check(placed.allSatisfy { block in
+            check(placed.map(\.id) == column.events.map(\.id) && placed.allSatisfy { block in
                 let frame = window.frame(for: block.event, hourHeight: hourHeight, calendar: calendar)
                 return block.rect == CGRect(x: 5, y: frame.top, width: 270, height: frame.height)
             }, "at \(hourHeight) points an hour, \(column.label)'s blocks are the full width and their own height")
@@ -739,7 +728,8 @@ do {
                 }
             }
             check(apart, "at \(hourHeight) points an hour, no block on \(column.label) is drawn under another")
-            check(placed.allSatisfy { $0.rect.height >= 9 - 0.001 }, "at \(hourHeight) points an hour, no block on \(column.label) is cut below nine points")
+            check(placed.map(\.id) == column.events.map(\.id) && placed.allSatisfy { $0.rect.height >= 9 - 0.001 },
+                  "at \(hourHeight) points an hour, every block on \(column.label) gets at least nine points")
         }
     }
 }

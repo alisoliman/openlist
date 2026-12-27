@@ -38,6 +38,27 @@ an error, so it's never red. **Deadline** is the day it's due, shown as red word
 Today. **Someday** shows unscheduled tasks. Choosing **Someday** in the date
 picker clears the planned day and tells Inbox you set the task aside on purpose.
 
+The date picker shows common choices alongside the full month. Choose the month
+name to jump to a different month or year. Browsing leaves the saved date alone.
+Choosing a day keeps each task's time. In the clock editor, **Set** saves the
+day and time together. **Clear** affects only the active date. A deadline takes
+a whole day. Typing a date previews it before Return.
+
+On Mac, **D** opens the picker for the selected task. **Repeat** and **Reminder**
+use the same panel. Back returns to the month you were browsing.
+
+### Task actions
+
+On Mac, right-click and the row's **More** button open the same native menu.
+The checkbox, date and flag stay on the row where they fit. The menu offers
+Focus, a separate window, moving, copying a link, duplicating and Trash.
+A selection offers only actions that work on the group. Calendar blocks keep
+their own actions for moving or removing a session. Planning options, text
+exports and templates live in the task's details.
+
+On iPad, **Change date…** in the context menu opens the row's date picker.
+On iPhone, a long press keeps the shortcuts for moving a task with one hand.
+
 ### Source
 
 A task remembers where it came from: the Share sheet, voice, quick capture, a web

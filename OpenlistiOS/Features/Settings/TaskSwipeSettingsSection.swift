@@ -1,26 +1,16 @@
 import SwiftUI
 
-/// What swiping a task each way does: right Date and left Select unless
-/// changed ("Date · Select"), either side Done or Trash instead.
+/// One menu per direction. The selected actions are the row values.
 struct TaskSwipeSettingsSection: View {
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
-        OLGroup("Swipe actions") {
-            VStack(alignment: .leading, spacing: 10) {
-                VStack(spacing: 0) {
-                    ForEach(TaskSwipePreferences.Side.allCases, id: \.self) { side in
-                        row(side)
-                    }
-                }
-                .olCard()
-                Text(env.taskSwipes.instructions)
-                    .contentTransition(.opacity)
-                    .font(OLFont.meta)
-                    .foregroundStyle(OL.muted)
-                    .padding(.horizontal, 4)
+        SettingsCard {
+            ForEach(TaskSwipePreferences.Side.allCases, id: \.self) { side in
+                row(side)
             }
         }
+        .padding(.top, 14)
     }
 
     private func row(_ side: TaskSwipePreferences.Side) -> some View {
@@ -33,14 +23,11 @@ struct TaskSwipeSettingsSection: View {
                 }
             }
         } label: {
-            SettingsRow(side.title, tile: .symbol(side == .right ? "arrow.right" : "arrow.left"),
-                        separator: side == .right ? .none : .settings) {
-                OLRowValue(action.title)
-            }
-            .contentShape(.rect)
-            .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
+            SettingsMenuLabel(title: side.title, symbol: side == .right ? "arrow.right" : "arrow.left",
+                              value: action.title, first: side == .right)
         }
         .buttonStyle(OLRowPressStyle())
+        .accessibilityLabel("\(side.title), \(action.title)")
         .accessibilityIdentifier("settings.swipe.\(side.rawValue)")
     }
 }

@@ -85,8 +85,7 @@ final class Workbench {
     var datePanel: NXDatePanelRequest?
     /// Where the panel's anchor is in the window, which it reports.
     var datePanelAnchor: CGRect?
-    /// The day of its two weeks the keyboard is on (0 is today), which
-    /// arrows and 1–7 slide; Return picks it.
+    /// The keyboard cursor in calendar days from today. Return picks it.
     var datePanelHighlight: Int?
     /// A key typed while the panel's type box didn't have the keyboard.
     var datePanelSeed: NXDatePanelSeed?

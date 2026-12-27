@@ -426,6 +426,8 @@ struct NXPageScroll<Content: View>: View {
     let topMargin: CGFloat
     /// Room below the last row, clear of the page hints and selection bar.
     let footerRoom: CGFloat
+    /// When supplied, short pages fill this height, including the margins.
+    let fillHeight: CGFloat?
     /// The pointer rests on a part of the page that scrolls on its own, so
     /// the page holds still unless it's already scrolling: the part's own
     /// scrolling never runs on into the page's, as a scroll view in a
@@ -448,10 +450,11 @@ struct NXPageScroll<Content: View>: View {
     private var isShown: Bool { pageRoute == nil || pageRoute == env.navigator.route }
 
     init(rowIDs: [UUID] = [], topMargin: CGFloat = NXShellMetrics.taskPageTop + NXShellMetrics.titleOffset,
-         footerRoom: CGFloat = 120, yields: Bool = false, @ViewBuilder content: () -> Content) {
+         footerRoom: CGFloat = 120, fillHeight: CGFloat? = nil, yields: Bool = false, @ViewBuilder content: () -> Content) {
         self.rowIDs = rowIDs
         self.topMargin = topMargin
         self.footerRoom = footerRoom
+        self.fillHeight = fillHeight
         self.yields = yields
         self.content = content()
     }
@@ -471,10 +474,12 @@ struct NXPageScroll<Content: View>: View {
         // Keep the window buttons clear by moving part of the page's
         // existing top margin outside the scrolling area.
         let topInset = workbench.showsSidebar ? 0 : NXWindowChrome.barHeight
+        let bottomInset = selecting && footerRoom > 0 ? NXNewTaskHints.selectionHeight : footerRoom
         ScrollViewReader { proxy in
             ScrollView {
                 content
                     .padding(.top, max(0, topMargin - topInset))
+                    .frame(minHeight: fillHeight.map { max(0, $0 - topInset - bottomInset) }, alignment: .top)
                     .background { NXPageBackground() }
                     .environment(\.nxPageScrolling, scrolling)
                     .environment(\.nxNarrowPage, narrow)
@@ -482,7 +487,7 @@ struct NXPageScroll<Content: View>: View {
             .padding(.top, topInset)
             // Use the scroll view's visible area for both keyboard focus
             // and selection. Bottom padding alone lets scrollTo stop under the bar.
-            .safeAreaPadding(.bottom, selecting && footerRoom > 0 ? NXNewTaskHints.selectionHeight : footerRoom)
+            .safeAreaPadding(.bottom, bottomInset)
             // Measure the viewport, not the intrinsic width of its children.
             // Only crossing the breakpoint needs to redraw the controls.
             .onGeometryChange(for: Bool.self) { proxy in

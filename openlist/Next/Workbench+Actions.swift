@@ -283,9 +283,7 @@ extension Workbench {
         return tasks
     }
 
-    /// Whether `task`'s date can be changed: an open task's. A done task has
-    /// no date to change, as the date panel and the schedule popover's Due say
-    /// (`doneTaskSchedule`).
+    /// Completed tasks keep the date they had at completion.
     static func isSchedulable(_ task: Block) -> Bool { task.isTask && !task.isCompleted }
 
     /// Whether any of `tasks` can be given a date: what turns the date
@@ -360,8 +358,7 @@ extension Workbench {
         task.isPlanned(on: .now)
     }
 
-    /// Whether Plan for Today and Find a Slot reach any of `tasks`: both skip
-    /// completed tasks, so the row menu and Task ▸ turn them off for those alone.
+    /// Plan for Today and Find a Slot both skip completed tasks.
     func canPlan(_ tasks: [Block]) -> Bool { tasks.contains { !$0.isCompleted } }
 
     func plan(_ ids: [UUID]) {

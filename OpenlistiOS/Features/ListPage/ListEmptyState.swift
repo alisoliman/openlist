@@ -5,11 +5,10 @@
 
 import SwiftUI
 
-/// An empty list (`PhoneEmptyList`): where its first task goes, a dashed
-/// ring and "New task" in the tertiary grey, which opens New task for the
-/// list; and under it, centred in the page, "Nothing here yet. / Tap the
-/// row, or hold + and say it." Both fade in, the row rising into place.
+/// A phone offers a row where the first task will go (`PhoneEmptyList`).
+/// On iPad the same action sits with the empty message.
 struct ListEmptyState: View {
+    let showsRow: Bool
     let add: () -> Void
     @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -20,6 +19,30 @@ struct ListEmptyState: View {
     static let message = "Nothing here yet.\nTap the row, or hold + and say it."
 
     var body: some View {
+        Group {
+            if showsRow {
+                phone
+            } else {
+                VStack(spacing: 4) {
+                    Text("Nothing here yet.")
+                        .font(.callout)
+                        .foregroundStyle(OL.muted)
+                        .accessibilityIdentifier("list.empty")
+                    Button("New task", action: add)
+                        .buttonStyle(.olLink(strong: true))
+                        .accessibilityHint("Adds a task to this list.")
+                        .accessibilityIdentifier("list.newTask")
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.top, dynamicTypeSize.isAccessibilitySize ? 40 : 130)
+            }
+        }
+        .opacity(shown ? 1 : 0)
+        .onAppear { withAnimation(style.fading(OLStyle.smooth.delay(0.05))) { shown = true } }
+    }
+
+    private var phone: some View {
         VStack(spacing: 0) {
             Button(action: add) {
                 HStack(spacing: 14) {
@@ -52,7 +75,5 @@ struct ListEmptyState: View {
                 .padding(.top, dynamicTypeSize.isAccessibilitySize ? 40 : 130)
                 .accessibilityIdentifier("list.empty")
         }
-        .opacity(shown ? 1 : 0)
-        .onAppear { withAnimation(style.fading(OLStyle.smooth.delay(0.05))) { shown = true } }
     }
 }

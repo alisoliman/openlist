@@ -39,16 +39,19 @@ struct CaptureTextView: UIViewRepresentable {
     var example: String?
     /// Room between wrapped lines, for the tokens' washes.
     var lineSpacing: CGFloat = 0
-    let onReturn: () -> Void
+    /// The note scrolls beyond its last visible line. Return writes a
+    /// newline there, while the title uses Return to add the task.
+    var lineLimit: Int?
+    let onReturn: (() -> Void)?
 
     func makeUIView(context: Context) -> FieldView {
         let view = FieldView()
         view.delegate = context.coordinator
         view.backgroundColor = .clear
-        view.isScrollEnabled = false
+        view.isScrollEnabled = lineLimit != nil
         view.textContainerInset = .zero
         view.textContainer.lineFragmentPadding = 0
-        view.returnKeyType = .next
+        view.returnKeyType = onReturn == nil ? .default : .next
         view.accessibilityLabel = prompt
         view.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         view.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -80,8 +83,12 @@ struct CaptureTextView: UIViewRepresentable {
         let fit = view.sizeThatFits(bounds)
         // An empty field is as tall as the placeholder it draws.
         let prompt = view.text.isEmpty ? view.placeholderLabel.sizeThatFits(bounds).height : 0
-        let line = (view.font ?? Self.font(for: context.environment, style: textStyle)).lineHeight
-        return CGSize(width: width ?? fit.width, height: max(fit.height, ceil(prompt), ceil(line)))
+        let font = view.font ?? Self.font(for: context.environment, style: textStyle)
+        let height = max(fit.height, ceil(prompt), ceil(font.lineHeight))
+        // TextKit includes leading on each line. Omitting it clips the first
+        // visible line when a long note scrolls to the caret.
+        let limit = lineLimit.map { ceil((font.lineHeight + font.leading) * CGFloat($0)) } ?? height
+        return CGSize(width: width ?? fit.width, height: min(height, limit))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(parent: self) }
@@ -172,8 +179,8 @@ struct CaptureTextView: UIViewRepresentable {
         func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             // Return adds, as the field's Next key says; pasted lines reach
             // the screen, which makes rows of them.
-            guard text == "\n" else { return true }
-            parent.onReturn()
+            guard text == "\n", let onReturn = parent.onReturn else { return true }
+            onReturn()
             return false
         }
 

@@ -1,40 +1,27 @@
 import SwiftData
 import SwiftUI
 
-/// One scheduling surface; switching sections never dismisses the popover or
-/// commits an untouched control. Edits go through the workbench, as the
-/// details' chips do. Like the design's cards, it fits what it shows, up
-/// to a height past which the section scrolls.
+/// A focused editor for the chosen property. Dates always belong to the
+/// date panel, including typed dates with a repeat rule.
 struct TaskSchedulePicker: View {
+    enum Section: String {
+        case repeatRule = "Repeat"
+        case reminder = "Reminder"
+    }
+
     let block: Block
-    @State private var section: DetailPicker
+    let section: Section
+    /// Supplied by the date panel. A details chip presents its own popover.
+    var panelHeight: CGFloat?
     /// The section's height as last laid out; nil until it first is.
     @State private var contentHeight: CGFloat?
     /// What's staged and not yet set, which Done and a click away set first:
-    /// a due phrase or time typed, or the reminder's day and time picked.
+    /// a custom repeat interval or a reminder day and time.
     @State private var typedValue: NXPendingCustomValue?
     private static let maximumHeight: CGFloat = 510
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Environment(\.dismiss) private var dismiss
-
-    init(block: Block, initialSection: DetailPicker = .due) {
-        self.block = block
-        _section = State(initialValue: Self.opening(initialSection, for: block))
-    }
-
-    /// The section it opens on: Due for Labels, which it doesn't hold, and
-    /// Repeat for a done task's Due, which can't be changed.
-    static func opening(_ section: DetailPicker, for block: Block) -> DetailPicker {
-        let section = section == .labels ? .due : section
-        return section == .due && dueRefusal(for: block) != nil ? .repeatRule : section
-    }
-
-    /// Why Due can't be changed here, or nil: a done task has no date to
-    /// change, as the date panel, which refuses one, says.
-    static func dueRefusal(for block: Block) -> String? {
-        Workbench.isSchedulable(block) ? nil : Workbench.doneTaskSchedule
-    }
 
     var body: some View {
         // SwiftUI may update this child after a saved deletion, before its
@@ -42,49 +29,46 @@ struct TaskSchedulePicker: View {
         if block.modelContext != nil, !block.isDeleted { liveContent }
     }
 
+    private var editorHeight: CGFloat {
+        // Leave room for the title, controls and padding in short windows.
+        let limit = panelHeight.map { min(Self.maximumHeight, max(120, $0 - 84)) } ?? Self.maximumHeight
+        return min(contentHeight ?? (panelHeight == nil ? limit : 280), limit)
+    }
+
     private var liveContent: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .top, spacing: 8) {
+                if panelHeight != nil {
+                    Button("Back to Date", systemImage: "chevron.backward") {
+                        finish { env.workbench.datePanel?.schedule = nil }
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(NXIconButtonStyle(size: 28, radius: 8))
+                    .help("Back to Date (Esc)")
+                }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Schedule")
+                    Text(section.rawValue)
                         .font(.system(size: NXType.body, weight: .semibold))
                         .foregroundStyle(NX.ink)
                         .accessibilityAddTraits(.isHeader)
                     Text(block.displayTitle)
                         .font(.system(size: NXType.caption, weight: .medium))
-                        .foregroundStyle(NX.textTertiary)
+                        .foregroundStyle(NX.textSecondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 8)
-                Button("Done", action: done)
-                    .buttonStyle(NXPanelButtonStyle(kind: .secondary, size: .small))
-            }
-
-            // The schedule's words, in their order.
-            let refusal = Self.dueRefusal(for: block)
-            // Its own tabs, to VoiceOver too: each says whether it's the one
-            // on show, and Due, off for a done task, says why.
-            NXSegmented(options: [(DetailPicker.due, "Due"), (.repeatRule, "Repeat"), (.reminder, "Reminder")],
-                        selection: section, disabled: refusal.map { [.due: $0] } ?? [:]) { section = $0 }
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Schedule section")
-                // Done while Due is on show: it moves to Repeat.
-                .onChange(of: refusal != nil) { _, refused in
-                    if refused, section == .due { section = .repeatRule }
+                Button("Done") {
+                    finish {
+                        if panelHeight != nil { env.workbench.closeDatePanel() }
+                        else { dismiss() }
+                    }
                 }
+                .buttonStyle(NXPanelButtonStyle(kind: .secondary, size: .small))
+            }
 
             ScrollView {
                 Group {
                     switch section {
-                    case .due, .labels:
-                        if let refusal {
-                            // Done while it was open: what Due would hold, said.
-                            Text(refusal)
-                                .font(.system(size: NXType.body))
-                                .foregroundStyle(NX.textTertiary)
-                        } else {
-                            DueDatePicker(block: block)
-                        }
                     case .reminder: ReminderPicker(block: block)
                     case .repeatRule: RecurrencePicker(block: block)
                     }
@@ -99,10 +83,10 @@ struct TaskSchedulePicker: View {
                 }
             }
             .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(contentHeight ?? Self.maximumHeight, Self.maximumHeight))
+            .frame(height: editorHeight)
         }
         .padding(16)
-        .frame(width: 350)
+        .frame(width: panelHeight == nil ? 350 : nil)
         .presentationBackground(NX.card)
         .tint(style.controlTint)
         .environment(\.calendar, env.settings.calendar)
@@ -114,14 +98,14 @@ struct TaskSchedulePicker: View {
 
     /// Closing while something is staged keeps it, as leaving its field
     /// does, where closing the popover may not get to it. Done beeps, and
-    /// stays, on what can't be set: text that isn't a date or a time, or a
-    /// reminder time that has passed.
-    private func done() {
+    /// stays, on what can't be set: an invalid custom value or a reminder
+    /// time that has passed.
+    private func finish(_ close: () -> Void) {
         if let typedValue {
             guard typedValue.commit() else { NSSound.beep(); return }
             self.typedValue = nil
         }
-        dismiss()
+        close()
     }
 }
 

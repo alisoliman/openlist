@@ -48,21 +48,21 @@ private struct CalendarDaysPage: View {
         let onlyAsks = !allowed && !showsSidebar && week.allSatisfy(\.isEmpty)
         OLScreen(identifier: PhoneRoute.calendar.screenIdentifier, mode: .dashboard) {
             // The day's + creates a task. Pull down to search, or swipe a row to select.
-            OLPageBar {
-                // On the iPad's sidebar layout the toolbar's + adds.
+            OLPageHeading {
+                OLPageTitle("Calendar")
+                    .accessibilityAction(named: "Search") { navigator.openSearch() }
+                    .accessibilityActions {
+                        if !onlyAsks {
+                            Button("Select tasks") { env.selection.begin(in: PhoneRoute.calendar.screenIdentifier) }
+                        }
+                    }
+            } actions: {
                 if !showsSidebar && !onlyAsks {
                     OLRoundButton("plus", label: "New task for today", identifier: "calendar.new") {
                         navigator.open(.capture(CaptureRequest(dueToday: true)))
                     }
                 }
             }
-            OLPageTitle("Calendar")
-                .accessibilityAction(named: "Search") { navigator.openSearch() }
-                .accessibilityActions {
-                    if !onlyAsks {
-                        Button("Select tasks") { env.selection.begin(in: PhoneRoute.calendar.screenIdentifier) }
-                    }
-                }
             if !onlyAsks {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {

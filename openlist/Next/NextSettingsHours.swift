@@ -21,11 +21,11 @@ struct NXHoursEditor: View {
     var body: some View {
         let profile = env.calendar.preferences.profile(for: category)
         NXSettingDetail {
-            NXHoursCaption(title: "Weekly hours", hint: "Lists use either Work or Personal hours, chosen in each list’s options.")
+            NXHoursCaption(title: "Weekly hours", hint: "Choose Work or Personal in each list’s options.")
             ForEach(NXHours.weekdays(env.settings.calendar), id: \.self) { weekday in
                 day(weekday, windows: profile.weekly[weekday] ?? [])
             }
-            NXHoursCaption(title: "Date overrides", hint: "Replace a day’s usual hours, or leave it unavailable.")
+            NXHoursCaption(title: "Date overrides")
                 .padding(.top, 8)
             ForEach(profile.overrides.sorted { $0.date < $1.date }) { item in
                 override(item)
@@ -172,7 +172,7 @@ private struct NXOverrideEditor: View {
             }
             NXWindowsEditor(title: "Available", windows: $draft.windows)
             NXWindowsEditor(title: "Breaks", windows: $draft.breaks)
-            Text(draft.windows.isEmpty ? "This day will be unavailable." : "These hours replace the weekly schedule for this date.")
+            Text(draft.windows.isEmpty ? "No tasks will be scheduled that day." : "Replaces the usual hours for this date.")
                 .font(.system(size: NXType.callout))
                 .foregroundStyle(NX.textTertiary)
             HStack(spacing: 6) {
@@ -337,12 +337,14 @@ enum NXWindows {
 /// A caps caption and its hint, heading a part of the hours editor.
 private struct NXHoursCaption: View {
     let title: String
-    let hint: String
+    var hint: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             NXCapsTitle(text: title)
-            Text(hint).font(.system(size: NXType.callout)).foregroundStyle(NX.textTertiary).fixedSize(horizontal: false, vertical: true)
+            if let hint {
+                Text(hint).font(.system(size: NXType.callout)).foregroundStyle(NX.textSecondary).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(.top, 10)
         .padding(.bottom, 6)
@@ -376,15 +378,15 @@ struct NXPlanningSettings: View {
     var body: some View {
         let external = env.calendar.externalCalendars
         let minimum = env.calendar.preferences.minimumSessionMinutes
-        NXSettingsGroup(title: "Planning",
-                        footer: "A rolling four-week plan. Work that runs past its slot moves the tasks after it; Undo moves them back. Connected calendars are read-only busy time; your events are never changed.") {
-            NXSettingMenu(label: "Minimum session", hint: "Tasks shorter than this can still use shorter slots",
+        NXSettingsGroup(title: "Planning") {
+            NXSettingMenu(label: "Minimum session",
                           value: "\(minimum) min",
                           // Every 5 minutes up to 2 hours.
                           entries: nxChoices(nxPresets(Array(stride(from: 5, through: 120, by: 5)), including: minimum),
                                              selection: minimumSession) { "\($0) minutes" })
-            NXSettingRow(label: "Connected calendars", hint: external.error ?? external.authorizationDescription,
-                         hintColor: external.error == nil ? NX.textTertiary : NX.amberText) {
+                .help("Shorter tasks can still fit in shorter slots.")
+            NXSettingRow(label: "Calendars", hint: external.error ?? external.authorizationDescription,
+                         hintColor: external.error == nil ? NX.textSecondary : NX.amberText) {
                 if external.isConnected {
                     HStack(spacing: 6) {
                         Button("Refresh") { env.calendar.refreshCalendars() }
@@ -392,7 +394,7 @@ struct NXPlanningSettings: View {
                         Button("Disconnect") { external.disconnect() }
                     }
                 } else {
-                    Button(isConnecting ? "Connecting…" : "Connect macOS Calendars") {
+                    Button(isConnecting ? "Connecting…" : "Connect…") {
                         isConnecting = true
                         Task {
                             await external.requestAccess()
@@ -401,6 +403,7 @@ struct NXPlanningSettings: View {
                         }
                     }
                     .disabled(isConnecting)
+                    .accessibilityLabel(isConnecting ? "Connecting calendars" : "Connect macOS calendars")
                 }
             }
             if external.isConnected {

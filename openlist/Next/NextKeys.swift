@@ -160,10 +160,8 @@ final class NextKeyHandler {
 
         // The date panel takes its keys first: Esc closes it; with its type
         // box idle, 1–7 pick the next days, ⌫ clears and a letter starts typing.
-        if let panel = workbench.datePanel, NXDatePanelAnchor.shows(panel.anchor, inTaskWindowOf: nil),
-           let handled = handleDatePanel(event, key: key, flags: flags,
-                                                                     isEditingText: isEditingText) {
-            return handled
+        if let panel = workbench.datePanel, NXDatePanelAnchor.shows(panel.anchor, inTaskWindowOf: nil) {
+            return Self.handleDatePanel(event, workbench: workbench, editing: isEditingText)
         }
 
         // ⇧⌘K, the Actions palette's key before ⌘K took its commands, opens
@@ -275,17 +273,33 @@ final class NextKeyHandler {
         return handleSingleKey(key: key, chars: chars, shift: flags == .shift)
     }
 
-    /// The date panel's keys, or nil to let the event go on as usual.
-    private func handleDatePanel(_ event: NSEvent, key: UInt16, flags: NSEvent.ModifierFlags, isEditingText: Bool) -> Bool? {
-        let workbench = env.workbench
+    /// The same shortcuts belong to the date panel in either window.
+    /// Returning false passes a key to the focused control, never to the row.
+    static func handleDatePanel(_ event: NSEvent, workbench: Workbench, editing: Bool) -> Bool {
+        let key = event.keyCode
+        let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
+        // The schedule editor owns its text fields and calendar. Escape goes
+        // back one level. A digit here never schedules the underlying task.
+        if workbench.datePanel?.schedule != nil {
+            guard key == Key.escape else { return false }
+            workbench.datePanel?.schedule = nil
+            return true
+        }
         if key == Key.escape {
             workbench.closeDatePanel()
             return true
         }
-        // ⌘-keys and the type box's own typing go where they always do.
-        if flags.contains(.command) || isEditingText { return nil }
+        if flags.contains(.command) || editing || key == Key.tab { return false }
+        if key == Key.space && focusesControl() { return false }
+        if workbench.datePanel?.timeDraft != nil {
+            if key == Key.enter || key == Key.keypadEnter {
+                workbench.applyDatePanelHighlight()
+                return true
+            }
+            return false
+        }
         let chars = event.charactersIgnoringModifiers ?? ""
-        if event.isARepeat { return true }
+        if event.isARepeat && ![Key.left, Key.right, Key.up, Key.down].contains(key) { return true }
         if let digit = Int(chars), (1...7).contains(digit), flags.isEmpty {
             workbench.pickDatePanelDay(digit)
             return true

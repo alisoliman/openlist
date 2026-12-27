@@ -508,7 +508,8 @@ private struct NXMeetingActionRow: View {
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture { workbench.click(task.id, command: NXModifiers.command, shift: NXModifiers.shift) }
-        .contextMenu { NXTaskMenu(ids: [task.id]) }
+        .contextMenu { NXTaskMenu(ids: workbench.menuTargets(for: task.id), surface: .meeting) }
+        .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(task.id)))
         // The action items arrive one after another.
         .opacity(arrived ? 1 : 0)
         .offset(y: arrived || !style.slides ? 0 : 6)

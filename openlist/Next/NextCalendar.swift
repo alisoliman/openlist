@@ -1022,7 +1022,7 @@ private struct NXCalendarBlock: View {
                 Button("Remove from Calendar") { workbench.unplace(block) }
                 Divider()
             }
-            if task != nil { NXTaskMenu(ids: [block.taskID]) }
+            if task != nil { NXTaskMenu(ids: [block.taskID], surface: .calendar, session: block) }
         }
         .sheet(isPresented: $moving) {
             WorkMovePicker(block: block) { moving = false }
@@ -1450,7 +1450,7 @@ private struct NXUnplannedRow: View {
             Button("Plan At…") { planning = NXCalendarRail.slot(for: task, minutes: minutes, calendar: env.settings.calendar) }
             Button("Find a Slot") { workbench.fit(task.id) }
             Divider()
-            NXTaskMenu(ids: [task.id])
+            NXTaskMenu(ids: [task.id], surface: .calendar)
         }
         .id(task.id)
         // One element, its title once, the deadline and length in its value.

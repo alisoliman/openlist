@@ -10,12 +10,6 @@ import SwiftData
 import SwiftUI
 import UserNotifications
 
-/// A schedule popover's section, or the labels a keyboard shortcut can summon in the details.
-enum DetailPicker: String, Identifiable {
-    case due, repeatRule, reminder, labels
-    var id: String { rawValue }
-}
-
 /// The objects every view needs, created once and injected into all scenes.
 @Observable
 @MainActor
@@ -67,7 +61,7 @@ final class AppEnvironment {
     var confirmsEmptyingTrash = false
 
     /// Which picker the details card should pop open, set by ⇧⌘L.
-    var requestedPicker: DetailPicker?
+    var requestedPicker: NXDetailsPicker?
 
     /// The document menu commands apply to: the list document on show, which
     /// claims it, or `nil` on the other screens, whose targets are the

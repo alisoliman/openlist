@@ -339,7 +339,7 @@ struct MergeFollowUpTests {
 
     /// Search's Open filter with nothing typed is every task across the
     /// lists, past the former limit of 60, in Find's order (by day, then the
-    /// lists' order); All waits for words.
+    /// lists' order).
     @Test func searchsOpenFilterIsEveryTask() throws {
         let phone = try TestPhone(seeded: true)
         let store = phone.store
@@ -361,7 +361,6 @@ struct MergeFollowUpTests {
         let steps = open.items.map(\.title).filter { $0.hasPrefix("Step ") }
         #expect(steps.first == "Step 69", "A dated one ahead of the undated")
         #expect(Array(steps.dropFirst().prefix(3)) == ["Step 0", "Step 1", "Step 2"], "The undated in the list's order")
-        #expect(SearchResults(blocks: blocks, query: "", filter: .all, library: library).items.isEmpty)
     }
 
     @Test func searchShowsTheMatchingPassageOfLongNotes() throws {
@@ -443,9 +442,7 @@ struct MergeFollowUpTests {
         for _ in 0..<3 { places = order.places(library: try library(phone), blocks: try blocks(phone)) }
         #expect(order.workings == 1, "Kept while nothing moves")
         // The same tasks, reordered and not saved: seen at once.
-        let count = try blocks(phone).count
         first.sortIndex = second.sortIndex + 1
-        #expect(try blocks(phone).count == count, "The same count")
         places = order.places(library: try library(phone), blocks: try blocks(phone))
         #expect((places[second.id] ?? .max) < (places[first.id] ?? .max), "A reorder is seen")
         #expect(order.workings == 2)

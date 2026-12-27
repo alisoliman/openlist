@@ -60,9 +60,10 @@ struct RecurrencePicker: View {
                     .labelsHidden()
             }
 
-            if isEnabled {
-                section("Quick picks") { presets }
+            // A preset starts a series directly, in a single Undo step.
+            section("Quick picks") { presets }
 
+            if isEnabled {
                 section("Every") {
                     NXFlow(spacing: 4, alignment: .center) {
                         stepper("Repeat interval", value: editing($interval), in: 1...52,
