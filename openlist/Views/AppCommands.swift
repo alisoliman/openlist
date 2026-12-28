@@ -203,6 +203,13 @@ struct AppCommands: Commands {
             Button("Complete Current Task") { env.workbench.finishWork() }
                 .disabled(waits || env.workbench.workTask == nil)
 
+            // Handing it to a coding agent, once that's turned on in Settings.
+            if env.handoffs.isOn {
+                Divider()
+                taskItem(.handOff, state) { act { env.handoffs.press($0) } }
+                taskItem(.handOffHow, state) { act { env.handoffs.choose($0) } }
+            }
+
             Divider()
 
             // As the row menu's, for the inspected task too, whose row may be

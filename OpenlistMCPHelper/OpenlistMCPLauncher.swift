@@ -354,6 +354,8 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
 private enum OpenlistMCPLauncher {
     private static let usage = """
     Usage: openlist-mcp [--help]
+           openlist-mcp hook --agent claude|codex [--plugin name]
+           openlist-mcp handoff --agent claude|codex
 
     Native stdin/stdout compatibility bridge for Openlist's local MCP server.
     Keep Openlist running and enable MCP in Openlist > Settings > AI Agents.
@@ -372,6 +374,12 @@ private enum OpenlistMCPLauncher {
     Limits: 1 MiB per input message, 4 MiB per response, 40 seconds per request.
     Errors go to stderr and exit nonzero. HTTP redirects and SSE are rejected.
     --help works offline without configuration.
+
+    hook and handoff are what Openlist's plugins for Claude Code and Codex run.
+    They work from a folder Openlist shares with them, need no token and use no
+    network. hook reads one event on stdin and leaves at most one signal, only
+    for a chat that began as a handoff from Openlist. handoff is an MCP server
+    on stdio with two tools, which read that one task and report on it.
     """
 
     static func main() {
@@ -380,6 +388,16 @@ private enum OpenlistMCPLauncher {
             let arguments = Array(CommandLine.arguments.dropFirst())
             if arguments == ["--help"] {
                 try FileHandle.standardOutput.write(contentsOf: Data((usage + "\n").utf8))
+                return
+            }
+            if arguments.count == 3 || arguments.count == 5 && arguments[0] == "hook" && arguments[3] == "--plugin",
+               ["hook", "handoff"].contains(arguments[0]), arguments[1] == "--agent", ["claude", "codex"].contains(arguments[2]) {
+                // A check's own folder, in place of the one Openlist shares.
+                let folder = ProcessInfo.processInfo.environment["OPENLIST_HANDOFFS_FOLDER"].map {
+                    HandoffFolder(root: URL(fileURLWithPath: $0, isDirectory: true))
+                } ?? .shared()
+                if arguments[0] == "hook" { HandoffHook.run(agent: arguments[2], plugin: arguments.count == 5 ? arguments[4] : nil, folder: folder) }
+                else { HandoffServer(agent: arguments[2], folder: folder).run() }
                 return
             }
             guard arguments.isEmpty else {

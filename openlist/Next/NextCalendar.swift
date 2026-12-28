@@ -1237,7 +1237,7 @@ private struct NXCalendarRail: View {
     static func unplanned(library: NextLibrary, workbench: Workbench, now: Date, calendar: Calendar) -> [Block] {
         let placed = workbench.placedTaskIDs(now: now)
         return library.open.filter { task in
-            guard !placed.contains(task.id), workbench.closing[task.id] == nil else { return false }
+            guard !placed.contains(task.id), workbench.closing[task.id] == nil, workbench.handoffs?.isAway(task.id) != true else { return false }
             if let due = task.dueDate, CalendarWeek.isDueSoon(due, now: now, calendar: calendar) { return true }
             return workbench.isPlanned(task)
         }

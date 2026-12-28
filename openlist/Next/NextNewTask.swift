@@ -66,7 +66,8 @@ final class NXNewTaskDraft: NXCaptureDraft {
 
     @ObservationIgnored let store: Store
     @ObservationIgnored let settings: AppSettings
-    var captureText = ""
+    var captureText = "" { didSet { keepPastedAgents(from: oldValue) } }
+    var captureReadsAgents: Bool { settings.handsOffTasks }
     var captureListID: UUID?
     var captureLabelID: UUID?
     var spokenTasks: [SpokenTask] = []
@@ -226,7 +227,7 @@ final class NXNewTaskDraft: NXCaptureDraft {
     /// artboard draws them: the day, the list, labels, the repeat, the
     /// deadline and the estimate.
     struct Chip: Identifiable, Equatable {
-        enum Kind: Equatable { case day, list(UUID), label, suggestedLabel, repeatRule, deadline, estimate }
+        enum Kind: Equatable { case day, list(UUID), label, suggestedLabel, repeatRule, deadline, estimate, agent }
         let id: String
         let kind: Kind
         let label: String
@@ -250,6 +251,9 @@ final class NXNewTaskDraft: NXCaptureDraft {
         }
         for label in parse.labels {
             chips.append(Chip(id: "label-\(label)", kind: .label, label: label))
+        }
+        if let agent = parse.first(.agent).flatMap({ HandoffAgent(token: $0.raw) }) {
+            chips.append(Chip(id: "agent", kind: .agent, label: "Hand to \(agent.name)"))
         }
         if let recurrence = snapshot.recurrence {
             chips.append(Chip(id: "repeat", kind: .repeatRule, label: recurrence.displayText))
@@ -369,10 +373,13 @@ extension Workbench {
         else { return nil }
         let here = shows(block, on: row.place)
         announceAdded([block], here: here)
+        let agent = parse.first(.agent).flatMap { HandoffAgent(token: $0.raw) }
+        if let agent { handoffs?.handOff([block.id], to: agent) }
         draft.clear()
         switch next {
         case .another:
-            let place = self.place(after: block, from: row.place)
+            // Handed off, it leaves the page, so the row stays where it is.
+            let place = agent != nil ? row.place : self.place(after: block, from: row.place)
             draft.aim(at: place)
             newTaskRow = NXNewTaskRow(id: row.id, place: place)
             draft.focusRequest += 1
@@ -964,6 +971,7 @@ private struct NXNewTaskChip: View {
         case .repeatRule: Image(systemName: "repeat").font(.system(size: NXGlyph.chip, weight: .medium))
         case .deadline: EmptyView()
         case .estimate: Image(systemName: "hourglass").font(.system(size: NXGlyph.chip, weight: .medium))
+        case .agent: Image(systemName: "arrowshape.turn.up.right").font(.system(size: NXGlyph.chip, weight: .medium))
         }
     }
 
@@ -975,6 +983,7 @@ private struct NXNewTaskChip: View {
         case .repeatRule: chip.label
         case .deadline: chip.label
         case .estimate: "Estimate: \(chip.label)"
+        case .agent: chip.label
         case .day: "Date: \(chip.label)"
         }
     }
@@ -1164,7 +1173,7 @@ enum NXTokenWash: Equatable {
     init(_ kind: CaptureParse.Kind) {
         switch kind {
         case .list: self = .list
-        case .date, .time, .repeatRule: self = .well
+        case .date, .time, .repeatRule, .agent: self = .well
         case .label, .priority, .estimate: self = .faint
         }
     }

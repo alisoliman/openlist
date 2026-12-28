@@ -9,5 +9,5 @@ export TMPDIR="$PWD/$CHECK_DIR"
 xcrun swiftc -wmo -swift-version 6 -warnings-as-errors -parse-as-library -O \
     -target arm64-apple-macos27.0 \
     -module-cache-path "$CHECK_DIR/module-cache" \
-    OpenlistMCPHelper/*.swift -o "$CHECK_DIR/openlist-mcp"
+    OpenlistMCPHelper/*.swift openlist/Handoffs/HandoffWire.swift openlist/Handoffs/HandoffLine.swift -o "$CHECK_DIR/openlist-mcp"
 python3 -B Tools/MCPHelperChecks/check_bridge.py "$CHECK_DIR/openlist-mcp" "$CHECK_DIR"

@@ -45,7 +45,8 @@ enum NXSettingsTab: String, CaseIterable, Identifiable {
 struct NextSettingsWindow: View {
     @Environment(AppEnvironment.self) private var env
     /// The pane last shown, which the window opens on again.
-    @AppStorage("settings.pane", store: ReviewSession.defaults) private var tab: NXSettingsTab = .general
+    @AppStorage(Self.paneKey, store: ReviewSession.defaults) private var tab: NXSettingsTab = .general
+    static let paneKey = "settings.pane"
     @Namespace private var well
 
     var body: some View {
@@ -280,7 +281,8 @@ private struct NXSettingsGroups: View {
                 NXLabelSettings(title: groupTitle(.labels))
             }
             if tabs.contains(.agents) {
-                NXAgentSettings(title: groupTitle(.agents))
+                NXHandoffSettings()
+                NXAgentSettings(title: "AI clients")
             }
             if tabs.contains(.data) {
                 NXSettingsGroup(title: groupTitle(.data)) {

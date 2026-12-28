@@ -37,6 +37,8 @@ def source_fixture():
         "com.apple.security.personal-information.calendars": True,
         "com.apple.security.device.audio-input": True,
         "com.apple.security.files.user-selected.read-write": True,
+        "com.apple.security.files.bookmarks.app-scope": True,
+        "com.apple.security.temporary-exception.files.home-relative-path.read-write": ["/.openlist/"],
         "com.apple.security.network.client": True,
         "com.apple.security.network.server": True,
         "com.apple.security.automation.apple-events": True,
