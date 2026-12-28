@@ -112,17 +112,24 @@ extension Store {
         } catch {
             syncPreparationError = "Synced data could not be prepared. \(error.localizedDescription)"
         }
-        readQueriesAgain()
     }
 
-    /// Has every query on screen read again. They follow what iCloud brings in
-    /// by themselves, but until a save here tells a new one where the library's
-    /// history stands, SwiftUI judges the first import by the oldest change in
-    /// it and can pass it over. The page then lacks what came in, and an edit
-    /// to a line it still holds as it was saves the old words over the new.
-    /// Every query reads again after a save by another context, so this
-    /// announces one.
-    private func readQueriesAgain() {
+    /// Reads again what the app holds and shows, as something else has written
+    /// to the library. An edit saves the whole line it is in, so an edit to an
+    /// old copy would undo what came in.
+    func readAgain() {
+        // First what no page's query reads: a task another device deleted
+        // would leave Trash again, without its steps, once a page or an Undo
+        // that still holds it saves it. Ids alone are quick to read.
+        let task = BlockKind.task.rawValue
+        let ids = try? context.fetchIdentifiers(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID != nil || $0.kindRaw != task }))
+        let held = (ids ?? []).filter { (context.registeredModel(for: $0) as Block?) != nil }
+        if !held.isEmpty { _ = try? context.fetch(FetchDescriptor<Block>(predicate: #Predicate { held.contains($0.persistentModelID) })) }
+        // Then every query on screen. They follow iCloud by themselves, but
+        // until a save here tells a new one where the library's history
+        // stands, SwiftUI judges the first import by the oldest change in it
+        // and can pass it over. Every query reads again after a save by
+        // another context, so this announces one.
         NotificationCenter.default.post(name: ModelContext.didSave, object: ModelContext(context.container))
     }
 }

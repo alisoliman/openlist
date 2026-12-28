@@ -115,9 +115,10 @@ final class AppEnvironment {
         store.didCommit = { [weak conflicts] in conflicts?.didCommit($0) }
         store.stampEdit = { [weak conflicts] in conflicts?.stamp($0) }
         sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0, container: container) }
-        sync.onImported = { [weak conflicts] in
-            guard let conflicts, conflicts.isWatching else { return }
-            conflicts.readHistory(container)
+        let unread = OutsideWrites(apartFrom: context, pause: 0)
+        sync.onImported = { [weak conflicts, weak store] in
+            if let conflicts, conflicts.isWatching { conflicts.readHistory(container) }
+            if unread.arrived() { store?.readAgain() }
         }
         let outside = OutsideWrites(apartFrom: context)
         sync.hasNews = { [weak store] in outside.arrived() || store?.awaitsRefresh != false }

@@ -26,11 +26,14 @@ final class OutsideWrites {
     /// never share a process number.
     private let author = "openlist.\(ProcessInfo.processInfo.processIdentifier)"
     private let container: ModelContainer
+    /// How long after a save it is announced and read, in seconds.
+    private let pause: TimeInterval
     /// Where the last look ended.
     private var token: DefaultHistoryToken?
 
     /// `context` is the Store's.
-    init(apartFrom context: ModelContext) {
+    init(apartFrom context: ModelContext, pause: TimeInterval = ICloudSyncMonitor.pause) {
+        self.pause = pause
         container = context.container
         context.author = author
     }
@@ -52,12 +55,12 @@ final class OutsideWrites {
             }
         }
         // The refresh this asks for reads all there is, so the next look
-        // starts after the newest save. But one newer than sync's pause is
-        // still to be announced, and the Store's context may not have it yet:
-        // it's left for the look that follows.
+        // starts after the newest save. But one newer than the pause is still
+        // to be announced, and the Store's context may not have it yet: it's
+        // left for the look that follows.
         var newest = HistoryDescriptor<DefaultHistoryTransaction>(sortBy: [SortDescriptor(\.transactionIdentifier, order: .reverse)])
         newest.fetchLimit = 1
-        if let save = (try? reader.fetchHistory(newest))?.first, now.timeIntervalSince(save.timestamp) >= ICloudSyncMonitor.pause {
+        if let save = (try? reader.fetchHistory(newest))?.first, now.timeIntervalSince(save.timestamp) >= pause {
             token = save.token
         }
         return true

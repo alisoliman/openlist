@@ -843,8 +843,8 @@ check(recorded.domainDeletes == 3 && recorded.indexed.isEmpty, "turned off, the 
 let following = SpotlightIndex(store: store, settings: spotlightSettings, index: recorded)
 following.start()
 check(eventually(!following.isPending), "a launch brings the index up to date at once")
-store.prepareForSync()
-check(eventually(following.isPending), "and the refresh after an iCloud import has it do so again, with nothing saved here")
+store.readAgain()
+check(eventually(following.isPending), "and so does a change from iCloud, with nothing saved here")
 
 // MARK: - Widgets leave waiting meetings out
 
@@ -1485,7 +1485,7 @@ check(savesOnOpening == 0 && !store.hasUnsavedChanges, "and opening a list saves
 
 // iCloud writes past the app's context, and a page opened since the last save
 // can miss that. This writer announces nothing, so this page does miss it,
-// until the refresh that follows every import.
+// until sync has what's on screen read again.
 let importer = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
 importer.persistentStoreCoordinator = NSPersistentStoreCoordinator(managedObjectModel: NSManagedObjectModel.makeManagedObjectModel(for: schema)!)
 try importer.persistentStoreCoordinator!.addPersistentStore(type: .sqlite, at: configuration.url, options: [NSPersistentHistoryTrackingKey: true])
@@ -1496,7 +1496,7 @@ let heldLine = NSFetchRequest<NSManagedObject>(entityName: "Block")
 heldLine.predicate = NSPredicate(format: "id == %@", openLine.id as CVarArg)
 try importer.fetch(heldLine).first!.setValue("Bring the red folder", forKey: "text")
 try importer.save()
-paletteEnv.store.prepareForSync()
+paletteEnv.sync.onImported?()
 check(eventually(paletteEnv.workbench.visibleIDs.contains(importedID)), "a list open since the last save shows a task iCloud brings in")
 check(openLine.text == "Bring the red folder", "and a line's new words, which an edit here would otherwise save over")
 listWindow.contentView = nil
@@ -1720,14 +1720,38 @@ check(eventually(dockTile.contentView == nil && dockTile.badgeLabel == nil) && !
 // What the app saves is no news to sync, which would only refresh again;
 // what anything else writes to the library is.
 spin(ICloudSyncMonitor.pause)
+paletteEnv.sync.onImported?()
 _ = paletteEnv.sync.hasNews?()
+let ownContext = ObjectIdentifier(container.mainContext)
+nonisolated(unsafe) var readsAgain = 0
+let readingAgain = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: nil) { note in
+    if let context = note.object as? ModelContext, ObjectIdentifier(context) != ownContext { readsAgain += 1 }
+}
 dockTask.note = "Written here"
 paletteEnv.store.save()
-check(paletteEnv.sync.hasNews?() == false, "the app's own save is no news to sync")
+paletteEnv.sync.onImported?()
+check(paletteEnv.sync.hasNews?() == false && readsAgain == 0, "the app's own save is no news to sync")
 let anotherContext = ModelContext(container)
 anotherContext.insert(Block(kind: .task, text: "Written elsewhere", listID: home.id))
 try anotherContext.save()
-check(paletteEnv.sync.hasNews?() == true, "another writer's is")
+readsAgain = 0
+paletteEnv.sync.onImported?()
+paletteEnv.sync.onImported?()
+check(readsAgain == 1, "what's on screen reads again as another writer's save is announced, once")
+check(paletteEnv.sync.hasNews?() == true, "and sync has news")
+NotificationCenter.default.removeObserver(readingAgain)
+
+// An edit saves all of a task, so one that only an Undo or a field still holds
+// has to take in what iCloud brought. The calendar reads it after each import.
+let heldTask = store.appendBlock(kind: .task, text: "Water the plants", to: DocumentContext(listID: home.id))
+paletteEnv.store.save()
+let heldRow = NSFetchRequest<NSManagedObject>(entityName: "Block")
+heldRow.predicate = NSPredicate(format: "id == %@", heldTask.id as CVarArg)
+try importer.fetch(heldRow).first!.setValue("Twice a week", forKey: "note")
+try importer.save()
+check(heldTask.note.isEmpty, "a task held here starts without the change")
+paletteEnv.store.prepareForSync()
+check(heldTask.note == "Twice a week", "and has it after the refresh that follows an import")
 
 // A typed token's wash in the new-task row and Quick capture: the flag's `!`
 // in the ink's fainter well like a label's, never the deadline's red.
