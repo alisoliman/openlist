@@ -89,52 +89,6 @@ struct HandoffButton: View {
     }
 }
 
-struct HandoffStatusRow: View {
-    let job: ChatGPTConnection.Handoff
-    var onToday = false
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 12) {
-                Group {
-                    switch job.state {
-                    case .running: ProgressView().controlSize(.small)
-                    case .questions: Image(systemName: "questionmark.bubble")
-                    case .result: Image(systemName: job.request.action.symbol)
-                    case .failed: Image(systemName: "exclamationmark.circle")
-                    }
-                }
-                .font(HandoffStyle.body.weight(.medium))
-                .frame(width: 22)
-                .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: onToday ? job.request.title : job.label)
-                        .font(HandoffStyle.label)
-                        .lineLimit(2)
-                    Text(verbatim: job.request.agent.rawValue + " · " + (onToday ? job.label : job.request.action.rawValue))
-                        .font(HandoffStyle.meta)
-                        .foregroundStyle(HandoffStyle.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.forward")
-                    .font(HandoffStyle.meta.weight(.semibold))
-                    .foregroundStyle(HandoffStyle.muted)
-            }
-            .multilineTextAlignment(.leading)
-            .foregroundStyle(HandoffStyle.ink)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 11)
-            .frame(minHeight: HandoffStyle.hit)
-            .background(HandoffStyle.well, in: .rect(cornerRadius: 14))
-            .contentShape(.rect(cornerRadius: 14))
-        }
-        .handoffPress()
-        .accessibilityIdentifier(onToday ? "today.handoff" : "detail.handoffStatus")
-    }
-}
-
 extension TaskHandoff.Action {
     var symbol: String {
         switch self {
@@ -151,6 +105,15 @@ extension TaskHandoff.Action {
         case .research: "Research"
         case .enrich: "Write a note"
         case .code: "Draft code"
+        }
+    }
+
+    var outcome: String {
+        switch self {
+        case .research: "Findings with sources"
+        case .checklist: "Steps or new tasks"
+        case .enrich: "A draft or summary"
+        case .code: "A snippet to review"
         }
     }
 

@@ -85,6 +85,14 @@ a request ID and time. Openlist keeps connection credentials and the
 subscription in Keychain. Turning the queue off revokes local access.
 Access you grant a dot through other apps or the general MCP server is separate.
 
+The optional Openlist Dot Setup utility checks the local tool list and runs
+OpenAI's tunnel client with the queue token and a restricted Platform runtime
+key. It passes both to the client for this session and stores neither on
+disk. Anyone with access to this personal tunnel can pick up requests you
+assign to My dot. Close the setup window to stop its client. Turning off the
+queue in Openlist also revokes the local token. The Platform key and the
+ChatGPT plugin are managed separately in your OpenAI account.
+
 Openlist stores pending handoffs, answers, unsaved drafts and the last 20
 saved handoffs in an encrypted file on this device. The key stays in
 Keychain. These drafts stay out of library sync, exports and backups. You can

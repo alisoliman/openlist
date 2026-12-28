@@ -10,6 +10,7 @@ import SwiftUI
 struct NXDotSettings: View {
     @Environment(AppEnvironment.self) private var env
     @State private var stopping = false
+    @State private var showingSetup = false
     private var service: DotMCPService { env.dotHandoffs }
 
     var body: some View {
@@ -30,7 +31,7 @@ struct NXDotSettings: View {
                     NXSettingRow(label: "Couldn’t open the queue", hint: "Check that another copy of Openlist isn’t using this port.",
                                  hintColor: NX.redText) { Button("Try Again") { service.retry() } }
                 case .running:
-                    NXSettingRow(label: "Local connection", hint: "Add this configuration to the MCP client on your Mac. It contains a private token.") {
+                    NXSettingRow(label: "Local connection", hint: "Use this in Openlist Dot Setup or your Mac’s MCP client. It contains a private token.") {
                         Button("Copy Configuration") { copy() }
                             .accessibilityIdentifier("settings.dotConfig")
                     }
@@ -43,8 +44,10 @@ struct NXDotSettings: View {
                             }
                         }
                     } else {
-                        NXSettingRow(label: "On demand", hint: "Ask your dot to check Openlist Handoffs. For automatic pickup, connect a private plugin and subscribe to handoff.requested.") {
-                            Link("Tunnel setup", destination: URL(string: "https://developers.openai.com/api/docs/guides/secure-mcp-tunnels")!)
+                        NXSettingRow(label: "On demand", hint: "Ask your dot to check Openlist Handoffs. To wake it automatically, use Openlist Dot Setup to connect a private plugin.") {
+                            Button("Setup guide") { showingSetup = true }
+                                .accessibilityIdentifier("settings.dotGuide")
+                                .popover(isPresented: $showingSetup, arrowEdge: .trailing) { setupGuide }
                         }
                     }
                 }
@@ -55,6 +58,22 @@ struct NXDotSettings: View {
                                 message: "Your dot won’t be able to pick up requests or return work. You can still review drafts already here.",
                                 confirm: "Disconnect") { service.setEnabled(false) }
         }
+    }
+
+    private var setupGuide: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Wake my dot automatically").font(.headline)
+            Text("Use a dedicated personal tunnel. Anyone who can use it can read and answer assignments you send to My dot.")
+            Link("Create an OpenAI tunnel ↗", destination: URL(string: "https://platform.openai.com/settings/organization/tunnels")!)
+            Text("Copy the configuration here. In Openlist Dot Setup, use the copied configuration and connect to your private tunnel.")
+            Text("In ChatGPT, choose Add → Add custom MCP server. Select Tunnel and review the four handoff tools before approving.")
+            Link("Open ChatGPT plugins ↗", destination: URL(string: "https://chatgpt.com/plugins")!)
+            Text("Ask your dot to subscribe to handoff.requested. Keep both Mac apps open. Subscribed will appear here after verification.")
+                .foregroundStyle(NX.textSecondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(20)
+        .frame(width: 350)
     }
 
     private func copy() {

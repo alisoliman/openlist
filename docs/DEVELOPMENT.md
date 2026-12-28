@@ -53,10 +53,10 @@ it compiles and that its metadata is right.
 | --- | --- |
 | `openlist/Model` | The SwiftData models and plain value types |
 | `openlist/Services` | The `Store` (every change to the library goes through it), planning, capture, voice, backups, MCP tools |
+| `openlist/ChatGPT` | Optional [ChatGPT handoff](CHATGPT.md), shared by the Mac and iOS apps |
 | `openlist/Next` | The Mac interface. `Workbench` holds its state and actions |
 | `openlist/Editor` | The document editor for lists and notes |
 | `openlist/Planning` | Upcoming, shared by all platforms |
-| `openlist/ChatGPT` | Optional [ChatGPT handoff](CHATGPT.md), shared by the Mac and iOS apps |
 | `openlist/Views` | Menus, Quick capture's panel and older Mac views |
 | `OpenlistiOS` | The iPhone and iPad app |
 | `OpenlistWidget`, `OpenlistiOSWidget` | Widgets, the Live Activity and controls |

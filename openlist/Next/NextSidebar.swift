@@ -83,7 +83,7 @@ struct NextSidebar: View {
                             if env.chatGPT.showsHandoffs {
                                 NXSidebarRow(on: route == .handoffs, pulsing: false, title: "Handoffs",
                                              value: env.chatGPT.statusSummary) {
-                                    Image(systemName: "tray.2").font(.system(size: NXGlyph.row))
+                                    Image(systemName: "paperplane").font(.system(size: NXGlyph.row))
                                         .foregroundStyle(NX.textSecondary).frame(width: 16)
                                     Text("Handoffs")
                                         .font(.system(size: NXType.body, weight: route == .handoffs ? .semibold : .regular))

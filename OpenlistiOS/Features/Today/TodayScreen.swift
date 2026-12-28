@@ -223,7 +223,7 @@ private struct TodayPage: View {
             } actions: {
                 if env.chatGPT.showsHandoffs, !showsWorkspaceToolbar {
                     Button { navigator.open(.handoffs) } label: {
-                        OLRoundGlyph(symbol: "tray.2")
+                        OLRoundGlyph(symbol: "paperplane")
                             .overlay(alignment: .topTrailing) { HandoffBadge(connection: env.chatGPT) }
                     }
                     .buttonStyle(OLPressStyle())

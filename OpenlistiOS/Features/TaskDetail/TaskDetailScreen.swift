@@ -73,7 +73,7 @@ struct TaskDetailPage: View {
                     .padding(.horizontal, 4)
                 parentLink
                 if let job = env.chatGPT.handoffs[task.id] {
-                    HandoffStatusRow(job: job, open: openHandoff)
+                    HandoffTicketRow(ticket: HandoffTicket(job), compact: true, open: openHandoff)
                         .padding(.horizontal, 4)
                         .padding(.top, 16)
                 } else if let entry = env.chatGPT.planner.entries[task.id] {

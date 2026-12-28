@@ -154,26 +154,11 @@ struct HandoffReviewBody: View {
             .handoffPress()
             .frame(minHeight: HandoffStyle.hit)
             .onChange(of: review.result.note) { copied = false }
-            Group {
-                if editing {
-                    TextField("Note", text: $review.result.note, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .focused($field, equals: .note)
-                        .accessibilityIdentifier("handoff.editNote")
-                } else if review.result.sources.isEmpty {
-                    Text(verbatim: review.result.note).textSelection(.enabled)
-                        .accessibilityIdentifier("handoff.result")
-                } else {
-                    Text(citedText)
-                        .accessibilityIdentifier("handoff.result")
-                }
+            if !editing, let findings = review.result.findings {
+                HandoffComparison(findings: findings, sources: review.result.sources)
+            } else {
+                noteBody
             }
-            .font(request.action == .code ? HandoffStyle.body.monospaced() : HandoffStyle.body)
-            .lineSpacing(4)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(15)
-            .background(HandoffStyle.well, in: .rect(cornerRadius: 14))
             if !review.result.sources.isEmpty {
                 Text("Sources")
                     .font(HandoffStyle.label)
@@ -208,22 +193,26 @@ struct HandoffReviewBody: View {
         }
     }
 
-    /// Keep model output literal. Never activate arbitrary Markdown, app
-    /// schemes, HTML or image loads when the user opens a proposal.
-    private var citedText: AttributedString {
-        let text = review.result.note
-        var output = AttributedString()
-        var start = text.startIndex
-        for match in text.matches(of: /\[(\d{1,3})\]/) {
-            guard let number = Int(match.1), number > 0, number <= review.result.sources.count else { continue }
-            output += AttributedString(text[start..<match.range.lowerBound])
-            var marker = AttributedString(match.0)
-            marker.link = review.result.sources[number - 1].url
-            marker.underlineStyle = .single
-            output += marker
-            start = match.range.upperBound
+    private var noteBody: some View {
+        Group {
+            if editing {
+                TextField("Note", text: $review.result.editableNote, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .focused($field, equals: .note)
+                    .accessibilityIdentifier("handoff.editNote")
+            } else if review.result.sources.isEmpty {
+                Text(verbatim: review.result.note).textSelection(.enabled)
+                    .accessibilityIdentifier("handoff.result")
+            } else {
+                HandoffCitedText(text: review.result.note, sources: review.result.sources)
+                    .accessibilityIdentifier("handoff.result")
+            }
         }
-        output += AttributedString(text[start...])
-        return output
+        .font(request.action == .code ? HandoffStyle.body.monospaced() : HandoffStyle.body)
+        .lineSpacing(4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(15)
+        .background(HandoffStyle.well, in: .rect(cornerRadius: 14))
     }
 }

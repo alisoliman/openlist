@@ -246,13 +246,13 @@ struct NXTaskDetails: View {
                         VStack(alignment: .leading, spacing: 10) {
                             NXDetailsChips(task: task, place: place, picker: $picker)
                             TaskReminderStatus(block: task, attentionOnly: true)
+                            if let job = env.chatGPT.handoffs[task.id] {
+                                HandoffTicketRow(ticket: HandoffTicket(job), compact: true, open: openHandoff)
+                            } else if let entry = env.chatGPT.planner.entries[task.id] {
+                                HandoffTicketRow(ticket: HandoffTicket(entry), compact: true, open: openHandoff)
+                            }
                         }
                         .padding(.top, -6)
-                        if let job = env.chatGPT.handoffs[task.id] {
-                            HandoffStatusRow(job: job, open: openHandoff)
-                        } else if let entry = env.chatGPT.planner.entries[task.id] {
-                            HandoffTicketRow(ticket: HandoffTicket(entry), compact: true, open: openHandoff)
-                        }
                         noteBox
                             .id(ContentReveal.Anchor.taskNote(task.id))
                             // Its `/` menu draws over what's under it.
@@ -426,7 +426,7 @@ struct NXTaskDetails: View {
             NXDetailsCrumb(task: task, place: place)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if env.chatGPT.connected, env.store.canHandOff(task), env.chatGPT.handoffs[task.id] == nil,
-                           env.chatGPT.planner.entries[task.id] == nil {
+               env.chatGPT.planner.entries[task.id] == nil {
                 HandoffButton(open: openHandoff).padding(.trailing, 6)
             }
             if place == .card {

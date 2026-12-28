@@ -53,7 +53,7 @@ nonisolated enum CodexTaskAgent {
         return ["app-server", "--listen", "stdio://"] + config.flatMap { ["-c", $0] }
     }
 
-    @concurrent static func run(_ work: TaskHandoff, bearer: String) async throws -> HandoffResult {
+    @concurrent static func run(_ work: TaskHandoff, bearer: String, progress: TaskHandoff.Report? = nil) async throws -> HandoffDraft {
         let process = Process()
         process.executableURL = try executable()
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("Openlist-Agent-\(UUID().uuidString)")
@@ -97,7 +97,9 @@ nonisolated enum CodexTaskAgent {
                 guard line.utf8.count <= 2_000_000,
                       let object = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any]
                 else { throw ChatGPTError.codex }
+                let prior = turn.stage
                 if let result = try turn.receive(object, send: send) { return result }
+                if prior != turn.stage { await progress?(turn.stage) }
             }
             throw ChatGPTError.codex
         } onCancel: {
@@ -115,13 +117,19 @@ nonisolated struct CodexTurn {
     private(set) var finalMessage = ""
     private(set) var searched = false
 
+    var stage: TaskHandoff.Stage {
+        if !finalMessage.isEmpty { return .drafting }
+        if searched { return .searching }
+        return turnID == nil ? .contacting : .working
+    }
+
     var initialize: [String: Any] {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1"
         return ["id": 1, "method": "initialize",
                 "params": ["clientInfo": ["name": "Openlist", "title": "Openlist", "version": version]]]
     }
 
-    mutating func receive(_ object: [String: Any], send: ([String: Any]) throws -> Void) throws -> HandoffResult? {
+    mutating func receive(_ object: [String: Any], send: ([String: Any]) throws -> Void) throws -> HandoffDraft? {
         guard object["error"] == nil else { throw ChatGPTError.codex }
         if let method = object["method"] as? String {
             // No client tools, interactive requests or approvals in this flow.
@@ -143,7 +151,7 @@ nonisolated struct CodexTurn {
                     throw ChatGPTError.interrupted
                 }
                 let sources = searched ? Self.links(in: finalMessage) : []
-                return try HandoffResult(text: finalMessage, action: work.action, sources: sources, searched: searched)
+                return try HandoffDraft(text: finalMessage, action: work.action, sources: sources, searched: searched)
             default: break
             }
             return nil
@@ -172,9 +180,9 @@ nonisolated struct CodexTurn {
         return nil
     }
 
-    private static func links(in text: String) -> [HandoffResult.Source] {
+    private static func links(in text: String) -> [HandoffDraft.Source] {
         text.matches(of: /https?:\/\/[^\s<>\])]+/).compactMap { match in
-            HandoffResult.Source(String(match.output), title: nil, end: text.distance(from: text.startIndex, to: match.range.upperBound))
+            HandoffDraft.Source(String(match.output), title: nil, end: text.distance(from: text.startIndex, to: match.range.upperBound))
         }
     }
 }

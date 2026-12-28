@@ -117,7 +117,7 @@ struct DotInbox {
                   let questions = try? JSONDecoder().decode([HandoffPlan.Question].self, from: data),
                   let plan = try? HandoffPlan(intent: intent, ask: request.action.rawValue, questions: questions).validated()
             else { throw Failure.invalidQuestions }
-            let brief = HandoffBrief(taskID: request.taskID, listID: request.listID, title: request.title, plan: plan)
+            let brief = HandoffProposal(taskID: request.taskID, listID: request.listID, title: request.title, plan: plan)
             if !request.instructions.isEmpty { brief.ask = request.instructions }
             connection.receive(job, state: .questions(brief))
             return ["status": "waiting_for_answers"]
@@ -128,8 +128,8 @@ struct DotInbox {
         return ["status": "ready_for_review"]
     }
 
-    private func result(for request: TaskHandoff, args: [String: Any]) throws -> HandoffResult {
-        var sources: [HandoffResult.Source] = []
+    private func result(for request: TaskHandoff, args: [String: Any]) throws -> HandoffDraft {
+        var sources: [HandoffDraft.Source] = []
         let text: String
         switch request.action {
         case .checklist:
@@ -142,7 +142,7 @@ struct DotInbox {
             else { throw Failure.invalidResult }
             for link in links {
                 guard link.count == 2, let url = link["url"], let title = link["title"],
-                      let source = HandoffResult.Source(url, title: title, end: nil)
+                      let source = HandoffDraft.Source(url, title: title, end: nil)
                 else { throw Failure.invalidResult }
                 sources.append(source)
             }
@@ -151,7 +151,7 @@ struct DotInbox {
             guard args.count == 2, let value = args["text"] as? String else { throw Failure.invalidResult }
             text = value
         }
-        guard let result = try? HandoffResult(text: text, action: request.action, sources: sources, searched: !sources.isEmpty)
+        guard let result = try? HandoffDraft(text: text, action: request.action, sources: sources, searched: !sources.isEmpty)
         else { throw Failure.invalidResult }
         return result
     }

@@ -1227,6 +1227,18 @@ check(workbench.inspectedTaskID == demoStep.id, "a step opened from its parent r
 workbench.backFromStep(demoStep.id)
 check(workbench.inspectedTaskID == demo.id, "a second swipe returns to the original task")
 
+let beforeHandoffs = workbench.navigator.route
+workbench.go(.handoffs)
+check(workbench.inspectedTaskID == nil && workbench.targetIDs.isEmpty, "Handoffs has no inspector or hidden keyboard target")
+workbench.go(beforeHandoffs)
+check(workbench.inspectedTaskID == demo.id, "Return to the open task after Handoffs")
+workbench.go(.handoffs)
+workbench.openHandoffTask(deeper)
+check(workbench.inspectedTaskID == deeper.id && workbench.navigator.contentReveal?.ancestorIDs.contains(demo.id) == true,
+      "Open task reveals the current list and parent path from Handoffs")
+workbench.go(beforeHandoffs)
+workbench.inspect(demo.id)
+
 // Swipe to Trash on the task's steps, including completed and nested ones.
 let siblingStep = store.insertChild(kind: .task, text: "Publish", of: demo, at: .last)
 deeper.isCompleted = true
@@ -1726,13 +1738,25 @@ do {
     check(planner.entries[saved.id]?.candidate.title == title, "Local capture reached the planner after commit")
     _ = try store.saveCapture(.init(title: "Imported by a dot", source: .agent("My dot")), destinationID: home.id)
     let editorTask = task("New task from the editor")
-    spin()
-    check(classified == [title, editorTask.text] && planner.entries.count == 2, "Backfill, double capture or an agent feedback loop")
+    check(Set(planner.entries.keys) == Set([saved.id, editorTask.id]), "Classified an old or agent-created task")
+    // Wait for the serial planner itself, independent of the speed of a
+    // loaded simulator host. A missing call, duplicate or wrong order fails.
+    for _ in 0..<100 where connection.runningCount > 0 { spin(0.05) }
+    check(connection.runningCount == 0, "Title checks are still running")
+    check(classified == [title, editorTask.text] && planner.entries.count == 2, "Unexpected classifications \(classified)")
     check(connection.attentionCount == 2 && connection.handoffs.isEmpty, "A suggestion is not a request")
+    let delegate = NotificationDelegate()
+    var opened: [UUID] = []
+    connection.wireNotices(delegate: delegate) { opened.append($0) }
+    let questionID = planner.entries[saved.id]!.brief!.id
+    delegate.onHandoffResponse?(questionID)
+    check(opened == [saved.id], "Question notification must open the right clarification")
     planner.dismiss(editorTask.id)
     saved.text = "Changed destination"
     try store.persistChanges()
     check(planner.entries.isEmpty, "The original title no longer matches")
+    delegate.onHandoffResponse?(questionID)
+    check(opened == [saved.id], "An outdated notification reopened the wrong task")
     let failed = Store(context: ModelContext(container), commitContext: { _ in throw CocoaError(.fileWriteNoPermission) })
     failed.connectHandoffs(connection)
     let rolledBack = try? failed.saveCapture(.init(title: "Must not leave"), destinationID: home.id)
@@ -1755,7 +1779,7 @@ do {
     manager.groupsByEvent = false
     let request = TaskHandoff(taskID: task.id, listID: home.id, title: task.text, note: nil,
                               instructions: "", action: .checklist, agent: .codex, model: "test")
-    let steps = try HandoffResult(text: #"{"tasks":["Choose a route","Pack a snack","Print the map"]}"#, action: .checklist)
+    let steps = try HandoffDraft(text: #"{"tasks":["Choose a route","Pack a snack","Print the map"]}"#, action: .checklist)
     var review = HandoffEdit(request: request, result: steps, placement: .steps, excluded: [2])
     let children = { store.children(of: task.id, listID: home.id) }
     check(store.handoffConflict(review) == nil && children().isEmpty, "Review doesn't write tasks")
@@ -1790,7 +1814,7 @@ do {
           "To-do filed at the top level, not under the source")
     let research = TaskHandoff(taskID: task.id, listID: home.id, title: task.text, note: task.note,
                                instructions: "", action: .research, agent: .chatGPT, model: "test")
-    let result = try HandoffResult(text: "Use the east gate.", action: .research,
+    let result = try HandoffDraft(text: "Use the east gate.", action: .research,
                                     sources: [.init("https://example.org/park", title: "Park", end: 18)!], searched: true)
     let edit = HandoffEdit(request: research, result: result, placement: .steps, excluded: [])
     manager.beginUndoGrouping()
@@ -1800,6 +1824,17 @@ do {
           "Preserve the user's note, keep sources, never finish the task")
     manager.undo()
     check(task.note == "Leave before noon.", "Undo appending research")
+    let tableText = "Stay | Location\n--- | ---\nQuay House | Ferry terminal"
+    let table = try HandoffDraft(text: tableText, action: .research,
+                                  sources: [.init("https://example.org/stays", title: "Lodgings", end: tableText.count)!], searched: true)
+    let comparison = HandoffEdit(request: research, result: table, placement: .steps, excluded: [])
+    manager.beginUndoGrouping()
+    check(store.applyHandoff(comparison, undoManager: manager), "Append a comparison")
+    manager.endUndoGrouping()
+    check(task.note.contains("Quay House\nLocation — Ferry terminal [1]") && !task.note.contains("|"),
+          "Append a clean, cited note rather than Markdown table syntax")
+    manager.undo()
+    check(task.note == "Leave before noon.", "Undo the entire comparison in one step")
     store.setNote("Changed elsewhere", for: task)
     check(!store.applyHandoff(edit, undoManager: nil) && task.note == "Changed elsewhere", "Recheck the shared note")
     store.setNote("Leave before noon.", for: task)

@@ -33,8 +33,8 @@ struct HandoffBadge: View {
 struct HandoffTicket: Identifiable {
     enum Group: String, CaseIterable {
         case needsYou = "Needs you"
-        case ready = "Ready to review"
         case working = "In progress"
+        case ready = "Ready to review"
         case suggestions = "Suggestions"
     }
 
@@ -47,6 +47,8 @@ struct HandoffTicket: Identifiable {
     let status: String
     let preview: String
     let action: String
+    let isProposal: Bool
+    var running: ChatGPTConnection.Handoff?
 
     static func all(_ connection: ChatGPTConnection) -> [Self] {
         let jobs = connection.handoffs.values.map(Self.init)
@@ -55,6 +57,7 @@ struct HandoffTicket: Identifiable {
     }
 
     init(_ job: ChatGPTConnection.Handoff) {
+        isProposal = false
         id = job.id
         taskID = job.request.taskID
         title = job.request.title
@@ -63,7 +66,8 @@ struct HandoffTicket: Identifiable {
         switch job.state {
         case .running:
             group = .working
-            symbol = "clock"
+            running = job
+            symbol = job.request.action.symbol
             status = job.dot == nil ? "\(agent) · \(job.label)" : job.label
             preview = job.request.instructions.split(separator: "\n").first.map(String.init) ?? job.request.action.name
             action = "View"
@@ -78,19 +82,22 @@ struct HandoffTicket: Identifiable {
             symbol = "exclamationmark.circle"
             status = "\(agent) · Stopped"
             preview = reason.localizedDescription
-            action = "Review"
+            action = "Details"
         case .result(let review):
             group = .ready
             symbol = job.request.action.symbol
             let count = review.result.sources.count
             let description = count > 0 ? "\(count) \(count == 1 ? "source" : "sources")" : job.label
             status = "\(agent) · \(description)"
-            preview = review.result.tasks.isEmpty ? review.result.note : review.result.tasks.prefix(3).joined(separator: " · ")
+            let summary = review.result.tasks.isEmpty ? review.result.editableNote : review.result.tasks.prefix(3).joined(separator: " · ")
+            let excerpt = summary.prefix(220).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            preview = summary.dropFirst(220).isEmpty ? excerpt : excerpt + "…"
             action = "Review"
         }
     }
 
     init(_ entry: HandoffPlanner.Entry) {
+        isProposal = true
         id = entry.id
         taskID = entry.candidate.taskID
         title = entry.candidate.title
@@ -104,12 +111,13 @@ struct HandoffTicket: Identifiable {
             action = "View"
         case .proposed(let brief):
             let count = brief.missing.count
-            group = count == 0 ? .suggestions : .needsYou
+            group = brief.canSend ? .suggestions : .needsYou
             symbol = brief.plan.intent.action?.symbol ?? "paperplane"
             let kind = brief.plan.intent.action?.name ?? "Suggestion"
-            status = count == 0 ? "\(kind) · Ready to send" : "\(kind) · \(count) \(count == 1 ? "question" : "questions")"
-            preview = brief.ask
-            action = count == 0 ? "Review" : "Answer"
+            if count > 0 { status = "\(kind) · \(count) \(count == 1 ? "question" : "questions")" }
+            else { status = brief.canSend ? "\(kind) · Ready to send" : "\(kind) · Request needed" }
+            preview = brief.ask.isEmpty ? "Add a request before sending." : brief.ask
+            action = brief.canSend ? "Review" : count == 0 ? "Edit" : "Answer"
         case .failed(let reason):
             group = .needsYou
             symbol = "exclamationmark.circle"
@@ -140,46 +148,16 @@ struct HandoffTicketRow: View {
         switch ticket.group {
         case .needsYou: scheme == .light ? Color(red: 0.43, green: 0.29, blue: 0.74) : Color(red: 0.77, green: 0.70, blue: 1)
         case .ready: scheme == .light ? Color(red: 0.1, green: 0.46, blue: 0.33) : Color(red: 0.5, green: 0.85, blue: 0.71)
-        case .working, .suggestions: HandoffStyle.muted
+        case .working: scheme == .light ? Color(red: 0.17, green: 0.38, blue: 0.67) : Color(red: 0.55, green: 0.76, blue: 1)
+        case .suggestions: HandoffStyle.muted
         }
     }
 
     var body: some View {
         Button(action: open) {
-            HStack(alignment: .center, spacing: 13) {
-                if !type.isAccessibilitySize {
-                    Image(systemName: ticket.symbol)
-                        .font(.body.weight(.medium))
-                        .frame(width: 38, height: 38)
-                        .foregroundStyle(accent)
-                        .background(accent.opacity(0.1), in: .circle)
-                }
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(verbatim: ticket.status)
-                        .font(HandoffStyle.meta.weight(.medium))
-                        .foregroundStyle(accent)
-                    if !compact {
-                        Text(verbatim: ticket.title)
-                            .font(.body.weight(.semibold))
-                            .lineLimit(type.isAccessibilitySize ? nil : 2)
-                    }
-                    Text(verbatim: ticket.preview)
-                        .font(compact ? HandoffStyle.meta : HandoffStyle.body)
-                        .foregroundStyle(HandoffStyle.muted)
-                        .lineLimit(type.isAccessibilitySize ? nil : 2)
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                if !compact, !type.isAccessibilitySize {
-                    Text(ticket.action)
-                        .font(HandoffStyle.label)
-                        .fixedSize()
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 7)
-                        .background(HandoffStyle.ink.opacity(hovering ? 0.11 : 0.055), in: .capsule)
-                } else {
-                    Image(systemName: "chevron.forward").font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
-                }
+            VStack(alignment: .leading, spacing: 12) {
+                content
+                if !compact, let running = ticket.running { HandoffProgressLine(job: running) }
             }
             .foregroundStyle(HandoffStyle.ink)
             .multilineTextAlignment(.leading)
@@ -193,6 +171,133 @@ struct HandoffTicketRow: View {
         .handoffPress()
         .onHover { hovering = $0 }
         .accessibilityHint("Opens this handoff")
-        .accessibilityIdentifier(compact ? "detail.suggestion" : "handoffs.item")
+        .accessibilityIdentifier(compact ? (ticket.isProposal ? "detail.suggestion" : "detail.handoffStatus") : "handoffs.item")
+    }
+
+    private var content: some View {
+        HStack(alignment: .center, spacing: 13) {
+            if !type.isAccessibilitySize {
+                Image(systemName: ticket.symbol)
+                    .font(.body.weight(.medium))
+                    .frame(width: 38, height: 38)
+                    .foregroundStyle(accent)
+                    .background(accent.opacity(0.1), in: .circle)
+            }
+            VStack(alignment: .leading, spacing: 5) {
+                Text(verbatim: ticket.status)
+                    .font(HandoffStyle.meta.weight(.medium))
+                    .foregroundStyle(accent)
+                if !compact {
+                    Text(verbatim: ticket.title)
+                        .font(.body.weight(.semibold))
+                        .lineLimit(type.isAccessibilitySize ? nil : 2)
+                }
+                Text(verbatim: ticket.preview)
+                    .font(compact ? HandoffStyle.meta : HandoffStyle.body)
+                    .foregroundStyle(HandoffStyle.muted)
+                    .lineLimit(type.isAccessibilitySize ? nil : 2)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if ticket.group == .working, !type.isAccessibilitySize {
+                Text(ticket.started, style: .timer)
+                    .font(HandoffStyle.meta)
+                    .foregroundStyle(HandoffStyle.muted)
+                    .monospacedDigit()
+                    .fixedSize()
+                    .accessibilityHidden(true)
+            } else if !compact, !type.isAccessibilitySize {
+                Text(ticket.action)
+                    .font(HandoffStyle.label)
+                    .fixedSize()
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(HandoffStyle.ink.opacity(hovering ? 0.11 : 0.055), in: .capsule)
+            } else {
+                Image(systemName: "chevron.forward").font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
+            }
+        }
+    }
+}
+
+/// Show only observed transitions. Time spent waiting never advances this
+/// line, and a delivered event isn't treated as a claim by the dot.
+struct HandoffProgressLine: View {
+    let job: ChatGPTConnection.Handoff
+    @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var current: Int {
+        switch job.dot {
+        case .queued, .retry: 0
+        case .notified: 1
+        case .claimed: 2
+        case nil:
+            switch job.stage {
+            case .contacting: 0
+            case .working, .searching: 1
+            case .drafting: 2
+            }
+        }
+    }
+
+    private var labels: [String] {
+        if job.dot != nil {
+            if job.dot == .notified { return ["Queued", "Notified", "Picked up", "Review"] }
+            return [job.dot == .retry ? "Waiting" : "Queued", "Picked up", "Working", "Review"]
+        }
+        let work = job.request.action == .research ? "Research" : "Working"
+        return [current == 0 ? "Sending" : "Sent", work, "Draft", "Review"]
+    }
+
+    var body: some View {
+        Group {
+            if type.isAccessibilitySize {
+                step(current)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        ForEach(labels.indices, id: \.self) { i in
+                            if i > 0 { trail(past: i <= current) }
+                            step(i).fixedSize()
+                        }
+                    }
+                    step(current)
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(HandoffStyle.well, in: .rect(cornerRadius: 12))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Current step, \(labels[current])")
+    }
+
+    private func step(_ i: Int) -> some View {
+        HStack(spacing: 5) {
+            if i == current {
+                Image(systemName: "paperplane.fill")
+                    .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
+            } else if i < current {
+                Image(systemName: "checkmark")
+            }
+            Text(labels[i])
+                .fontWeight(i == current ? .semibold : .regular)
+        }
+        .font(HandoffStyle.meta)
+        .foregroundStyle(i == current ? HandoffStyle.ink : HandoffStyle.muted)
+    }
+
+    private func trail(past: Bool) -> some View {
+        Canvas { context, size in
+            var path = Path()
+            path.move(to: CGPoint(x: 0, y: 1))
+            path.addLine(to: CGPoint(x: size.width, y: 1))
+            context.stroke(path, with: .color(HandoffStyle.muted.opacity(past ? 0.6 : 0.4)),
+                           style: .init(lineWidth: 1.5, lineCap: .round, dash: past ? [] : [1, 5]))
+        }
+        .frame(minWidth: 10, maxWidth: .infinity)
+        .frame(height: 2)
     }
 }

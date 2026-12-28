@@ -24,7 +24,7 @@ nonisolated enum ChatGPTError: String, LocalizedError, Equatable, Codable, Senda
         case .unavailable: "Couldn’t reach ChatGPT. Check your connection and try again later."
         case .unsupported: "This model or account doesn’t support that action. Try a different model or task."
         case .interrupted: "The agent didn’t finish. Nothing was added. Try again later."
-        case .noSources: "The agent couldn’t verify sources. Try a more specific request or another model."
+        case .noSources: "The reply had no usable web citations. Your request is saved. Edit it or try a different model."
         case .invalidReply: "The agent didn’t return a usable result. Try more specific instructions."
         case .noModel: "No models are available. Check your ChatGPT plan or choose another account."
         case .codex: "Couldn’t run Codex. Check that the ChatGPT desktop app is up to date, or choose ChatGPT."

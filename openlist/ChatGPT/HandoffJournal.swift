@@ -32,9 +32,9 @@ struct HandoffJournal {
         let created: Date
         let plan: HandoffPlan
         let ask, extra: String
-        let answers: [HandoffAnswer]
+        let answers: [HandoffFieldValue]
 
-        init(_ value: HandoffBrief) {
+        init(_ value: HandoffProposal) {
             id = value.id
             task = value.taskID
             list = value.listID
@@ -46,9 +46,9 @@ struct HandoffJournal {
             answers = value.answers
         }
 
-        func restored() throws -> HandoffBrief {
+        func restored() throws -> HandoffProposal {
             guard plan.questions.count == answers.count else { throw ChatGPTError.invalidReply }
-            let brief = HandoffBrief(taskID: task, listID: list, title: title, plan: try plan.validated(), created: created, id: id)
+            let brief = HandoffProposal(taskID: task, listID: list, title: title, plan: try plan.validated(), created: created, id: id)
             brief.answers = answers
             brief.ask = ask
             brief.extra = extra
@@ -61,17 +61,19 @@ struct HandoffJournal {
         let started: Date
         let request: TaskHandoff
         let dot: ChatGPTConnection.Handoff.DotStage?
-        var result: HandoffResult?
+        var result: HandoffDraft?
         var excluded: Set<Int>?
         var asTasks: Bool?
         var error: ChatGPTError?
         var question: Brief?
+        var sentBrief: Brief?
 
         init(_ job: ChatGPTConnection.Handoff) {
             id = job.id
             started = job.started
             request = job.request
             dot = job.dot
+            sentBrief = job.sentBrief
             switch job.state {
             case .running: break
             case .failed(let reason): error = reason
@@ -86,6 +88,7 @@ struct HandoffJournal {
         func restored() throws -> ChatGPTConnection.Handoff {
             var job = ChatGPTConnection.Handoff(id: id, started: started, request: request)
             job.dot = dot
+            job.sentBrief = sentBrief
             if let result {
                 let review = HandoffReview(result)
                 review.excluded = excluded ?? []
@@ -117,11 +120,20 @@ struct HandoffJournal {
         let box = try AES.GCM.seal(data, using: SymmetricKey(data: key), authenticating: Data(value.client.utf8))
         guard let encrypted = box.combined else { throw ChatGPTError.keychain }
         var folder = url.deletingLastPathComponent()
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
         var flags = URLResourceValues()
         flags.isExcludedFromBackup = true
         try folder.setResourceValues(flags)
+        #if os(macOS)
+        // The iOS complete-protection class can reject writes on a Mac
+        // without the data-protection entitlement. Only sealed bytes enter
+        // this private directory. The key stays in the unlocked Keychain.
+        try encrypted.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        #else
         try encrypted.write(to: url, options: [.atomic, .completeFileProtection])
+        #endif
     }
 
     func clear() throws {

@@ -6,7 +6,7 @@
 import SwiftUI
 
 struct StayDates: View {
-    @Binding var answer: HandoffAnswer
+    @Binding var answer: HandoffFieldValue
     @Environment(\.dynamicTypeSize) private var type
     private var earliestEnd: Date? {
         answer.start.flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) }

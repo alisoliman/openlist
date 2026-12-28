@@ -6,6 +6,37 @@
 import Foundation
 
 extension ChatGPTConnection {
+    /// Use the assignment or brief ID, never a library identifier. Briefs
+    /// retain this ID when restored, while a replacement has a new one.
+    func taskForAlert(_ id: UUID) -> UUID? {
+        guard showsHandoffs else { return nil }
+        if let job = handoffs.values.first(where: { $0.id == id }) { return job.request.taskID }
+        return planner.entries.values.first(where: { $0.brief?.id == id })?.candidate.taskID
+    }
+
+    func withdraw(_ id: UUID) {
+        if banner?.id == id { banner = nil }
+        onWithdraw?(id)
+    }
+
+    func acknowledge(_ taskID: UUID) {
+        if let id = handoffs[taskID]?.id ?? planner.entries[taskID]?.brief?.id { withdraw(id) }
+    }
+
+    func announce(_ message: String, id: UUID, taskID: UUID) {
+        if let prior = banner, prior.taskID != taskID {
+            banner = Banner(id: UUID(), text: "Updates in Handoffs", taskID: nil)
+        } else {
+            banner = Banner(id: id, text: message, taskID: taskID)
+        }
+    }
+
+    func allowQuestionAlert(at now: ContinuousClock.Instant) -> Bool {
+        if let previous = lastQuestionAlert, now - previous < .seconds(60) { return false }
+        lastQuestionAlert = now
+        return true
+    }
+
     var runningCount: Int {
         handoffs.values.filter { if case .running = $0.state { true } else { false } }.count
             + planner.entries.values.filter { if case .checking = $0.phase { true } else { false } }.count
@@ -16,12 +47,29 @@ extension ChatGPTConnection {
     }
 
     var statusSummary: String {
-        switch (attentionCount, runningCount) {
-        case (0, 0): "No active handoffs"
-        case (0, let running): "\(running) in progress"
-        case (let waiting, 0): "\(waiting) to review"
-        case (let waiting, let running): "\(waiting) to review · \(running) in progress"
+        var waiting = 0, working = 0, ready = 0, suggested = 0, checking = 0
+        for job in handoffs.values {
+            switch job.state {
+            case .running: working += 1
+            case .failed, .questions: waiting += 1
+            case .result: ready += 1
+            }
         }
+        for item in planner.entries.values {
+            switch item.phase {
+            case .checking: checking += 1
+            case .proposed(let brief) where !brief.canSend: waiting += 1
+            case .failed: waiting += 1
+            default: suggested += 1
+            }
+        }
+        var pieces = [String]()
+        if waiting > 0 { pieces.append(waiting == 1 ? "1 needs you" : "\(waiting) need you") }
+        if working > 0 { pieces.append("\(working) in progress") }
+        if ready > 0 { pieces.append("\(ready) ready to review") }
+        if suggested > 0 { pieces.append(suggested == 1 ? "1 suggestion" : "\(suggested) suggestions") }
+        if checking > 0 { pieces.append(checking == 1 ? "Checking a title" : "Checking \(checking) titles") }
+        return pieces.isEmpty ? "No active handoffs" : pieces.joined(separator: " · ")
     }
 
     func makePlan(for title: String, valid: () -> Bool) async throws -> HandoffPlan {
@@ -59,7 +107,7 @@ extension ChatGPTConnection {
     func openWorkspace() {
         guard let account = active, connected else { return }
         workspaceNotice = nil
-        var restored: [HandoffBrief] = []
+        var restored: [HandoffProposal] = []
         do {
             if let key = account.workspaceKey, let saved = try journal?.read(key: key, client: account.id) {
                 let jobs = try saved.jobs.map { try $0.restored() }
@@ -128,6 +176,17 @@ extension ChatGPTConnection {
         handoffs[taskID]?.state = state
         checkpoint()
         if let updated = handoffs[taskID] { onAttention?(updated) }
+    }
+
+    func notifyAgain(_ job: Handoff) {
+        let task = job.request.taskID
+        guard connected, dotAvailable, dotSubscribed, handoffs[task]?.id == job.id,
+              handoffs[task]?.dot == .retry, case .running = handoffs[task]?.state,
+              currentTask?(job.request) == true else { return }
+        // Preserve the occurrence ID so an earlier late delivery is harmless.
+        handoffs[task]?.dot = .queued
+        checkpoint()
+        onDotChange?()
     }
 
     func accepted(_ job: Handoff, outcome: String) {

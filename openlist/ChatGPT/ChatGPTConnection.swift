@@ -35,13 +35,14 @@ final class ChatGPTConnection {
     var dotAvailable = false
     var dotSubscribed = false
     var workspaceNotice: String?
+    @ObservationIgnored var lastQuestionAlert: ContinuousClock.Instant?
     struct Banner: Identifiable {
-        let id = UUID()
+        let id: UUID
         let text: String
         let taskID: UUID?
     }
     var banner: Banner?
-    @ObservationIgnored var onSuggestion: ((HandoffBrief) -> Void)?
+    @ObservationIgnored var onSuggestion: ((HandoffProposal) -> Void)?
     @ObservationIgnored var viewingHandoffs = false
     @ObservationIgnored var visibleTaskID: UUID?
     var revealTaskID: UUID?
@@ -350,7 +351,7 @@ final class ChatGPTConnection {
         enum State {
             case running
             case result(HandoffReview)
-            case questions(HandoffBrief)
+            case questions(HandoffProposal)
             case failed(ChatGPTError)
         }
 
@@ -369,6 +370,8 @@ final class ChatGPTConnection {
         }
 
         var state: State = .running
+        var stage: TaskHandoff.Stage = .contacting
+        var sentBrief: HandoffJournal.Brief?
 
         var label: String {
             switch state {
@@ -378,7 +381,13 @@ final class ChatGPTConnection {
                 case .notified: "Sent to my dot"
                 case .claimed: "My dot is working"
                 case .retry: "Waiting for connection"
-                case nil: request.action.progress
+                case nil:
+                    switch stage {
+                    case .contacting: "Connecting…"
+                    case .working: request.action == .research ? "Reviewing the request…" : request.action.progress
+                    case .searching: "Searching the web…"
+                    case .drafting: request.action == .research ? "Writing findings…" : request.action.progress
+                    }
                 }
             case .questions: "My dot has a question"
             case .result(let review):
@@ -395,14 +404,20 @@ final class ChatGPTConnection {
     }
 
     @discardableResult
-    func send(_ work: TaskHandoff, replacing previous: UUID? = nil) -> Bool {
+    func send(_ work: TaskHandoff, replacing previous: UUID? = nil, brief: HandoffProposal? = nil) -> Bool {
         let taskID = work.taskID
         guard connected, !busy, let client = active?.id, runs[taskID] == nil,
               handoffs[taskID]?.id == previous, work.canSend,
               currentTask?(work) != false,
               work.agent == .dot ? dotAvailable : models.contains(where: { $0.id == work.model }) else { return false }
-        let handoff = Handoff(request: work)
-        if let old = handoffs[taskID] { onWithdraw?(old.id) }
+        var next = Handoff(request: work)
+        if let brief {
+            guard brief.taskID == work.taskID, brief.listID == work.listID, brief.title == work.title,
+                  brief.canSend, brief.instructions == work.instructions, brief.plan.intent.action == work.action else { return false }
+            next.sentBrief = HandoffJournal.Brief(brief)
+        }
+        let handoff = next
+        if let old = handoffs[taskID] { withdraw(old.id) }
         handoffs[taskID] = handoff
         planner.dismiss(taskID)
         checkpoint()
@@ -410,10 +425,14 @@ final class ChatGPTConnection {
             onDotChange?()
             return true
         }
-        runs[taskID] = Task {
+        runs[taskID] = Task { [self] in
             let state: Handoff.State
             do {
-                state = .result(HandoffReview(try await perform(work, client: client)))
+                let report: TaskHandoff.Report = { [weak self] stage in
+                    guard let self, handoffs[taskID]?.id == handoff.id, !Task.isCancelled else { return }
+                    handoffs[taskID]?.stage = stage
+                }
+                state = .result(HandoffReview(try await perform(work, client: client, progress: report)))
             } catch {
                 state = .failed(error as? ChatGPTError ?? .unavailable)
             }
@@ -425,19 +444,22 @@ final class ChatGPTConnection {
         return true
     }
 
-    private func perform(_ work: TaskHandoff, client: String) async throws -> HandoffResult {
+    private func perform(_ work: TaskHandoff, client: String, progress: @escaping TaskHandoff.Report) async throws -> HandoffDraft {
         #if DEBUG
-        if let sample = storage as? HandoffSample { return try await sample.run(work) }
+        if let sample = storage as? HandoffSample {
+            progress(work.action == .research ? .searching : .working)
+            return try await sample.run(work)
+        }
         #endif
         guard work.agent != .dot else { throw ChatGPTError.unsupported }
         let bearer = try await access(for: client)
         try Task.checkCancellation()
         switch work.agent {
-        case .chatGPT: return try await api.run(work, bearer: bearer)
+        case .chatGPT: return try await api.run(work, bearer: bearer, progress: progress)
         case .dot: throw ChatGPTError.unsupported
         case .codex:
             #if os(macOS)
-            return try await CodexTaskAgent.run(work, bearer: bearer)
+            return try await CodexTaskAgent.run(work, bearer: bearer, progress: progress)
             #else
             throw ChatGPTError.unsupported
             #endif
@@ -449,7 +471,7 @@ final class ChatGPTConnection {
         guard handoffs[taskID]?.id == handoff.id else { return }
         runs.removeValue(forKey: taskID)?.cancel()
         handoffs[taskID] = nil
-        onWithdraw?(handoff.id)
+        withdraw(handoff.id)
         checkpoint()
         if handoff.dot != nil { onDotChange?() }
     }
@@ -457,9 +479,10 @@ final class ChatGPTConnection {
     func cancelHandoffs() {
         for task in runs.values { task.cancel() }
         runs.removeAll()
-        for job in handoffs.values { onWithdraw?(job.id) }
+        for job in handoffs.values { withdraw(job.id) }
         handoffs.removeAll()
         planner.clear()
+        lastQuestionAlert = nil
         recent.removeAll()
         revealTaskID = nil
         banner = nil
@@ -475,9 +498,9 @@ final class ChatGPTConnection {
 @MainActor @Observable
 final class HandoffReview {
     @ObservationIgnored var changed: (() -> Void)?
-    var result: HandoffResult { didSet { changed?() } }
+    var result: HandoffDraft { didSet { changed?() } }
     var excluded = Set<Int>() { didSet { changed?() } }
     var asTasks = false { didSet { changed?() } }
 
-    init(_ result: HandoffResult) { self.result = result }
+    init(_ result: HandoffDraft) { self.result = result }
 }

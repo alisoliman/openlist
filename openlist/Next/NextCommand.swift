@@ -415,7 +415,7 @@ enum NXPlaces {
         case .inbox: "tray"
         case .lists: "square.2.layers.3d"
         case .activity: "square.grid.2x2"
-        case .handoffs: "tray.2"
+        case .handoffs: "paperplane"
         case .trash: "trash"
         case .settings: "gearshape"
         case .thisWeek: "arrow.forward.circle"

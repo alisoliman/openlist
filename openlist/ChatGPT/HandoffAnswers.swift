@@ -8,7 +8,7 @@ import Observation
 
 /// An untouched field has no answer. In particular, displaying a calendar
 /// never silently chooses today, and opening a guest picker never chooses one guest.
-nonisolated struct HandoffAnswer: Codable, Equatable, Sendable {
+nonisolated struct HandoffFieldValue: Codable, Equatable, Sendable {
     enum Party: String, Codable, CaseIterable {
         case solo = "Just me", pair = "Two of us", family = "Family", other = "Someone else", group = "Group"
     }
@@ -97,7 +97,7 @@ nonisolated struct HandoffAnswer: Codable, Equatable, Sendable {
 /// One draft per proposed task, shared by its task detail, Handoffs, and
 /// a second window. Answering never sends anything.
 @MainActor @Observable
-final class HandoffBrief: Identifiable {
+final class HandoffProposal: Identifiable {
     let id: UUID
     let taskID: UUID
     let listID: UUID
@@ -105,7 +105,7 @@ final class HandoffBrief: Identifiable {
     let created: Date
     let plan: HandoffPlan
     var ask: String { didSet { changed?() } }
-    var answers: [HandoffAnswer] { didSet { changed?() } }
+    var answers: [HandoffFieldValue] { didSet { changed?() } }
     var extra = "" { didSet { changed?() } }
     @ObservationIgnored var changed: (() -> Void)?
 
@@ -117,7 +117,7 @@ final class HandoffBrief: Identifiable {
         self.created = created
         self.plan = plan
         self.ask = plan.ask
-        self.answers = plan.questions.map { _ in HandoffAnswer() }
+        self.answers = plan.questions.map { _ in HandoffFieldValue() }
     }
 
     var missing: [Int] {

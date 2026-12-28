@@ -37,7 +37,7 @@ nonisolated struct HandoffPlan: Codable, Equatable, Sendable {
             guard HandoffPlan.valid(label, limit: 90),
                   wantsOptions ? (2...6).contains(options.count) : options.isEmpty,
                   options.allSatisfy({ HandoffPlan.valid($0, limit: 44) }),
-                  Set(options.map(HandoffResult.key)).count == options.count else { throw ChatGPTError.invalidReply }
+                  Set(options.map(HandoffDraft.key)).count == options.count else { throw ChatGPTError.invalidReply }
         }
     }
 
@@ -57,7 +57,7 @@ nonisolated struct HandoffPlan: Codable, Equatable, Sendable {
             return self
         }
         guard Self.valid(ask, limit: 240), questions.count <= 5,
-              Set(questions.map { HandoffResult.key($0.label) }).count == questions.count else { throw ChatGPTError.invalidReply }
+              Set(questions.map { HandoffDraft.key($0.label) }).count == questions.count else { throw ChatGPTError.invalidReply }
         for question in questions { try question.validate() }
         for kind in [Question.Kind.guests, .stay] where questions.filter({ $0.kind == kind }).count > 1 {
             throw ChatGPTError.invalidReply

@@ -20,6 +20,17 @@ extension ChatGPTChecks {
         else { fatalError("Private listener or helper unavailable") }
         let config = try service.configuration()
         require(config.contains(address) && config.contains(token) && config.contains("openlist-handoffs"), "Wrong dot configuration")
+        #if HANDOFF_TRANSPORT_CHECKS
+        guard let port = endpoint.port.flatMap(UInt16.init(exactly:)),
+              let queue = LocalQueue(config, testPort: port) else { fatalError("Setup rejected private queue") }
+        try await queue.verify()
+        let otherConfig = config.replacingOccurrences(of: token, with: Data(repeating: 8, count: 32).base64EncodedString())
+        guard let other = LocalQueue(otherConfig, testPort: port) else { fatalError("Wrong-token fixture malformed") }
+        do {
+            try await other.verify()
+            fatalError("Setup accepted the wrong queue token")
+        } catch ConnectionError.queue { }
+        #endif
         let http = URLSession(configuration: .ephemeral)
         defer { http.invalidateAndCancel() }
         var invalid = URLRequest(url: endpoint)

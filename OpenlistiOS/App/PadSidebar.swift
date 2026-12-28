@@ -38,7 +38,7 @@ struct PadSidebar: View {
                     if env.chatGPT.showsHandoffs {
                         PadSidebarRow(item: .handoffs, title: "Handoffs", value: env.chatGPT.statusSummary,
                                       identifier: "sidebar.handoffs") {
-                            Image(systemName: "tray.2").font(.system(size: glyph * 0.85, weight: .medium))
+                            Image(systemName: "paperplane").font(.system(size: glyph * 0.85, weight: .medium))
                                 .foregroundStyle(OL.muted).frame(width: glyph)
                             Text("Handoffs").font(PadSidebarItem.titleFont(on: selection == .handoffs)).foregroundStyle(OL.ink)
                             Spacer(minLength: 4)

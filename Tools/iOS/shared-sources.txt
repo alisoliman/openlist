@@ -21,6 +21,8 @@ OpenlistiOS openlist ChatGPT/HandoffAnswers.swift
 OpenlistiOS openlist ChatGPT/HandoffControls.swift
 OpenlistiOS openlist ChatGPT/HandoffDates.swift
 OpenlistiOS openlist ChatGPT/HandoffEdit.swift
+OpenlistiOS openlist ChatGPT/HandoffFindingViews.swift
+OpenlistiOS openlist ChatGPT/HandoffFindings.swift
 OpenlistiOS openlist ChatGPT/HandoffJournal.swift
 OpenlistiOS openlist ChatGPT/HandoffNotifications.swift
 OpenlistiOS openlist ChatGPT/HandoffPlan.swift

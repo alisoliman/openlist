@@ -14,7 +14,7 @@ struct HandoffEdit {
         case list = "Tasks in this list"
     }
     let request: TaskHandoff
-    let result: HandoffResult
+    let result: HandoffDraft
     var placement: Placement
     var excluded: Set<Int>
 
@@ -68,13 +68,13 @@ extension Store {
             guard edit.titles.allSatisfy({ !$0.isEmpty && $0.count <= 200 && !$0.contains(where: \.isNewline) }) else {
                 return "Give each selected item a title of 1–200 characters on one line."
             }
-            guard Set(edit.titles.map(HandoffResult.key)).count == edit.titles.count else {
+            guard Set(edit.titles.map(HandoffDraft.key)).count == edit.titles.count else {
                 return "Two selected items have the same title."
             }
             let parent = edit.placement == .steps ? task.id : nil
-            let existing = children(of: parent, listID: listID).filter(\.isTask).map { HandoffResult.key($0.text) }
-            let keys = Set(existing + [HandoffResult.key(task.text)])
-            if let duplicate = edit.titles.first(where: { keys.contains(HandoffResult.key($0)) }) {
+            let existing = children(of: parent, listID: listID).filter(\.isTask).map { HandoffDraft.key($0.text) }
+            let keys = Set(existing + [HandoffDraft.key(task.text)])
+            if let duplicate = edit.titles.first(where: { keys.contains(HandoffDraft.key($0)) }) {
                 return "“\(duplicate)” is already here. Deselect it to continue."
             }
         }

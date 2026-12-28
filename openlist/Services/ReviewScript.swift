@@ -126,6 +126,11 @@ enum ReviewScript {
                     case "type": draft.typeInstead()
                     default: break
                     }
+                case "handoffs":
+                    // Use the ordinary capture path in an isolated sample library.
+                    guard HandoffSample.current != nil else { continue }
+                    if !argument.isEmpty { _ = try? env.store.saveCapture(.init(title: argument), destinationID: nil) }
+                    env.workbench.go(.handoffs)
                 case "handoff":
                     // The review app only. A task opened by OpenlistOpenRoute,
                     // with a sample answer or the empty composer.

@@ -216,7 +216,7 @@ struct HandoffsScreen: View {
             return
         }
         #if os(macOS)
-        env.workbench.inspect(id)
+        env.workbench.openHandoffTask(task)
         #else
         env.navigator.open(.taskDetail(id))
         #endif

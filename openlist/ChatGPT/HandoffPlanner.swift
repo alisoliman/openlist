@@ -19,7 +19,7 @@ nonisolated struct HandoffCandidate: Codable, Equatable, Sendable {
 final class HandoffPlanner {
     struct Entry: Identifiable {
         enum Phase {
-            case checking, proposed(HandoffBrief), failed(ChatGPTError), noMatch
+            case checking, proposed(HandoffProposal), failed(ChatGPTError), noMatch
         }
 
         let id = UUID()
@@ -28,7 +28,7 @@ final class HandoffPlanner {
         let created: Date
         var phase: Phase
 
-        var brief: HandoffBrief? {
+        var brief: HandoffProposal? {
             guard case .proposed(let brief) = phase else { return nil }
             return brief
         }
@@ -61,7 +61,7 @@ final class HandoffPlanner {
         }
     }
 
-    func restore(automatic: Bool, briefs: [HandoffBrief]) {
+    func restore(automatic: Bool, briefs: [HandoffProposal]) {
         self.automatic = automatic
         for brief in briefs {
             let candidate = HandoffCandidate(taskID: brief.taskID, listID: brief.listID, title: brief.title)
@@ -77,13 +77,16 @@ final class HandoffPlanner {
         worker = nil
         processing = nil
         queue.removeAll()
+        for entry in entries.values {
+            if let id = entry.brief?.id { connection?.withdraw(id) }
+        }
         entries.removeAll()
     }
 
     func dismiss(_ taskID: UUID) {
-        guard entries.removeValue(forKey: taskID) != nil else { return }
+        guard let entry = entries.removeValue(forKey: taskID) else { return }
         queue.removeAll { $0 == taskID }
-        if connection?.banner?.taskID == taskID { connection?.banner = nil }
+        if let id = entry.brief?.id { connection?.withdraw(id) }
         if processing == taskID {
             generation = UUID()
             worker?.cancel()
@@ -112,6 +115,38 @@ final class HandoffPlanner {
 
     @ObservationIgnored private var processing: UUID?
 
+    /// A second request is composed on the sheet. Until the user sends
+    /// it, keep their current draft and edits as the only saved result.
+    func alternative(_ candidate: HandoffCandidate, replacing id: UUID) async throws -> Entry.Phase {
+        guard let connection, let account = connection.active?.id else { throw ChatGPTError.signedOut }
+        func valid() -> Bool {
+            guard connection.connected, !connection.busy, connection.active?.id == account,
+                  let job = connection.handoffs[candidate.taskID], job.id == id, eligible(candidate) else { return false }
+            switch job.state {
+            case .failed, .result: return true
+            case .running, .questions: return false
+            }
+        }
+        let proposal = try await propose(candidate, valid: valid)
+        return proposal.map(Entry.Phase.proposed) ?? .noMatch
+    }
+
+    private func propose(_ candidate: HandoffCandidate, valid: () -> Bool) async throws -> HandoffProposal? {
+        try Task.checkCancellation()
+        guard valid(), let connection else { throw CancellationError() }
+        let plan: HandoffPlan
+        if let check {
+            plan = try await check(candidate.title)
+        } else {
+            plan = try await connection.makePlan(for: candidate.title, valid: valid)
+        }
+        try Task.checkCancellation()
+        guard valid() else { throw CancellationError() }
+        guard plan.intent != .none else { return nil }
+        return HandoffProposal(taskID: candidate.taskID, listID: candidate.listID, title: candidate.title,
+                               plan: try plan.validated())
+    }
+
     private func startNext() {
         guard worker == nil, let id = queue.first else { return }
         queue.removeFirst()
@@ -129,25 +164,13 @@ final class HandoffPlanner {
             }
             do {
                 if entry.automatic { try await Task.sleep(for: delay) }
-                try Task.checkCancellation()
-                guard valid(entry), let connection else { drop(entry); return }
-                let plan: HandoffPlan
-                if let check {
-                    plan = try await check(entry.candidate.title)
-                } else {
-                    plan = try await connection.makePlan(for: entry.candidate.title) { [weak self] in
-                        self?.valid(entry) == true
-                    }
-                }
-                try Task.checkCancellation()
-                guard valid(entry) else { drop(entry); return }
-                guard plan.intent != .none else {
+                guard let connection else { drop(entry); return }
+                let proposal = try await propose(entry.candidate) { self.valid(entry) }
+                guard let brief = proposal else {
                     if entry.automatic { drop(entry) }
                     else { entries[id]?.phase = .noMatch }
                     return
                 }
-                let brief = HandoffBrief(taskID: id, listID: entry.candidate.listID,
-                                         title: entry.candidate.title, plan: try plan.validated())
                 brief.changed = { [weak connection] in connection?.saveDraftSoon() }
                 entries[id]?.phase = .proposed(brief)
                 connection.checkpoint()

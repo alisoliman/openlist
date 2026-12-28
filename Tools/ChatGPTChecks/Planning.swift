@@ -106,21 +106,70 @@ extension ChatGPTChecks {
         brief.extra = "Near transit"
         require(brief.canSend && brief.instructions.contains("NZD 135.5") && brief.instructions.contains("Quiet, Central"), "Bad brief")
         connection.checkpoint()
+        require(connection.workspaceNotice == nil, "Encrypted handoffs could not be saved")
+        #if os(macOS)
+        let attributes = try FileManager.default.attributesOfItem(atPath: workspace.journal.url.path)
+        require(attributes[.posixPermissions] as? Int == 0o600, "Journal is not owner-only")
+        #endif
         let bytes = try Data(contentsOf: workspace.journal.url)
         require(bytes.range(of: Data(sample.utf8)) == nil && bytes.range(of: Data(brief.extra.utf8)) == nil, "Unencrypted draft")
         let restored = workspace.connect()
         require(restored.planner.entries[first.taskID]?.brief?.instructions == brief.instructions && restored.planner.automatic,
                 "Draft did not survive restart")
+        require(restored.taskForAlert(brief.id) == first.taskID && restored.taskForAlert(first.taskID) == nil,
+                "Restored question alert did not resolve by its opaque ID")
+        var withdrawn: [UUID] = []
+        restored.onWithdraw = { withdrawn.append($0) }
+        restored.announce("A question", id: brief.id, taskID: first.taskID)
+        let unrelated = UUID()
+        restored.withdraw(unrelated)
+        require(restored.banner?.id == brief.id, "Removing an unrelated update dismissed this question")
+        restored.acknowledge(first.taskID)
+        require(restored.banner == nil && withdrawn == [unrelated, brief.id], "Opening the question left an alert")
+        let now = ContinuousClock.now
+        require(restored.allowQuestionAlert(at: now) && !restored.allowQuestionAlert(at: now + .seconds(59))
+                && restored.allowQuestionAlert(at: now + .seconds(60)), "Unbounded or permanently muted question alerts")
+        restored.planner.dismiss(first.taskID)
+        require(restored.taskForAlert(brief.id) == nil, "A dismissed alert opened another request")
+        var submitted = ChatGPTConnection.Handoff(request: work(.research))
+        submitted.sentBrief = .init(brief)
+        submitted.state = .failed(.noSources)
+        let stored = try JSONEncoder().encode(HandoffJournal.Job(submitted))
+        let failed = try JSONDecoder().decode(HandoffJournal.Job.self, from: stored).restored()
+        let correction = try failed.sentBrief?.restored()
+        require(correction?.instructions == brief.instructions && correction?.answers == brief.answers,
+                "Research retry lost the original controls or answers")
         let interrupted = ChatGPTConnection.Handoff(request: work(.code))
         guard case .failed(.interrupted) = try HandoffJournal.Job(interrupted).restored().state
         else { fatalError("A restart could reissue a billed request") }
-        let revised = HandoffReview(try HandoffResult(text: #"{"tasks":["First","Second"]}"#, action: .checklist))
+        let revised = HandoffReview(try HandoffDraft(text: #"{"tasks":["First","Second"]}"#, action: .checklist))
         revised.excluded = [0]
         revised.asTasks = true
         var edited = ChatGPTConnection.Handoff(request: work(.checklist))
         edited.state = .result(revised)
         guard case .result(let again) = try HandoffJournal.Job(edited).restored().state,
               again.asTasks, again.excluded == [0] else { fatalError("Lost review decisions") }
+        // Asking for another suggestion must never erase the checklist or
+        // change its exclusions, even if a stale sheet finishes later.
+        let candidate = HandoffCandidate(taskID: edited.request.taskID, listID: edited.request.listID, title: edited.request.title)
+        restored.handoffs[candidate.taskID] = edited
+        var checks = 0
+        restored.planner.check = { title in
+            checks += 1
+            require(title == candidate.title, "The replacement used an old prompt")
+            return valid
+        }
+        let replacement = try await restored.planner.alternative(candidate, replacing: edited.id)
+        guard case .proposed(let next) = replacement, next.plan.intent == .research,
+              case .result(let prior) = restored.handoffs[candidate.taskID]?.state, prior.excluded == [0] else {
+            fatalError("Preparing research lost an edited checklist")
+        }
+        restored.discard(edited)
+        do {
+            _ = try await restored.planner.alternative(candidate, replacing: edited.id)
+            fatalError("Replaced a stale draft")
+        } catch is CancellationError {}
+        require(checks == 1, "A stale draft sent a title")
         planner.dismiss(first.taskID)
         planner.delay = .seconds(30)
         require(planner.suggest(first, automatic: true), "Cannot queue a title")

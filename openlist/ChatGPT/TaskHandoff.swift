@@ -26,7 +26,13 @@ nonisolated struct TaskHandoff: Equatable, Codable, Sendable {
         var prompt: String {
             switch self {
             case .research:
-                "Research this task on the web. Use current, reliable sources. Give a brief answer the user can act on. Cite each finding once with an inline link. Do not repeat the sources at the end."
+                """
+                Research this task on the web. Use current, reliable sources. Give a brief answer the user can act on.
+                For a comparison, use a small Markdown table with one option per row. Put its name first and use
+                short column labels. Cite each finding inline using the search tool’s URL citations, within its row.
+                If dates, prices or availability can’t be verified, say so and link to a source that can help.
+                Do not claim to make a reservation or repeat the sources at the end.
+                """
             case .checklist:
                 "Break this task down into 1 to 12 actionable to-dos in order. Each should be a concise, standalone title beginning with a verb. Return only JSON with a single key tasks containing an array of strings."
             case .enrich:
@@ -36,6 +42,9 @@ nonisolated struct TaskHandoff: Equatable, Codable, Sendable {
             }
         }
     }
+
+    enum Stage: Sendable { case contacting, working, searching, drafting }
+    typealias Report = @MainActor @Sendable (Stage) -> Void
 
     enum Agent: String, Codable, Sendable { case chatGPT = "ChatGPT", codex = "Codex", dot = "My dot" }
 
@@ -91,6 +100,7 @@ nonisolated struct TaskHandoff: Equatable, Codable, Sendable {
         case .research:
             body["tools"] = [["type": "web_search"]]
             body["tool_choice"] = "required"
+            body["include"] = ["web_search_call.action.sources"]
         case .checklist:
             body["text"] = ["format": ["type": "json_schema", "name": "checklist", "strict": true,
                                        "schema": Self.checklistSchema] as [String: Any]]
@@ -101,7 +111,7 @@ nonisolated struct TaskHandoff: Equatable, Codable, Sendable {
     }
 }
 
-nonisolated struct HandoffResult: Equatable, Codable, Sendable {
+nonisolated struct HandoffDraft: Equatable, Codable, Sendable {
     struct Source: Equatable, Hashable, Codable, Sendable {
         let url: URL
         let title: String
@@ -140,7 +150,7 @@ nonisolated struct HandoffResult: Equatable, Codable, Sendable {
             tasks = trimmed.filter { seen.insert(Self.key($0)).inserted }
             note = ""
         } else {
-            note = action == .research ? Self.research(text, sources: self.sources) : text
+            note = action == .research ? Self.research(text, sources: self.sources, citations: sources) : text
             tasks = []
         }
     }
@@ -153,19 +163,32 @@ nonisolated struct HandoffResult: Equatable, Codable, Sendable {
         let links = sources.enumerated().map { index, source in
             "[\(index + 1)] \(source.title)\n\(source.url.absoluteString)"
         }
-        return ([note] + links).joined(separator: "\n\n")
+        return ([editableNote] + links).joined(separator: "\n\n")
     }
 
     /// The note editor stores plain text. Keep source numbers in that text
     /// and create links only from validated HTTP citations in the review.
-    private static func research(_ raw: String, sources: [Source]) -> String {
+    private static func research(_ raw: String, sources: [Source], citations: [Source]) -> String {
         var text = raw
         let linked = Set(raw.matches(of: /\]\((https?:\/\/[^\s)]+)\)/).map { String($0.1) })
-        for (index, source) in sources.enumerated().reversed().sorted(by: { ($0.element.end ?? raw.count) > ($1.element.end ?? raw.count) }) {
-            guard !linked.contains(source.url.absoluteString) else { continue }
-            let offset = source.end ?? raw.count
-            let at = text.index(text.startIndex, offsetBy: min(max(0, offset), text.count))
-            text.insert(contentsOf: " [\(index + 1)]", at: at)
+        let grouped = Dictionary(grouping: citations, by: \.url)
+        var references = [Int: [String]]()
+        let count = raw.count
+        for (index, source) in sources.enumerated() where !linked.contains(source.url.absoluteString) {
+            let marker = "[\(index + 1)]"
+            let offsets = Set((grouped[source.url] ?? []).compactMap(\.end).filter { (0...count).contains($0) })
+            if offsets.isEmpty {
+                if !raw.contains(marker) { references[count, default: []].append(marker) }
+            } else {
+                for offset in offsets { references[offset, default: []].append(marker) }
+            }
+        }
+        // Insert from right to left so every original offset stays valid.
+        for offset in references.keys.sorted(by: >) {
+            let at = text.index(text.startIndex, offsetBy: offset)
+            let afterTable = offset == count && raw.last == "|" && raw.contains("---")
+            let markers = references[offset, default: []].joined(separator: " ")
+            text.insert(contentsOf: (afterTable ? "\n\n" : " ") + markers, at: at)
         }
         text = text.replacing(/\[([^\]\n]*)\]\((https?:\/\/[^\s)]+)\)/) { match in
             let name = String(match.1), url = String(match.2)

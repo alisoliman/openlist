@@ -36,6 +36,9 @@ extension ChatGPTConnection {
         notice = nil
         if updateWorkspaceAccount({ $0.handoffAlerts = enable }), !enable {
             for job in handoffs.values { onWithdraw?(job.id) }
+            for entry in planner.entries.values {
+                if let id = entry.brief?.id { onWithdraw?(id) }
+            }
         }
     }
 
@@ -45,9 +48,8 @@ extension ChatGPTConnection {
         delegate.onHandoffResponse = { [weak self] id in
             guard let self else { return }
             let route = { [weak self] in
-                guard let self, showsHandoffs,
-                      let job = handoffs.values.first(where: { $0.id == id }) else { return }
-                onOpen(job.request.taskID)
+                guard let self, let taskID = taskForAlert(id) else { return }
+                onOpen(taskID)
             }
             if opening { whenOpened = route }
             else { route() }
@@ -61,41 +63,51 @@ extension ChatGPTConnection {
             case .questions: message = "Your dot has a question"
             case .failed: message = "A handoff needs attention"
             }
-            if Self.isFrontmost {
-                if visibleTaskID != job.request.taskID, !viewingHandoffs {
-                    announce(message, taskID: job.request.taskID)
-                }
-                return
-            }
-            guard alertsEnabled, ReviewSession.identifier == nil, Bundle.main.bundleIdentifier != nil else { return }
-            Task { [weak self] in
-                guard let self, alertsEnabled, handoffs[job.request.taskID]?.id == job.id else { return }
-                let content = UNMutableNotificationContent()
-                content.title = "Openlist · Handoffs"
-                content.body = message
-                content.threadIdentifier = "openlist.handoffs"
-                content.userInfo = ["handoffID": job.id.uuidString]
-                let request = UNNotificationRequest(identifier: "handoff." + job.id.uuidString, content: content, trigger: nil)
-                do {
-                    try await UNUserNotificationCenter.current().add(request)
-                    if !alertsEnabled || handoffs[job.request.taskID]?.id != job.id { onWithdraw?(job.id) }
-                } catch {
-                    notice = "Openlist couldn’t show an alert. Check Handoffs for updates."
-                }
-            }
+            presentUpdate(id: job.id, taskID: job.request.taskID, message: message)
         }
-        onWithdraw = { [weak self] id in
-            if let self, let taskID = banner?.taskID, handoffs[taskID]?.id != id { banner = nil }
+        onWithdraw = { id in
             guard ReviewSession.identifier == nil, Bundle.main.bundleIdentifier != nil else { return }
             let tokens = ["handoff." + id.uuidString]
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: tokens)
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: tokens)
         }
         onSuggestion = { [weak self] brief in
-            guard let self, Self.isFrontmost, !viewingHandoffs, visibleTaskID == nil else { return }
+            guard let self else { return }
             let count = brief.missing.count
             let detail = count == 0 ? "Review a suggested request" : count == 1 ? "Answer one question" : "Answer \(count) questions"
-            announce(detail, taskID: brief.taskID)
+            presentUpdate(id: brief.id, taskID: brief.taskID, message: detail, suggestion: true)
+        }
+    }
+
+    private func presentUpdate(id: UUID, taskID: UUID, message: String, suggestion: Bool = false) {
+        guard taskForAlert(id) == taskID else { return }
+        if Self.isFrontmost {
+            if visibleTaskID == nil, !viewingHandoffs {
+                announce(message, id: id, taskID: taskID)
+            }
+            return
+        }
+        guard alertsEnabled, ReviewSession.identifier == nil, Bundle.main.bundleIdentifier != nil else { return }
+        // A multi-task paste should produce at most one question alert per
+        // minute. Suggestions that need no answers can wait in Handoffs.
+        if suggestion {
+            guard let brief = planner.entries[taskID]?.brief, !brief.missing.isEmpty,
+                  allowQuestionAlert(at: .now) else { return }
+        }
+        Task { [weak self] in
+            guard let self, alertsEnabled, taskForAlert(id) == taskID else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Openlist · Handoffs"
+            content.body = suggestion ? "A suggested handoff needs a few details" : message
+            content.threadIdentifier = "openlist.handoffs"
+            content.userInfo = ["handoffID": id.uuidString]
+            let request = UNNotificationRequest(identifier: "handoff." + id.uuidString, content: content, trigger: nil)
+            do {
+                try await UNUserNotificationCenter.current().add(request)
+                if !alertsEnabled || taskForAlert(id) != taskID || visibleTaskID == taskID { onWithdraw?(id) }
+            } catch {
+                notice = "Openlist couldn’t show an alert. Check Handoffs for updates."
+            }
         }
     }
 
@@ -105,14 +117,6 @@ extension ChatGPTConnection {
         #else
         UIApplication.shared.applicationState == .active
         #endif
-    }
-
-    private func announce(_ message: String, taskID: UUID) {
-        if let prior = banner, prior.taskID != taskID {
-            banner = Banner(text: "Updates in Handoffs", taskID: nil)
-        } else {
-            banner = Banner(text: message, taskID: taskID)
-        }
     }
 }
 

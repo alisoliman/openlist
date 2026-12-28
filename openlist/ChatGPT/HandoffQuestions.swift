@@ -8,7 +8,7 @@ import SwiftUI
 /// A proposal stays editable, including the actual instruction. The service
 /// can choose among these controls but can't supply interface code or actions.
 struct HandoffBriefEditor: View {
-    @Bindable var brief: HandoffBrief
+    @Bindable var brief: HandoffProposal
     let field: FocusState<HandoffField?>.Binding
     var replying = false
     @State private var editingAsk = false
@@ -44,6 +44,13 @@ struct HandoffBriefEditor: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("handoff.proposal")
                 }
+                if brief.plan.intent == .research {
+                    Text("Search providers may receive queries about this task.")
+                        .font(HandoffStyle.meta)
+                        .foregroundStyle(HandoffStyle.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("handoff.searchNotice")
+                }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -51,6 +58,7 @@ struct HandoffBriefEditor: View {
             ForEach(brief.plan.questions.indices, id: \.self) { i in
                 let question = brief.plan.questions[i]
                 HandoffQuestion(question: question, answer: $brief.answers[i], index: i, field: field)
+                    .id(HandoffField.answer(i))
             }
         }
         .id(brief.id)
@@ -59,7 +67,7 @@ struct HandoffBriefEditor: View {
 
 private struct HandoffQuestion: View {
     let question: HandoffPlan.Question
-    @Binding var answer: HandoffAnswer
+    @Binding var answer: HandoffFieldValue
     let index: Int
     let field: FocusState<HandoffField?>.Binding
     @Environment(\.dynamicTypeSize) private var type
@@ -75,8 +83,8 @@ private struct HandoffQuestion: View {
                 Spacer(minLength: 0)
                 if !question.required && !answered && !answer.incomplete(for: question) {
                     Text("Optional").font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
-                } else if answer != HandoffAnswer() {
-                    Button { answer = HandoffAnswer() } label: {
+                } else if answer != HandoffFieldValue() {
+                    Button { answer = HandoffFieldValue() } label: {
                         Text("Clear").font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted).handoffTarget()
                     }
                     .handoffPress()
@@ -93,7 +101,7 @@ private struct HandoffQuestion: View {
         switch question.kind {
         case .guests:
             chips {
-                ForEach(HandoffAnswer.Party.allCases, id: \.self) { party in
+                ForEach(HandoffFieldValue.Party.allCases, id: \.self) { party in
                     chip(party.rawValue, selected: answer.party == party) { answer.choose(party) }
                 }
             }

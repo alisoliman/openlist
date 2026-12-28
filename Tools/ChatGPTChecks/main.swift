@@ -10,6 +10,8 @@ struct ChatGPTChecks {
         try await deferredAccess()
         try identity()
         try responses()
+        try webCitations()
+        try comparisons()
         try codex()
         try await planning()
         try await dotQueue()
@@ -201,31 +203,73 @@ struct ChatGPTChecks {
             _ = try stream.receive(line: #"data: {"type":"response.failed","response":{"error":{"code":"subscription_sharing_usage_limit_exceeded"}}}"#, for: .code)
         }
         rejects(.interrupted) { _ = try stream.receive(line: #"data: {"type":"response.incomplete"}"#, for: .code) }
-        rejects(.noSources) { _ = try HandoffResult(text: "Unverified", action: .research, searched: true) }
+        rejects(.noSources) { _ = try HandoffDraft(text: "Unverified", action: .research, searched: true) }
         let research = #"data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"web_search_call","status":"completed"},{"type":"message","content":[{"type":"output_text","text":"A fact","annotations":[{"type":"url_citation","url":"https://example.org/fact","title":"Test","end_index":6},{"type":"url_citation","url":"openlist://other"}]}]}]}}"#
         let fact = try stream.receive(line: research, for: .research)
         require(fact?.noteToAppend == "A fact [1]\n\n[1] Test\nhttps://example.org/fact" && fact?.sources.count == 1, "Citations or unsafe links")
         let link = "https://www.swift.org/?utm_source=openai"
-        let citation = HandoffResult.Source(link, title: "Swift", end: nil)!
-        let answer = try HandoffResult(
+        let citation = HandoffDraft.Source(link, title: "Swift", end: nil)!
+        let answer = try HandoffDraft(
             text: "**Homepage**: [swift.org](https://www.swift.org/) ([swift.org](\(link)))",
             action: .research, sources: [citation, citation], searched: true)
         require(answer.note == "Homepage: swift.org [1]" && answer.noteToAppend == "Homepage: swift.org [1]\n\n[1] Swift\n\(link)",
                 "Research Markdown or duplicated citations leaked into a note")
         let code = "let a = [1]\nprint(a[0])"
-        require(try HandoffResult(text: code, action: .code).noteToAppend == code, "Code altered as a citation")
-        let tasks = try HandoffResult(text: #"{"tasks":[" Check legend ", "check legend","Read scale"]}"#, action: .checklist)
+        require(try HandoffDraft(text: code, action: .code).noteToAppend == code, "Code altered as a citation")
+        let tasks = try HandoffDraft(text: #"{"tasks":[" Check legend ", "check legend","Read scale"]}"#, action: .checklist)
         require(tasks.tasks == ["Check legend", "Read scale"], "Duplicate task titles")
-        rejects(.invalidReply) { _ = try HandoffResult(text: #"{"tasks":["first\nsecond"]}"#, action: .checklist) }
-        rejects(.invalidReply) { _ = try HandoffResult(text: #"{"tasks":[]}"#, action: .checklist) }
+        rejects(.invalidReply) { _ = try HandoffDraft(text: #"{"tasks":["first\nsecond"]}"#, action: .checklist) }
+        rejects(.invalidReply) { _ = try HandoffDraft(text: #"{"tasks":[]}"#, action: .checklist) }
         require(ChatGPTError.service(status: 403, code: nil) == .policy, "Policy failure")
         require(ChatGPTError.service(status: 503, code: nil) == .unavailable, "Availability failure")
+    }
+
+    static func webCitations() throws {
+        let request = try work(.research).request(bearer: "sample")
+        let body = try JSONSerialization.jsonObject(with: request.httpBody!) as? [String: Any]
+        require(body?["include"] as? [String] == ["web_search_call.action.sources"], "Search source metadata missing")
+        var stream = HandoffStream()
+        func read(_ row: String) throws -> HandoffDraft? {
+            try stream.receive(line: "data: " + row, for: .research)
+        }
+        let search = #"{"type":"response.web_search_call.completed","item_id":"s1"}"#
+        _ = try read(#"{"type":"response.web_search_call.searching","item_id":"s1"}"#)
+        require(stream.stage == .searching, "Lost search progress")
+        _ = try read(search)
+        _ = try read(#"{"type":"response.output_item.added","item":{"type":"message","phase":"final_answer","id":"m1"}}"#)
+        require(stream.stage == .drafting, "Lost draft progress")
+        _ = try read(#"{"type":"response.output_text.annotation.added","item_id":"m1","content_index":0,"annotation":{"type":"url_citation","url":"https://example.org/stays","title":"Stays","end_index":8}}"#)
+        _ = try read(#"{"type":"response.content_part.done","item_id":"m1","content_index":0,"part":{"type":"output_text","annotations":[{"type":"url_citation","url":"https://example.org/stays"}]}}"#)
+        let final = #"{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","id":"m1","content":[{"type":"output_text","text":"🇳🇿 Stays by the sea."}]}]}}"#
+        let one = try read(final)
+        require(one?.note == "🇳🇿 Stays [1] by the sea." && one?.sources.count == 1, "Streamed citation or Unicode offset lost")
+        stream = HandoffStream()
+        _ = try read(search)
+        _ = try read(#"{"type":"response.output_item.done","item":{"id":"m1","type":"message","content":[{"type":"output_text","text":"🇳🇿 Stays by the sea.","annotations":[{"type":"url_citation","url":"https://example.org/page","end_index":8}]}]}}"#)
+        require(try read(final)?.sources.first?.url.absoluteString == "https://example.org/page", "Earlier item citations lost")
+        stream = HandoffStream()
+        _ = try read(search)
+        let repeated = #"{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","id":"m1","content":[{"type":"output_text","text":"One. Two.","annotations":[{"type":"url_citation","url":"https://example.org/a","end_index":4},{"type":"url_citation","url":"https://example.org/a","end_index":9},{"type":"url_citation","url":"https://example.org/a","end_index":9}]}]}]}}"#
+        let twice = try read(repeated)
+        require(twice?.note == "One. [1] Two. [1]" && twice?.sources.count == 1, "Keep repeated citations without duplicating sources")
+        stream = HandoffStream()
+        let consulted = #"{"type":"response.output_item.done","item":{"type":"web_search_call","status":"completed","action":{"sources":[{"type":"url","url":"https://example.org/a"},{"type":"url","url":"https://example.org/other"}]}}}"#
+        _ = try read(consulted)
+        let link = #"{"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"[Hotel A](https://example.org/a) or [a guess](https://example.org/unseen)"}]}]}}"#
+        let matched = try read(link)
+        require(matched?.sources.count == 1 && matched?.note == "Hotel A [1] or a guess", "Uncited search hit or invented link promoted")
+        stream = HandoffStream()
+        _ = try read(consulted)
+        _ = try read(#"{"type":"response.output_text.annotation.added","item_id":"commentary","content_index":0,"annotation":{"type":"url_citation","url":"https://example.org/a"}}"#)
+        rejects(.noSources) { _ = try read(final) }
+        stream = HandoffStream()
+        rejects(.noSources) { _ = try read(link) }
     }
 
     static func codex() throws {
         var turn = CodexTurn(work: work(.code, agent: .codex), folder: "/synthetic")
         var sent = [[String: Any]]()
-        func receive(_ value: [String: Any]) throws -> HandoffResult? {
+        func receive(_ value: [String: Any]) throws -> HandoffDraft? {
             try turn.receive(value) { sent.append($0) }
         }
         _ = try receive(["id": 1, "result": [:]])
@@ -239,7 +283,7 @@ struct ChatGPTChecks {
         let message = ["type": "agentMessage", "text": "Code", "phase": "final_answer"]
         let item: [String: Any] = ["threadId": "thread", "turnId": "turn", "item": message]
         require(try receive(["method": "item/completed", "params": item]) == nil, "Premature Codex completion")
-        func done(_ status: String) throws -> HandoffResult? {
+        func done(_ status: String) throws -> HandoffDraft? {
             try receive(["method": "turn/completed", "params": ["threadId": "thread", "turn": ["id": "turn", "status": status]]])
         }
         rejects(.interrupted) { _ = try done("failed") }

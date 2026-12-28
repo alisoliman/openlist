@@ -122,6 +122,8 @@
 				ChatGPT/HandoffControls.swift,
 				ChatGPT/HandoffDates.swift,
 				ChatGPT/HandoffEdit.swift,
+				ChatGPT/HandoffFindingViews.swift,
+				ChatGPT/HandoffFindings.swift,
 				ChatGPT/HandoffJournal.swift,
 				ChatGPT/HandoffNotifications.swift,
 				ChatGPT/HandoffPlan.swift,
