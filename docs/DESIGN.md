@@ -208,7 +208,7 @@ Motion shows what changed. A screen isn't finished until its interactions move.
 | State changes: a chip, a selection, a list re-sorting | `snappy`, 0.3 s |
 | Sheets and panels | `smooth`, 0.35 s |
 | The completion tick and the lifted **+** | `bouncy`, and nothing else |
-| Timers and progress | Linear |
+| Timers and progress | Linear, but Focus's ring steps once a second during a round |
 | Press | Scale to 0.96 over 100 ms and back |
 | Hover, on the Mac | A well over 120 ms |
 
@@ -234,18 +234,49 @@ The system setting or Openlist's own replaces movement and scale with fades of
 200 ms or less. Read `OLStyle` on iPhone and iPad and `NXMotion` on the Mac rather
 than animating directly, and this follows.
 
+## First launch and empty pages
+
+On iPhone and iPad, a new library gets one welcome screen after the first
+iCloud import settles. The example checkmark only changes the illustration
+and example row. **Add your first task** opens the normal editor for Today.
+**Skip to Today** and cancelling the editor both leave the library empty.
+Calendar access is optional and is requested only after a person chooses it.
+
+<p>
+  <img src="images/iphone-welcome.jpg" width="220" alt="The iPhone welcome screen with a practice task and a choice to add a first task or skip">
+  <img src="images/iphone-empty-today.jpg" width="220" alt="An empty Today on iPhone with a button to add a task">
+</p>
+
+An empty page pairs a small ink drawing with a short explanation and a useful
+next step. **Add a task** uses the page's list or date. For example, on
+[an empty Today](images/mac-empty-today.png), it opens a task for today.
+A filtered page offers to clear its filters. A failed read offers a retry,
+an import shows progress and finishing the day earns the full ring. Keep
+those states distinct.
+
 ## Getting around
 
 - **iPhone:** a floating dock with Today, Upcoming, Inbox, Calendar and Lists, and
   **+** beside it. The dock shows symbols alone, with an ink outline round the one
   you're on. Tap **+** to type, hold it to speak, or drag it to the spot
-  where the task belongs. Pull any page down to search. Swipe a row right for its
+  where the task belongs. Pull a tab down to search. Swipe a row right for its
   date and left to select it.
 - **Mac:** Today, Inbox, Upcoming and Calendar sit above your lists in the
   sidebar. **⌘K** finds anything and runs any command. Shortcut hints show until
   you've used each one, then whenever you hold **⌘**.
 - **iPad:** the sidebar at wide sizes and the dock at narrow ones, in one
   resizable window.
+
+On iPhone and iPad, tap the count beside a step in task detail to expand or
+collapse its subtasks. Each count covers that step's immediate children.
+Tap the title to open the step. Tap the back chevron or swipe right to
+return to the previous page. A downward pull scrolls the task. On iPad,
+**×** closes the task column.
+
+In **No date**, start at the top of the page and pull the card down until
+you see **Release to move to Trash**. Pull back to cancel. The Trash
+button and **⇧⌘D** do the same thing. Undo restores the task and its steps.
+Left still snoozes the card and right applies a chosen day.
 
 ## Accessibility
 

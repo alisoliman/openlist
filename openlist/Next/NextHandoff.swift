@@ -347,12 +347,12 @@ struct NXAgentsDot: View {
 struct NXHandoffBackRows: View {
     @Environment(\.nextStyle) private var style
     let tasks: [Block]
-    let now: Date
+    let day: Date
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(tasks, id: \.id) { task in
-                NXTodayRow(task: task, now: now)
+                NXTodayRow(task: task, day: day)
                     // The rows part first, then it comes in from the sidebar's side.
                     .transition(NXMotion.transition(.asymmetric(
                         insertion: .opacity.combined(with: .offset(x: -40)).animation(NXMotion.snappy.delay(0.16)),

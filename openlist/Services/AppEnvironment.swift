@@ -21,6 +21,8 @@ final class AppEnvironment {
     let settings: AppSettings
     let sync: ICloudSyncMonitor
     let calendar: CalendarCoordinator
+    /// The day it is, for rows and counts that change only with it.
+    let day = NXCurrentDay()
     let mcp: MCPIntegration
     let chatGPT: ChatGPTConnection
     #if canImport(OpenlistMCP)
@@ -400,11 +402,10 @@ final class AppEnvironment {
 
     /// Refreshes the widgets when something they mirror changes without a
     /// save: the appearance, the first weekday their weeks start on,
-    /// and the calendars, whose revision moves on every reload, so a meeting
-    /// added, moved or renamed earlier in the week is read again. That is on
-    /// an EventKit change and on the coordinator's periodic refresh, whether
-    /// or not a meeting changed. Runs from init, then again after each change
-    /// it sees.
+    /// and the calendars, whose revision moves when EventKit reports a change
+    /// or the coordinator's own look finds one, so a meeting added, moved or
+    /// renamed earlier in the week is read again. Runs from init, then again
+    /// after each change it sees.
     private func watchWidgetInputs() {
         withObservationTracking {
             _ = (settings.appearance, settings.firstWeekday, calendar.externalCalendars.revision)

@@ -39,8 +39,8 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     private var tween: Timer?
     /// Focus's clock, each second while Focus is on.
     private var ticker: Timer?
-    /// Midnight, and anything saved elsewhere, each minute.
-    private var minuteTimer: Timer?
+    /// Midnight, when what's on Today changes with nothing saved.
+    private let midnight = DispatchSource.makeTimerSource(queue: .main)
     private var pendingRefresh: DispatchWorkItem?
     private var clickMonitor: Any?
     /// Where the panel's top-right corner sits, kept as its rows come and go.
@@ -53,6 +53,15 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
         self.env = env
         self.container = container
         NSApplication.shared.dockTile.badgeLabel = nil
+        midnight.setEventHandler { [weak self] in self?.refreshProgress(animated: true) }
+        midnight.activate()
+        // Another time zone, or another date set on the Mac, also changes
+        // what's on Today.
+        for name in [Notification.Name.NSSystemTimeZoneDidChange, .NSSystemClockDidChange] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.storeDidChange() }
+            }
+        }
         observe()
     }
 
@@ -79,21 +88,12 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             tile.contentView = dockIcon
             tile.display()
         }
-        // The same clock and save hook serve both rings, including when
-        // the main window is closed or only one ring is switched on.
+        // The same hooks serve both rings, including when the main window
+        // is closed or only one ring is switched on.
         if item == nil && dockIcon == nil {
-            minuteTimer?.invalidate()
-            minuteTimer = nil
             pendingRefresh?.cancel()
-        } else {
-            if minuteTimer == nil {
-                let timer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-                    Task { @MainActor in self?.refreshProgress(animated: true) }
-                }
-                timer.tolerance = 10
-                minuteTimer = timer
-            }
-            if (!hadItem && item != nil) || dockChanged { refreshProgress(animated: false) }
+        } else if (!hadItem && item != nil) || dockChanged {
+            refreshProgress(animated: false)
         }
     }
 
@@ -153,8 +153,8 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
 
     // MARK: The ring
 
-    /// Something was saved: the ring reads Today again, once the burst of
-    /// saves has settled.
+    /// Something was saved, or the Mac's time changed: the ring reads Today
+    /// again, once the burst has settled.
     func storeDidChange() {
         guard item != nil || dockIcon != nil else { return }
         pendingRefresh?.cancel()
@@ -164,10 +164,18 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     }
 
     /// What's done of what Today holds, as the sidebar's ring counts it.
-    func refreshProgress(animated: Bool) {
+    func refreshProgress(animated: Bool, now: Date = .now) {
         guard let env, item != nil || dockIcon != nil else { return }
-        let tasks = env.store.tasksInOutlineOrder(), today = TodayTasks(tasks: tasks, now: .now)
-        let progress = env.handoffs.own(NXTodayProgress.of(today), day: (today.main + today.tonight).map(\.id), all: tasks)
+        if let tomorrow = Calendar.current.dateInterval(of: .day, for: now)?.end {
+            // By the wall clock, so a Mac asleep at midnight counts on waking.
+            // macOS's own notice, `NSCalendarDayChanged`, comes an hour late
+            // on the night after the clocks go forward.
+            midnight.schedule(wallDeadline: .now() + tomorrow.timeIntervalSince(now), leeway: .seconds(1))
+        }
+        // Use the lightweight count unless we need individual assignments.
+        let progress = env.handoffs.hasAssignments
+            ? NXTodayProgress.of(env.store.tasksInOutlineOrder(), workbench: env.workbench, now: now)
+            : env.store.todayProgress(now: now)
         let fraction = progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
         if let dockIcon, dockIcon.fraction != fraction {
             dockIcon.fraction = fraction
@@ -543,7 +551,7 @@ struct NXMenuBarPanel: View {
     let actions: NXMenuBarActions
 
     var body: some View {
-        // A 20s clock, as Today's: Up next and the rows move on with it.
+        // A 20s clock: Up next and the rows move on with it while it's open.
         TimelineView(.periodic(from: .now, by: 20)) { context in
             card(now: context.now)
         }

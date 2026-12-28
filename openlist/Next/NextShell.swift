@@ -59,6 +59,7 @@ struct NextShell: View {
             }
         }
         .environment(\.nextLibrary, library)
+        .environment(\.nxMeetingsToFile, meetingsToFile)
         .environment(\.nextStyle, style)
         .tint(style.controlTint)
         .background { NXGround() }
@@ -118,6 +119,12 @@ struct NextShell: View {
         let library = NextLibrary(lists: allLists.filter { !$0.waitsInInbox }, sections: sections, labels: labels, tasks: tasks)
         env.workbench.drawnLibrary = library
         return library
+    }
+
+    /// Meetings' notes waiting in the Inbox. Counted here, once for each
+    /// library drawn, as finding them reads every list from the store.
+    private var meetingsToFile: Int {
+        allLists.contains(where: \.waitsInInbox) ? env.store.meetingsWaitingInInbox().count : 0
     }
 
     /// Everything in Trash erased, once confirmed, as Trash's Hold to empty
@@ -671,6 +678,8 @@ extension EnvironmentValues {
     @Entry var nxPageScrolling = false
     /// The route the routed screen was built for.
     @Entry var nxPageRoute: AppRoute? = nil
+    /// Meetings' notes waiting in the Inbox, which its counts name with the captures.
+    @Entry var nxMeetingsToFile = 0
 }
 
 /// Lays the page's padded column out at most `measure` wide, centred in the

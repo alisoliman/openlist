@@ -87,8 +87,9 @@ struct NextListScreen: View {
                     NXListDescription(list: list, editing: $describing)
                     // A list just made, named and still empty, gets steps
                     // suggested from its name on this Mac (PhoneDraft).
-                    let offersSteps = !list.isSystemInbox && !list.title.isEmpty && !renaming
-                        && ((tasks.isEmpty && list.createdAt > .now.addingTimeInterval(-3600)) || workbench.stepOffer.shows(.list(list.id)))
+                    let showingSteps = workbench.stepOffer.shows(.list(list.id))
+                    let offersSteps = !list.isSystemInbox && !list.isEffectivelyArchived && !list.title.isEmpty && !renaming
+                        && ((tasks.isEmpty && list.createdAt > .now.addingTimeInterval(-3600)) || showingSteps)
                     if offersSteps {
                         NXStepOfferCard(target: .list(list.id), title: list.title) { workbench.addSuggestedStep($0, to: .list(list.id)) }
                             .frame(maxWidth: 640, alignment: .leading)
@@ -96,16 +97,14 @@ struct NextListScreen: View {
                             .padding(.bottom, 8)
                     }
                     NXDocumentOutline(list: list, tasksOnly: tasksOnly)
-                        // The steps on offer say what's here, not the empty
-                        // list's words.
-                        .environment(\.nxStepsOffered, offersSteps)
+                        // A request can end without suggestions, or the model may be unavailable.
+                        .environment(\.nxStepsOffered, offersSteps && showingSteps)
                         // The Turn into card draws over the Completed group.
                         .zIndex(1)
                         .onPreferenceChange(NXDocumentRowsKey.self) { documentRowIDs = $0 }
-                    // The design's 20s clock, so Completed's done-ago chips move on.
-                    TimelineView(.periodic(from: .now, by: 20)) { context in
-                        NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: list.id,
-                                                                            now: context.now))
+                    // The page's clock, so Completed's done-ago chips move on.
+                    NXPageClock { now in
+                        NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: list.id, now: now))
                     }
                     NXOfflineLine()
                     ForEach(archivedChildren, id: \.id) { NXListArchivedFold(archived: $0) }
@@ -401,9 +400,9 @@ private struct NXLabelPage: View {
                 }
                 // A new task here takes the label, and opens at the top.
                 NXNewTaskSlot(top: 18, card: NXNewTaskCard(ring: 16, gap: 10))
-                // The design's 20s clock, so Completed's done-ago chips move on.
-                TimelineView(.periodic(from: .now, by: 20)) { context in
-                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: context.now))
+                // The page's clock, so Completed's done-ago chips move on.
+                NXPageClock { now in
+                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: now))
                 }
                 .padding(.top, 12)
             }

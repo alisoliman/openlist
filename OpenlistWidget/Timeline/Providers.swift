@@ -23,9 +23,13 @@ nonisolated enum WidgetData {
     }
 }
 
-/// Quick Add, Summary and Activity: the day's data, with extra entries
-/// only where an Inbox capture's age changes or a waiting tap expires.
+/// Quick capture and Activity: the day's data, with extra entries only
+/// where the age of a capture on show changes or a waiting tap expires.
 nonisolated struct SnapshotProvider: TimelineProvider {
+    /// How many Inbox captures the widget shows, each with its age. A small
+    /// one has no room for any.
+    let captures: Int
+
     func placeholder(in context: Context) -> SnapshotEntry {
         .canvas(now: .now)
     }
@@ -37,13 +41,14 @@ nonisolated struct SnapshotProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<SnapshotEntry>) -> Void) {
         let entry = WidgetData.entry(at: .now)
         let calendar = entry.state.calendar
-        let dates = TimelineSchedule.snapshotDates(for: entry.state.snapshot, pending: entry.pending, now: entry.date, calendar: calendar)
+        let dates = TimelineSchedule.snapshotDates(for: entry.state.snapshot, captures: context.family == .systemSmall ? 0 : captures,
+                                                   pending: entry.pending, now: entry.date, calendar: calendar)
         completion(WidgetData.timeline(entry, dates: dates, reload: TimelineSchedule.reload(after: dates, now: entry.date, calendar: calendar)))
     }
 }
 
-/// Today: the day's data, and each start and end of the day's blocks, for
-/// the Next its small size names.
+/// Today: the day's data, with an entry wherever the Next it names moves
+/// on: at each start and end of the day's blocks, and past a due time.
 nonisolated struct TodayPlanProvider: TimelineProvider {
     func placeholder(in context: Context) -> SnapshotEntry {
         .canvas(now: .now)

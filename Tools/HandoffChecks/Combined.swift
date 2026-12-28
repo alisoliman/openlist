@@ -92,6 +92,8 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     check(env.agentAttentionCount == desk.yours + 1 && chat.attentionCount == 2,
           "the returned draft counts once alongside the unanswered questions")
     check(desk.own((0, 0), day: [], all: [reply]).total == 1 && !reply.isCompleted, "review does not complete a task")
+    check(NXTodayProgress.of([reply], workbench: workbench, now: .now) == (0, 1),
+          "sidebar and menu bar count a returned task even when it has no planned day")
     check(!NXAgentsCorner.ids(env, inPanel: true).contains(reply.id) && env.agentTickets.contains { $0.taskID == reply.id && $0.group == .ready },
           "the dot moved out of running work into review")
     env.showAgentTask(assigned.id)
