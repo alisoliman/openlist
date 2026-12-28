@@ -25,7 +25,6 @@ enum RequestRejection: Error {
 enum RequestValidation {
     static let sdkPipeline = StandardValidationPipeline(validators: [
         ExactAcceptValidator(),
-        AcceptHeaderValidator(mode: .sseRequired),
         ContentTypeValidator(),
         ProtocolVersionValidator(),
     ])

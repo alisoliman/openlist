@@ -60,7 +60,8 @@ Keep these true:
 - A backup covers every stored field of all nine models. It never copies a live SQLite file or changes the source.
 - Export reads a pinned query generation. Missing media stops it rather than falling back to newer cached bytes. Only records that never stored bytes may read a legacy file.
 - File names from a package are never used as paths. Reading rejects symbolic links and path traversal, and checks sizes and SHA-256 digests.
-- Missing live references, duplicate IDs and cycles between lines are rejected. History may outlive its subject. An unresolved parent list is allowed.
+- Links that two devices left broken for good are written as the app shows them: a line whose parent is gone goes to the top of its list, a loop is opened at one line, and a deleted section or label is left out. The library isn't changed.
+- In a package, missing live references, duplicate IDs and cycles between lines are rejected. History may outlive its subject. An unresolved parent list is allowed.
 - Restoring builds a separate local store that keeps the backup's library and item IDs, so [local links](LOCAL_LINKS.md) still work.
 - The next launch checks the staged store before opening any container, writes the recovery backup, then changes one selection record atomically. Interrupting it leaves either the old or the new library complete.
 - A missing or unreadable selected store is never replaced by an empty one.

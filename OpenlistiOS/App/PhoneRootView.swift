@@ -162,7 +162,6 @@ private struct PhoneShell: View {
         .symbolEffectsRemoved(style.reduceMotion)
         .environment(\.appClock, env.clock)
         .environment(\.calendar, env.settings.calendar)
-        .environment(\.olDockDrop, dockDrop)
         .tint(OL.accent)
         .preferredColorScheme(env.settings.appearance.colorScheme)
         .onChange(of: env.settings.appearance, initial: true) { _, appearance in
@@ -551,8 +550,8 @@ private struct FocusZoomTransition: ViewModifier {
     }
 }
 
-/// The screens' own bottom bars (`OLActionDock`) on show in a stack, as they
-/// report their heights, for the tray to clear the tallest.
+/// The screens' own bottom bars on show in a stack, as they report their
+/// heights, for the tray to clear the tallest.
 @Observable
 @MainActor
 final class OLScreenBars {

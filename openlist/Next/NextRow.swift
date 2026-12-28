@@ -106,7 +106,6 @@ struct NXDoneAgo: View {
         return leading / 2 + NSFont.systemFont(ofSize: size).ascender.rounded() - NSFont.systemFont(ofSize: NXType.caption).ascender.rounded()
     }()
 
-    /// The text's width.
     static func width(_ text: String) -> CGFloat {
         ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NXType.caption)]).width)
     }
@@ -603,7 +602,6 @@ struct NXCheckbox: View {
                     NXHandoffRing(working: draft.inProgress, yours: !draft.inProgress, size: size)
                         .opacity(filled ? 0 : 1).animation(NX.ease(140), value: filled)
                 }
-                // The design's row tick: a 140ms fade and a spring.
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.6, weight: .heavy))
                     .foregroundStyle(NX.onPrimary)

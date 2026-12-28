@@ -416,6 +416,27 @@ final class OutlineEditor {
         }
     }
 
+    /// Shows `media` in the line it was asked for in, with a line under it,
+    /// as one step from the line left blank: Undo takes both back and Redo
+    /// brings both again.
+    func place(_ media: ImportedMedia, in block: Block) {
+        let id = block.id
+        if line?.blockID == id { commitLine(leaving: true) }
+        env.store.changeKind(block, to: .paragraph)
+        let paragraph = editorEdit("Added an image", joiningLine: false) {
+            env.store.changeKind(block, to: .image)
+            block.mediaFilename = media.filename
+            block.mediaData = media.data
+            block.mediaWidth = media.pixelSize.width
+            block.mediaHeight = media.pixelSize.height
+            block.mediaCaption = ""
+            return env.store.insertBlock(kind: .paragraph, after: block)
+        }
+        env.store.save()
+        // The caret goes on under the image, unless it has gone elsewhere meanwhile.
+        if focus.blockID == id || focus.blockID == nil { focus.request(paragraph.id, caret: 0) }
+    }
+
     /// Asks for the image an image line shows, in a sheet on the window when
     /// there is one. The file is read and copied in off the main thread,
     /// so a large one holds nothing up, its line saying "Attaching…" once
@@ -459,16 +480,7 @@ final class OutlineEditor {
             return
         }
         do {
-            let media = try imported.get()
-            block.mediaFilename = media.filename
-            block.mediaData = media.data
-            block.mediaWidth = media.pixelSize.width
-            block.mediaHeight = media.pixelSize.height
-            block.mediaCaption = ""
-            let paragraph = env.store.insertBlock(kind: .paragraph, after: block)
-            env.store.save()
-            // The caret goes on under the image, unless it has gone elsewhere meanwhile.
-            if focus.blockID == id || focus.blockID == nil { focus.request(paragraph.id, caret: 0) }
+            place(try imported.get(), in: block)
         } catch {
             env.store.changeKind(block, to: .paragraph)
             env.store.save()
@@ -890,7 +902,6 @@ final class OutlineEditor {
         focus.request(id, caret: caret)
     }
 
-    /// Whether `id` is one of the rows on show.
     func shows(_ id: UUID) -> Bool { rows.contains { $0.id == id } }
 
     /// ← and → on a focused task: fold away the lines under it, or show them,
@@ -1409,7 +1420,6 @@ final class OutlineEditor {
 
     /// As ``editorEdit(_:edit:joiningLine:_:)``, with the edit and its name
     /// read once `body` has run, so what it did names the step.
-    @discardableResult
     private func editorEdit<T>(joiningLine: Bool = true, naming step: @escaping () -> (edit: OutlineEdit?, name: String),
                                _ body: () -> T) -> T {
         defer { drawnRows = nil }
@@ -1542,7 +1552,6 @@ final class OutlineEditor {
     /// that can't go as deep before the line holding it, or inside it, as
     /// its first lines, opening it. Returns the lines they went in as,
     /// `block` among them when the first one fills it.
-    @discardableResult
     private func insertPastedLines(_ pasted: [MarkdownInputRules.ParsedLine], at block: Block,
                                    position: DropPosition = .after, filling: Bool = true) -> [Block] {
         var lines = pasted
@@ -1894,7 +1903,6 @@ final class OutlineEditor {
 
     /// Puts the caret back in the block Escape left, wherever the text view
     /// last had it. `false` when that block has gone or is hidden.
-    @discardableResult
     func resumeEditing() -> Bool {
         guard let id = escapedBlockID else { return false }
         escapedBlockID = nil
@@ -1936,7 +1944,6 @@ final class OutlineEditor {
         if openTaskID == nil { env.activeDocument = document }
     }
 
-    /// The rows on show changed from `old` to `ids`.
     func visibleRowsDidChange(_ ids: [UUID], from old: [UUID] = []) {
         env.navigator.reconcileSelection(scope: selectionScopeID, visible: ids)
         // A line that stops showing while it holds the caret, folded away or

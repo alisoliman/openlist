@@ -50,7 +50,6 @@ nonisolated struct TaskSource: Codable, Hashable, Sendable {
     /// Nil for a kind this version doesn't know.
     var kind: Kind? { Kind(rawValue: kindRaw) }
 
-    /// The agent that added the task, for `.agent`.
     var agentName: String? { kind == .agent ? appName : nil }
 
     static func shareSheet(title: String? = nil, url: URL? = nil) -> TaskSource { TaskSource(.shareSheet, title: title, url: url) }

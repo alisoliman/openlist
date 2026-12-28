@@ -446,7 +446,6 @@ private struct NXScheduleGrid: View {
     /// The meeting under the pointer, whose details the schedule shows.
     @Binding var hoveredID: String?
 
-    /// The hour the day opens on, as the hours' scroll view knows it.
     static let startID = "today.schedule.start"
 
     private var height: CGFloat { CGFloat(hours.upperBound - hours.lowerBound) * NXDay.hourHeight }

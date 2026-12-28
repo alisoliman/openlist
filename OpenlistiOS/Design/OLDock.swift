@@ -384,40 +384,6 @@ struct OLGlassCapsule: View {
     }
 }
 
-// MARK: - C21 Bottom action docks
-
-/// A screen's own row of actions where the dock would be: Task detail's
-/// Trash and Start working, Triage's buttons, Working's controls. 20 pt
-/// gutters, just above the home indicator.
-struct OLActionDock<Content: View>: View {
-    /// In the dock's place, 28 pt above the screen's edge (Task detail's);
-    /// otherwise just above the home indicator (Triage's, Working's).
-    var dropsLikeTheDock = false
-    @ViewBuilder var content: Content
-    @Environment(\.olDockDrop) private var dockDrop
-    @Environment(OLScreenBars.self) private var screenBars: OLScreenBars?
-    @State private var id = UUID()
-
-    init(dropsLikeTheDock: Bool = false, @ViewBuilder content: () -> Content) {
-        self.dropsLikeTheDock = dropsLikeTheDock
-        self.content = content()
-    }
-
-    var body: some View {
-        HStack(spacing: 12) { content }
-            .padding(.horizontal, OLMetrics.gutter)
-            .padding(.bottom, dropsLikeTheDock ? 0 : 8)
-            // How tall it stands, for the tray to rise above it: at the
-            // accessibility sizes Triage's named discs are twice the
-            // 64 pt the tray otherwise allows for.
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { screenBars?.report(id, $0) }
-            .onDisappear { screenBars?.report(id, nil) }
-            .offset(y: dropsLikeTheDock ? dockDrop : 0)
-            .frame(maxWidth: OLMetrics.paperWidth)
-            .frame(maxWidth: .infinity)
-    }
-}
-
 // MARK: - C22 Bulk bar
 
 /// Select's actions in the dock's place: a 64 pt `floatingBar` capsule, a

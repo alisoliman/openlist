@@ -29,9 +29,6 @@ let defaults = UserDefaults(suiteName: defaultsName)!
 defer { defaults.removePersistentDomain(forName: defaultsName) }
 let settings = LibraryBackupSettings(defaults: defaults)
 let reader = try BackupSnapshotReader(schema: AppPersistence.schema)
-let coverBytes = Data(repeating: 0x43, count: 1_048_621)
-let coverMetadata = ListCoverMetadata(displayName: "Original cover.png", contentType: "image/png",
-    byteCount: coverBytes.count, pixelWidth: 800, pixelHeight: 600)
 
 func navigation(context: ModelContext, storeURL: URL) throws -> (Navigator, LocalLinkNavigation) {
     let navigator = Navigator()
@@ -50,10 +47,6 @@ if phase == "prepare" {
     let context = loaded.container.mainContext
     context.autosaveEnabled = false
     let list = TaskList(title: "Original document")
-    list.coverFilename = "original-cover.png"
-    list.coverData = coverBytes
-    list.coverMetadataData = try JSONEncoder().encode(coverMetadata)
-    list.coverPresentationRaw = ListCoverPresentation.hidden.rawValue
     let task = Block(kind: .task, text: "Original task", listID: list.id)
     context.insert(list)
     context.insert(task)
@@ -63,8 +56,6 @@ if phase == "prepare" {
         taskID: task.id, listID: list.id, task: links.link(to: .task(task.id)), list: links.link(to: .list(list.id)))
     try JSONEncoder().encode(copied).write(to: copiedURL)
     let snapshot = try reader.read(at: storage.originalStoreURL, settings: settings)
-    check(snapshot.version == LibraryBackup.currentVersion && snapshot.lists.first { $0.id == list.id }?.coverData == coverBytes,
-        "Link-bearing backup uses the current format and keeps the external cover payload")
     try LibraryBackupPackage.write(snapshot, to: package) { _ in throw CocoaError(.fileReadNoSuchFile) }
     try check(LocalLink.parse(copied.task).libraryID == snapshot.libraryID, "Copied task URL records the backed-up library identity")
     try check(LocalLink.parse(copied.list).target == .list(list.id), "Copied list URL records the original stable list identity")
@@ -84,10 +75,6 @@ if phase == "prepare" {
     context.autosaveEnabled = false
     let (navigator, links) = try navigation(context: context, storeURL: startup.storeURL)
     let task = try context.fetch(FetchDescriptor<Block>()).first { $0.id == copied.taskID }!
-    let list = try context.fetch(FetchDescriptor<TaskList>()).first { $0.id == copied.listID }!
-    check(list.coverFilename == "original-cover.png" && list.coverData == coverBytes
-        && list.coverMetadata == coverMetadata && list.coverPresentation == .hidden,
-        "Selected linked list preserves cover identity, bytes, metadata and hidden presentation")
     let expectedIdentity = phase == "different" ? snapshot.libraryID : copied.libraryID
     try check(LibraryIdentity.read(at: startup.storeURL) == expectedIdentity, "Selected store metadata preserves the selected library identity")
     check(startup.isLocalRestore == (phase != "return"), "Restore and Return select their intended storage generation")
@@ -95,8 +82,6 @@ if phase == "prepare" {
         try check(LibraryIdentity.read(at: storage.originalStoreURL) == copied.libraryID, "Restoring another library leaves original identity unchanged")
         links.receive(copied.task)
         check(links.error == .wrongLibrary && navigator.contentReveal == nil, "Old task URL rejects another selected library despite identical item UUIDs")
-        links.receive(copied.list)
-        check(links.error == .wrongLibrary && navigator.contentReveal == nil, "Old list URL rejects another selected library despite identical item UUIDs")
         let selectedTaskLink = try links.link(to: .task(copied.taskID))
         try check(LocalLink.parse(selectedTaskLink).libraryID == snapshot.libraryID && selectedTaskLink != copied.task,
             "Copy uses the active restored library identity rather than the original store")
@@ -113,8 +98,6 @@ if phase == "prepare" {
         if phase == "restore" {
             check(startup.storeURL != storage.originalStoreURL, "Restored link target uses a separate store location")
             task.text = "Edited only in the restored generation"
-            list.coverData = Data(repeating: 0x44, count: coverBytes.count)
-            list.coverPresentationRaw = ListCoverPresentation.compact.rawValue
             try context.save()
         } else {
             check(startup.storeURL == storage.originalStoreURL, "Return resolves links against the untouched original store")

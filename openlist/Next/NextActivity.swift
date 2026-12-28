@@ -23,12 +23,8 @@ struct NextActivityScreen: View {
     @State private var pendingRefresh: Task<Void, Never>?
 
     var body: some View {
-        // MacActivity: the title and "Last 12 weeks · 6-day streak", and the
-        // twelve weeks beside the day's card. Every change saved is in
-        // Changes (⌘K, View ▸ Changes), as the design's page has none.
         NXPageScroll(topMargin: NXShellMetrics.pageTop + NXShellMetrics.titleOffset) {
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 Text("Activity")
                     .font(.system(size: NXType.pageTitle, weight: .bold))
                     .kerning(-NXType.pageTitle * 0.025)
@@ -280,7 +276,6 @@ private struct NXHeatmapGrid: View {
                                 } step: { days in
                                     step(from: selected, by: days)
                                 }
-                                // The first time, week by week.
                                 .opacity(revealed ? 1 : 0)
                                 .offset(y: revealed || !style.slides ? 0 : 4)
                                 .animation(style.slides ? NXMotion.smooth.delay(Double(week) * 0.035) : NXMotion.fade, value: revealed)
@@ -398,7 +393,6 @@ private struct NXHeatCell: View {
                 }
             }
             .brightness(hovering ? -0.04 : 0)
-            // Hovering a day shows its count.
             .overlay(alignment: .top) {
                 if hovering {
                     Text(day.id.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)) + " · \(count) done")
@@ -905,9 +899,7 @@ private struct NXChangeItem: Identifiable {
 private struct NXChangesSection: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
-    /// Saved history, read as it loaded.
     let history: NXSavedHistory
-    /// Reads another page of Earlier.
     let showEarlier: () -> Void
 
     static let earlierRows = 40

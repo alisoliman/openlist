@@ -223,7 +223,6 @@ extension XCUIApplication {
         return element
     }
 
-    /// Waits until `identifier`'s screen has gone.
     func waitForScreenToClose(_ identifier: String, timeout: TimeInterval = 10,
                               file: StaticString = #filePath, line: UInt = #line) {
         let element = screen(identifier)

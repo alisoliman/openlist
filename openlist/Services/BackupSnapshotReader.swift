@@ -8,7 +8,6 @@ import SwiftData
 nonisolated final class BackupSnapshotReader: @unchecked Sendable {
     private let model: NSManagedObjectModel
     private let schema: Schema
-    private let lock = NSLock()
 
     @MainActor init(schema: Schema) throws {
         guard let model = NSManagedObjectModel.makeManagedObjectModel(for: schema) else {
@@ -19,8 +18,6 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
     }
 
     func createStore(from snapshot: LibraryBackup, at url: URL) throws {
-        lock.lock()
-        defer { lock.unlock() }
         try autoreleasepool {
             let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
             let store = try coordinator.addPersistentStore(type: .sqlite, at: url)
@@ -48,8 +45,6 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
 
     func read(at url: URL, settings: LibraryBackupSettings, createdAt: Date = .now,
               afterFirstFetch: @Sendable () throws -> Void = {}) throws -> LibraryBackup {
-        lock.lock()
-        defer { lock.unlock() }
         return try readSnapshot(at: url, settings: settings, createdAt: createdAt,
                                 isPrivateCopy: false, afterFirstFetch: afterFirstFetch)
     }
@@ -61,8 +56,6 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
     func readClosedStore(at url: URL, settings: LibraryBackupSettings, createdAt: Date = .now,
                          temporaryDirectory: URL = FileManager.default.temporaryDirectory,
                          afterCopy: @Sendable (URL) throws -> Void = { _ in }) throws -> LibraryBackup {
-        lock.lock()
-        defer { lock.unlock() }
         let manager = FileManager.default
         let directory = temporaryDirectory.appendingPathComponent("OpenlistRestoreRead-\(UUID())", isDirectory: true)
         try manager.createDirectory(at: directory, withIntermediateDirectories: false,
@@ -233,7 +226,7 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
                 // hydrated after the same preflight and generation boundary.
                 let sections = try records("SidebarSection", BackupSidebarSection.init(values:))
                 try afterFirstFetch()
-                let snapshot = LibraryBackup(
+                var snapshot = LibraryBackup(
                     libraryID: libraryID, createdAt: createdAt,
                     lists: try records("TaskList", BackupTaskList.init(values:)),
                     blocks: try records("Block", BackupBlock.init(values:)),
@@ -254,6 +247,7 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
                 guard expectedCovers.isSubset(of: hydratedCovers), expectedImages.isSubset(of: hydratedImages), expectedAttachments.isSubset(of: hydratedAttachments) else {
                     throw LibraryBackupError.invalid("Media changed while the backup was being read. No backup was created. Try again after synchronization finishes.")
                 }
+                snapshot.settleBrokenLinks()
                 try snapshot.validate()
                 return snapshot
             }

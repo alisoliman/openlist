@@ -383,6 +383,7 @@ struct OfferSyncConflict: ViewModifier {
     private func offer() {
         let log = env.syncConflicts
         guard env.navigator.conflict == nil, !log.conflicts.isEmpty else { return }
+        log.refresh(from: env.store)
         let conflict = taskID.flatMap { log.conflict(for: $0) }
             ?? (taskID == nil ? log.conflicts.first { env.store.block(id: $0.taskID) != nil } : nil)
         guard let conflict else { return }

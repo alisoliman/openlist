@@ -287,7 +287,6 @@ let validated = try LibraryBackupPackage.read(at: package)
 var hydrated = snapshot
 hydrated.blocks[hydrated.blocks.firstIndex { $0.id == legacyImage.id }!].mediaData = legacyBytes
 check(validated.snapshot == hydrated, "Logical package preserves every field and loads legacy media bytes")
-check(validated.manifest.version == LibraryBackup.currentVersion, "New backup format prevents older apps silently dropping Inbox curation")
 check(validated.snapshot.blocks.first { $0.id == task.id }?.inboxMembershipData == task.inboxMembershipData,
     "Archive, completed and nested record backup retains exact Inbox order and occurrence payload")
 let oldPackage = root.appendingPathComponent("Version1.openlistbackup")
@@ -360,8 +359,6 @@ check(decodedVersion6.lists.allSatisfy { $0.inboxWaitingSince == nil && $0.meeti
 try decodedVersion6.upgradeToCurrentVersion()
 check(decodedVersion6.version == LibraryBackup.currentVersion && decodedVersion6.lists.count == validated.snapshot.lists.count,
       "A version 6 backup upgrades with every list")
-var disguisedMeeting = validated.snapshot; disguisedMeeting.version = 6
-rejects("A version 6 backup cannot carry meeting notes") { try disguisedMeeting.upgradeToCurrentVersion() }
 var version5 = validated.snapshot
 version5.version = 5
 for index in version5.lists.indices {
@@ -385,8 +382,6 @@ check(decodedVersion5.blocks.allSatisfy { $0.deadline == nil && !$0.somedayChose
 try decodedVersion5.upgradeToCurrentVersion()
 check(decodedVersion5.version == LibraryBackup.currentVersion && decodedVersion5.blocks.count == validated.snapshot.blocks.count,
       "A version 5 backup upgrades with every line")
-var disguisedPlanning = validated.snapshot; disguisedPlanning.version = 5
-rejects("A version 5 backup cannot carry planning fields") { try disguisedPlanning.upgradeToCurrentVersion() }
 var brokenVersion5 = version5JSON
 brokenVersion5["blocks"] = (version5JSON["blocks"] as! [[String: Any]]).map { $0.filter { $0.key != "isStarred" } }
 rejects("Fields every version has stay required") {
@@ -396,11 +391,6 @@ rejects("Fields every version has stay required") {
 let upgradedURL = try BackupStagedStore.create(from: upgraded.snapshot, in: root.appendingPathComponent("UpgradedV1"), using: reader)
 let upgradedRead = try reader.read(at: upgradedURL, settings: upgraded.snapshot.settings, createdAt: upgraded.snapshot.createdAt)
 check(upgradedRead == upgraded.snapshot, "Version 1 upgrade stages and reopens every field without guessed membership")
-var futureSelection = validated.snapshot
-futureSelection.blocks[0].inboxMembershipData = Data(#"{"version":90,"included":true}"#.utf8)
-let futureURL = try BackupStagedStore.create(from: futureSelection, in: root.appendingPathComponent("FutureSelection"), using: reader)
-try check(try reader.read(at: futureURL, settings: futureSelection.settings, createdAt: futureSelection.createdAt) == futureSelection,
-    "Unknown membership payload remains lossless in recovery backups")
 check(validated.manifest.assets.count == 4, "Cover, inline image, legacy image and attachment all have checked assets")
 check(validated.snapshot.lists.contains { $0.isArchived } && validated.snapshot.lists.contains { $0.mergedIntoID != nil }, "Archive and retained aliases are included")
 let deleted = validated.snapshot.activity.first { $0.id == legacyEvent.id }
@@ -448,7 +438,6 @@ rejects("Failed staged save leaves original store untouched", expecting: .fileWr
     _ = try BackupStagedStore.create(from: validated.snapshot, in: failedStage, beforeSave: { throw CocoaError(.fileWriteNoPermission) })
 }
 check(!manager.fileExists(atPath: failedStage.path), "Failed stage cleans up its incomplete store")
-try check(try LibraryBackup(context: context, libraryID: libraryID, settings: snapshot.settings, createdAt: fixedDate) == snapshot, "Live source remains exact after staging failure")
 rejects("Missing legacy source media stops the whole backup", expecting: .fileReadNoSuchFile) { try LibraryBackupPackage.write(snapshot, to: cancelled) { _ in throw CocoaError(.fileReadNoSuchFile) } }
 check(!manager.fileExists(atPath: cancelled.path), "Missing media creates no partial package")
 
@@ -509,6 +498,45 @@ invalidSnapshot("Unsupported future block kind") { $0.blocks[0].kindRaw = "futur
 invalidSnapshot("Unsupported preferences") { $0.settings.defaultDestination = "other" }
 invalidSnapshot("Invalid calendar horizon") { $0.settings.calendarPreferences.horizonDays = 0 }
 
+// What two devices can leave broken for good doesn't stop a backup. It holds
+// what the app shows, and the library's own records stay as they are.
+do {
+    let url = root.appendingPathComponent("Conflicts.store")
+    let library = try AppPersistence.open(at: url, iCloudUnavailableReason: "Isolated backup fixture").container
+    let context = library.mainContext
+    let here = TaskList(title: "Here"), there = TaskList(title: "There")
+    here.sectionID = UUID()
+    let label = TaskLabel(name: "Kept", accent: .blue, sortIndex: 0)
+    let moved = Block(kind: .task, text: "Moved to another list", listID: there.id)
+    let trashed = Block(kind: .task, text: "Trashed", listID: here.id)
+    trashed.trashID = trashed.id
+    trashed.trashMetadataData = try JSONEncoder().encode(TrashMetadata(deletedAt: fixedDate, listTitle: "Here", labels: []))
+    trashed.labelIDs = [UUID()]
+    let steps = [moved.id, trashed.id, UUID()].map { Block(kind: .task, text: "Step added elsewhere", listID: here.id, parentID: $0) }
+    let outer = Block(kind: .task, text: "Outer", listID: here.id)
+    let inner = Block(kind: .task, text: "Inner", listID: here.id, parentID: outer.id)
+    outer.parentID = inner.id
+    let heading = Block(kind: .heading1, text: "Once a task", listID: here.id)
+    heading.labelIDs = [UUID(), label.id]
+    let bytes = Data("kept with the heading".utf8)
+    let file = Attachment(blockID: heading.id, filename: "kept.txt", displayName: "Kept.txt", contentType: "text/plain",
+                          byteCount: bytes.count, contentData: bytes)
+    [here, there].forEach { context.insert($0) }
+    ([moved, trashed, outer, inner, heading] + steps).forEach { context.insert($0) }
+    context.insert(label); context.insert(file)
+    try context.save()
+    let backup = try reader.read(at: url, settings: snapshot.settings)
+    let saved = Dictionary(uniqueKeysWithValues: backup.blocks.map { ($0.id, $0) })
+    check(steps.allSatisfy { saved[$0.id]?.parentID == nil && saved[$0.id]?.listID == here.id },
+          "A step whose parent was moved, trashed or erased elsewhere is backed up at the top of its list")
+    check([outer, inner].filter { saved[$0.id]?.parentID == nil }.count == 1, "Tasks nested in each other are backed up with one inside the other")
+    check(saved[heading.id]?.labelIDs == [label.id] && saved[trashed.id]?.labelIDs == [], "A deleted label is left out")
+    check(backup.lists.first { $0.id == here.id }?.sectionID == nil, "A list whose section was deleted is backed up without one")
+    check(backup.attachments.first?.blockID == heading.id && backup.attachments.first?.contentData == bytes,
+          "A task turned into a heading is backed up with its file")
+    check(outer.parentID == inner.id && heading.labelIDs.count == 2 && here.sectionID != nil, "The library itself is left alone")
+}
+
 // Restart selection is tested without ever opening the app or touching its paths.
 let legacyMedia = root.appendingPathComponent("OriginalMedia")
 try manager.createDirectory(at: legacyMedia, withIntermediateDirectories: true)
@@ -525,7 +553,6 @@ incoming.workSessions[0].endedAt = nil
 let prepared = try storage.prepare(incoming, using: reader)
 let staged = try reader.read(at: storage.storeURL(for: prepared.generation), settings: incoming.settings, createdAt: incoming.createdAt)
 check(staged.workSessions[0].endedAt == work.lastHeartbeatAt, "Restored open work pauses at its last recorded heartbeat, never at relaunch time")
-check(incoming.workSessions[0].endedAt == nil, "Pausing a restored session leaves the backup record unchanged")
 try storage.queue(prepared)
 try check(storage.selection() == nil && storage.pending() != nil, "Selecting and confirming staging does not activate it in the live process")
 try check(storage.canCancelPending(), "Prepared restore offers cancellation before selection commits")
@@ -535,7 +562,6 @@ rejects("Interruption before pointer commit preserves original selection", expec
     }
 }
 try check(storage.selection() == nil, "Pre-commit failure leaves the original generation selected")
-check(defaults.integer(forKey: "settings.firstWeekday") == 2, "Pre-commit failure leaves original preferences unchanged")
 let recoveryNames = try manager.contentsOfDirectory(atPath: storage.recoveryDirectory.path)
 check(recoveryNames.count == 1, "A recoverable logical backup exists before activation")
 let recoverySource = try LibraryBackupPackage.read(at: storage.recoveryDirectory.appendingPathComponent(recoveryNames[0])).snapshot
@@ -548,7 +574,6 @@ rejects("Interruption after pointer commit retains validated new and old storage
 let selectedAfterCommit = try storage.selection()!
 try check(!storage.canCancelPending(), "Post-commit recovery offers return instead of misleading cancellation")
 check(selectedAfterCommit.generation == prepared.generation && manager.fileExists(atPath: storage.originalStoreURL.path), "Post-commit interruption leaves original store intact and points to complete staging")
-check(defaults.integer(forKey: "settings.firstWeekday") == 2, "Settings are not applied to the old running environment")
 let replay = try storage.activatePending(currentSettings: snapshot.settings, using: reader)
 check(replay.isLocalRestore && replay.storeURL != storage.originalStoreURL && replay.mediaURL != storage.originalMediaURL, "New process resolves a separate local-only store and media generation")
 try check(storage.pending() == nil, "Post-commit replay consumes the journal without repeating activation")

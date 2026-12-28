@@ -68,8 +68,6 @@ struct TaskReminderStatus: View {
         }
     }
 
-    /// A status line: its symbol, as the attention notice's, then its text,
-    /// heard as one element.
     private static func line(_ title: String, icon: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Image(systemName: icon).font(.system(size: NXType.caption, weight: .medium)).accessibilityHidden(true)

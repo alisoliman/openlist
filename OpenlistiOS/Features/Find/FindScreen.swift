@@ -472,7 +472,6 @@ private struct FindPage: View {
         if query.isEmpty { isFocused = true }
     }
 
-    /// Starts over: no chips, no filters, nothing typed, and the field ready.
     private func clear() {
         tokens = []
         filters = []
@@ -483,8 +482,6 @@ private struct FindPage: View {
 
     // MARK: The field
 
-    /// Moves each finished word the language knows (one a space follows) out
-    /// of the text and into the chips; the rest stays as typed.
     private func absorb(_ typed: String, language: TaskQuery) {
         guard let state = FindScreen.absorbing(typed, language: language, tokens: tokens, filters: filters,
                                                onlyOpen: onlyOpen) else { return }

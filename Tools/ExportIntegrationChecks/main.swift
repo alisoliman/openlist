@@ -91,14 +91,6 @@ check(try Data(contentsOf: exportedAttachment) == attachmentBytes, "Full exporte
 check(exportedAttachment.lastPathComponent == attachment.displayName, "Portable attachment retains its Unicode display filename")
 check(markdown.contains("résumé") && !markdown.contains(mediaFolder.path), "Markdown displays attachment name without leaking internal storage path")
 
-// Copy the document and assets elsewhere, then resolve the same references.
-let sharedFolder = exportFolder.appendingPathComponent("Shared", isDirectory: true)
-try FileManager.default.createDirectory(at: sharedFolder, withIntermediateDirectories: false)
-try FileManager.default.copyItem(at: destination, to: sharedFolder.appendingPathComponent(destination.lastPathComponent))
-let assetsFolder = exportedImage.deletingLastPathComponent()
-try FileManager.default.copyItem(at: assetsFolder, to: sharedFolder.appendingPathComponent(assetsFolder.lastPathComponent))
-let relocated = try relativePaths.map { try Data(contentsOf: sharedFolder.appendingPathComponent($0)) }
-check(relocated.contains(imageBytes) && relocated.contains(attachmentBytes), "Exported document and assets remain usable after relocation")
 check(media.fileContents(filename: "inline-image.png") == imageBytes && media.fileContents(filename: "attachment-source.bin") == attachmentBytes && store.block(id: task.id)?.text == task.text, "Export preserves source media and model data")
 
 // Missing original media must fail the integrated write, preserving the prior

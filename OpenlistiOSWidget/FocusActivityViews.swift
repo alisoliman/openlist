@@ -186,8 +186,6 @@ struct FocusButtons: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        // Paused, or on a break, ▶ resumes the work (a break ends early);
-        // running, Pause stops it.
         let resumes = clock.isPaused || clock.phase == .rest
         HStack(spacing: 8) {
             if let taskID, let occurrenceID {

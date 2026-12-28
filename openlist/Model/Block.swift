@@ -97,6 +97,7 @@ final class Block {
     /// Selection is separate from a deadline and carries forward until done.
     var selectedForDay: Date?
     var deferredUntil: Date?
+    /// Set by earlier versions and read by nothing now. It still syncs and is backed up.
     var keepsSessionsTogether: Bool = false
     var tracksAwayFromMac: Bool = false
     /// Nil means the first occurrence, whose identity is the task's own UUID.

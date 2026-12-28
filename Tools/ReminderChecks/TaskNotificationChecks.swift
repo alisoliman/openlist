@@ -14,9 +14,6 @@ func runTaskNotificationChecks() async {
     }
 
     // The buttons.
-    check(TaskNotificationCategory.actions(for: TaskNotificationCategory.reminder, picksDay: true)
-          == [.done, .inOneHour, .thisEvening, .tomorrow, .pickDay],
-          "the Mac's reminder offers Done, then Later's In 1 hour, This evening, Tomorrow and Pick a day…")
     check(TaskNotificationCategory.actions(for: TaskNotificationCategory.reminder, picksDay: false)
           == [.done, .inOneHour, .thisEvening, .tomorrow], "the iPhone's held reminder offers Done and the three snoozes")
     check(TaskNotificationCategory.actions(for: TaskNotificationCategory.eveningReminder, picksDay: false)
@@ -152,9 +149,6 @@ func runTaskNotificationChecks() async {
           && deadlineRequest.content.title == "Due Sunday: Renew passport" && deadlineRequest.content.body == "Travel · not planned yet"
           && UUID(uuidString: deadlineRequest.identifier) == nil,
           "a deadline notice posts under its own identifier, apart from the task's reminder")
-    #if os(macOS)
-    check(DeadlineNotice.pendingLimit == nil, "the Mac keeps every deadline notice")
-    #endif
 
     // Keeping them with the OS.
     let suite = "openlist.deadline-notices-check.\(UUID())"

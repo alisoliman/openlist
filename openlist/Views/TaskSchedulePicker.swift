@@ -89,7 +89,6 @@ struct TaskSchedulePicker: View {
         .frame(width: panelHeight == nil ? 350 : nil)
         .presentationBackground(NX.card)
         .tint(style.controlTint)
-        .environment(\.calendar, env.settings.calendar)
         .onPreferenceChange(NXPendingCustomValueKey.self) { typedValue = $0 }
         // A click away keeps what was staged, as Done does, with no Cancel
         // to have asked for it to go.

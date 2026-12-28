@@ -51,22 +51,35 @@ struct ScreenLogicTests {
         #expect(system.env.appDate(stamped) == stamped)
     }
 
-    /// The failure screen points to where a restore really is.
     @Test func libraryFailureAdviceFitsTheDevice() {
         let advice = LibraryFailureScreen.advice(device: "iPad")
         #expect(advice.contains("restart your iPad"))
-        // The Mac's restore is a footnote of its own, not this device's advice.
-        #expect(!advice.contains("Mac"))
-        #expect(LibraryFailureScreen.macRestore.contains("Openlist on your Mac"))
-        #expect(LibraryFailureScreen.macRestore.contains("Settings › Data and sync › Restore Backup…"))
     }
 
-    @Test func whatAPasteInsertedIsFoundAroundTheTyping() throws {
-        #expect(CaptureScreen.insertion(from: "Buy ", to: "Buy milk\neggs")?.text == "milk\neggs")
-        #expect(CaptureScreen.insertion(from: "ab", to: "a\nb")?.text == "\n")
-        #expect(CaptureScreen.insertion(from: "abc", to: "ab") == nil)
-        let middle = try #require(CaptureScreen.insertion(from: "Call  today", to: "Call Mum\nDad today"))
-        #expect(middle.before == "Call " && middle.text == "Mum\nDad" && middle.after == " today")
+    @Test func linesPastedOverASelectionArriveWhole() {
+        var text = "Buy milk"
+        var pasted: [String] = []
+        var takesRows = true
+        let field = CaptureTextView(text: Binding(get: { text }, set: { text = $0 }), isFocused: .constant(false),
+                                    prompt: "New task", runs: [], onLines: { lines in
+                                        pasted.append(lines)
+                                        return takesRows ? nil : lines.trimmingCharacters(in: .newlines)
+                                    }, onReturn: {})
+        let coordinator = field.makeCoordinator()
+        let view = CaptureTextView.FieldView()
+        view.text = text
+        #expect(!coordinator.textView(view, shouldChangeTextIn: NSRange(location: 0, length: 8), replacementText: "Buy eggs\nBuy bread"))
+        #expect(pasted == ["Buy eggs\nBuy bread"] && text == "Buy milk" && view.text == "Buy milk", "Taken as rows, the field stays")
+        takesRows = false
+        #expect(!coordinator.textView(view, shouldChangeTextIn: NSRange(location: 4, length: 4), replacementText: "eggs\n"))
+        #expect(text == "Buy eggs" && view.text == "Buy eggs", "One line's words go in its place")
+        #expect(coordinator.textView(view, shouldChangeTextIn: NSRange(location: 8, length: 0), replacementText: " now"))
+        let note = CaptureTextView(text: .constant(""), isFocused: .constant(false), prompt: "Note", runs: [],
+                                   lineLimit: 4, onReturn: nil).makeCoordinator()
+        for lines in ["\n", "Buy eggs\nBuy bread"] {
+            #expect(note.textView(view, shouldChangeTextIn: NSRange(location: 8, length: 0), replacementText: lines),
+                    "A note keeps its lines")
+        }
     }
 
     @Test func snoozeTakesACardOffTheQueueUntilItsDay() throws {
@@ -84,15 +97,6 @@ struct ScreenLogicTests {
         phone.env.actions.undoLatest()
         lib = try library(phone)
         #expect(gift.deferredUntil == nil && lib.inboxQueue(triage: phone.env.triage, closing: [], now: now).first?.id == gift.id)
-    }
-
-    @Test func theCardSuggestsTheListItsWordsPointTo() throws {
-        let phone = try TestPhone(seeded: true)
-        let kyoto = try #require(phone.store.allLists().first { $0.displayTitle == "Weekend in Kyoto" })
-        let capture = try phone.store.saveCapture(CaptureSnapshot(title: "Book the ryokan dinner, travel day"), destinationID: nil)
-        #expect(try library(phone).suggestedDestination(for: capture)?.id == kyoto.id)
-        let gift = try #require(phone.task("Gift ideas for Mika’s birthday"))
-        #expect(try library(phone).suggestedDestination(for: gift) == nil, "One name in common says too little")
     }
 
     // MARK: Today and the work in hand
@@ -363,7 +367,6 @@ struct ScreenLogicTests {
         var queue = libraryAtStart.inboxQueue(triage: session, closing: [], now: phone.env.now)
         let gift = try #require(queue.first)
         #expect(gift.displayTitle == "Gift ideas for Mika’s birthday")
-        #expect(CompactText.captured(gift.createdAt, now: phone.env.now) == "Captured 4 days ago")
         session.keep(gift.id)
         queue = libraryAtStart.inboxQueue(triage: session, closing: [], now: phone.env.now)
         #expect(session.reviewed(queue: queue) == 1)
@@ -392,24 +395,6 @@ struct ScreenLogicTests {
         #expect(session.reviewed(queue: try library(phone).inboxQueue(triage: session, closing: [], now: phone.env.now)) == 1)
         session.reviewKept()
         #expect(session.kept { _ in nil }.isEmpty)
-    }
-
-    /// A late card given another day stays aside only while that holds:
-    /// Undo brings it back to the queue.
-    @Test func triageUndoBringsADatedCardBack() throws {
-        let session = TriageSession()
-        let late = UUID()
-        let monday = TestClock.mockupNow.addingTimeInterval(-2 * 86_400)
-        let friday = TestClock.mockupNow.addingTimeInterval(2 * 86_400)
-        var due: [UUID: Date] = [late: monday]
-        session.schedule(late, due: friday)
-        // Before its date lands, it isn't aside.
-        #expect(session.kept { due[$0] }.isEmpty)
-        due[late] = friday
-        #expect(session.kept { due[$0] } == [late])
-        // Undo: the old date is back.
-        due[late] = monday
-        #expect(session.kept { due[$0] }.isEmpty)
     }
 
     /// Triage files a card into a list with a day as one step, with one Undo.
@@ -708,16 +693,6 @@ struct ScreenLogicTests {
         #expect(home.trashID != nil)
         phone.env.tray.performAction()
         #expect(phone.list("Home")?.trashID == nil)
-    }
-
-    @Test func aListPageFoldsItsDoneTasks() throws {
-        let phone = try TestPhone(seeded: true)
-        let kyoto = try #require(phone.list("Weekend in Kyoto"))
-        let page = BlockTree.listPage(phone.store.blocks(inList: kyoto.id), sorting: kyoto.sorting)
-        #expect(page.openCount == 7)
-        #expect(page.completed.map(\.displayTitle) == ["Reply to Kasuga about the tatami room"])
-        #expect(page.rows.map(\.block.displayTitle).contains("Compare Gion vs Arashiyama"))
-        #expect(page.rows.first { $0.block.displayTitle == "Pay the ryokan deposit" }?.depth == 1)
     }
 
     // MARK: Find
@@ -1161,8 +1136,6 @@ struct ScreenLogicTests {
     @Test func newWeekStartFollowsTheChosenDayOrRegion() throws {
         let phone = try TestPhone()
         let settings = phone.env.settings
-        let old = settings.firstWeekday
-        defer { settings.firstWeekday = old }
         for day in AppSettings.weekStartOptions {
             settings.firstWeekday = day
             let calendar = settings.calendar

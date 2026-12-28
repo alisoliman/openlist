@@ -42,9 +42,6 @@ struct ParsedSchedule: Equatable {
 /// deliberately conservative: only unambiguous phrases are consumed so
 /// ordinary prose such as "may" or "march" survives untouched.
 enum DateParser {
-    /// Scans `text` and returns everything it recognised.
-    ///
-    /// - Parameter reference: the "now" the phrases are relative to.
     static func parse(_ text: String, reference: Date = .now, calendar: Calendar = .current) -> ParsedSchedule {
         let ns = text as NSString
         var consumed: [NSRange] = []
@@ -395,7 +392,6 @@ enum DateParser {
     // MARK: - Time phrases
 
     private static func matchTime(in ns: NSString, consumed: inout [NSRange]) -> TimeOfDay? {
-        // Named times.
         let named: [(String, TimeOfDay)] = [
             ("midnight", TimeOfDay(hour: 0, minute: 0)),
             ("noon", TimeOfDay(hour: 12, minute: 0)),
@@ -513,7 +509,6 @@ enum DateParser {
             return Recurrence(frequency: frequency, interval: interval)
         }
 
-        // Single-word adverbs.
         let adverbs: [(String, Recurrence)] = [
             ("daily", .daily),
             ("weekly", .weekly),

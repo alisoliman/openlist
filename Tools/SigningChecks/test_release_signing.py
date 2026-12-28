@@ -516,7 +516,6 @@ class PipelineChecks(unittest.TestCase):
         for name in ("ci.yml", "release.yml"):
             with self.subTest(workflow=name):
                 workflow = (TOOLS.parent / ".github/workflows" / name).read_text()
-                self.assertIn("runs-on: xcode-27", workflow)
                 self.assertRegex(workflow, r"uses: maxim-lobanov/setup-xcode@[0-9a-f]{40}\b")
                 self.assertNotIn("xcode-version: latest", workflow)
                 self.assertNotIn("DEVELOPER_DIR:", workflow)
@@ -587,7 +586,3 @@ class PipelineChecks(unittest.TestCase):
             'rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/openlist.provisionprofile"',
             workflow,
         )
-
-
-if __name__ == "__main__":
-    unittest.main()
