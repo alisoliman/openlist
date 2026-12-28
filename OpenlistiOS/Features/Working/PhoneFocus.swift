@@ -85,6 +85,10 @@ final class PhoneFocus {
     func sync(now: Date? = nil) {
         guard let id = taskID else { return }
         let now = now ?? clock.now
+        // A round that has just run out is left to its timer. The calendar's
+        // tick can come first, and reads the work in its next round by then.
+        if phaseEnd != nil, let reading, reading.phase == .focus, calendar.activeSession?.taskID == id,
+           (0..<60).contains(now.timeIntervalSince(reading.end)) { return }
         guard let current = pomodoro(for: id, at: now) else { return close() }
         reading = current
         schedule(current, taskID: id, now: now)
