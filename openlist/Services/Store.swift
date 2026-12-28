@@ -57,6 +57,8 @@ final class Store {
     var isSavingSuspended = false
 
     private var pendingSave: Task<Void, Never>?
+    /// When `pendingSave` first had something to save.
+    private var unsavedSince: ContinuousClock.Instant?
 
     // Structural editor edits retain media deleted during the operation so
     // Undo can restore the original attachment and image contents as well.
@@ -480,6 +482,7 @@ final class Store {
     func persistChanges(announcing: Bool = true) throws {
         pendingSave?.cancel()
         pendingSave = nil
+        unsavedSince = nil
 
         if !uncommittedActivityIDs.isEmpty {
             let ids = Array(uncommittedActivityIDs)
@@ -535,14 +538,19 @@ final class Store {
         publishPendingCompletionUndo()
     }
 
-    /// Saves once the user pauses.
+    /// Saves once the user pauses, and every two seconds while they don't.
     ///
     /// Called from the editor on every keystroke, where saving synchronously
-    /// each time would be wasteful.
+    /// each time would be wasteful. A longer wait would lose more in a crash,
+    /// and `SyncConflicts`, which sees only what is saved, would miss that
+    /// another device has just changed the same line.
     func scheduleSave(after delay: Duration = .milliseconds(400)) {
         pendingSave?.cancel()
+        let since = unsavedSince ?? .now
+        unsavedSince = since
+        let wait = min(delay, .seconds(2) - since.duration(to: .now))
         pendingSave = Task { [weak self] in
-            try? await Task.sleep(for: delay)
+            try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
             self?.save()
         }
