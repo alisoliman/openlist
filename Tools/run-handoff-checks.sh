@@ -18,12 +18,11 @@ cleanup() {
     if [[ -n "$SHARED" ]]; then rm -rf "$SHARED"; rmdir "$(dirname "$SHARED")" 2>/dev/null || true; fi
 }
 trap cleanup EXIT
-# The helper beside the app, at the same time.
+# Compile the small helper first. A cold workbench build can use an
+# entire core by itself, and a failed build must leave no child behind.
 xcrun swiftc -wmo -swift-version 6 -warnings-as-errors -parse-as-library -O -target arm64-apple-macos27.0 \
-    -o "$OUT/openlist-mcp" OpenlistMCPHelper/*.swift openlist/Handoffs/HandoffWire.swift openlist/Handoffs/HandoffLine.swift &
-HELPER=$!
+    -o "$OUT/openlist-mcp" OpenlistMCPHelper/*.swift openlist/Handoffs/HandoffWire.swift openlist/Handoffs/HandoffLine.swift
 bash Tools/WidgetWorkbenchChecks/run.sh --compile-only "$OUT/handoff-checks" handoff Tools/HandoffChecks openlist Shared
-wait "$HELPER"
 PROGRAM="$OUT/handoff-checks" HELPER_TOOL="$OUT/openlist-mcp" PLACE="$OUT" FIXTURES="$PWD/Tools/HandoffChecks"
 if [[ "${OPENLIST_HANDOFF_SANDBOX:-}" == 1 ]]; then
     # An app of its own with Openlist Dev's entitlements, working only where
