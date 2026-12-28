@@ -1,5 +1,7 @@
 import AppKit
 import Foundation
+import QuartzCore
+import SwiftUI
 @testable import OpenlistWorkbench
 
 /// A single library, two independent opt-ins. All input is invented. The
@@ -10,6 +12,7 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     let chat = env.chatGPT
     check(HandoffSample.current != nil && !chat.enabled && desk.isOn && env.showsAgents, "coding only has a destination")
     guard HandoffSample.current != nil else { return }
+    checkRingMotion(stage)
     chat.setEnabled(true)
     chat.signIn()
     chat.showWelcome = false
@@ -122,4 +125,38 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     check(env.showsAgents && env.agentTickets.allSatisfy { $0.coding != nil || $0.codingSuggestion },
           "disconnecting ChatGPT preserves project work")
     workbench.go(.today)
+}
+
+/// A working ring uses a layer animation, so the whole task list stays
+/// idle between changes. The still states should have no animation at all.
+@MainActor
+private func checkRingMotion(_ stage: Stage) {
+    let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 24, height: 24), styleMask: .borderless, backing: .buffered, defer: false)
+    window.alphaValue = 0
+    defer { window.orderOut(nil) }
+
+    func turns(_ layer: CALayer) -> Bool {
+        if layer is CAShapeLayer, let spin = layer.animation(forKey: "turn") as? CABasicAnimation {
+            return spin.keyPath == "transform.rotation.z"
+        }
+        return layer.sublayers?.contains(where: turns) == true
+    }
+    func animates(active: Bool = true, motion: Bool = true, working: Bool = true, yours: Bool = false) -> Bool {
+        let ring = NXHandoffRing(working: working, yours: yours, size: 14)
+            .environment(\.nextStyle, NextStyle(slides: motion))
+            .environment(\.controlActiveState, active ? .active : .inactive)
+        let host = NSHostingView(rootView: ring)
+        host.wantsLayer = true
+        window.contentView = host
+        window.orderBack(nil)
+        window.layoutIfNeeded()
+        window.displayIfNeeded()
+        stage.spin()
+        return host.layer.map(turns) == true
+    }
+    check(animates(), "only the progress arc rotates for active work")
+    check(!animates(active: false), "an inactive sidebar stays still")
+    check(!animates(motion: false), "Reduce Motion stops the arc")
+    check(!animates(working: false, yours: true), "a returned task has a closed, still ring")
+    check(!animates(working: false), "a queued dot doesn't look like it has started")
 }

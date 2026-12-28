@@ -9,6 +9,8 @@
 //  Agents is theirs. Only the person ever draws a tick.
 //
 
+import AppKit
+import QuartzCore
 import SwiftUI
 
 // MARK: - The ring
@@ -21,7 +23,6 @@ struct NXHandoffRing: View {
     let working: Bool
     let yours: Bool
     let size: CGFloat
-    private static let turn = 2.4
 
     init(handoff: Handoff, size: CGFloat) {
         self.init(working: handoff.isWorking, yours: handoff.isYours, size: size)
@@ -37,17 +38,57 @@ struct NXHandoffRing: View {
         ZStack {
             Circle().strokeBorder(NX.openRing, lineWidth: 1.5)
                 .opacity(yours ? 0 : working ? 0.4 : 1)
-            // Linear, as timers and progress are; still with Reduce Motion.
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !working || !style.slides)) { context in
+            if working, !yours, style.slides, activeState != .inactive {
+                NXHandoffSpinner(size: size).frame(width: size, height: size).allowsHitTesting(false)
+            } else if working || yours {
                 Circle().inset(by: yours ? 1 : 0.75)
-                    .trim(from: 0, to: working ? 0.28 : yours ? 1 : 0)
+                    .trim(from: 0, to: yours ? 1 : 0.28)
                     .stroke(NX.ink, style: StrokeStyle(lineWidth: yours ? 2 : 1.5, lineCap: .round))
-                    .rotationEffect(.degrees(context.date.timeIntervalSinceReferenceDate
-                        .truncatingRemainder(dividingBy: Self.turn) / Self.turn * 360 - 90))
+                    .rotationEffect(.degrees(-90))
             }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// A rotating arc should not ask SwiftUI to lay out the task list every
+/// frame. The render server can turn the ink independently of the window.
+private struct NXHandoffSpinner: NSViewRepresentable {
+    let size: CGFloat
+
+    func makeCoordinator() -> CAShapeLayer {
+        let arc = CAShapeLayer()
+        arc.fillColor = nil
+        arc.lineWidth = 1.5
+        arc.lineCap = .round
+        arc.strokeEnd = 0.28
+        return arc
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.addSublayer(context.coordinator)
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        let arc = context.coordinator
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        arc.frame = CGRect(x: 0, y: 0, width: size, height: size)
+        arc.path = CGPath(ellipseIn: arc.bounds.insetBy(dx: 0.75, dy: 0.75), transform: nil)
+        arc.strokeColor = NX.ink.resolve(in: context.environment).cgColor
+        if arc.animation(forKey: "turn") == nil {
+            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+            turn.fromValue = Double.pi / 2
+            turn.toValue = -1.5 * Double.pi
+            turn.duration = 2.4
+            turn.repeatCount = .infinity
+            arc.add(turn, forKey: "turn")
+        }
+        CATransaction.commit()
     }
 }
 
