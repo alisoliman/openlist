@@ -75,6 +75,7 @@ agree on what Today holds, how a title is read and how a row is worded.
 ## Checks
 
 ```sh
+./Tools/check-changed.sh                  # the suites your change needs
 ./Tools/check.sh                          # every Mac suite
 ./Tools/check.sh capture shared-logic     # the suites you name
 OPENLIST_CHECK_JOBS=2 ./Tools/check.sh    # two at a time
@@ -103,14 +104,18 @@ A few need more than the default setup:
 | `make-rich-text-fixtures.sh` | The iOS simulator. Rewrites the fixtures `rich-text-parity` reads |
 
 CI runs only what a change needs, as `Tools/ci-scope.py` decides from the files it
-touches. To see its choice, run
+touches. `check-changed.sh` runs the same suites for what you've changed since your
+branch left `origin/main`, committed or not. With `--list` it only shows them. It never
+runs the iOS tests or a release build, and says when your change needs them. To ask
+about other files, run
 `python3 Tools/ci-scope.py --files openlist/Services/DateParser.swift`. After a merge,
 CI can reuse passing jobs from the pull request when the merged files are identical.
 Run the CI workflow by hand with no inputs to request all suites. A build alone
 cannot count as a passing simulator run.
 
 Release scripts are tested against macOS's `/bin/bash` 3.2. Don't rely on `set -e` to
-catch a mismatch inside `[[ … ]]`; fail explicitly.
+catch a mismatch inside `[[ … ]]`; fail explicitly. The scripts CI relies on have tests
+that need no Mac: `python3 -B -m unittest discover -s Tools/PipelineTests`.
 
 ### Good tests to keep
 
@@ -246,8 +251,10 @@ SDK and SwiftNIO. Tools are defined in `openlist/Services/MCPTools.swift`.
 OPENLIST_DEV_CHECKS=1 ./Tools/run-mcp-checks.sh    # the Dev build's port and names
 ```
 
-Keep the versions and revisions in `Package.resolved` and the Xcode workspace's copy the
-same. After updating a dependency, refresh the bundled licences with
+Keep the versions and revisions in `Package.resolved` and the Xcode workspace's copy
+(`openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`) the same.
+Dependabot updates only the first, and CI stops until you copy the pins. After updating
+a dependency, refresh the bundled licences with
 `./Tools/update-mcp-notices.sh .build/checkouts`.
 
 ## Handing tasks to agents
