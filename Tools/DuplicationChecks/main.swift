@@ -60,7 +60,9 @@ check(media.fileContents(filename: originalImage) == imageBytes && media.fileCon
 let blockCopy = store.duplicateBlock(child)
 check(blockCopy.id != child.id && blockCopy.parentID == parent.id, "Block duplicate preserves tree position")
 check(blockCopy.mediaFilename != originalImage && media.fileContents(filename: blockCopy.mediaFilename!) == imageBytes, "Block duplicate owns its image")
-check(store.attachments(for: blockCopy.id).first?.filename != originalFile, "Block duplicate owns its attachment")
+let blockFiles = store.attachments(for: blockCopy.id)
+check(blockFiles.count == 1 && blockFiles[0].filename != originalFile
+      && media.fileContents(filename: blockFiles[0].filename) == fileBytes, "Block duplicate owns its attachment")
 store.deleteBlock(blockCopy)
 check(media.fileContents(filename: originalImage) == imageBytes && media.fileContents(filename: originalFile) == fileBytes, "Deleting duplicate block leaves original media intact")
 

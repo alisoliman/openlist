@@ -26,12 +26,4 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -o "$OUT/inbox-c
 "$OUT/inbox-checks" "$OUT/Legacy.store" reopen
 "$OUT/inbox-checks" "$OUT/Legacy.store" failure
 "$OUT/inbox-checks" "$OUT/Legacy.store" verify-failure
-xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -o "$OUT/inbox-restore-checks" \
-  openlist/Model/*.swift Tools/InboxChecks/LegacyInboxMembership.swift Shared/ListAccent.swift Shared/ReviewSession.swift Shared/AppGroup.swift openlist/Next/NextEditorTypography.swift \
-  openlist/Services/LibraryBackupPackage.swift openlist/Services/BackupStagedStore.swift openlist/Services/BackupSnapshotReader.swift openlist/Services/LibraryRestoreStorage.swift \
-  openlist/Services/MediaStore.swift openlist/Services/BlockTree.swift openlist/Services/ICloudConfiguration.swift openlist/Services/ICloudError.swift \
-  Tools/InboxChecks/RestoreChecks.swift
-mkdir -p "$OUT/Restore/Original"
-"$OUT/legacy-inbox" "$OUT/Restore/Original/Openlist.store"
-"$OUT/inbox-restore-checks" "$OUT/Restore" restore
-"$OUT/inbox-restore-checks" "$OUT/Restore" return
+./Tools/run-restore-checks.sh "$OUT/legacy-inbox"

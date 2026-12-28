@@ -81,9 +81,11 @@ import SwiftData
 
             let plain = store.appendBlock(kind: .task, text: "Standalone task", to: .init(listID: list.id))
             let plainChild = store.insertChild(text: "Standalone child", of: plain)
-            _ = store.startWorkSession(for: plainChild, deviceID: "fixture-mac", now: start)
+            let plainSession = store.startWorkSession(for: plainChild, deviceID: "fixture-mac", now: start)!
             store.toggleCompletion(plain)
-            check(plainChild.isCompleted && store.completionRecords(taskID: plainChild.id).count == 1 && store.workSessions(taskID: plainChild.id).allSatisfy { $0.endedAt != nil }, "Ordinary parent completion records and closes descendant sessions")
+            check(plainChild.isCompleted && store.completionRecords(taskID: plainChild.id).count == 1
+                  && store.workSessions(taskID: plainChild.id).map(\.id) == [plainSession.id] && plainSession.endedAt != nil,
+                  "Ordinary parent completion records and closes descendant sessions")
             let completedOccurrence = plain.occurrenceID
             store.toggleCompletion(plain)
             check(plain.occurrenceID != completedOccurrence && store.completionRecords(taskID: plain.id).count == 1, "Reopening preserves historical completion and starts a new occurrence")

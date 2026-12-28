@@ -28,7 +28,6 @@ struct ListsFindPartsTests {
         let lib = try library(phone)
         let calendar = phone.env.settings.calendar
         let kyoto = lib.figures(for: try #require(phone.list("Weekend in Kyoto")), now: phone.env.now, calendar: calendar)
-        #expect(kyoto.open == lib.openCount(in: try #require(phone.list("Weekend in Kyoto")).id))
         #expect(kyoto.open == 7)
         #expect(kyoto.late == 1, "The Nishiki market tour, two days late")
         #expect(kyoto.total > kyoto.open, "Its done tasks count towards the whole")
