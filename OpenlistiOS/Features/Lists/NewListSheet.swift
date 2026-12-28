@@ -15,7 +15,6 @@ import SwiftUI
 struct NewListSheet: View {
     /// The list to make it inside, for "New list inside".
     var parent: TaskList?
-    /// The list made, which its opener goes to.
     let created: (TaskList) -> Void
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
@@ -126,7 +125,6 @@ struct NewListSheet: View {
         }
     }
 
-    /// The ink ✓: a grey well until there's a name, then ink.
     private func create(enabled: Bool) -> some View {
         Button(action: create) {
             Image(systemName: "checkmark")

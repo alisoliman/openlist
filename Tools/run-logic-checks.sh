@@ -9,7 +9,7 @@ trap 'rm -rf "$OUT"' EXIT
 
 # 1. Date and duration parsing, note Markdown, recurrence, the change log's writes and saved changes — Foundation only.
 xcrun swiftc -wmo \
-    -swift-version 6 -O \
+    -swift-version 6 \
     -o "$OUT/logic-checks" \
     openlist/Model/Recurrence.swift \
     openlist/Model/TaskWhen.swift \
@@ -24,7 +24,7 @@ xcrun swiftc -wmo \
 
 # 2. Rich-text splicing — needs AppKit and NXEditor's font metrics.
 xcrun swiftc -wmo \
-    -swift-version 6 -O \
+    -swift-version 6 \
     -o "$OUT/text-checks" \
     openlist/Model/BlockKind.swift \
     Shared/ListAccent.swift \
@@ -34,7 +34,7 @@ xcrun swiftc -wmo \
 
 # 3. SwiftUI's text line, which the Next UI's line boxes are fitted over, and its word wrap — needs AppKit and SwiftUI.
 xcrun swiftc -wmo \
-    -swift-version 6 -O \
+    -swift-version 6 \
     -o "$OUT/line-height-checks" \
     openlist/Next/NextTextLine.swift \
     openlist/Next/NextWordWrap.swift \

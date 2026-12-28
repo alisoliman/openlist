@@ -143,6 +143,9 @@ final class HandoffCenter {
     /// Whether any of it shows. While it's off nothing about agents does.
     var isOn: Bool { settings.handsOffTasks }
 
+    /// Whether an agent has a task or brought one back, which the person's own counts allow for.
+    var hasAssignments: Bool { isOn && !live.isEmpty }
+
     /// How it's going with the agent that has the task. Nothing once it's done.
     func item(of task: Block) -> Handoff? {
         guard isOn, !task.isCompleted, let handoff = live[task.id], handoff.occurrenceID == task.occurrenceID else { return nil }
@@ -160,7 +163,7 @@ final class HandoffCenter {
     /// Back with the person: what holds an agent up first, then in the order
     /// they came, so a new one never moves the rest.
     func back(among tasks: [Block]) -> [Block] {
-        guard isOn, !live.isEmpty else { return [] }
+        guard hasAssignments else { return [] }
         var mine: [(task: Block, holdsUp: Bool, at: Date)] = []
         for task in tasks {
             guard let handoff = item(of: task), handoff.isYours, !landing.contains(task.id) else { continue }
@@ -172,7 +175,7 @@ final class HandoffCenter {
     /// Today's count is the person's own: what agents have isn't in it, and
     /// what's back is, whatever day it's planned for. `day` is Today's open tasks.
     func own(_ progress: (done: Int, total: Int), day: [UUID], all tasks: [Block]) -> (done: Int, total: Int) {
-        guard isOn, !live.isEmpty else { return progress }
+        guard hasAssignments else { return progress }
         let day = Set(day)
         let back = back(among: tasks).count { !day.contains($0.id) }
         return (progress.done, progress.total + back - day.count(where: isAway))

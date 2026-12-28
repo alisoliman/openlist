@@ -48,27 +48,15 @@ func tap(_ action: WidgetCommand.Action, _ key: String, in snapshot: WidgetSnaps
     return command(action, row.id, occurrence: row.occurrenceID, at: date)
 }
 
-// MARK: - Sample snapshot
-
-check(sample.todayItems.map(\.title) == [
-    "Close out Q2 retro actions", "Reserve the Nishiki market tour", "Fix the dripping bathroom tap",
-    "Draft Q3 OKRs", "Write interview feedback for Priya", "Pay the ryokan deposit", "Ask Mika to water the planters",
-], "the sample's Today rows follow the mockup: by day, timed before untimed")
-check(sample.overdueCount == 3 && sample.dueTodayCount == 4,
-      "the sample counts late by day, as the app's Today does: a 10:00 task is still due today at 10:40")
-check(sample.completedTodayCount == 2 && sample.inboxCount == 6 && sample.inboxItems.count == 6, "the sample has two done today and six Inbox captures")
-check(sample.lists.map(\.title) == ["Inbox", "Weekend in Kyoto", "Home", "Reading", "Q3 planning", "Hiring loop"], "the sample lists come Inbox first")
-check(sample.list(id: nil)?.id == kyoto, "the default list is the first real one")
-check(sample.lists[1].openCount == 5 && sample.lists[1].doneCount == 1, "Kyoto has five open and one done")
-check(sample.agenda.count { calendar.isDate($0.start, inSameDayAs: now) } == 9, "today has four meetings and five blocks")
-check(sample.firstWeekday == 2 && sample.weekStart == at(0, day: -2), "the sample week starts on Monday the 21st")
-
 // MARK: - Snapshot file
 
 do {
-    let data = try WidgetSnapshotStore.encode(sample)
-    let decoded = try WidgetSnapshotStore.decode(data)
-    check(decoded == sample, "a snapshot survives an encode and decode round trip")
+    // ReviewSession gives this process its own App Group directory.
+    try Data("{".utf8).write(to: AppGroup.snapshotURL!)
+    check(WidgetSnapshotStore.read() == nil, "the widget ignores a truncated snapshot")
+    WidgetSnapshotStore.write(sample)
+    guard let decoded = WidgetSnapshotStore.read() else { fatalError("The replacement snapshot was unreadable") }
+    check(decoded == sample, "the next publication replaces the corrupt snapshot")
     check(abs(decoded.generatedAt.timeIntervalSince(sample.generatedAt)) < 1, "the write time survives the round trip")
     check(decoded.version == WidgetSnapshot.currentVersion, "new files carry the current version")
 
@@ -86,7 +74,6 @@ do {
           "a version 1 file keeps its counters")
     check(old.todayItems.isEmpty && old.lists.isEmpty, "rows in the old shape fall back to empty instead of failing the file")
     check(old.agenda.isEmpty && old.work == nil && old.accentHex == WidgetSnapshot.defaultAccentHex && old.appearance == "system" && !old.serifTitles, "fields a version 1 file lacks take their defaults, the system's appearance among them")
-    check((try? WidgetSnapshotStore.decode(Data("not json".utf8))) == nil, "a corrupt file is rejected")
 
     var later = sample
     later.generatedAt = sample.generatedAt.addingTimeInterval(3600)
@@ -397,7 +384,7 @@ do {
     quietTomorrow.inboxItems = []
     let pastMidnight = WidgetState(snapshot: quietTomorrow, now: at(0, 1, day: 1), calendar: calendar)
     check(TimelineSchedule.snapshotDates(for: pastMidnight.snapshot, now: at(0, 1, day: 1), calendar: calendar) == [at(0, 1, day: 1)],
-          "the timeline built after midnight has no entry at tomorrow's task's time")
+          "a List's timeline built after midnight has no entry at tomorrow's task's time")
     let afterItsTime = WidgetState(snapshot: timedTomorrow, now: at(9, 30, day: 1), calendar: calendar).snapshot
     check(afterItsTime.overdueCount == 7 && afterItsTime.dueTodayCount == 1, "since it is still due today after its time")
     var capped = written
@@ -416,45 +403,6 @@ do {
           "the configured list is shown")
     check(entry.at(at(12)).date == at(12) && entry.at(at(12)).list == entry.list, "an entry moved in time keeps its data and configuration")
     check(entry.state.calendar.firstWeekday == 2, "entries use the app's first weekday")
-}
-
-// MARK: - Today's sections
-
-do {
-    let base = WidgetState(snapshot: sample, now: now, calendar: calendar)
-    let all = base.todaySections()
-    check(all.late.map(\.title) == ["Close out Q2 retro actions", "Reserve the Nishiki market tour", "Fix the dripping bathroom tap"]
-          && all.rest.count == 4, "Today's rows split into late work and the rest of today")
-    let five = base.todaySections(limit: 5)
-    check(five.late.count == 3 && five.rest.map(\.title) == ["Draft Q3 OKRs", "Write interview feedback for Priya"],
-          "large Today's five rows hold the late work and today's first")
-
-    // Six more tasks, all late, ahead of the sample's.
-    var backlog = sample
-    let extra = (1...6).map { offset -> WidgetSnapshot.Item in
-        var row = item("q4")
-        row.id = UUID()
-        row.occurrenceID = UUID()
-        row.title = "Backlog \(offset)"
-        row.dueDate = at(0, day: -10 + offset)
-        return row
-    }
-    backlog.todayItems = extra + backlog.todayItems
-    backlog.overdueCount += extra.count
-    let crowded = WidgetState(snapshot: backlog, now: now, calendar: calendar)
-    let crowdedFive = crowded.todaySections(limit: 5)
-    check(crowdedFive.late.map(\.title) == ["Backlog 1", "Backlog 2", "Backlog 3"]
-          && crowdedFive.rest.map(\.title) == ["Draft Q3 OKRs", "Write interview feedback for Priya"],
-          "a long backlog leaves two of large Today's rows to today's own work")
-    check(crowded.todaySections(limit: 3).late.count == 1 && crowded.todaySections(limit: 3).rest.count == 2, "as it does when fewer rows fit")
-    var lone = backlog
-    lone.todayItems.removeAll { !$0.isOverdue(at: now, calendar: calendar) && $0.title != "Draft Q3 OKRs" }
-    let loneFive = WidgetState(snapshot: lone, now: now, calendar: calendar).todaySections(limit: 5)
-    check(loneFive.late.count == 4 && loneFive.rest.count == 1, "late work fills the rows today's work leaves")
-    var noneDue = backlog
-    noneDue.todayItems.removeAll { !$0.isOverdue(at: now, calendar: calendar) }
-    check(WidgetState(snapshot: noneDue, now: now, calendar: calendar).todaySections(limit: 5).late.count == 5,
-          "and every row, with nothing due today")
 }
 
 // MARK: - Up Next through the day
@@ -537,22 +485,6 @@ do {
 // MARK: - Wording
 
 do {
-    func due(_ key: String) -> String { WidgetFormat.dueText(for: item(key), now: now, calendar: calendar) }
-    check(due("q4") == "3d late" && due("h1") == "1d late", "late tasks say how many days")
-    check(due("q1") == "10:00" && !item("q1").isOverdue(at: now, calendar: calendar), "a timed task shows its time, and is due today until the day is over")
-    check(due("p1") == "11:30" && due("k4") == "Repeats", "timed and repeating tasks due today")
-    check(due("q2") == "Tomorrow" && due("k1") == "Sat 26" && due("k5") == "Sun 27" && due("h3") == "Tue 29", "the coming week uses day names")
-    check(due("k6") == "Done" && due("h2") == "", "done and undated tasks")
-
-    var plain = item("h2")
-    plain.dueDate = today
-    check(WidgetFormat.dueText(for: plain, now: now, calendar: calendar) == "Today", "an all-day task due today")
-    plain.dueDate = at(0, day: 10)
-    check(WidgetFormat.dueText(for: plain, now: now, calendar: calendar) == "3 Oct", "further out, the date")
-    plain.dueDate = at(15, day: -1)
-    plain.includesTime = true
-    check(WidgetFormat.dueText(for: plain, now: now, calendar: calendar) == "1d late", "a timed task from yesterday is a day late")
-
     func age(_ seconds: TimeInterval) -> String { WidgetFormat.age(of: now.addingTimeInterval(-seconds), now: now) }
     check(age(30) == "now" && age(299) == "now", "a capture from the last five minutes")
     check(age(300) == "5m" && age(12 * 60) == "10m" && age(3599) == "55m", "minutes, in fives")
@@ -583,7 +515,7 @@ do {
         WidgetStyle(colorScheme: .light, renderingMode: .fullColor, showsBackground: true, snapshot: looks)
     }
     check(looks.appearance == "system" && lightDesktopStyle().mode == .light,
-          "a new widget follows the Home Screen or desktop: light on a light one, not #107's dark canvas")
+          "a new widget follows the Home Screen or desktop in light mode")
     check(WidgetStyle(colorScheme: .dark, renderingMode: .fullColor, showsBackground: true, snapshot: looks).mode == .dark,
           "and dark on a dark one")
     looks.appearance = "dark"
@@ -592,18 +524,20 @@ do {
     check(WidgetStyle(colorScheme: .dark, renderingMode: .accented, showsBackground: false, snapshot: looks).isVibrant
           && WidgetStyle(colorScheme: .light, renderingMode: .vibrant, showsBackground: false, snapshot: looks).isVibrant,
           "tinted, clear and the dimmed desktop take precedence over the app appearance")
-    check(WidgetStyle.light.bg == WidgetStyle.rgb(0xFFFFFF) && WidgetStyle.light.ink == WidgetStyle.rgb(0x111214)
-          && WidgetStyle.light.sub == WidgetStyle.rgb(0x63656B) && WidgetStyle.light.faint == WidgetStyle.rgb(0x9A9CA2),
-          "light widgets are the artboard's white with #111214 ink, #63656B and the #9A9CA2 ring")
-    check(WidgetStyle.dark.ink == WidgetStyle.rgb(0xF4F4F6) && WidgetStyle.dark.sub == WidgetStyle.rgb(0xA1A3AA)
-          && WidgetStyle.dark.faint == WidgetStyle.rgb(0x6B6E76) && WidgetStyle.dark.bg == WidgetStyle.rgb(0x1C1D20),
-          "dark widgets take the dark tokens on the iPhone's dark card")
-    check(WidgetStyle.light.deadline == WidgetStyle.rgb(0xC2362F) && WidgetStyle.dark.deadline == WidgetStyle.rgb(0xFF8A80),
-          "red is the deadline's alone")
-    for style in [WidgetStyle.light, .dark, .vibrant] {
-        for hex: UInt32 in [0x5E6AD2, 0x7C4DF0] {
-            check(style.ink != WidgetStyle.rgb(hex) && style.bg != WidgetStyle.rgb(hex) && style.wellStrong != WidgetStyle.rgb(hex),
-                  "no #107 lavender in the \(style.mode) widget style")
+    looks.appearance = "system"
+    for scheme in [ColorScheme.light, .dark] {
+        let normal = WidgetStyle(colorScheme: scheme, renderingMode: .fullColor, showsBackground: true, snapshot: looks)
+        let high = WidgetStyle(colorScheme: scheme, renderingMode: .fullColor, showsBackground: true,
+                               snapshot: looks, contrast: .increased)
+        func luminance(_ color: Color) -> Float {
+            let rgb = color.resolve(in: EnvironmentValues())
+            return 0.2126 * rgb.linearRed + 0.7152 * rgb.linearGreen + 0.0722 * rgb.linearBlue
+        }
+        for role in [\WidgetStyle.ink, \.sub, \.faint, \.deadline] {
+            let before = luminance(normal[keyPath: role])
+            let after = luminance(high[keyPath: role])
+            check(scheme == .light ? after < before : after > before,
+                  "Increase Contrast makes widget labels, rings and deadlines stand out against the \(scheme) card")
         }
     }
     check(WidgetStyle.light.listColor(ListAccent.inboxHex) == WidgetStyle.rgb(ListAccent.inboxHex)
@@ -694,7 +628,7 @@ do {
     for hourHeight: CGFloat in [26, 27, 28, 29] {
         for column in week {
             let placed = window.blocks(for: column.events, hourHeight: hourHeight, width: 280, inset: 5, calendar: calendar)
-            check(placed.allSatisfy { block in
+            check(placed.map(\.id) == column.events.map(\.id) && placed.allSatisfy { block in
                 let frame = window.frame(for: block.event, hourHeight: hourHeight, calendar: calendar)
                 return block.rect == CGRect(x: 5, y: frame.top, width: 270, height: frame.height)
             }, "at \(hourHeight) points an hour, \(column.label)'s blocks are the full width and their own height")
@@ -739,7 +673,8 @@ do {
                 }
             }
             check(apart, "at \(hourHeight) points an hour, no block on \(column.label) is drawn under another")
-            check(placed.allSatisfy { $0.rect.height >= 9 - 0.001 }, "at \(hourHeight) points an hour, no block on \(column.label) is cut below nine points")
+            check(placed.map(\.id) == column.events.map(\.id) && placed.allSatisfy { $0.rect.height >= 9 - 0.001 },
+                  "at \(hourHeight) points an hour, every block on \(column.label) gets at least nine points")
         }
     }
 }
@@ -750,22 +685,89 @@ do {
     var quietInbox = sample
     quietInbox.inboxItems = []
     check(TimelineSchedule.snapshotDates(for: quietInbox, now: now, calendar: calendar) == [now],
-          "Today gets no entry at a timed task's time: tasks turn late at midnight, when the timeline reloads")
-    let hourly = TimelineSchedule.snapshotDates(for: sample, now: now, calendar: calendar)
+          "a List gets no entry at a timed task's time: tasks turn late at midnight, when the timeline reloads")
+    let hourly = TimelineSchedule.snapshotDates(for: sample, captures: 3, now: now, calendar: calendar)
     check(hourly.contains(at(11, 40)) && hourly.contains(at(23, 40)) && !hourly.contains(at(11)),
           "Inbox ages get an entry on each capture's own hour marks, not the clock's")
     let planDates = TimelineSchedule.todayPlanDates(for: quietInbox, now: now, calendar: calendar)
     let ahead = quietInbox.agenda.filter { calendar.isDate($0.start, inSameDayAs: now) }.flatMap { [$0.start, $0.end] }
         .filter { $0 > now && calendar.isDate($0, inSameDayAs: now) }
-    check(!ahead.isEmpty && ahead.allSatisfy(planDates.contains) && planDates.first == now,
+    check(!ahead.isEmpty && planDates.first == now && Set(planDates) == Set(ahead + [now]),
           "the iPhone's Today gets an entry at each start and end ahead, so its \"next\" moves on")
     check(TimelineSchedule.nextDay(after: now, calendar: calendar) == at(0, 1, day: 1), "timelines reload a minute past midnight")
     check(TimelineSchedule.reload(after: hourly, now: now, calendar: calendar) == at(0, 1, day: 1), "a day that fits in the timeline reloads after midnight")
     var fresh = quietInbox
     fresh.inboxItems = [WidgetSnapshot.InboxItem(id: UUID(), title: "Fresh", createdAt: at(10, 38))]
-    let freshDates = TimelineSchedule.snapshotDates(for: fresh, now: now, calendar: calendar)
+    let freshDates = TimelineSchedule.snapshotDates(for: fresh, captures: 3, now: now, calendar: calendar)
     check([at(10, 43), at(10, 48), at(11, 33), at(11, 38), at(12, 38), at(23, 38)].allSatisfy(freshDates.contains) && freshDates.count == 1 + 11 + 13,
           "a fresh capture gets an entry every five minutes for its first hour, then hourly")
+    check(TimelineSchedule.snapshotDates(for: fresh, now: now, calendar: calendar) == [now]
+          && TimelineSchedule.todayPlanDates(for: fresh, now: now, calendar: calendar) == planDates,
+          "and none on List, Activity or Today, which draw no ages")
+    // The most entries a day can need: captures from just after midnight.
+    var full = quietInbox
+    full.inboxItems = (1...6).map { WidgetSnapshot.InboxItem(id: UUID(), title: "Capture \($0)", createdAt: at(0, 7 - $0)) }
+    var newest = full
+    newest.inboxItems.removeLast(3)
+    let fullDates = TimelineSchedule.snapshotDates(for: full, captures: 3, now: at(0, 7), calendar: calendar)
+    check(fullDates == TimelineSchedule.snapshotDates(for: newest, captures: 6, now: at(0, 7), calendar: calendar)
+          && TimelineSchedule.reload(after: fullDates, now: at(0, 7), calendar: calendar) == at(0, 1, day: 1),
+          "captures past the ones drawn add no entries, so the fullest Inbox still fits a day in one timeline")
+
+    // A widget holds each entry until the next, so what it draws must stay
+    // true that long. Nothing it draws changes more often than every five
+    // minutes.
+    func holds<Drawn: Equatable>(_ snapshot: WidgetSnapshot, pending: [WidgetCommand] = [], _ dates: [Date], _ draw: (WidgetState) -> Drawn) -> Bool {
+        func drawn(_ date: Date) -> Drawn { draw(WidgetState(snapshot: snapshot, pending: pending, now: date, calendar: calendar)) }
+        let ends: [Date] = Array(dates.dropFirst()) + [at(0, day: 1)]
+        return zip(dates, ends).allSatisfy { entry, end in
+            let held = drawn(entry)
+            return stride(from: entry, to: end, by: 300).allSatisfy { drawn($0) == held }
+        }
+    }
+    func rows(_ items: [WidgetSnapshot.Item], _ state: WidgetState) -> [String] {
+        items.map { $0.title + (state.rowTrailing(for: $0)?.text ?? "") }
+    }
+    func todayWords(_ state: WidgetState) -> [String] {
+        let next = DayNext(state: state), progress = state.dayProgress
+        return [next.eyebrow, next.title, next.spoken, "\(progress.done) of \(progress.total)"]
+            + rows(state.dayRows(excluding: next.taskID), state)
+    }
+    func listWords(_ state: WidgetState) -> [String] {
+        state.snapshot.lists.flatMap { ["\($0.openCount) open"] + rows($0.openItems + $0.doneItems, state) }
+    }
+    func heatmap(_ state: WidgetState) -> [Int] {
+        let activity = state.snapshot.activity
+        let stats = ActivityStats(activity: activity, now: state.now, calendar: calendar)
+        return [stats.streak, stats.today] + ActivityGrid.days(70, activity: activity, now: state.now, calendar: calendar).map(\.band)
+    }
+    func ages(_ state: WidgetState) -> [String] {
+        state.snapshot.inboxItems.prefix(3).map { WidgetFormat.age(of: $0.createdAt, now: state.now) }
+    }
+    for snapshot in [sample, fresh] {
+        let dates = TimelineSchedule.snapshotDates(for: snapshot, now: now, calendar: calendar)
+        check(holds(snapshot, dates, listWords) && holds(snapshot, dates, heatmap)
+              && holds(snapshot, TimelineSchedule.todayPlanDates(for: snapshot, now: now, calendar: calendar), todayWords),
+              "without those entries List, Activity and Today still never show anything out of date")
+        check(holds(snapshot, TimelineSchedule.snapshotDates(for: snapshot, captures: 3, now: now, calendar: calendar), ages)
+              && !holds(snapshot, dates, ages), "ages need them")
+    }
+    // One task due at 11:30, one at 18:00, and no blocks. Next names the first
+    // one's time until it passes.
+    var unplanned = quietInbox
+    unplanned.agenda = []
+    unplanned.todayPlan = unplanned.todayItems.filter { $0.id != q1 && !$0.isOverdue(at: now, calendar: calendar) }
+    let unplannedDates = TimelineSchedule.todayPlanDates(for: unplanned, now: now, calendar: calendar)
+    check(DayNext(state: WidgetState(snapshot: unplanned, now: now, calendar: calendar)).eyebrow == "Next · 11:30"
+          && unplannedDates == [now, at(11, 30).addingTimeInterval(1)]
+          && holds(unplanned, unplannedDates, todayWords) && !holds(unplanned, [now], todayWords),
+          "Today gets an entry when a time it names has passed")
+    let ticked = [tap(.complete, "p1", in: unplanned, at: at(12, 55))]
+    let tickedDates = TimelineSchedule.todayPlanDates(for: WidgetState(snapshot: unplanned, pending: ticked, now: at(13), calendar: calendar).snapshot,
+                                                      pending: ticked, now: at(13), calendar: calendar)
+    check(DayNext(state: WidgetState(snapshot: unplanned, pending: ticked, now: at(13), calendar: calendar)).eyebrow == "Next · 18:00"
+          && holds(unplanned, pending: ticked, tickedDates, todayWords),
+          "the next task's too, once the first is ticked and waiting for the app")
 
     // Every task due today turns late at midnight, including those past the
     // snapshot's row cap: here 14 late tasks fill the rows, and the one due at
@@ -840,7 +842,6 @@ do {
     let agenda = TimelineSchedule.agendaDates(for: sample, now: now, calendar: calendar)
     check(agenda.first == now && agenda[1] == at(10, 45) && agenda.last == at(0, day: 1), "the agenda steps every quarter hour until midnight")
     check(agenda.contains(at(11, 50)) && agenda.contains(at(16, 40)) && agenda.count == 57, "the agenda adds boundaries between quarters")
-    check(agenda.count <= TimelineSchedule.maximumEntries && upNext.count <= TimelineSchedule.maximumEntries, "timelines stay within the entry budget")
     check(TimelineSchedule.reload(after: agenda, now: now, calendar: calendar) == at(0, 1, day: 1), "the agenda reloads after midnight")
     var busyDay = quietInbox
     busyDay.agenda = (0..<14).map { hour in

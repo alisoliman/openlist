@@ -301,6 +301,13 @@ private struct LibraryRestorePreview: View {
 
     var body: some View {
         let style = env.workbench.style
+        // Counted here, one at a time: inside the grid the compiler took a second over them.
+        let snapshot = preview.snapshot
+        let lists: Int = snapshot.lists.filter { $0.trashID == nil && $0.mergedIntoID == nil }.count
+        let archived: Int = snapshot.lists.filter { $0.isArchived && $0.trashID == nil && $0.mergedIntoID == nil }.count
+        let trashedLists: Int = snapshot.lists.filter { $0.trashID == $0.id }.count
+        let trashedBlocks: Int = snapshot.blocks.filter { $0.trashID == $0.id }.count
+        let calendarRecords: Int = snapshot.workSessions.count + snapshot.completions.count + snapshot.placements.count
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 NXPanelTitle("Restore this backup?")
@@ -309,14 +316,14 @@ private struct LibraryRestorePreview: View {
                     .foregroundStyle(NX.textTertiary)
             }
             Grid(alignment: .leading, horizontalSpacing: 22, verticalSpacing: 6) {
-                row("Lists", "\(preview.snapshot.lists.filter { $0.trashID == nil && $0.mergedIntoID == nil }.count)")
-                row("Archived lists", "\(preview.snapshot.lists.filter { $0.isArchived && $0.trashID == nil && $0.mergedIntoID == nil }.count)")
-                row("Trash items", "\(preview.snapshot.lists.filter { $0.trashID == $0.id }.count + preview.snapshot.blocks.filter { $0.trashID == $0.id }.count)")
-                row("Tasks (including Trash)", "\(preview.snapshot.taskCount)")
-                row("Other lines (including Trash)", "\(preview.snapshot.blocks.count - preview.snapshot.taskCount)")
-                row("Labels", "\(preview.snapshot.labels.count)")
-                row("Activity entries", "\(preview.snapshot.activity.count)")
-                row("Calendar records", "\(preview.snapshot.workSessions.count + preview.snapshot.completions.count + preview.snapshot.placements.count)")
+                row("Lists", "\(lists)")
+                row("Archived lists", "\(archived)")
+                row("Trash items", "\(trashedLists + trashedBlocks)")
+                row("Tasks (including Trash)", "\(snapshot.taskCount)")
+                row("Other lines (including Trash)", "\(snapshot.blocks.count - snapshot.taskCount)")
+                row("Labels", "\(snapshot.labels.count)")
+                row("Activity entries", "\(snapshot.activity.count)")
+                row("Calendar records", "\(calendarRecords)")
                 row("Files", "\(preview.manifest.assets.count) · \(ByteCountFormatter.string(fromByteCount: Int64(preview.mediaBytes), countStyle: .file))")
             }
             .padding(.vertical, 12)

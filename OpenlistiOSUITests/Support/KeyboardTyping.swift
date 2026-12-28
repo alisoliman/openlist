@@ -22,14 +22,8 @@ extension XCUIApplication {
         return !keyboard.frame.isEmpty && keyboard.frame.minY < frame.maxY
     }
 
-    /// Waits until a keyboard is on the screen.
     func waitForKeyboardToShow(timeout: TimeInterval = 10) -> Bool {
         poll(timeout) { keyboardIsOnScreen }
-    }
-
-    /// Waits until no keyboard is on the screen, for a field that lets it go.
-    func waitForKeyboardToGo(timeout: TimeInterval = 10) -> Bool {
-        poll(timeout) { !keyboardIsOnScreen }
     }
 
     /// Types `text` into `field`, which keeps its focus, then waits for the

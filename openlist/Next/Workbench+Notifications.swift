@@ -2,11 +2,6 @@
 //  Workbench+Notifications.swift
 //  openlist
 //
-//  A task notification's buttons on the Mac (MacNotify): Done completes the
-//  task as a widget's tick does, the Later menu's snoozes move its reminder,
-//  and Pick a day… opens the date panel on it. Each lands as the window's
-//  own actions do, with the toast and one Undo.
-//
 
 import Foundation
 

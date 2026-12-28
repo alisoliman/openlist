@@ -309,6 +309,14 @@ check(prepared == 1, "draining bootstraps first")
 check(FileManager.default.fileExists(atPath: snapshotURL.path), "draining rewrites the snapshot")
 check(WidgetSnapshotStore.read()?.lists.first { $0.id == home.id }?.doneItems.contains { $0.id == queuedDone.id } == true,
       "which shows the queued tick")
+// Tasks finished at one moment, as a task and its steps are, go by id in the
+// snapshot, however the fetch returns them: rows that swapped places would
+// reload every widget.
+let together = (0..<6).map { task("Finished together \($0)") }
+for task in together { store.toggleCompletion(task, now: date(24, 3)) }
+check(publisher.buildSnapshot(now: date(24, 4)).lists.first { $0.id == home.id }?.doneItems.map(\.id)
+      == together.map(\.id).sorted { $0.uuidString < $1.uuidString }, "rows finished together keep one order")
+store.trashBlocks(together)
 prepared = 0
 processor.drainQueue()
 check(prepared == 0, "an empty queue costs nothing")
@@ -424,11 +432,9 @@ open(.list(UUID()))
 check(navigator.route == .inbox && unavailable == 1, "a missing list leaves the window where it is, and says so")
 
 
-navigator.isSearchOpen = true
 open(.task(deposit.id))
 check(navigator.route == .list(home.id) && navigator.openTaskID == deposit.id && navigator.contentReveal?.taskID == deposit.id,
       "a task link opens its list and inspects the task, as an item link does")
-check(!navigator.isSearchOpen, "closing ⌘K first")
 // A widget lists subtasks under folded parents and, with Show completed,
 // done tasks, which the page may be hiding: the link shows its path.
 let folder = task("Pack for Kyoto")

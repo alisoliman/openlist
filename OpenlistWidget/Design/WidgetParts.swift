@@ -376,15 +376,6 @@ struct DayRows: View {
 /// A clock that ticks on its own between timeline entries. The render
 /// harness has no live source, so there it draws the entry's moment.
 enum LiveClock {
-    /// Counting up from `origin`: "4:02", "1:02:05".
-    static func text(from origin: Date, now: Date) -> Text {
-        #if WIDGET_RENDER
-        Text(stopwatch(max(0, renderNow.timeIntervalSince(origin))))
-        #else
-        Text(timerInterval: origin...Date.distantFuture, countsDown: false, showsHours: true)
-        #endif
-    }
-
     /// Counting down to `end`: "18:42".
     static func countdown(to end: Date, from start: Date) -> Text {
         #if WIDGET_RENDER

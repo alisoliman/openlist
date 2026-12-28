@@ -30,7 +30,6 @@ enum FixtureError: Error {
 
 actor ToolProbe {
     private(set) var started: [String] = []
-    private(set) var completed: [String] = []
     private(set) var cancelled: [String] = []
     /// The calling client's name (`MCPClient.name`) for each call's text.
     private(set) var clients: [String: String?] = [:]
@@ -60,7 +59,6 @@ actor ToolProbe {
             return .init(content: [.text(text: "Expected fixture failure", annotations: nil, _meta: nil)],
                          isError: true)
         }
-        completed.append(text)
         return .init(
             content: [.text(text: text, annotations: nil, _meta: nil)],
             structuredContent: .object(["echo": .string(text)]),
@@ -262,7 +260,6 @@ struct WireResponse: Sendable {
     let status: Int
     let headers: [String: String]
     let body: Data
-    let bytes: Data
 
     init(bytes: Data) throws {
         guard let boundary = bytes.range(of: Data("\r\n\r\n".utf8)) else {
@@ -284,7 +281,6 @@ struct WireResponse: Sendable {
         self.status = status
         self.headers = headers
         self.body = Data(bytes[boundary.upperBound...])
-        self.bytes = bytes
     }
 
     func json() throws -> [String: MCPValue] {

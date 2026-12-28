@@ -234,8 +234,6 @@ struct StateFeedbackTests {
             TriageDecider(env: env, mode: .undated).trash(undated)
         }
         #expect(undated.trashID == nil && store.trashError == nil)
-        failure.isOn = false
-        #expect(!store.hasUnsavedChanges)
     }
 
     /// With a save already failing and changes waiting, Filing's decisions
@@ -318,7 +316,6 @@ struct StateFeedbackTests {
         #expect(!rolledBack.retriesSave && rolledBack.clears == .persistenceError)
         phone.env.dismiss(rolledBack)
         #expect(phone.store.persistenceError == nil)
-        phone.store.persistenceError = nil
         phone.store.trashError = "Couldn’t erase that. Try again."
         #expect(phone.env.notice?.retriesSave == false)
     }

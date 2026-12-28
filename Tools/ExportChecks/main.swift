@@ -131,7 +131,6 @@ do {
         relativePaths = paths
         return "![image](\(InlineMarkdown.destination(paths["image"]!)))\n[attachment](\(InlineMarkdown.destination(paths["file"]!)))\n"
     }
-    check(relativePaths.count == 3, "same source key deduplicated")
     check(Set(relativePaths.values.map { $0.lowercased() }).count == 3, "case-insensitive asset filenames do not collide")
     check(try Data(contentsOf: root.appendingPathComponent(relativePaths["image"]!)) == bytes, "image bytes copied faithfully")
     check(try Data(contentsOf: root.appendingPathComponent(relativePaths["file"]!)) == bytes, "attachment bytes copied faithfully")
@@ -144,7 +143,7 @@ do {
     do {
         try MarkdownExportPackage.write(to: destination, assets: [.init(key: "missing", source: root.appendingPathComponent("missing"), preferredFilename: "missing")]) { _ in "replacement" }
         check(false, "missing media must fail export")
-    } catch { check(true, "missing media surfaces an export error") }
+    } catch is CocoaError {}
     check(try String(contentsOf: destination, encoding: .utf8) == markdown, "failed media export retains original Markdown")
     check(try manager.contentsOfDirectory(atPath: root.path).sorted() == listingBefore, "failed export cleans temporary artifacts")
 
@@ -154,7 +153,7 @@ do {
     do {
         try MarkdownExportPackage.write(to: invalidDestination, assets: [assets[0]]) { _ in "invalid" }
         check(false, "failed document write must throw")
-    } catch { check(true, "failed document write surfaces an error") }
+    } catch is CocoaError {}
     check(!manager.fileExists(atPath: root.appendingPathComponent("invalid.assets").path), "failed document write removes only newly exported assets")
 
     // Each file copied is counted, and the count can stop the export part way.

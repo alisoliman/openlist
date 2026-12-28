@@ -101,35 +101,33 @@ struct TaskSuggestedSteps: View {
 struct ListSuggestedSteps: View {
     let list: TaskList
     @Environment(PhoneEnvironment.self) private var env
-    @Environment(\.phoneLibrary) private var library
 
     /// Whether `list` is offered steps: made in the last few minutes, with
     /// nothing in it yet, and not offered already.
     static func offers(_ list: TaskList, env: PhoneEnvironment, library: NextLibrary) -> Bool {
         let fresh = env.now.timeIntervalSince(env.appDate(list.createdAt)) < StepSuggestions.freshFor
-        return fresh && !list.isSystemInbox && library.tasks(in: list.id).isEmpty && !StepOffers.shared.isSettled(list.id)
+        return fresh && !list.isSystemInbox && !list.isEffectivelyArchived
+            && library.tasks(in: list.id).isEmpty && !StepOffers.shared.isSettled(list.id)
             && StepSuggestions.isAvailable
     }
 
     var body: some View {
-        if Self.offers(list, env: env, library: library) {
-            SuggestedStepsOffer(id: list.id, title: list.displayTitle, note: "") { steps in
-                let store = env.store
-                let listID = list.id
-                env.actions.perform(steps.count == 1 ? "Added 1 task" : "Added \(steps.count) tasks",
-                                    icon: "text.badge.plus", tone: .accent) { changes in
-                    store.undoableEditorEdit(in: listID, name: "Add Tasks", undoManager: changes) {
-                        for step in steps {
-                            let block = store.appendBlock(kind: .task, text: "", to: DocumentContext(listID: listID))
-                            store.setPlainText(block, step)
-                        }
+        SuggestedStepsOffer(id: list.id, title: list.displayTitle, note: "") { steps in
+            let store = env.store
+            let listID = list.id
+            env.actions.perform(steps.count == 1 ? "Added 1 task" : "Added \(steps.count) tasks",
+                                icon: "text.badge.plus", tone: .accent) { changes in
+                store.undoableEditorEdit(in: listID, name: "Add Tasks", undoManager: changes) {
+                    for step in steps {
+                        let block = store.appendBlock(kind: .task, text: "", to: DocumentContext(listID: listID))
+                        store.setPlainText(block, step)
                     }
-                    return true
                 }
+                return true
             }
-            .padding(.horizontal, OLMetrics.contentInset)
-            .padding(.top, 16)
         }
+        .padding(.horizontal, OLMetrics.contentInset)
+        .padding(.top, 16)
     }
 }
 
@@ -244,10 +242,8 @@ struct SuggestedStepsCard: View {
             HStack(spacing: 8) {
                 Button("Keep all") { settle(all: true) }
                     .buttonStyle(.olPill(.ink))
-                    .accessibilityIdentifier("draft.keepAll")
                 Button("Dismiss") { settle(all: false) }
                     .buttonStyle(.olPill(.well))
-                    .accessibilityIdentifier("draft.dismiss")
             }
             .padding(.top, 16)
             .opacity(shown > 0 ? 1 : 0)
@@ -258,7 +254,6 @@ struct SuggestedStepsCard: View {
         .disabled(picks.isSettled)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Suggested steps")
-        .accessibilityIdentifier("draft.steps")
         .onDisappear { settling?.cancel() }
         .task {
             // One after another, 70 ms apart; all at once with Reduce Motion.
@@ -367,6 +362,5 @@ struct SuggestedStepsHeader: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(waiting ? "Suggesting steps from the title, on this \(SyncConflictLog.currentDevice)"
                                     : "Suggested from the title, on this \(SyncConflictLog.currentDevice)")
-        .accessibilityIdentifier("draft.header")
     }
 }

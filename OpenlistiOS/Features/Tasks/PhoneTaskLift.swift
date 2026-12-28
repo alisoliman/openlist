@@ -42,9 +42,6 @@ struct PhoneTaskLift: ViewModifier {
                 env.haptics.play(.impact)
                 env.navigator.lift = PhoneLift(taskID: task.id, frame: box.frame)
             }, isEnabled: enabled)
-            // Only where holding the row lifts it: not on the iPad's sidebar
-            // layout (its row has the system menu), a done or dwelling row,
-            // or while the page selects.
             .accessibilityActions {
                 if enabled {
                     Button("Show quick actions") {

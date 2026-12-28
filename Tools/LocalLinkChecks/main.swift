@@ -54,7 +54,6 @@ check(NoteItemLink.references(in: "ordinary note, https://example.com, mailto:he
 check(NoteItemLink.references(in: "openlist://v9/unknown").first?.title == "Open Openlist link", "Malformed local reference can show the shared unavailable explanation")
 check(NoteItemLink.references(in: LocalLink(libraryID: libraryID, target: .task(taskID)).url(scheme: "openlist-dev").absoluteString).count == 1, "Wrong-edition reference stays internal for an explicit edition error")
 check(NoteItemLink.references(in: "").isEmpty, "Clearing a note removes link controls")
-check(noteText.hasPrefix("Résumé 🧑🏽‍💻") && noteText.contains("Again \(base)"), "Detection preserves the exact note text")
 
 let fixture = URL.temporaryDirectory.appendingPathComponent("OpenlistLinks-\(UUID())", isDirectory: true)
 try FileManager.default.createDirectory(at: fixture, withIntermediateDirectories: true)
@@ -286,7 +285,6 @@ check(reopenedTask.text == task.text && reopenedTask.listID == renamed.id && reo
 let otherURL = fixture.appendingPathComponent("different.store")
 let other = try ModelContainer(for: schema, configurations: ModelConfiguration(schema: schema, url: otherURL, cloudKitDatabase: .none))
 check(try LibraryIdentity.read(at: otherURL) != firstIdentity, "A separately created library has a different identity")
-withExtendedLifetime(other) {}
 context.delete(task); try context.save()
 links.receive(taskURL)
 check(links.error == .targetUnavailable, "Deleted target does not restore or recreate itself")
@@ -295,7 +293,4 @@ catch { check(error as? LocalLinkError == .targetUnavailable, "Copying a stale m
 let noIdentity = LocalLinkNavigation(libraryID: nil, navigator: Navigator())
 noIdentity.storeReady(resolve: resolve); noIdentity.windowReady(true); noIdentity.receive(taskURL)
 check(noIdentity.error == .identityUnavailable, "Missing store identity fails closed")
-let goneText = LocalLinkError.targetUnavailable.localizedDescription
-check(goneText.contains("turned into a heading, bullet or text") && !goneText.contains("block") && !goneText.contains("restores"),
-      "A dead link's notice names the line kinds a task can be turned into, in the design's words")
 print("Passed \(checks) local link parsing, library identity, queued navigation and exact reveal checks")

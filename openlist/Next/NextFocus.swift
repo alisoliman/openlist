@@ -2,12 +2,6 @@
 //  NextFocus.swift
 //  openlist
 //
-//  Focus (MacFocus): the work session's pomodoro, full window and dark.
-//  The ring drains as the round runs, then a 5-minute break, four rounds,
-//  counted from the time the work recorded as the widgets and the iPhone
-//  count them; beside it the task's list, title and steps. Shrunk, it keeps
-//  running in the menu bar.
-//
 
 import AppKit
 import SwiftUI
@@ -286,9 +280,6 @@ extension Workbench {
         }
         let phase = current.pomodoro
         after((max(0, phase.end.timeIntervalSince(now)) * 1000).rounded(.up), key: "focusPhase") { workbench in
-            // Only the phase this was set for.
-            guard let focus = workbench.focus, focus.taskID == current.taskID, focus.pomodoro.round == phase.round,
-                  focus.pomodoro.phase == phase.phase, !focus.pomodoro.isPaused else { return }
             if phase.phase == .rest { workbench.focusBreakEnded(phase) } else { workbench.focusRoundEnded(phase) }
         }
     }
@@ -315,19 +306,15 @@ struct NXFocusLayer: View {
         let focus = env.workbench.focus
         ZStack {
             if let focus, !focus.shrunk {
-                // Grows from what opened it, and shrinks away toward the
-                // menu bar; with Reduce Motion it fades.
                 NextFocusPage(focus: focus)
                     .transition(NXMotion.transition(.asymmetric(
                         insertion: .scale(scale: 0.86, anchor: focus.origin).combined(with: .opacity),
-                        // Only shrinking flies to the menu bar; Stop fades from the centre.
                         removal: .modifier(active: NXFocusExit(active: true), identity: NXFocusExit(active: false))
                             .combined(with: .opacity)), style))
             }
         }
         .animation(NXMotion.panel(style), value: focus?.shrunk)
         .animation(NXMotion.panel(style), value: focus == nil)
-        // Shrunk, its clock runs on in the menu bar.
     }
 }
 
@@ -387,8 +374,6 @@ struct NextFocusPage: View {
         // Space goes to a control with the keyboard rather than to Pause.
         .onChange(of: control) { _, now in workbench.focusControlHasKeyboard = now != nil }
         .onDisappear { workbench.focusControlHasKeyboard = false }
-        .onChange(of: task?.isCompleted) { workbench.checkFocus() }
-        .onChange(of: workbench.workTask?.id) { workbench.checkFocus() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Focus")
         .accessibilityAddTraits(.isModal)
@@ -418,15 +403,19 @@ private struct NXFocusRing360: View {
             let clock = focus.clock(at: now)
             let left = clock.remaining(at: now)
             let fraction = clock.remainingFraction(at: now)
+            let sweep: Animation? = clock.isPaused ? NXMotion.fade : style.slides ? .linear(duration: 1) : nil
             ZStack {
                 Circle().stroke(NXFocusInk.track, lineWidth: 6)
                 Circle()
                     .trim(from: 0, to: fraction)
                     .stroke(NXFocusInk.text, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    // Linear, as timers are: it drains on between the seconds.
-                    // With Reduce Motion it steps each second instead.
-                    .animation(clock.isPaused ? NXMotion.fade : style.slides ? .linear(duration: 1) : nil, value: fraction)
+                    // Linear, as timers are: a new phase sweeps, and a break
+                    // drains on between the seconds. A round's end moves less
+                    // than a point a second, so it steps rather than have the
+                    // ring drawn at every frame. With Reduce Motion all step.
+                    .animation(sweep, value: clock)
+                    .animation(clock.phase == .rest ? sweep : nil, value: fraction)
                 VStack(spacing: 0) {
                     if clock.phase == .focus {
                         Text(clock.roundTitle)

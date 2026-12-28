@@ -33,8 +33,10 @@ struct SettingsScreen: View {
             VStack(alignment: .leading, spacing: 0) {
                 OLPageBar {
                     if !showsWorkspaceToolbar {
+                        // On iPad the sheet handles Escape after any open menu.
+                        // A shortcut here also closes Settings from behind the menu.
                         OLRoundButton("xmark", label: "Close", identifier: "settings.done") { navigator.dismissSheet() }
-                            .keyboardShortcut(.cancelAction)
+                            .keyboardShortcut(PhoneCommands.usesMenuBar ? nil : .cancelAction)
                     }
                 }
                 OLTitle("Settings")
@@ -96,10 +98,6 @@ struct SettingsScreen: View {
                 .padding(.top, 18)
         }
         .sheet(item: $exporting) { ShareSheet(item: $0) }
-        .task {
-            env.store.refreshAllReminders()
-            NotificationService.shared.reminders.refresh()
-        }
     }
 
     private var trashCount: Int {
@@ -156,7 +154,6 @@ struct SyncWords {
     let tint: Color?
     let detail: String
 
-    @MainActor
     init(_ state: ICloudSyncState, now: Date) {
         if let reason = state.unavailableReason {
             short = "Off"

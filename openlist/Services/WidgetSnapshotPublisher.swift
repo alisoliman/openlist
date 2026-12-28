@@ -444,8 +444,12 @@ final class WidgetSnapshotPublisher {
                          orders: inout [UUID: SortedOrder]) -> WidgetSnapshot.ListSummary {
         let tasks = blocks.contains(where: \.isTask) ? orderedTasks(of: list, blocks: blocks, orders: &orders) : []
         let open = tasks.filter { !$0.isCompleted }
-        let done = tasks.filter(\.isCompleted).sorted { left, right in
-            left.completedAt == right.completedAt ? left.id.uuidString < right.id.uuidString : Block.byCompletionDate(left, right)
+        // As `Block.byCompletionDate`, then by id. The dates are read before
+        // the sort, whose every comparison would ask the models for them again.
+        var done: [(task: Block, date: Date?)] = tasks.filter(\.isCompleted).map { ($0, $0.completedAt) }
+        done.sort { left, right in
+            if left.date == right.date { return left.task.id.uuidString < right.task.id.uuidString }
+            return (left.date ?? .distantPast) > (right.date ?? .distantPast)
         }
         return WidgetSnapshot.ListSummary(
             id: list.id,
@@ -457,7 +461,7 @@ final class WidgetSnapshotPublisher {
             openCount: open.count,
             doneCount: done.count,
             openItems: open.prefix(Limit.openItems).map { item($0, list: list) },
-            doneItems: done.prefix(Limit.doneItems).map { item($0, list: list) }
+            doneItems: done.prefix(Limit.doneItems).map { item($0.task, list: list) }
         )
     }
 

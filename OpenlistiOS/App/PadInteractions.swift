@@ -77,7 +77,6 @@ enum PadDrop {
 
     /// Drops `ids` on `target`: moves or dates the tasks it changes, as one
     /// step with Undo. Whether anything changed.
-    @discardableResult
     static func drop(_ ids: [UUID], on target: PadDropTarget, env: PhoneEnvironment) -> Bool {
         let calendar = env.settings.calendar
         let today = calendar.startOfDay(for: env.now)
@@ -561,7 +560,7 @@ struct PadKeysHost: ViewModifier {
         let navigator = env.navigator
         let available = PadKeyGate.isAvailable(sheetUp: navigator.sheet != nil, coverUp: navigator.cover != nil,
                                                selecting: env.selection.isActive)
-            && !keys.isEditingText && !navigator.windowIsCovered && !navigator.layerIsUp
+            && !env.showsWelcome && !keys.isEditingText && !navigator.windowIsCovered && !navigator.layerIsUp
         let commands = PadTaskKeys(
             isAvailable: available,
             hasRow: keys.focusedRow != nil,

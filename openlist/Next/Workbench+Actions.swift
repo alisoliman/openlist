@@ -303,7 +303,6 @@ extension Workbench {
         let words = deadline.map { TaskDeadline.label($0) } ?? "No deadline"
         edit(tasks, label: "\(describe(tasks)) → \(words)", icon: "flag", tone: .red,
              trayText: deadline == nil ? "Deadline cleared" : words, dwell: NXMotion.toastDwell) { task in
-            guard task.deadline != deadline else { return }
             task.deadline = deadline
             task.touch()
         }
@@ -320,7 +319,6 @@ extension Workbench {
     /// T, M and D on done tasks alone, whose dates can't change: a beep, as
     /// the Mac answers a key it refuses, and the date panel's reason in the
     /// tray. True when it refused.
-    @discardableResult
     func refusesDates(_ ids: [UUID]) -> Bool {
         let targets = tasks(ids)
         guard !targets.isEmpty, !canSchedule(targets) else { return false }
@@ -342,13 +340,11 @@ extension Workbench {
     /// priority can be unflagged too.
     func star(_ ids: [UUID]) {
         let targets = tasks(ids).filter(\.isTask)
-        guard !targets.isEmpty else { return }
         let on = !targets.allSatisfy(\.isFlagged)
         // Only those the flag changes, so a no-op makes no Undo step.
         let tasks = targets.filter { $0.isFlagged != on }
         guard !tasks.isEmpty else { return }
         edit(tasks, label: (on ? "Flagged " : "Unflagged ") + describe(tasks), icon: "flag", tone: .red) { task in
-            guard task.isFlagged != on else { return }
             task.isFlagged = on
             task.touch()
         }
@@ -383,10 +379,6 @@ extension Workbench {
         selection = []
     }
 
-    // The plan card's Clear, like its Defer work (`deferWork`, with the
-    // calendar's slots below), is a native extra that changes what plan
-    // does, so it snaps as plan does, with its tray, Undo and chip flash.
-
     /// "Deferred until …"'s Clear: the task stops waiting for that day; see
     /// `Store.clearDeferral`.
     func clearDeferral(_ id: UUID) {
@@ -405,9 +397,6 @@ extension Workbench {
             store.toggleLabel(id: labelID, on: task)
         }
     }
-
-    // The Schedule and label popovers are native extras; their changes go
-    // through here like the design's pills, each with its tray and Undo.
 
     /// A day picked in the month, a time, or a typed phrase, which may also
     /// set the repeat. Named for where the task lands, as `schedule` is, and
@@ -454,10 +443,6 @@ extension Workbench {
     func addLabel(named name: String, to id: UUID) {
         let name = TaskLabel.normalize(name)
         guard !name.isEmpty, let task = store.block(id: id), task.isTask else { return }
-        if let existing = store.matchingLabels(named: name).first {
-            if !task.labelIDs.contains(existing.id) { toggleLabel(id, labelID: existing.id) }
-            return
-        }
         document?.commitLine()
         let label = "Added #\(name) · \(describe([task]))"
         let add = {
@@ -614,7 +599,6 @@ extension Workbench {
                 else { store.actionError = error.localizedDescription }
                 return
             }
-            undoManager?.setActionName(label)
             snap(label, icon: "folder", tone: .accent, ids: moving.map(\.id), destination: destination)
         } else {
             showTray(label, icon: "folder", tone: .accent, destination: destination)
@@ -937,7 +921,6 @@ extension Workbench {
     /// Settings' Add: a label on nothing yet, as one change the tray can
     /// undo, which takes it off whatever has it by then. A name another
     /// label already has says so instead. True once the name is dealt with.
-    @discardableResult
     func createLabel(named rawName: String) -> Bool {
         let name = TaskLabel.normalize(rawName)
         guard !name.isEmpty else { return false }
@@ -1028,10 +1011,6 @@ extension Workbench {
     }
 
     // MARK: Capture
-
-    // Reading and saving a capture draft (`captureParse`, `capturePreview`,
-    // `saveCapture`, `addCapture`) is `NXCaptureDraft`'s, the Quick Add
-    // panel's; new tasks in the window are the new-task row's (`NextNewTask`).
 
     /// A task Quick Add saved, over this window or another app, taken in as
     /// the window's own capture is: a window Undo entry that takes it back and
@@ -1193,7 +1172,6 @@ extension Workbench {
         after(400 + Double(placed.count) * 140, key: "freshBlockQueue") { $0.freshBlockQueue = [] }
     }
 
-    /// The Calendar's hour height within its bounds.
     static func clampHourHeight(_ height: CGFloat) -> CGFloat {
         min(NXCal.hourHeights.upperBound, max(NXCal.hourHeights.lowerBound, height))
     }
@@ -1220,7 +1198,6 @@ extension Workbench {
         CalendarWeek.start(anchor: calendarAnchor, setAt: calendarAnchorSetAt, now: now, calendar: settings.calendar)
     }
 
-    /// Whether the Calendar's range at `now` has `day` in it.
     func calendarShows(_ day: Date, now: Date = .now) -> Bool {
         CalendarWeek.shows(day, count: calendarDays, from: calendarStart(now: now), calendar: settings.calendar)
     }
@@ -1367,11 +1344,9 @@ extension Workbench {
             workbench.calendar.deferTask(task: task, to: day)
         })
         snap(label, icon: "arrow.uturn.forward", tone: .accent, ids: [id])
-        // As plan's, the row's chips flash.
         flash(\.freshChip, [id], for: 700)
     }
 
-    /// Replaces the occurrence's placements with `spans`, in one save.
     private func setPlacements(of id: UUID, occurrenceID: UUID, to spans: [PlacementSpan]) {
         guard let task = store.block(id: id), task.occurrenceID == occurrenceID else { return }
         store.batch {

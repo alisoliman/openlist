@@ -1,5 +1,6 @@
 import AppKit
 import SwiftData
+@testable import OpenlistWorkbench
 
 /// What must never happen: an agent starting on a task that's finished, thrown
 /// away or taken back, one that can't be stopped, someone else's words going

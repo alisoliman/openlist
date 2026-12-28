@@ -49,6 +49,7 @@ struct NextSidebar: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
+    @Environment(\.nxMeetingsToFile) private var meetingsToFile
     @Query(filter: #Predicate<Block> { $0.trashID != nil }) private var trashedBlocks: [Block]
     @Query(filter: #Predicate<TaskList> { $0.trashID != nil }) private var trashedLists: [TaskList]
     @State private var renaming: Renaming?
@@ -190,11 +191,8 @@ struct NextSidebar: View {
         if item.route == .inbox {
             inboxRow
         } else if item.route == .today {
-            // Today's ring keeps the same clock as Today's page, so it moves
-            // on at midnight too.
-            TimelineView(.periodic(from: .now, by: 20)) { context in
-                placeRow(item, now: context.now)
-            }
+            // Today's ring starts over with the day, as Today's page does.
+            NXDayView { day in placeRow(item, now: day) }
         } else {
             placeRow(item, now: .now)
         }
@@ -204,8 +202,7 @@ struct NextSidebar: View {
         let today = item.route == .today
         // Activity opens from Today's ring, so Today stays chosen over it.
         let on = route == item.route || (today && route == .activity) || (item.route == .thisWeek && route.planningPeriod != nil)
-        // Today's ring: what's done of what Today holds, as Today counts it,
-        // on the app's clock.
+        // Today's ring: what's done of what Today holds, as Today counts it.
         let progress = today ? NXTodayProgress.of(library.tasks, workbench: workbench, now: now) : (done: 0, total: 0)
         let fraction = progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
         return NXSidebarRow(on: on, pulsing: false, title: item.label, help: "\(item.label) · \(item.keys)",
@@ -301,8 +298,8 @@ struct NextSidebar: View {
         let inbox = library.inbox
         let pulsing = inbox != nil && workbench.pulseListID == inbox?.id
         // Meetings' notes waiting to be filed count with the captures.
-        let count = library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count
-        let row = NXSidebarRow(on: on, pulsing: pulsing, target: inbox.map { isDropTarget($0.id) } ?? false,
+        let count = library.inboxQueue(workbench).count + meetingsToFile
+        let row = NXSidebarRow(on: on, pulsing: pulsing, target: inbox.map { dropTargetID == $0.id } ?? false,
                                title: "Inbox", help: "Inbox · \(AppRoute.inbox.keysHelp)",
                                value: count > 0 ? "\(count) to file" : "") {
             Image(systemName: "tray").font(.system(size: NXGlyph.row))
@@ -440,7 +437,7 @@ struct NextSidebar: View {
         let pulsing = workbench.pulseListID == list.id
         let count = library.openCount(in: list.id)
         let editing = renaming == .list(list.id)
-        NXSidebarRow(on: on, pulsing: pulsing, ring: pulsing ? NX.selectedRing : nil, target: isDropTarget(list.id),
+        NXSidebarRow(on: on, pulsing: pulsing, ring: pulsing ? NX.selectedRing : nil, target: dropTargetID == list.id,
                      title: list.displayTitle,
                      value: "\(count) open \(count == 1 ? "task" : "tasks")", isEditing: editing) {
             NXListIcon(list: list)
@@ -515,15 +512,6 @@ struct NextSidebar: View {
               library.hierarchy.activeIDs.contains(id), library.hierarchy.parent(of: id) == nil,
               let list = library.list(id), !list.isSystemInbox else { return nil }
         return list
-    }
-
-    /// Rows or a list dragged over it: outlined in the ink as the drop
-    /// target (MacDragSelect), or as a review script holds them there.
-    private func isDropTarget(_ id: UUID) -> Bool {
-        #if DEBUG
-        if workbench.reviewLift?.listID == id { return true }
-        #endif
-        return dropTargetID == id
     }
 
     private func setDropTarget(_ id: UUID, _ targeted: Bool) {

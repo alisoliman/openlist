@@ -329,10 +329,11 @@ extension Workbench {
 
     /// File ▸ New Task… (⌘N), Space, a page's + and Ask's "Add as task
     /// instead": a new-task row where you are, or, on a page with nowhere
-    /// to put one, Quick capture. `text` is written into it.
+    /// to put one, Quick capture. `text` is written into it, or into Quick
+    /// capture while the row holds a task kept for later.
     func newTask(text: String? = nil) {
         if gPressedAt != nil { endGoChord() }
-        guard let place = newTaskPlace(calendar: settings.calendar) else {
+        guard text == nil || newTaskDraft.isBlank, let place = newTaskPlace(calendar: settings.calendar) else {
             QuickCapturePanel.shared.show(text.map { QuickCaptureRequest(text: $0) })
             return
         }
@@ -416,7 +417,6 @@ extension Workbench {
             draft.aim(at: place)
         }
         guard !added.isEmpty else { return true }
-        hints.record(.paste)
         let lists = Set(added.map(\.listID))
         let name = lists.count == 1 ? store.list(id: added[0].listID)?.displayTitle ?? "Inbox" : "\(lists.count) lists"
         let label = added.count == 1 ? "Added to \(name)" : "Added \(added.count) tasks to \(name)"
@@ -565,8 +565,6 @@ struct NXNewTaskCard: View {
     @State private var titleFocusRequest = 0
     /// How far the title has scrolled to keep the caret in view.
     @State private var scroll: CGFloat = 0
-    /// The tokens read as they were last drawn, so a new one gets its wash.
-    @State private var readTokens: Set<String> = []
     @State private var freshTokens: Set<String> = []
     @State private var washLevel: Double = 0
     @State private var shown = false
@@ -627,11 +625,9 @@ struct NXNewTaskCard: View {
                 .shadow(color: NX.cardShadow, radius: 16, y: 12)
         }
         .padding(.vertical, 6)
-        // It scales from 0.98 and fades in; with Reduce Motion it only fades.
         .scaleEffect(shown || !style.slides ? 1 : 0.98, anchor: .top)
         .opacity(shown ? 1 : 0)
         .onAppear {
-            readTokens = Self.tokens(parse)
             withAnimation(style.slides ? NXMotion.snappy : NXMotion.fade) { shown = true }
             take()
         }
@@ -656,7 +652,6 @@ struct NXNewTaskCard: View {
         .accessibilityLabel("New task")
     }
 
-    /// Which of its fields has the keyboard.
     private var field: NXNewTaskDraft.Field? {
         noteFocused ? .note : titleFocused ? .title : nil
     }
@@ -700,7 +695,6 @@ struct NXNewTaskCard: View {
         .clipped()
     }
 
-    /// The typed text with its tokens drawn, or the placeholder.
     private func styled(_ parse: CaptureParse) -> some View {
         guard !parse.text.isEmpty else {
             return Text("New task").foregroundStyle(NX.textQuaternary)
@@ -887,7 +881,6 @@ struct NXNewTaskCard: View {
         ("Every year", .yearly),
     ]
 
-    /// "↵ add, next  ⇧↵ add, open".
     private var hints: some View {
         HStack(spacing: 6) {
             NXCap("↵", height: 20)
@@ -1021,9 +1014,8 @@ struct NXNewTaskButton: View {
     }
 }
 
-/// The quiet line at the foot of a page that takes new tasks: "**Space**
-/// or **⌘N** opens a row where you are · **⌃Space** captures from any app ·
-/// paste lines for many tasks", 13pt secondary with the keys in the ink.
+/// The quiet line at the foot of a page that takes new tasks shows the
+/// shortcuts for opening a row and capturing from any app.
 /// While rows are selected it says how selecting and dropping work
 /// (MacDragSelect), risen over the select bar: the one line fades out as
 /// the other rises 12pt and fades in, or only fades with Reduce Motion.
@@ -1050,7 +1042,6 @@ struct NXNewTaskHints: View {
         ZStack(alignment: .bottomLeading) {
             // As much of it as the page's column has room for, from the start.
             ViewThatFits(in: .horizontal) {
-                line(3)
                 line(2)
                 line(1)
             }
@@ -1082,7 +1073,6 @@ struct NXNewTaskHints: View {
                 switch action {
                 case .row: Text("\(key("Space")) or \(key("⌘N")) opens a row where you are")
                 case .capture: Text("\(key("⌃Space")) captures from any app")
-                case .paste: Text("paste lines for many tasks")
                 default: EmptyView()
                 }
             }

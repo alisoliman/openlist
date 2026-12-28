@@ -17,9 +17,15 @@ struct DateSheetPathsTests {
     /// The page's deadline opens the sheet with its Deadline row on; its
     /// date, and every row, with it off.
     @Test func aDeadlineOpensTheSheetOnItsDeadline() {
-        let id = UUID()
-        #expect(DateSheetRequest(ids: [id], picksDeadline: true).picksDeadline)
-        #expect(!DateSheetRequest(ids: [id]).picksDeadline)
+        let navigator = PhoneNavigator()
+        let deadline = UUID(), day = UUID()
+        navigator.openDateSheet([deadline], picksDeadline: true)
+        #expect(navigator.dateSheet?.picksDeadline == true)
+        navigator.openDateSheet([day])
+        #expect(navigator.dateSheet?.ids == [deadline], "A second request must not replace the open sheet")
+        navigator.dateSheet = nil
+        navigator.openDateSheet([day])
+        #expect(navigator.dateSheet?.ids == [day] && navigator.dateSheet?.picksDeadline == false)
     }
 
     /// A repeating task's day picked in the sheet asks there, as `setWhen`
@@ -65,17 +71,6 @@ struct DateSheetPathsTests {
                 == "1 left from yesterday.")
         #expect(MorningCard.greeting(count: 1, leftovers: [leftover], now: try at(9), calendar: calendar)
                 == "Good morning. 1 left from yesterday.")
-    }
-
-    /// A sheet's change is made once, when it has gone, however often it's
-    /// asked to.
-    @Test func aDateSheetsChangeRunsOnce() {
-        let followUp = DateSheetFollowUp()
-        var runs = 0
-        followUp.set { runs += 1 }
-        followUp.run()
-        followUp.run()
-        #expect(runs == 1)
     }
 
     /// The trays under a page's own date sheet stay quiet while it's up,
@@ -188,7 +183,7 @@ struct DateSheetPathsTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(acted == 0)
         dwell.start(after: .milliseconds(30)) { acted += 1 }
-        try await Task.sleep(for: .milliseconds(200))
+        try await waitUntil { acted > 0 }
         #expect(acted == 1)
     }
 
@@ -211,17 +206,6 @@ struct DateSheetPathsTests {
     }
 
     // MARK: Clearing a day
-
-    /// "none", "no date" or "clear" typed is no day at all, as the Mac's ⌫.
-    @Test func typingNoneIsNoDay() {
-        let now = TestClock.mockupNow
-        for words in ["none", "No date", " clear "] {
-            #expect(DateParser.parseWhen(words, reference: now, calendar: TestClock.calendar) == .unscheduled, "\(words)")
-        }
-        #expect(DateParser.parseWhen("nonesuch", reference: now, calendar: TestClock.calendar) == nil)
-        // Capture's panel keeps it as a draft with no day.
-        #expect(CaptureDueDate(.unscheduled, calendar: TestClock.calendar) == .cleared)
-    }
 
     /// Capture keeps an evening's own time ("tonight 8pm"), and its date
     /// button is lit, with Clear date, only while there's a day or Someday.

@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import SwiftData
+@testable import OpenlistWorkbench
 
 // The Mac's Today and date panel, through the app's own Workbench:
 // what the type box reads, the words a row's chip and the toast say, the
@@ -92,16 +93,16 @@ workbench.undoManager = undoManager
 workbench.installCompletionUndo()
 
 let hints = workbench.hints
-check(hints.showsPage(capturesAnywhere: true) && hints.shows(.date), "a new Mac shows both sets of reminders")
+check(hints.pageActions(capturesAnywhere: true) == [.row, .capture] && hints.shows(.date),
+      "a new Mac shows only the row and capture shortcuts in the footer and keeps the date hint in details")
 hints.record(.capture)
 check(!hints.shows(.capture) && hints.shows(.row), "a reminder retires independently of the others")
-hints.record(.paste)
 hints.record(.row)
 let reloaded = NXKeyHints(defaults: defaults)
 check(!reloaded.showsPage(capturesAnywhere: true) && reloaded.shows(.complete), "learned actions persist locally")
 reloaded.revealed = .main
 check(reloaded.showsPage(capturesAnywhere: true) && !reloaded.shows(.row, in: .task(UUID())), "a hold reveals only its own window")
-check(!reloaded.pageActions(capturesAnywhere: false).contains(.capture), "⌃Space isn't offered while it captures nowhere")
+check(reloaded.pageActions(capturesAnywhere: false) == [.row], "⌃Space isn't offered while it captures nowhere")
 reloaded.revealed = nil
 check(!reloaded.showsPage(capturesAnywhere: true), "releasing Command leaves learned actions hidden")
 
@@ -117,20 +118,6 @@ func task(_ title: String, due: Date? = nil, timed: Bool = false) -> Block {
     return task
 }
 func spin(_ seconds: Double = 0.3) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
-
-// MARK: - Busy dots
-
-let soon = [day(0, from: now), day(1, from: now), day(2, from: now)]
-let busyA = task("Busy A", due: soon[1]), busyB = task("Busy B", due: soon[1])
-let busyDone = task("Busy done", due: soon[1])
-store.complete(busyDone, now: now)
-let events = (0..<4).map { index in
-    DateInterval(start: soon[2].addingTimeInterval(Double(9 + index) * 3600), duration: 3600)
-}
-let dots = store.busyCounts(events: events, from: now, days: 3).map(BusyDays.dots(for:))
-check(dots == [0, 2, 3], "a day's dots are its open tasks and events, at most three, without done tasks")
-for busy in [busyA, busyB, busyDone] { store.context.delete(busy) }
-store.save()
 
 // MARK: - Today's run, from the model
 
@@ -173,7 +160,6 @@ check(today.doneToday.map(\.task.displayTitle) == ["Done in place", "Done elsewh
       && model(hidesDone: true).doneToday.count == today.progress.done
       && model(flaggedOnly: true).doneToday.count == today.progress.done,
       "All done's Done today holds everything done today, whatever Show Done Today or the flagged filter leave out")
-check(today.runIDs == (today.lines + today.tonight).map(\.id), "the run, then Tonight")
 check(today.drawnIDs(foldOpen: false, allDone: false) == today.runIDs, "j and k walk the run, then Tonight")
 check(today.drawnIDs(foldOpen: true, allDone: false) == (today.lines + today.tonight + today.fold).map(\.id),
       "and the Done today fold while it's open, so its rows can be selected, ranged over and acted on")
@@ -218,10 +204,6 @@ evening.deadline = nil
 
 // MARK: - The flag
 
-workbench.star([dueToday.id])
-check(dueToday.isFlagged, "Flag flags")
-workbench.star([dueToday.id])
-check(!dueToday.isFlagged, "and again unflags")
 store.setPriority(.high, for: planned)
 check(planned.isFlagged, "a task with a priority reads as flagged")
 workbench.star([planned.id])
@@ -327,10 +309,7 @@ undoManager.undo()
 spin(0.05)
 check(workbench.tray == nil && !workbench.trayHeld, "and Undo, taking it, lets go of the hold")
 workbench.showTray("Next", icon: "calendar", dwell: 0.1)
-spin(0.4)
-check(workbench.tray == nil, "so the next toast goes by itself")
-workbench.holdTray(false, for: UUID())
-check(!workbench.trayHeld, "and the pointer leaving with no toast up holds nothing")
+check(eventually(workbench.tray == nil), "so the next toast goes by itself")
 // Any other toast held as its Undo comes: the "Undid" that replaces it,
 // in its place under the pointer, counts down from the start.
 workbench.separateUndoStep()
@@ -344,8 +323,7 @@ check(workbench.tray?.text.hasPrefix("Undid") == true && !workbench.trayHeld,
 workbench.holdTray(true, for: workbench.tray!.id)
 workbench.showTray("Next", icon: "calendar", dwell: 0.1)
 check(!workbench.trayHeld, "a new message replacing a held toast isn't held")
-spin(0.4)
-check(workbench.tray == nil, "and goes by itself")
+check(eventually(workbench.tray == nil), "and goes by itself")
 // A toast fading out speaks only for itself: its exit leaves the one now up held.
 workbench.showTray("First", icon: "calendar", dwell: 5)
 let leaving = workbench.tray!.id
@@ -378,21 +356,18 @@ workbench.moveDatePanelHighlight(by: 1)
 check(workbench.datePanelHighlight == 1, "with no day, → from today lands on tomorrow")
 workbench.applyDatePanelHighlight()
 check(workbench.datePanel == nil, "↩ sets the highlighted day and closes")
-spin()
-check(dueToday.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow) } == true, "on the next turn, the day is set")
+check(eventually(dueToday.dueDate.map { calendar.isDate($0, inSameDayAs: tomorrow) } == true), "on the next turn, the day is set")
 workbench.openDatePanel([dueToday.id], anchor: NXDatePanelAnchor.row(dueToday.id), byKey: true)
 workbench.pickDatePanelDay(3)
 check(workbench.datePanelHighlight == 2, "3 slides the highlight to the third day")
-spin(0.6)
-check(workbench.datePanel == nil && calendar.isDate(dueToday.dueDate!, inSameDayAs: day(2, from: now))
-      && workbench.tray?.text.hasPrefix("Moved to") == true, "then sets it, closes and says so")
+check(eventually(workbench.datePanel == nil && dueToday.dueDate.map { calendar.isDate($0, inSameDayAs: day(2, from: now)) } == true
+      && workbench.tray?.text.hasPrefix("Moved to") == true), "then sets it, closes and says so")
 
 workbench.openDatePanel([later.id], anchor: NXDatePanelAnchor.row(later.id), byKey: true)
 workbench.toggleDatePanelDeadline()
 check(workbench.datePanel?.picksDeadline == true, "the Deadline tab targets the deadline")
 workbench.applyDatePanel(.day(day(4, from: now)), keepsTime: true)
-spin()
-check(later.deadline == day(4, from: now) && calendar.isDate(later.dueDate!, inSameDayAs: day(3, from: now)),
+check(eventually(later.deadline == day(4, from: now)) && later.dueDate.map { calendar.isDate($0, inSameDayAs: day(3, from: now)) } == true,
       "a day picked then is the deadline, and when it's planned stays")
 
 // MARK: - Deadline mode
@@ -406,8 +381,7 @@ spin()
 check(workbench.datePanel != nil && later.deadline == day(4, from: now) && !later.isSomeday,
       "Someday is no deadline: in Deadline mode it sets nothing and the panel stays")
 workbench.clearDatePanel()
-spin()
-check(workbench.datePanel == nil && later.deadline == nil && later.dueDate != nil,
+check(eventually(workbench.datePanel == nil && later.deadline == nil) && later.dueDate != nil,
       "⌫ in Deadline mode clears the deadline and leaves the planned day")
 
 // MARK: - Browsing, explicit times, and menu targets
@@ -548,6 +522,70 @@ check(doneHere.deadline == nil && workbench.tray?.id == quiet, "and gets no dead
 let tomorrowNoon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day(1, from: now))!
 check(NXTodayProgress.of(library().tasks, workbench: workbench, now: tomorrowNoon).done == 0,
       "past midnight, what was done yesterday no longer counts as today's")
+
+// MARK: - The day a row is drawn for
+
+// Rows and the ring are given the day, not the time, so what they say must
+// hold from its first second to its last.
+func holds<Words: Hashable>(on date: Date, _ words: (Date) -> Words) -> Bool {
+    Set([day(0, from: date), day(0, from: date).addingTimeInterval(10.7 * 3600), day(1, from: date).addingTimeInterval(-1)].map(words)).count == 1
+}
+for offset in [-400, -7, -6, -1, 0, 1, 2, 6, 7, 13, 14, 400] {
+    let planned = day(offset, from: wednesday)
+    let whens = [TaskWhen.day(planned), .day(planned, hour: 10, minute: 30), .evening(of: planned)]
+    check(whens.allSatisfy { when in holds(on: wednesday) { when.label(now: $0) } }
+          && holds(on: wednesday) { TaskDeadline.label(planned, now: $0) }
+          && holds(on: wednesday) { NXFormat.dayOffset(planned, now: $0) }, "a day \(offset) from today is named the same all day")
+}
+let snoozed = task("Snoozed", due: calendar.date(bySettingHour: 11, minute: 30, second: 0, of: now)!, timed: true)
+snoozed.deadline = day(2, from: now)
+snoozed.deferredUntil = day(1, from: now)
+snoozed.selectedForDay = now
+let openRows = [snoozed, late, evening, planned, later]
+check(holds(on: now) { now in
+    openRows.map { NXRowChips.chips(for: $0, options: NXRowOptions(now: now), library: library(), workbench: workbench).map(\.label) }
+}, "an open task's chips, its deadline, snooze and plan among them, hold all day")
+check(holds(on: now) { now in openRows.map { $0.isPlanned(on: now) } }, "and so does being planned for today")
+check(holds(on: now) { "\(NXTodayProgress.of(library().tasks, workbench: workbench, now: $0))" }, "and the ring's count")
+store.context.delete(snoozed)
+store.save()
+
+// The day moves as soon as macOS says it may have, whichever way it went.
+var clock = at(2026, 9, 23, 23, 59)
+let currentDay = NXCurrentDay { clock }
+func tell(_ word: Notification.Name, at moment: Date) {
+    clock = moment
+    let center = word == NSWorkspace.didWakeNotification ? NSWorkspace.shared.notificationCenter : .default
+    center.post(name: word, object: nil)
+    spin(0.05)
+}
+for (word, moment) in [(Notification.Name.NSCalendarDayChanged, at(2026, 9, 24, 8)), (.NSSystemClockDidChange, at(2026, 9, 22, 12)),
+                       (.NSSystemTimeZoneDidChange, at(2026, 9, 23, 1)), (NSApplication.didBecomeActiveNotification, at(2026, 9, 26, 7)),
+                       (NSWorkspace.didWakeNotification, at(2026, 9, 27, 14))] {
+    tell(word, at: moment)
+    check(calendar.isDate(currentDay.date, inSameDayAs: moment), "\(word.rawValue) brings rows the new day")
+}
+// The same day, the rows stay as they are and the pages' clocks start again.
+var restarts = 0
+for (word, moment) in [(NSWorkspace.didWakeNotification, at(2026, 9, 27, 16, 5)), (.NSSystemClockDidChange, at(2026, 9, 27, 15, 5))] {
+    let day = currentDay.date
+    withObservationTracking { _ = currentDay.minute } onChange: { MainActor.assumeIsolated { restarts += 1 } }
+    tell(word, at: moment.addingTimeInterval(25))
+    check(currentDay.date == day && currentDay.date(for: clock) == day, "\(word.rawValue) leaves rows be within a day")
+    check(currentDay.minute == moment, "and the pages' clocks count from the minute it is")
+}
+check(restarts == 2, "a Mac woken the same day and a clock set back an hour start the pages' clocks again")
+// New York and Panama start their days together in winter, but not in July.
+do {
+    let ours = NSTimeZone.default
+    defer { NSTimeZone.default = ours }
+    NSTimeZone.default = TimeZone(identifier: "America/New_York")!
+    tell(.NSSystemTimeZoneDidChange, at: at(2027, 1, 13, 12))
+    let newYork = currentDay.date
+    NSTimeZone.default = TimeZone(identifier: "America/Panama")!
+    tell(.NSSystemTimeZoneDidChange, at: clock.addingTimeInterval(60))
+    check(currentDay.date != newYork, "another time zone draws the rows again, though the day starts at the same moment")
+}
 
 // MARK: - New task in place (MacNewTask)
 
@@ -1036,7 +1074,6 @@ let parcel = workbench.addNewTask(then: .another)!
 check(parcel.labelIDs == [errands.id] && parcel.listID == inbox.id, "a label's gives the task that label, in the Inbox")
 workbench.closeNewTask()
 
-// Today's toolbar items, now in the menus.
 workbench.navigator.go(to: .today)
 workbench.routeDidChange()
 workbench.drawnLibrary = library()

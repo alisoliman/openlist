@@ -6,10 +6,7 @@
 import AppKit
 import SwiftData
 import SwiftUI
-import UniformTypeIdentifiers
 
-/// Renders a screen's groups and returns nothing else; screens compose it
-/// under their header.
 struct NXGroupsStack: View {
     let groups: [NXGroup]
     var options = NXRowOptions()
@@ -28,7 +25,6 @@ struct NXGroupsStack: View {
     }
 
     /// Row IDs in on-screen order, skipping collapsed groups.
-    @MainActor
     static func rowIDs(_ groups: [NXGroup], workbench: Workbench) -> [UUID] {
         groups.flatMap { group -> [UUID] in
             group.isOpen(in: workbench) ? group.rows.map(\.id) : []
@@ -91,8 +87,9 @@ struct NextListScreen: View {
                     NXListDescription(list: list, editing: $describing)
                     // A list just made, named and still empty, gets steps
                     // suggested from its name on this Mac (PhoneDraft).
-                    let offersSteps = !list.isSystemInbox && !list.title.isEmpty && !renaming
-                        && ((tasks.isEmpty && list.createdAt > .now.addingTimeInterval(-3600)) || workbench.stepOffer.shows(.list(list.id)))
+                    let showingSteps = workbench.stepOffer.shows(.list(list.id))
+                    let offersSteps = !list.isSystemInbox && !list.isEffectivelyArchived && !list.title.isEmpty && !renaming
+                        && ((tasks.isEmpty && list.createdAt > .now.addingTimeInterval(-3600)) || showingSteps)
                     if offersSteps {
                         NXStepOfferCard(target: .list(list.id), title: list.title) { workbench.addSuggestedStep($0, to: .list(list.id)) }
                             .frame(maxWidth: 640, alignment: .leading)
@@ -100,16 +97,14 @@ struct NextListScreen: View {
                             .padding(.bottom, 8)
                     }
                     NXDocumentOutline(list: list, tasksOnly: tasksOnly)
-                        // The steps on offer say what's here, not the empty
-                        // list's words.
-                        .environment(\.nxStepsOffered, offersSteps)
+                        // A request can end without suggestions, or the model may be unavailable.
+                        .environment(\.nxStepsOffered, offersSteps && showingSteps)
                         // The Turn into card draws over the Completed group.
                         .zIndex(1)
                         .onPreferenceChange(NXDocumentRowsKey.self) { documentRowIDs = $0 }
-                    // The design's 20s clock, so Completed's done-ago chips move on.
-                    TimelineView(.periodic(from: .now, by: 20)) { context in
-                        NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: list.id,
-                                                                            now: context.now))
+                    // The page's clock, so Completed's done-ago chips move on.
+                    NXPageClock { now in
+                        NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: list.id, now: now))
                     }
                     NXOfflineLine()
                     ForEach(archivedChildren, id: \.id) { NXListArchivedFold(archived: $0) }
@@ -148,7 +143,6 @@ struct NextListScreen: View {
     /// task under it still open, isn't listed twice. In the Tasks
     /// presentation the top level is the tasks', so a done task a heading,
     /// list item or text line holds, with no task above it, is listed too.
-    @MainActor
     static func completedGroups(_ tasks: [Block], in listID: UUID, workbench: Workbench, showsCompleted: Bool,
                                 inDocument: Set<UUID> = [], tasksOnly: Bool = false) -> [NXGroup] {
         let byID = tasksOnly ? Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }) : [:]
@@ -320,6 +314,8 @@ private struct NXListDescription: View {
             selection = SearchProjection.range(of: reveal.query, in: list.summary).map { TextSelection(range: $0) }
             if editing { focused = true } else { editing = true }
         }
+        // Another page opening takes the field away without ending its focus first.
+        .onDisappear(perform: commit)
     }
 
     private func commit() {
@@ -398,16 +394,15 @@ private struct NXLabelPage: View {
         let groups = NextListScreen.groups(open: open, done: done, showsCompleted: env.settings.showsCompletedTasks)
         NXPageScroll(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 NXBarePageHeader(title: "#\(label.name)",
                                  subtitle: "\(open.count) open \(open.count == 1 ? "task" : "tasks") with this label") {
                     NXNewTaskButton()
                 }
                 // A new task here takes the label, and opens at the top.
                 NXNewTaskSlot(top: 18, card: NXNewTaskCard(ring: 16, gap: 10))
-                // The design's 20s clock, so Completed's done-ago chips move on.
-                TimelineView(.periodic(from: .now, by: 20)) { context in
-                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: context.now))
+                // The page's clock, so Completed's done-ago chips move on.
+                NXPageClock { now in
+                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: true, now: now))
                 }
                 .padding(.top, 12)
             }

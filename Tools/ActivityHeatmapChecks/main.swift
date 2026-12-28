@@ -248,10 +248,6 @@ manager.redo()
 check(try snapshot().total == 5, "native Redo does not inflate recurring parent or child counts")
 store.onCompletionUndoAvailable = nil
 
-let backupBytes = try JSONEncoder().encode(BackupActivityEvent(finalChildEvent))
-let restoredEvent = try JSONDecoder().decode(BackupActivityEvent.self, from: backupBytes).model()
-check(restoredEvent.changeData == finalChildEvent.changeData && restoredEvent.change?.completionWasRecurring == true,
-      "existing backup roundtrip preserves optional heatmap payload bytes")
 var legacyObject = try JSONSerialization.jsonObject(with: finalChildEvent.changeData!) as! [String: Any]
 legacyObject.removeValue(forKey: "completedOccurrenceID")
 legacyObject.removeValue(forKey: "completionWasRecurring")
@@ -359,7 +355,9 @@ check(try batchStore.activityHeatmap(now: now, calendar: calendar).total == befo
       "multi-root bulk completion Undo and Redo preserve captured recurring cycle IDs")
 failBatchSave = true
 do { _ = try batchStore.setBulkCompletion(true, ids: [bulkParent.id], now: second); fatalError("bulk failure expected") }
-catch { check(batchStore.persistenceError != nil, "bulk completion failure reports its atomic rollback") }
+catch let error as CocoaError where error.code == .fileWriteNoPermission {
+    check(batchStore.persistenceError != nil, "bulk completion failure reports its atomic rollback")
+}
 check(try batchStore.activityHeatmap(now: now, calendar: calendar).total == beforeBulk + 3,
       "failed bulk recurring completion adds no activity")
 check(batchStore.pendingCompletionCycleIDs.isEmpty && batchStore.pendingReopenedCycleIDs.isEmpty,

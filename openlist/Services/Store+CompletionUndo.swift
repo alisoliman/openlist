@@ -12,7 +12,6 @@ struct CompletionUndoAction: Identifiable {
 /// Only completion-owned fields are captured. Titles, notes, estimates, labels,
 /// list moves and other edits made after completion are never rolled back.
 struct CompletionTaskState: Equatable {
-    var id: UUID
     var occurrenceID: UUID
     var isCompleted: Bool
     var completedAt: Date?
@@ -26,7 +25,6 @@ struct CompletionTaskState: Equatable {
     var somedayChosen: Bool
 
     init(_ task: Block) {
-        id = task.id
         occurrenceID = task.occurrenceID
         isCompleted = task.isCompleted
         completedAt = task.completedAt
@@ -52,7 +50,7 @@ struct CompletionTaskState: Equatable {
     }
 }
 
-struct CompletionPlacementState: Equatable {
+struct CompletionPlacementState: Codable, Equatable {
     var id: UUID
     var taskID: UUID
     var occurrenceID: UUID
@@ -314,7 +312,6 @@ extension Store {
         change.isApplied = !undoing
         completionUndoChanges[id] = change
         if completionUndo?.id == id { completionUndo = nil }
-        refreshAllReminders()
         if let undoManager, let registration = completionUndoRegistrations[id] {
             undoManager.registerUndo(withTarget: registration) { target in
                 guard let store = target.store, let manager = target.manager else { return }

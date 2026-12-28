@@ -141,7 +141,7 @@ struct PhoneCalendarAllow: View {
                     .foregroundStyle(OL.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Button(asking ? "Asking…" : StateWords.allowCalendar, action: allow)
-                    .buttonStyle(.olPill(.ink, height: 36, font: .footnote.weight(.semibold)))
+                    .buttonStyle(.olPill(.ink, font: .footnote.weight(.semibold)))
                     .disabled(asking)
                     .padding(.top, 9)
                     .accessibilityHint(hint)
@@ -155,7 +155,8 @@ struct PhoneCalendarAllow: View {
 
     private var full: some View {
         VStack(spacing: 0) {
-            blocks(scale: 1)
+            PaperIllustration(scene: .calendar)
+                .frame(maxWidth: 180)
             Text(StateWords.calendarTitle)
                 .font(.headline)
                 .foregroundStyle(OL.ink)
@@ -383,6 +384,7 @@ struct OfferSyncConflict: ViewModifier {
     private func offer() {
         let log = env.syncConflicts
         guard env.navigator.conflict == nil, !log.conflicts.isEmpty else { return }
+        log.refresh(from: env.store)
         let conflict = taskID.flatMap { log.conflict(for: $0) }
             ?? (taskID == nil ? log.conflicts.first { env.store.block(id: $0.taskID) != nil } : nil)
         guard let conflict else { return }

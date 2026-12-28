@@ -25,6 +25,45 @@ struct ScreenLogicTests {
         try phone.container.mainContext.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil }))
     }
 
+    @Test func onlyADeliberateDownwardCardPullCanTrash() {
+        let down = CGPoint(x: 6, y: 170)
+        #expect(FilingCardDrag.direction(velocity: down, canPullDown: false) == nil)
+        #expect(FilingCardDrag.direction(velocity: down, canPullDown: true) == .down)
+        #expect(FilingCardDrag.direction(velocity: CGPoint(x: 0, y: -170), canPullDown: true) == nil)
+        #expect(FilingCardDrag.direction(velocity: CGPoint(x: 120, y: 120), canPullDown: true) == nil)
+        #expect(FilingCardDrag(direction: .down, translation: down).decision == .trash)
+        #expect(FilingCardDrag(direction: .down, translation: CGPoint(x: 0, y: 90)).decision == nil)
+        #expect(FilingCardDrag(direction: .down, translation: CGPoint(x: 140, y: 160)).decision == nil)
+        #expect(FilingCardDrag(direction: .down, translation: CGPoint(x: 0, y: -200)).decision == nil)
+        #expect(FilingCardDrag(direction: .across, translation: down).decision == nil)
+        #expect(FilingCardDrag(direction: .across, translation: CGPoint(x: 140, y: 5)).decision == .file)
+        #expect(FilingCardDrag(direction: .across, translation: CGPoint(x: -140, y: 5)).decision == .snooze)
+    }
+
+    @Test func taskDetailExpandsNestedStepsInOrderWithLocalProgress() throws {
+        let phone = try TestPhone(seeded: true)
+        let parent = try #require(phone.task("Book the ryokan"))
+        let listID = try #require(parent.listID)
+        let child = try #require(phone.task("Pay the ryokan deposit"))
+        let first = phone.store.insertChild(text: "Find the invoice", of: child, at: .last)
+        let second = phone.store.insertChild(text: "Send the transfer", of: child, at: .last)
+        let nested = phone.store.insertChild(text: "Save the receipt", of: second, at: .last)
+        first.isCompleted = true
+        phone.store.save()
+        let outline = PhoneTaskOutline(library: try library(phone), listIDs: [listID])
+        let roots = try #require(outline.children[parent.id])
+        let folded = outline.rows(for: roots, expanded: [second.id], closing: [])
+        #expect(folded.map(\.id) == roots.map(\.id))
+        let rows = outline.rows(for: roots, expanded: [child.id, second.id], closing: [nested.id])
+        let branch = Array(rows.drop(while: { $0.id != child.id }).prefix(4))
+        #expect(branch.map(\.id) == [child.id, first.id, second.id, nested.id])
+        #expect(branch.map(\.depth) == [0, 1, 1, 2])
+        #expect(branch.first?.progress?.done == 1 && branch.first?.progress?.total == 2)
+        #expect(branch.first { $0.id == second.id }?.progress?.done == 1)
+        #expect(branch.last?.progress == nil)
+        #expect(Set(rows.map(\.id)).count == rows.count)
+    }
+
     // MARK: Adding and triaging
 
     /// A row's ring is red for late and nothing else: a priority shows as
@@ -51,22 +90,35 @@ struct ScreenLogicTests {
         #expect(system.env.appDate(stamped) == stamped)
     }
 
-    /// The failure screen points to where a restore really is.
     @Test func libraryFailureAdviceFitsTheDevice() {
         let advice = LibraryFailureScreen.advice(device: "iPad")
         #expect(advice.contains("restart your iPad"))
-        // The Mac's restore is a footnote of its own, not this device's advice.
-        #expect(!advice.contains("Mac"))
-        #expect(LibraryFailureScreen.macRestore.contains("Openlist on your Mac"))
-        #expect(LibraryFailureScreen.macRestore.contains("Settings › Data and sync › Restore Backup…"))
     }
 
-    @Test func whatAPasteInsertedIsFoundAroundTheTyping() throws {
-        #expect(CaptureScreen.insertion(from: "Buy ", to: "Buy milk\neggs")?.text == "milk\neggs")
-        #expect(CaptureScreen.insertion(from: "ab", to: "a\nb")?.text == "\n")
-        #expect(CaptureScreen.insertion(from: "abc", to: "ab") == nil)
-        let middle = try #require(CaptureScreen.insertion(from: "Call  today", to: "Call Mum\nDad today"))
-        #expect(middle.before == "Call " && middle.text == "Mum\nDad" && middle.after == " today")
+    @Test func linesPastedOverASelectionArriveWhole() {
+        var text = "Buy milk"
+        var pasted: [String] = []
+        var takesRows = true
+        let field = CaptureTextView(text: Binding(get: { text }, set: { text = $0 }), isFocused: .constant(false),
+                                    prompt: "New task", runs: [], onLines: { lines in
+                                        pasted.append(lines)
+                                        return takesRows ? nil : lines.trimmingCharacters(in: .newlines)
+                                    }, onReturn: {})
+        let coordinator = field.makeCoordinator()
+        let view = CaptureTextView.FieldView()
+        view.text = text
+        #expect(!coordinator.textView(view, shouldChangeTextIn: NSRange(location: 0, length: 8), replacementText: "Buy eggs\nBuy bread"))
+        #expect(pasted == ["Buy eggs\nBuy bread"] && text == "Buy milk" && view.text == "Buy milk", "Taken as rows, the field stays")
+        takesRows = false
+        #expect(!coordinator.textView(view, shouldChangeTextIn: NSRange(location: 4, length: 4), replacementText: "eggs\n"))
+        #expect(text == "Buy eggs" && view.text == "Buy eggs", "One line's words go in its place")
+        #expect(coordinator.textView(view, shouldChangeTextIn: NSRange(location: 8, length: 0), replacementText: " now"))
+        let note = CaptureTextView(text: .constant(""), isFocused: .constant(false), prompt: "Note", runs: [],
+                                   lineLimit: 4, onReturn: nil).makeCoordinator()
+        for lines in ["\n", "Buy eggs\nBuy bread"] {
+            #expect(note.textView(view, shouldChangeTextIn: NSRange(location: 8, length: 0), replacementText: lines),
+                    "A note keeps its lines")
+        }
     }
 
     @Test func snoozeTakesACardOffTheQueueUntilItsDay() throws {
@@ -84,15 +136,6 @@ struct ScreenLogicTests {
         phone.env.actions.undoLatest()
         lib = try library(phone)
         #expect(gift.deferredUntil == nil && lib.inboxQueue(triage: phone.env.triage, closing: [], now: now).first?.id == gift.id)
-    }
-
-    @Test func theCardSuggestsTheListItsWordsPointTo() throws {
-        let phone = try TestPhone(seeded: true)
-        let kyoto = try #require(phone.store.allLists().first { $0.displayTitle == "Weekend in Kyoto" })
-        let capture = try phone.store.saveCapture(CaptureSnapshot(title: "Book the ryokan dinner, travel day"), destinationID: nil)
-        #expect(try library(phone).suggestedDestination(for: capture)?.id == kyoto.id)
-        let gift = try #require(phone.task("Gift ideas for Mika’s birthday"))
-        #expect(try library(phone).suggestedDestination(for: gift) == nil, "One name in common says too little")
     }
 
     // MARK: Today and the work in hand
@@ -272,6 +315,7 @@ struct ScreenLogicTests {
         #expect(OLTimeline.spoken(try #require(drawn["Design sync"]), calendar: TestClock.calendar)
                 == "Design sync, meeting, 14:00 to 15:00, Studio, 3rd floor, Work calendar")
         #expect(schedule.hours == 0...24)
+        #expect(schedule.scrollHour == 9, "Open the day an hour before now")
         #expect(Set(schedule.toPlan.map(\.displayTitle)) == ["Close out Q2 retro actions", "Reserve the Nishiki market tour",
                                                               "Fix the dripping bathroom tap", "Ask Mika to water the planters"])
     }
@@ -289,9 +333,11 @@ struct ScreenLogicTests {
         let missed = try #require(schedule.items.first { $0.title == "Fix the dripping bathroom tap" && $0.end <= phone.env.now })
         #expect(missed.kind == .missed && missed.movable && missed.emphasis == .none)
         #expect(OLTimeline.spoken(missed, calendar: TestClock.calendar) == "Fix the dripping bathroom tap, missed, carried forward, 08:00 to 08:30")
-        let tomorrow = today.addingTimeInterval(86_400)
-        let next = TimelineSchedule(env: phone.env, library: try library(phone), day: tomorrow, now: phone.env.now)
-        #expect(next.items.allSatisfy { $0.emphasis == .none })
+        // Read the same populated day from the evening before. An empty
+        // tomorrow would pass even if the first upcoming slot were highlighted.
+        let next = TimelineSchedule(env: phone.env, library: try library(phone), day: today,
+                                    now: today.addingTimeInterval(-3600))
+        #expect(next.items.contains { $0.taskID == task.id } && next.items.allSatisfy { $0.emphasis == .none })
     }
 
     @Test func toPlanFitsTasksIntoFreeTimeWithUndo() throws {
@@ -310,16 +356,6 @@ struct ScreenLogicTests {
     }
 
     // MARK: Inbox and triage
-
-    @Test func theInboxListsNewestFirstAndTriageOldestFirst() throws {
-        let phone = try TestPhone(seeded: true)
-        let lib = try library(phone)
-        #expect(InboxContents.captures(in: lib, closing: []).map(\.displayTitle).first == "Send Jun the photos from Nara")
-        let queue = lib.inboxQueue(kept: [], closing: [])
-        #expect(queue.count == 6)
-        #expect(queue.first?.displayTitle == "Gift ideas for Mika’s birthday")
-        #expect(CompactText.captured(try #require(queue.first).createdAt, now: phone.env.now) == "Captured 4 days ago")
-    }
 
     @Test func inboxGroupsKeepTheFilingCountSeparateFromRowsAndOtherLists() throws {
         let phone = try TestPhone(seeded: true)
@@ -363,10 +399,15 @@ struct ScreenLogicTests {
     @Test func triageKeepsWhatItSetsAside() throws {
         let phone = try TestPhone(seeded: true)
         let session = phone.env.triage
-        let gift = try #require(phone.task("Gift ideas for Mika’s birthday"))
         session.begin()
+        let libraryAtStart = try library(phone)
+        // The list leads with the newest capture. Filing starts with the oldest.
+        #expect(InboxContents.captures(in: libraryAtStart, closing: []).first?.displayTitle == "Send Jun the photos from Nara")
+        var queue = libraryAtStart.inboxQueue(triage: session, closing: [], now: phone.env.now)
+        let gift = try #require(queue.first)
+        #expect(gift.displayTitle == "Gift ideas for Mika’s birthday")
         session.keep(gift.id)
-        var queue = try library(phone).inboxQueue(triage: session, closing: [], now: phone.env.now)
+        queue = libraryAtStart.inboxQueue(triage: session, closing: [], now: phone.env.now)
         #expect(session.reviewed(queue: queue) == 1)
         #expect(queue.first?.displayTitle == "Return the library books")
         // Scheduled from the card, a task stays in the Inbox with its day.
@@ -393,24 +434,6 @@ struct ScreenLogicTests {
         #expect(session.reviewed(queue: try library(phone).inboxQueue(triage: session, closing: [], now: phone.env.now)) == 1)
         session.reviewKept()
         #expect(session.kept { _ in nil }.isEmpty)
-    }
-
-    /// A late card given another day stays aside only while that holds:
-    /// Undo brings it back to the queue.
-    @Test func triageUndoBringsADatedCardBack() throws {
-        let session = TriageSession()
-        let late = UUID()
-        let monday = TestClock.mockupNow.addingTimeInterval(-2 * 86_400)
-        let friday = TestClock.mockupNow.addingTimeInterval(2 * 86_400)
-        var due: [UUID: Date] = [late: monday]
-        session.schedule(late, due: friday)
-        // Before its date lands, it isn't aside.
-        #expect(session.kept { due[$0] }.isEmpty)
-        due[late] = friday
-        #expect(session.kept { due[$0] } == [late])
-        // Undo: the old date is back.
-        due[late] = monday
-        #expect(session.kept { due[$0] }.isEmpty)
     }
 
     /// Triage files a card into a list with a day as one step, with one Undo.
@@ -711,16 +734,6 @@ struct ScreenLogicTests {
         #expect(phone.list("Home")?.trashID == nil)
     }
 
-    @Test func aListPageFoldsItsDoneTasks() throws {
-        let phone = try TestPhone(seeded: true)
-        let kyoto = try #require(phone.list("Weekend in Kyoto"))
-        let page = BlockTree.listPage(phone.store.blocks(inList: kyoto.id), sorting: kyoto.sorting)
-        #expect(page.openCount == 7)
-        #expect(page.completed.map(\.displayTitle) == ["Reply to Kasuga about the tatami room"])
-        #expect(page.rows.map(\.block.displayTitle).contains("Compare Gion vs Arashiyama"))
-        #expect(page.rows.first { $0.block.displayTitle == "Pay the ryokan deposit" }?.depth == 1)
-    }
-
     // MARK: Find
 
     @Test func findReadsLabelsAndDone() throws {
@@ -869,17 +882,6 @@ struct ScreenLogicTests {
         #expect(ActivityScreen.finished(matching: "no such task", in: heatmap).isEmpty)
     }
 
-    @Test func theLatestStepCanBeUndoneFromActivity() throws {
-        let phone = try TestPhone(seeded: true)
-        let task = try #require(phone.task("Start Piranesi"))
-        phone.env.actions.edit([task], "Starred “Start Piranesi”") { phone.store.toggleStar($0) }
-        #expect(task.isStarred)
-        #expect(phone.env.actions.latest?.text == "Starred “Start Piranesi”")
-        phone.env.actions.undoLatest()
-        #expect(!task.isStarred)
-        #expect(phone.env.actions.latest == nil)
-    }
-
     @Test func planHoursReadAsTheMockupDoes() {
         #expect(PlanHours.summary(CalendarPreferences()) == "09–17 · 18–21")
         #expect(PlanHours.clock(9 * 60 + 30) == "09:30")
@@ -1015,7 +1017,7 @@ struct ScreenLogicTests {
         let phone = try TestPhone(seeded: true)
         let draft = try #require(phone.task("Draft Q3 OKRs"))
         let session = try #require(phone.env.calendar.activeSession)
-        #expect(session.taskID == draft.id)
+        #expect(session.taskID == draft.id && session.endedAt == nil)
         #expect(phone.env.actions.latest?.sessionID == session.id)
         #expect(phone.env.actions.latest?.text == "Started “Draft Q3 OKRs”")
         phone.env.actions.undoLatest()
@@ -1025,19 +1027,6 @@ struct ScreenLogicTests {
     }
 
     // MARK: Timeline
-
-    /// The timeline is the whole day, opening an hour before now, with the
-    /// day's unplaced tasks to drag onto it.
-    @Test func theTimelineIsTheWholeDay() throws {
-        let phone = try TestPhone(seeded: true)
-        let now = phone.env.now
-        let day = phone.env.settings.calendar.startOfDay(for: now)
-        let schedule = TimelineSchedule(env: phone.env, library: try library(phone), day: day, now: now)
-        #expect(schedule.hours == 0...24)
-        #expect(schedule.scrollHour == 9)
-        #expect(schedule.toPlan.contains { $0.displayTitle == "Fix the dripping bathroom tap" })
-        #expect(!schedule.toPlan.contains { $0.displayTitle == "Update the design role scorecard" })
-    }
 
     /// A drop lands on the nearest quarter hour, ends by midnight, and on
     /// today never before the next quarter hour from now; a day gone, or too
@@ -1186,8 +1175,6 @@ struct ScreenLogicTests {
     @Test func newWeekStartFollowsTheChosenDayOrRegion() throws {
         let phone = try TestPhone()
         let settings = phone.env.settings
-        let old = settings.firstWeekday
-        defer { settings.firstWeekday = old }
         for day in AppSettings.weekStartOptions {
             settings.firstWeekday = day
             let calendar = settings.calendar

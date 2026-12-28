@@ -1,4 +1,5 @@
 import Foundation
+@testable import OpenlistWorkbench
 
 /// `text` with a made-up password or key where it has a ¤, so that no scanner takes these for real ones.
 func made(_ text: String) -> String { text.replacingOccurrences(of: "¤", with: "abc" + "123") }

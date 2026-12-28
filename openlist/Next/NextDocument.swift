@@ -43,6 +43,7 @@ extension OutlineEditor {
 }
 
 private struct NXDocumentLines: View {
+    @Environment(\.nxStepsOffered) private var stepsOffered
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Query private var fetched: [Block]
@@ -76,7 +77,6 @@ private struct NXDocumentLines: View {
         let card = Self.card(rows: rows, open: workbench.expandedTaskID)
         let context = NXLineContext(
             editor: editor,
-            listID: list.id,
             focus: editor.focus,
             slashBlockID: editor.slash?.blockID,
             sections: BlockTree.sections(in: everything),
@@ -115,10 +115,20 @@ private struct NXDocumentLines: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            // An empty list (PhoneEmptyList, in the Mac's words): where its
-            // first task goes, which opens the new-task row there (⌘N).
-            if rows.isEmpty && !tasksOnly && newTask == nil {
-                NXEmptyListStart(archived: list.isEffectivelyArchived) { workbench.newTask() }
+            if rows.isEmpty && newTask == nil {
+                if list.isEffectivelyArchived {
+                    EmptyPage.archivedList(unarchive: list.isArchived ? { workbench.setArchived(false, for: list) } : nil)
+                } else if stepsOffered || blocks.contains(where: \.isTask) {
+                    // Suggested steps and the completed group already give the page context.
+                    Button(EmptyPage.addTask, systemImage: "plus") { workbench.newTask() }
+                        .buttonStyle(NXPanelButtonStyle(kind: .secondary))
+                        .help("New task  ⌘N")
+                } else if list.isSystemInbox {
+                    EmptyPage.inbox { workbench.newTask() }
+                        .modifier(NXWaitForFirstImport())
+                } else {
+                    EmptyPage.list { workbench.newTask() }
+                }
             }
         }
         .padding(.top, 24)
@@ -201,7 +211,6 @@ private struct NXDocumentLines: View {
         hooks.commandTargets = { workbench.targetIDs }
         hooks.nameEdit = { Self.name(of: $0, store: store) }
         hooks.didRecordEdit = { edit, name in workbench.logEdit(name, ids: Self.ids(of: edit)) }
-        hooks.didPasteLines = { workbench.hints.record(.paste) }
         // What a line saved as it was written, the new task before it had
         // text, its title as typed, and the line itself if it went, is the
         // one entry the design logs for it, or none.
@@ -303,7 +312,6 @@ private enum NXDocumentItem: Identifiable {
 /// What every line reads from its document in one pass.
 private struct NXLineContext {
     let editor: OutlineEditor
-    let listID: UUID
     let focus: EditorFocus
     let slashBlockID: UUID?
     let sections: [UUID: ArraySlice<BlockRow>]
@@ -326,7 +334,6 @@ private struct NXLineContext {
 
 /// Decoded line content, kept until its block changes, so a render doesn't
 /// decode every line's rich text again.
-@MainActor
 private final class NXContentCache {
     private struct Key: Equatable {
         let updatedAt: Date
@@ -542,8 +549,6 @@ private struct NXLineGrip: View {
         } else if !row.block.kind.isVoid {
             context.editor.edit(row.id)
         } else {
-            // A divider or image takes no caret: as a click on the line, it
-            // leaves whatever holds the keys.
             NXDocumentEditing.leaveFields(env.workbench)
         }
     }
@@ -616,10 +621,10 @@ private struct NXDocumentTask: View {
         let strikeWidth = !struck || editing ? 0
             : boldTitle.map { NXTextMeasure.usedWidth(of: $0, width: titleWidth) }
                 ?? context.contents.usedWidth(of: task, store: env.store, width: titleWidth)
-        // The design's 20s clock, so a day's words turn with the time.
-        TimelineView(.periodic(from: .now, by: 20)) { clock in
+        // A line's words change only with the day, so it runs no clock.
+        NXDayView { day in
             NXListTaskRow(task: task, depth: row.depth, role: role, editing: editing,
-                          revealed: context.highlights(id), now: clock.now, onClick: {
+                          revealed: context.highlights(id), day: day, onClick: {
                 // Clicking beside the text leaves any line being written, as a click away does.
                 NXDocumentEditing.end()
                 workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift)
@@ -752,8 +757,6 @@ private struct NXDocumentBlock: View {
         .contentShape(Rectangle())
         .onTapGesture {
             guard !block.kind.isVoid else {
-                // A divider or image takes no caret: the click leaves whatever
-                // holds the keys, as one on the page does.
                 NXDocumentEditing.leaveFields(env.workbench)
                 return
             }
@@ -826,7 +829,6 @@ private struct NXDocumentBlock: View {
                 .padding(.horizontal, 10)
                 .background(NX.ink(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         case .quote:
-            // A 2.5pt grey rail down the quote's side.
             NXLineText(row: row, context: context, editing: editing)
                 .padding(.leading, 13.5)
                 .overlay(alignment: .leading) {
@@ -971,7 +973,6 @@ private struct NXDocumentImage: View {
                 .animation(.easeOut(duration: 0.12), value: shown)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    // A line being written is left first, as a click away leaves it.
                     NXDocumentEditing.end()
                     editing = true
                 }
@@ -1142,7 +1143,6 @@ private struct NXLineMenu: View {
 
 /// Ends the writing of any document line, as a click away from it does.
 enum NXDocumentEditing {
-    @MainActor
     static func end() {
         guard let window = NSApp.keyWindow, window.firstResponder is BlockNSTextView else { return }
         window.makeFirstResponder(nil)
@@ -1152,7 +1152,6 @@ enum NXDocumentEditing {
     /// the page, it leaves any field holding the keys, a caption being
     /// written or the Tasks bar's query too, and the task focus, but it
     /// keeps the details card open.
-    @MainActor
     static func leaveFields(_ workbench: Workbench) {
         workbench.focusID = nil
         NSApp.keyWindow?.makeFirstResponder(nil)
@@ -1233,7 +1232,6 @@ private struct NXSlashCard: View {
             .foregroundStyle(NX.ink)
             .frame(height: 36)
             .padding(.horizontal, 10)
-            // The highlight, the ink at 10%, as MacList draws it.
             .background(selected ? NX.ink(0.1) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .animation(NXMotion.hover, value: selected)
             .contentShape(Rectangle())
@@ -1261,7 +1259,6 @@ private struct NXPopIn: ViewModifier {
 
     func body(content: Content) -> some View {
         let settled = shown || !style.slides
-        // It grows from the caret's corner on a spring; with Reduce Motion it only fades.
         content
             .scaleEffect(settled ? 1 : 0.86, anchor: fromBelow ? .bottomLeading : .topLeading)
             .opacity(shown ? 1 : 0)
@@ -1270,63 +1267,6 @@ private struct NXPopIn: ViewModifier {
 }
 
 // MARK: - An empty list
-
-/// An empty list, as PhoneEmptyList draws it in the Mac's words: a dashed
-/// ring and "New task" in the tertiary grey where the first task goes, a
-/// click opening the new-task row there; and under it, "Nothing here yet. /
-/// Press Space or ⌘N, or say it." Archived, only the words.
-private struct NXEmptyListStart: View {
-    var archived = false
-    let action: () -> Void
-    @Environment(\.nextStyle) private var style
-    /// Steps suggested for the list are on offer above, which say what's
-    /// here instead of the words.
-    @Environment(\.nxStepsOffered) private var stepsOffered
-    @State private var hovering = false
-    @State private var shown = false
-
-    /// What the page says under the row.
-    static let message = "Nothing here yet.\nPress Space or ⌘N, or say it."
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if !archived {
-                Button(action: action) {
-                    HStack(spacing: 12) {
-                        Circle()
-                            .strokeBorder(NX.textTertiary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-                            .frame(width: 18, height: 18)
-                        Text("New task").font(.system(size: NXType.row))
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(hovering ? NX.textSecondary : NX.textTertiary)
-                    .frame(height: NXListRowMetrics.row)
-                    .padding(.horizontal, 10)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(NXPressable(.well(10)))
-                .onHover { hovering = $0 }
-                .animation(NXMotion.hover, value: hovering)
-                .help("New task  ⌘N")
-                .accessibilityLabel("New task")
-                .accessibilityHint("Opens a new task row here. Space or Command-N.")
-                .padding(.top, 2)
-            }
-            if !stepsOffered {
-                Text(archived ? "Nothing here yet." : Self.message)
-                    .font(.system(size: NXType.row))
-                    .foregroundStyle(NX.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(4)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, archived ? 40 : 120)
-            }
-        }
-        .opacity(shown ? 1 : 0)
-        .offset(y: shown || !style.slides ? 0 : 6)
-        .onAppear { withAnimation(NXMotion.panel(style)) { shown = true } }
-    }
-}
 
 extension EnvironmentValues {
     /// Steps are on offer for the list on show (`NXStepOfferCard`).

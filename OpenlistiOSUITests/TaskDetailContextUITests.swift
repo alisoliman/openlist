@@ -7,6 +7,54 @@ final class TaskDetailContextUITests: XCTestCase {
     }
 
     @MainActor
+    func testExpandNestedStepsWithoutLeavingTheTask() {
+        let root = "Send Jun the photos from Nara"
+        let child = "Pick the best photos"
+        let grandchild = "Edit the portraits"
+        let leaf = "Crop the group photo"
+        let app = XCUIApplication.reviewSession(environment: [
+            "OpenlistInboxHierarchyFixture": "1", "OpenlistNestedStepsFixture": "1",
+            "OpenlistOpenRoute": "task:\(root)"
+        ])
+        app.launch()
+        app.waitForScreen("screen.taskDetail", timeout: 45)
+        waitForTitle(root, in: app)
+        let steps = app.descendants(matching: .any)["detail.steps"]
+        let branch = steps.buttons["Subtasks of \(child)"]
+        reveal(branch, in: app)
+        XCTAssertEqual(branch.value as? String, "Collapsed, 1 of 2 done")
+        XCTAssertFalse(steps.buttons[grandchild].exists)
+        branch.tap()
+        let nested = steps.buttons["Subtasks of \(grandchild)"]
+        reveal(nested, in: app)
+        XCTAssertEqual(nested.value as? String, "Collapsed, 0 of 1 done")
+        XCTAssertTrue(steps.buttons["Reopen Review the contact sheet"].exists)
+        nested.tap()
+        let last = steps.buttons[leaf]
+        reveal(last, in: app)
+        XCTAssertGreaterThan(last.frame.minX, steps.buttons[grandchild].frame.minX)
+        XCTAssertGreaterThan(steps.buttons[grandchild].frame.minX, steps.buttons[child].frame.minX)
+        XCTAssertEqual(steps.label, "Steps, 1 of 2 done", "Grandchildren do not inflate the parent count")
+        reviewShot(nil, "detail-expanded")
+        reveal(branch, in: app)
+        branch.tap()
+        XCTAssertTrue(last.waitForNonExistence(timeout: 5))
+        branch.tap()
+        reveal(last, in: app)
+        XCTAssertEqual(steps.buttons.matching(identifier: leaf).count, 1)
+        XCTAssertEqual(nested.value as? String, "Expanded, 0 of 1 done")
+        last.press(forDuration: 1)
+        app.buttons["Move to Trash"].firstMatch.tap()
+        XCTAssertTrue(last.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(nested.exists)
+        XCTAssertTrue(steps.buttons[grandchild].exists)
+        app.buttons["tray.action"].tap()
+        reveal(last, in: app)
+        last.tap()
+        waitForTitle(leaf, in: app)
+    }
+
+    @MainActor
     func testTrashAndUndoStepsFromTheParentTask() {
         let parent = "Book the ryokan"
         let done = "Compare Gion vs Arashiyama"
@@ -24,7 +72,7 @@ final class TaskDetailContextUITests: XCTestCase {
                     thenHoldForDuration: 0.3)
         // SwiftUI doesn't expose the revealed action as a separate XCTest button.
         XCTAssertTrue(completed.exists)
-        snapshot("detail-swipe-trash")
+        reviewShot(nil, "detail-swipe-trash")
         let trailing = steps.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0))
         trailing.withOffset(CGVector(dx: -36, dy: completed.frame.midY - steps.frame.minY)).tap()
         XCTAssertTrue(steps.buttons[done].waitForNonExistence(timeout: 5))
@@ -48,6 +96,43 @@ final class TaskDetailContextUITests: XCTestCase {
     }
 
     @MainActor
+    func testPushedTaskScrollsVerticallyAndReturnsWithAnEdgeSwipe() {
+        let parent = "Book the ryokan"
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "task:\(parent)"])
+        app.launch()
+        app.waitForScreen("screen.taskDetail", timeout: 45)
+        waitForTitle(parent, in: app)
+        let back = app.pageBarButton("Back to Weekend in Kyoto")
+        XCTAssertTrue(back.isHittable)
+        let middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4))
+        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 200)),
+                     withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(back.isHittable)
+        waitForTitle(parent, in: app)
+        // Start beside a swipeable step. Below the steps there is no
+        // competing gesture and a broken edge swipe can go unnoticed.
+        let step = app.descendants(matching: .any)["detail.steps"].buttons["Compare Gion vs Arashiyama"]
+        XCTAssertTrue(step.isHittable)
+        let top = app.coordinate(withNormalizedOffset: .zero)
+        let edge = top.withOffset(CGVector(dx: 2, dy: step.frame.midY - app.frame.minY))
+        edge.press(forDuration: 0.1, thenDragTo: edge.withOffset(CGVector(dx: app.frame.width - 12, dy: 0)),
+                   withVelocity: XCUIGestureVelocity(rawValue: 1200), thenHoldForDuration: 0)
+        let list = app.waitForScreen("screen.list")
+        app.waitForScreenToClose("screen.taskDetail")
+
+        // A task opened from its list can also go back from within the page.
+        let row = list.buttons[parent].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let detail = app.waitForScreen("screen.taskDetail")
+        waitForTitle(parent, in: app)
+        let start = detail.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.72))
+        start.press(forDuration: 0.05, thenDragTo: detail.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.72)))
+        app.waitForScreenToClose("screen.taskDetail")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testSwipeRightFromAnOpenStepReturnsToItsParent() {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         if isPad { XCUIDevice.shared.orientation = .landscapeLeft }
@@ -62,7 +147,7 @@ final class TaskDetailContextUITests: XCTestCase {
         waitForTitle(child, in: app)
         if isPad {
             XCTAssertTrue(app.screen("screen.list").isHittable, "The parent should return in the task column")
-            snapshot("detail-step-column")
+            reviewShot(nil, "detail-step-column")
         }
         // Start well away from the screen edge so this also exercises the iPad column.
         let start = detail.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.6))
@@ -86,7 +171,7 @@ final class TaskDetailContextUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(parent.frame.height, 44)
         XCTAssertGreaterThanOrEqual(parent.frame.minX, app.frame.minX)
         XCTAssertLessThanOrEqual(parent.frame.maxX, app.frame.maxX)
-        snapshot("detail-parent-xxxl")
+        reviewShot(nil, "detail-parent-xxxl")
         parent.tap()
         waitForTitle("Book the ryokan", in: app)
         XCTAssertFalse(app.buttons["detail.parent"].exists)
@@ -124,7 +209,7 @@ final class TaskDetailContextUITests: XCTestCase {
         app.buttons["detail.more"].tap()
         XCTAssertTrue(app.buttons["Take off Today"].waitForExistence(timeout: 5))
         app.buttons["Take off Today"].tap()
-        snapshot("detail-archived-today-disabled")
+        reviewShot(nil, "detail-archived-today-disabled")
         // Archived tasks can't promise to appear on Today again.
         app.buttons["detail.more"].tap()
         XCTAssertTrue(app.buttons["Task history"].waitForExistence(timeout: 5))
@@ -170,19 +255,5 @@ final class TaskDetailContextUITests: XCTestCase {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", title),
                                                    object: app.textFields["detail.title"])
         XCTAssertEqual(XCTWaiter().wait(for: [expectation], timeout: 5), .completed)
-    }
-
-    @MainActor
-    private func snapshot(_ name: String) {
-        let shot = XCUIScreen.main.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
     }
 }

@@ -1,7 +1,6 @@
 import Foundation
 import Security
 
-@MainActor
 protocol MCPTokenStorage {
     func loadOrCreate() throws -> String
     func rotate() throws -> String
@@ -12,7 +11,6 @@ struct MCPCredentialError: LocalizedError {
     var errorDescription: String? { message }
 }
 
-@MainActor
 final class MCPKeychainTokenStore: MCPTokenStorage {
     private var query: [String: Any] {
         #if OPENLIST_DEV

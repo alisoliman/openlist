@@ -17,14 +17,7 @@ OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 if [[ "${1:-}" == t3 ]]; then
     PROJECT=$(cd "${2:-.}" && pwd)
-    SOURCES=()
-    while IFS= read -r file; do SOURCES+=("$file"); done < <(find openlist Shared -name '*.swift' \
-        ! -name MCPIntegration.swift ! -name MCPStoreAdapter.swift ! -name MCPTools.swift ! -name openlistApp.swift \
-        ! -path Shared/ReviewSession.swift ! -path Shared/AppGroup.swift | sort)
-    xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -suppress-warnings -DDEBUG \
-        -enable-upcoming-feature InferIsolatedConformances -enable-upcoming-feature NonisolatedNonsendingByDefault \
-        -enable-upcoming-feature MemberImportVisibility -target arm64-apple-macos27.0 \
-        -o "$OUT/handoff-checks" "${SOURCES[@]}" Tools/WidgetWorkbenchChecks/Support.swift Tools/HandoffChecks/*.swift
+    bash Tools/WidgetWorkbenchChecks/run.sh --compile-only "$OUT/handoff-checks" handoff Tools/HandoffChecks openlist Shared
     mkdir "$OUT/container"
     "$OUT/handoff-checks" "$OUT/container" "$(uuidgen)" live-t3 "$PROJECT"
     exit

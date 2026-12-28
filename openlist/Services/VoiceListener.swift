@@ -134,8 +134,6 @@ final class VoiceListener {
     private(set) var tentative = ""
     /// The microphone's loudness, 0 to 1, for a level meter.
     private(set) var level: Double = 0
-    /// The locale the words are read in, once listening.
-    private(set) var locale: Locale?
 
     /// What was heard, once listening ends with no failure; empty when nothing was.
     @ObservationIgnored var onStop: ((String) -> Void)?
@@ -176,9 +174,13 @@ final class VoiceListener {
     private(set) var length: Length = .capture
     /// When the current run started listening, for an elapsed-time display.
     private(set) var listeningSince: Date?
+    /// Whether the speech model or the microphone ended the run, not a pause
+    /// or `stop()`, so what was heard may be only part of what was said.
+    private(set) var endedEarly = false
 
     @ObservationIgnored private var analyzer: SpeechAnalyzer?
     @ObservationIgnored private var capture: CaptureInputSequenceProvider?
+    @ObservationIgnored private var microphone: AVCaptureDevice?
     @ObservationIgnored private var input: AsyncStream<AnalyzerInput>.Continuation?
     @ObservationIgnored private var feeder: Task<Void, Never>?
     @ObservationIgnored private var reader: Task<Void, Never>?
@@ -186,7 +188,7 @@ final class VoiceListener {
     @ObservationIgnored private var lastHeard = Date.distantPast
     @ObservationIgnored private var startedAt = Date.distantPast
     /// Bumped by each start and cancel, so a run that's been left behind stops.
-    @ObservationIgnored private var run = 0
+    @ObservationIgnored private(set) var run = 0
     @ObservationIgnored private var usesFixture = false
 
     /// Starts listening. `contextualStrings` are names worth recognising,
@@ -198,6 +200,7 @@ final class VoiceListener {
         let run = run
         self.length = length
         listeningSince = nil
+        endedEarly = false
         confirmed = ""
         tentative = ""
         level = 0
@@ -272,39 +275,13 @@ final class VoiceListener {
     }
 
     #if DEBUG && os(macOS)
-    /// A fixture's voice, for recordings of the Mac's listening card: a level
-    /// that rises and falls like speech and, with
-    /// `OpenlistVoiceFixturePace` (seconds a word), its words said one at
-    /// a time, each line settling once it's all said.
+    /// A fixture's voice: a level that rises and falls like speech.
     private func playFixture(run: Int) {
-        let pace = Double(ProcessInfo.processInfo.environment["OpenlistVoiceFixturePace"] ?? "") ?? 0
-        let lines = pace > 0 ? (confirmed + tentative).components(separatedBy: "\n").filter { !$0.isEmpty } : []
-        if pace > 0 {
-            confirmed = ""
-            tentative = ""
-        }
         Task { [weak self] in
             let start = Date()
-            var line = 0, word = 0
-            var next = start.addingTimeInterval(pace)
             while let self, self.run == run, self.state == .listening {
                 let t = Date().timeIntervalSince(start)
-                let speaking = pace <= 0 || line < lines.count
-                self.level = speaking ? max(0, min(1, 0.45 + 0.3 * sin(t * 9) + 0.2 * sin(t * 23 + 1))) : 0.05
-                if pace > 0, line < lines.count, Date() >= next {
-                    let words = lines[line].split(separator: " ")
-                    word += 1
-                    if word > words.count {
-                        self.confirmed += lines[line] + "\n"
-                        self.tentative = ""
-                        line += 1
-                        word = 0
-                        next = Date().addingTimeInterval(pace * 3)
-                    } else {
-                        self.tentative = words.prefix(word).joined(separator: " ")
-                        next = Date().addingTimeInterval(pace)
-                    }
-                }
+                self.level = max(0, min(1, 0.45 + 0.3 * sin(t * 9) + 0.2 * sin(t * 23 + 1)))
                 try? await Task.sleep(for: .milliseconds(40))
             }
         }
@@ -319,7 +296,6 @@ final class VoiceListener {
             guard let module = await VoiceModule.make(for: locale) else { return fail(.unsupportedLanguage, run: run) }
             try await install(module, run: run)
             guard self.run == run else { return }
-            self.locale = module.locale
 
             let analyzer = SpeechAnalyzer(modules: [module.module],
                                           options: SpeechAnalyzer.Options(priority: .userInitiated, modelRetention: .lingering))
@@ -345,9 +321,12 @@ final class VoiceListener {
                 let capture = try await CaptureInputSequenceProvider.providerWithSession(from: device, compatibleWith: [module.module])
                 guard self.run == run else { return }
                 self.capture = capture
+                microphone = device
                 let inputs = capture.analyzerInputs
-                feeder = Task.detached {
-                    do { for try await element in inputs { input.yield(element) } } catch {}
+                feeder = Task.detached { [weak self] in
+                    var reason = "The microphone stopped."
+                    do { for try await element in inputs { input.yield(element) } } catch { reason = error.localizedDescription }
+                    await self?.giveUp(reason, run: run)
                 }
                 nonisolated(unsafe) let session = capture.captureSession
                 await Task.detached { session.startRunning() }.value
@@ -366,6 +345,8 @@ final class VoiceListener {
                 }
             }
             guard self.run == run else { return }
+            // The model can give up while the microphone is starting.
+            guard case .preparing = state else { return tearDown() }
             startedAt = .now
             lastHeard = .now
             listeningSince = startedAt
@@ -390,12 +371,25 @@ final class VoiceListener {
                 }
                 lastHeard = .now
             }
-        } catch {}
+            giveUp("The speech model stopped.", run: run)
+        } catch {
+            giveUp(error.localizedDescription, run: run)
+        }
+    }
+
+    /// The speech model or the microphone stopped while there was still
+    /// something to hear. The words so far are kept, as `stop()` keeps them.
+    func giveUp(_ reason: String, run: Int) {
+        guard self.run == run, isListening else { return }
+        guard state == .listening, !transcript.isEmpty else { return fail(.failed(reason), run: run) }
+        endedEarly = true
+        stop()
     }
 
     /// Meters the microphone and ends listening at a pause, after a silence
     /// with nothing said, or at the longest capture.
     private func watch(run: Int) async {
+        var microphoneSeen = Date.now
         while self.run == run, state == .listening {
             try? await Task.sleep(for: .milliseconds(50))
             guard self.run == run, state == .listening else { return }
@@ -405,6 +399,14 @@ final class VoiceListener {
                 level = level * 0.6 + loudness * 0.4
             }
             let now = Date.now
+            if let capture, let microphone {
+                // Unplugged, it can go quiet without an error.
+                if microphone.isConnected, capture.captureSession.isRunning {
+                    microphoneSeen = now
+                } else if now.timeIntervalSince(microphoneSeen) > 1 {
+                    return giveUp("The microphone was disconnected.", run: run)
+                }
+            }
             if length == .meeting {
                 if now.timeIntervalSince(startedAt) > Self.meetingLongest { stop() }
                 continue
@@ -481,6 +483,7 @@ final class VoiceListener {
         reader = nil
         input = nil
         capture = nil
+        microphone = nil
         analyzer = nil
         level = 0
     }
@@ -558,13 +561,6 @@ private enum VoiceModule {
         switch self {
         case let .speech(transcriber): transcriber
         case let .dictation(transcriber): transcriber
-        }
-    }
-
-    var locale: Locale? {
-        switch self {
-        case let .speech(transcriber): transcriber.selectedLocales.first
-        case let .dictation(transcriber): transcriber.selectedLocales.first
         }
     }
 

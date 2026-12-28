@@ -122,7 +122,6 @@ extension Store {
         }
     }
 
-    /// What a Recovered items list says of itself.
     static let recoveredItemsSummary = "Content restored from Trash after its list, or the task it was under, was gone."
 
     /// The Recovered items list a restore puts a task in: the one there is,
@@ -278,7 +277,6 @@ extension Store {
         return Dictionary(blocks.filter { !$0.isDeleted }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// The block with `id`, in the library or in Trash.
     func blockIncludingTrash(id: UUID?) -> Block? {
         id.flatMap { blocksIncludingTrash(ids: [$0])[$0] }
     }
@@ -293,7 +291,6 @@ extension Store {
         guard reconcileRetainedListDescendants() else { return nil }
         var recoveries: [TrashRecovery] = []
         let restored = trashTransaction("Content could not be restored; it remains in Trash", scope: .groups(Set(ids))) {
-            recoveries = []
             var recovery: (list: TaskList, made: Bool)?
             let allBlocks = try context.fetch(FetchDescriptor<Block>())
             let allLists = try context.fetch(FetchDescriptor<TaskList>())
@@ -352,6 +349,8 @@ extension Store {
                         metadata.recoveryNote = "Recovered from \(metadata.formerLocation). The original parent or list is unavailable."
                     }
                 }
+                // An id whose label was deleted elsewhere has no record. It stays,
+                // as it would on a task never deleted, and shows nowhere.
                 var labels = allLabels()
                 for record in metadata.labels where members.contains(where: { $0.labelIDs.contains(record.id) }) {
                     if let resolved = resolvedLabelIDs([record.id]).first, labels.contains(where: { $0.id == resolved }) {
@@ -366,8 +365,6 @@ extension Store {
                         labels.append(label)
                     }
                 }
-                let availableLabels = Set(labels.map(\.id))
-                guard members.allSatisfy({ Set($0.labelIDs).isSubset(of: availableLabels) }) else { throw TrashError.invalidRetention }
                 for member in members {
                     if let filename = member.mediaFilename {
                         _ = try MediaStore.shared.materialize(filename: filename, data: member.mediaData)

@@ -101,7 +101,6 @@ struct TriageSheets: ViewModifier {
     let shownWhen: TaskWhen?
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
-    @Environment(\.olStyle) private var style
     /// The card on show, so a day picked for one never lands on the next.
     @State private var shownCard: UUID?
 
@@ -115,9 +114,6 @@ struct TriageSheets: ViewModifier {
                         guard shownCard == id else { return }
                         draft.when = when
                     }
-                    .environment(env)
-                    .environment(\.olStyle, style)
-                    .environment(\.appClock, env.clock)
                 }
             }
             .sheet(isPresented: $picksList) {

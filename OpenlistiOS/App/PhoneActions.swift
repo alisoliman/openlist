@@ -476,16 +476,14 @@ final class PhoneActions {
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
         changes.registerUndo(withTarget: store) { store in
-            MainActor.assumeIsolated {
-                let blocks = ids.compactMap { store.block(id: $0) }
-                if !blocks.isEmpty { _ = store.trashBlocks(blocks, puttingBack: recoveries) }
-                for list in ids.compactMap({ store.list(id: $0) }) { _ = store.trashList(list) }
-                for (id, data) in metadata {
-                    if let block = store.blockIncludingTrash(id: id), block.trashID != nil { block.trashMetadataData = data }
-                    if let list = PhoneActions.trashedLists(in: store).first(where: { $0.id == id }) { list.trashMetadataData = data }
-                }
-                store.save()
+            let blocks = ids.compactMap { store.block(id: $0) }
+            if !blocks.isEmpty { _ = store.trashBlocks(blocks, puttingBack: recoveries) }
+            for list in ids.compactMap({ store.list(id: $0) }) { _ = store.trashList(list) }
+            for (id, data) in metadata {
+                if let block = store.blockIncludingTrash(id: id), block.trashID != nil { block.trashMetadataData = data }
+                if let list = PhoneActions.trashedLists(in: store).first(where: { $0.id == id }) { list.trashMetadataData = data }
             }
+            store.save()
         }
         changes.endUndoGrouping()
         report(restoredLabel(ids), icon: "arrow.uturn.backward", tone: .success, changes: changes)
@@ -567,12 +565,28 @@ final class PhoneActions {
         perform(text, icon: icon == nil ? "paintpalette" : symbol?.systemName ?? "circle", tone: .accent) { [store] changes in
             store.setAppearance(icon: icon, accent: accent, for: list)
             changes.registerUndo(withTarget: store) { store in
-                MainActor.assumeIsolated {
-                    store.setAppearance(icon: icon.map { _ in before.icon }, accent: accent.map { _ in before.accent }, for: list)
-                }
+                store.setAppearance(icon: icon.map { _ in before.icon }, accent: accent.map { _ in before.accent }, for: list)
             }
             return true
         }
+    }
+
+    /// A list's cover photo, chosen or removed, one step with Undo, which puts
+    /// the last one back, its file too.
+    @discardableResult
+    func changeCover(of list: TaskList, _ text: String, failure: String, _ change: (Store) throws -> Void) -> Bool {
+        let before = store.listCoverState(list)
+        return perform(text, icon: "photo", tone: .accent) { [store] changes in
+            do { try change(store) } catch { return false }
+            changes.registerUndo(withTarget: store) { store in
+                MainActor.assumeIsolated {
+                    do { try store.restoreListCover(list, to: before) } catch {
+                        store.actionError = "The photo couldn’t be put back. \(error.localizedDescription)"
+                    }
+                }
+            }
+            return true
+        } failure: { failure }
     }
 
     func setArchived(_ archived: Bool, for list: TaskList) {
@@ -592,6 +606,8 @@ final class PhoneActions {
     func trashList(_ list: TaskList) -> Bool {
         let id = list.id
         store.trashError = nil
+        // A task just ticked goes to Trash done.
+        settleAll()
         return perform("Moved “\(list.displayTitle)” to Trash", icon: "trash", tone: .danger) { [store] changes in
             guard store.trashList(list) else { return false }
             changes.registerUndo(withTarget: store) { store in
@@ -621,9 +637,7 @@ final class PhoneActions {
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
         changes.registerUndo(withTarget: store) { store in
-            MainActor.assumeIsolated {
-                for id in ids.reversed() { _ = store.discardCapturedTask(id: id) }
-            }
+            for id in ids.reversed() { _ = store.discardCapturedTask(id: id) }
         }
         changes.endUndoGrouping()
         guard report(text ?? (blocks.count == 1 ? "Added to \(place)" : "Added \(blocks.count) tasks to \(place)"),
@@ -639,11 +653,9 @@ final class PhoneActions {
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
         changes.registerUndo(withTarget: store) { store in
-            MainActor.assumeIsolated {
-                guard let block = store.block(id: id) else { return }
-                store.deleteBlock(block)
-                store.save()
-            }
+            guard let block = store.block(id: id) else { return }
+            store.deleteBlock(block)
+            store.save()
         }
         changes.endUndoGrouping()
         if report("Added heading “\(heading.displayTitle)”", icon: "number", tone: .accent, changes: changes) {
@@ -699,15 +711,13 @@ final class PhoneActions {
         let tasks = placed.map(\.task)
         changes.beginUndoGrouping()
         changes.registerUndo(withTarget: store) { [calendar, clock] store in
-            MainActor.assumeIsolated {
-                for placement in store.placements() where ids.contains(placement.id) { store.removePlacement(placement) }
-                for task in tasks {
-                    for slot in replaced[task.id] ?? [] {
-                        store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned)
-                    }
+            for placement in store.placements() where ids.contains(placement.id) { store.removePlacement(placement) }
+            for task in tasks {
+                for slot in replaced[task.id] ?? [] {
+                    store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned)
                 }
-                calendar.replan(now: clock.now)
             }
+            calendar.replan(now: clock.now)
         }
         changes.endUndoGrouping()
         let start = first.placement.start
@@ -744,10 +754,8 @@ final class PhoneActions {
             for placement in placements { store.removePlacement(placement) }
             calendar.replan(now: clock.now)
             changes.registerUndo(withTarget: store) { store in
-                MainActor.assumeIsolated {
-                    for slot in saved { store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned) }
-                    calendar.replan(now: clock.now)
-                }
+                for slot in saved { store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned) }
+                calendar.replan(now: clock.now)
             }
             return true
         }
@@ -787,16 +795,14 @@ final class PhoneActions {
             let placed = placement.id
             calendar.replan(now: clock.now)
             changes.registerUndo(withTarget: store) { store in
-                MainActor.assumeIsolated {
-                    for placement in store.placements(taskID: task.id) where placement.id == placed && placed != moved {
-                        store.removePlacement(placement)
-                    }
-                    for slot in saved {
-                        store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned,
-                                           placementID: slot.id == moved ? moved : nil)
-                    }
-                    calendar.replan(now: clock.now)
+                for placement in store.placements(taskID: task.id) where placement.id == placed && placed != moved {
+                    store.removePlacement(placement)
                 }
+                for slot in saved {
+                    store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned,
+                                       placementID: slot.id == moved ? moved : nil)
+                }
+                calendar.replan(now: clock.now)
             }
             return true
         } failure: {
@@ -1294,7 +1300,6 @@ extension PhoneActions: WidgetTaskActions {
     }
 
     func pauseWorkFromWidget(now: Date) {
-        guard calendar.activeSession != nil else { return }
         calendar.pause(now: now)
     }
 

@@ -14,7 +14,6 @@ import SwiftData
         let phase = CommandLine.arguments[3]
         let container = try ModelContainer(for: AppPersistence.schema, configurations: [AppPersistence.configuration(at: url, iCloudEnabled: false)])
         let store = Store(context: container.mainContext)
-        store.context.autosaveEnabled = false
         let legacyID = UUID(uuidString: "C0000000-0000-0000-0000-000000000001")!
         if phase == "migrate" {
             let legacy = store.block(id: legacyID)!
@@ -36,7 +35,7 @@ import SwiftData
             let firstOccurrence = parent.occurrenceID
             let childOccurrence = child.occurrenceID
             store.selectForToday(parent)
-            store.setKeepTogether(true, for: parent)
+            parent.keepsSessionsTogether = true
             store.setTracksAway(true, for: parent)
             let start = Date.now.addingTimeInterval(-3_600)
             let first = store.startWorkSession(for: parent, deviceID: "fixture-mac", now: start)!
@@ -81,9 +80,11 @@ import SwiftData
 
             let plain = store.appendBlock(kind: .task, text: "Standalone task", to: .init(listID: list.id))
             let plainChild = store.insertChild(text: "Standalone child", of: plain)
-            _ = store.startWorkSession(for: plainChild, deviceID: "fixture-mac", now: start)
+            let plainSession = store.startWorkSession(for: plainChild, deviceID: "fixture-mac", now: start)!
             store.toggleCompletion(plain)
-            check(plainChild.isCompleted && store.completionRecords(taskID: plainChild.id).count == 1 && store.workSessions(taskID: plainChild.id).allSatisfy { $0.endedAt != nil }, "Ordinary parent completion records and closes descendant sessions")
+            check(plainChild.isCompleted && store.completionRecords(taskID: plainChild.id).count == 1
+                  && store.workSessions(taskID: plainChild.id).map(\.id) == [plainSession.id] && plainSession.endedAt != nil,
+                  "Ordinary parent completion records and closes descendant sessions")
             let completedOccurrence = plain.occurrenceID
             store.toggleCompletion(plain)
             check(plain.occurrenceID != completedOccurrence && store.completionRecords(taskID: plain.id).count == 1, "Reopening preserves historical completion and starts a new occurrence")
@@ -121,7 +122,6 @@ import SwiftData
                     ModelConfiguration(schema: AppPersistence.schema, url: url, allowsSave: false, cloudKitDatabase: .none)
                 ])
                 let failing = Store(context: readonly.mainContext)
-                failing.context.autosaveEnabled = false
                 let candidate = failing.block(id: startCandidate.id)!
                 let previous = failing.workSessions(taskID: priorTask.id).first!
                 let imported = failing.workSessions(taskID: startCandidate.id).first!

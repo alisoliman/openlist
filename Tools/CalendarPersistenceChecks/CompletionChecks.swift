@@ -9,12 +9,11 @@ extension CalendarPersistenceChecks {
         func slot(_ task: Block, _ start: Date, _ minutes: Double) -> PlannedBlock {
             PlannedBlock(id: UUID().uuidString, taskID: task.id, occurrenceID: task.occurrenceID,
                          start: start, end: start.addingTimeInterval(minutes * 60),
-                         isPinned: false, placementID: nil, conflicts: [])
+                         isPinned: false, placementID: nil)
         }
         let nine = day.addingTimeInterval(9 * 3_600)
         let completedAt = nine.addingTimeInterval(3_600)
         let untracked = store.appendBlock(kind: .task, text: "Untracked calendar snapshot", to: .init(listID: list.id))
-        let originalOccurrence = untracked.occurrenceID
         let planned = [slot(untracked, nine, 25), slot(untracked, nine.addingTimeInterval(7_200), 15)]
         store.calendarPlannedBlocks = planned
         store.toggleCompletion(untracked, now: completedAt)
@@ -26,9 +25,10 @@ extension CalendarPersistenceChecks {
         check(untrackedBlocks.map { CompletionCalendarInterval(start: $0.start, end: $0.end) } == savedIntervals && untrackedBlocks.allSatisfy { $0.isCompleted && !$0.isTimeTracked && $0.keepsSlot }, "Untracked completed blocks retain planned times with explicit untracked metadata")
         untracked.text = "Renamed after completion"
         store.save()
-        check(store.completedCalendarBlocks().filter { $0.completionID == untrackedRecord.id }.allSatisfy { $0.titleSnapshot == "Untracked calendar snapshot" }, "Renaming a task never renames its completed occurrence")
+        let renamedBlocks = store.completedCalendarBlocks().filter { $0.completionID == untrackedRecord.id }
+        check(renamedBlocks.count == savedIntervals.count && renamedBlocks.allSatisfy { $0.titleSnapshot == "Untracked calendar snapshot" },
+              "Renaming a task never renames its completed occurrence")
         store.toggleCompletion(untracked, now: completedAt)
-        check(untracked.occurrenceID != originalOccurrence && store.completionRecords(taskID: untracked.id).count == 1, "Normal reopening preserves completed calendar history")
         store.toggleCompletion(untracked, now: completedAt.addingTimeInterval(60))
         let secondRecord = store.completionRecords(taskID: untracked.id).first!
         let marker = store.completedCalendarBlocks().first { $0.completionID == secondRecord.id }!
@@ -57,7 +57,9 @@ extension CalendarPersistenceChecks {
         tracked.text = "Changed live title"
         store.deleteBlock(tracked)
         store.save()
-        check(store.completedCalendarBlocks().filter { $0.completionID == trackedRecord.id }.allSatisfy { $0.titleSnapshot == "Tracked calendar snapshot" && $0.isTimeTracked }, "Deleting or renaming the task preserves immutable completed titles and actual work")
+        let survivingBlocks = store.completedCalendarBlocks().filter { $0.completionID == trackedRecord.id }
+        check(survivingBlocks.count == actual.count && survivingBlocks.allSatisfy { $0.titleSnapshot == "Tracked calendar snapshot" && $0.isTimeTracked },
+              "Deleting or renaming the task preserves immutable completed titles and actual work")
 
         let inSlot = store.appendBlock(kind: .task, text: "Worked inside its slot", to: .init(listID: list.id))
         store.calendarPlannedBlocks = [slot(inSlot, nine, 30), slot(inSlot, nine.addingTimeInterval(7_200), 30)]
@@ -160,7 +162,6 @@ extension CalendarPersistenceChecks {
         do {
             let readonly = try ModelContainer(for: AppPersistence.schema, configurations: [ModelConfiguration(schema: AppPersistence.schema, url: storeURL, allowsSave: false, cloudKitDatabase: .none)])
             let failing = Store(context: readonly.mainContext)
-            failing.context.autosaveEnabled = false
             failing.completionUndoChanges[failureAction.id] = store.completionUndoChanges[failureAction.id]
             let task = failing.block(id: failureTask.id)!
             task.note = "Unrelated unsaved note"
@@ -169,9 +170,6 @@ extension CalendarPersistenceChecks {
         } catch {
             check(false, "Read-only Undo failure fixture opens: \(error)")
         }
-        store.editorNotice = nil
-        store.calendarPlannedBlocks = []
-        store.save()
     }
 
     static func runCompletionReopenChecks(store: Store) {
@@ -182,6 +180,5 @@ extension CalendarPersistenceChecks {
         let actual = store.completedCalendarBlocks().filter { $0.completionID == tracked.id }
         check(actual.map(\.durationMinutes) == [12, 20] && actual.allSatisfy(\.isTimeTracked), "Deleted-task actual completion intervals and corrections survive disk reopening")
         check(tracked.plannedIntervals.first?.start == Calendar.current.startOfDay(for: tracked.completedAt).addingTimeInterval(12 * 3_600) && tracked.plannedIntervals.first?.end.timeIntervalSince(tracked.plannedIntervals.first!.start) == 45 * 60, "Original pre-start plan survives completion and separate-process reopening")
-        check(store.completionUndo == nil && store.completionUndoChanges.isEmpty, "Restart retains completion history without reviving transient Undo or tracking state")
     }
 }

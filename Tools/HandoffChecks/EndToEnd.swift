@@ -1,6 +1,7 @@
 import AppKit
 import SwiftData
 import SwiftUI
+@testable import OpenlistWorkbench
 
 // MARK: - The app, its window and its keys
 
@@ -142,6 +143,18 @@ final class Stage {
         rep.size = size
         view.cacheDisplay(in: view.bounds, to: rep)
         try? rep.representation(using: .png, properties: [:])?.write(to: shots.appendingPathComponent(String(format: "%02d-%@.png", picture, name)))
+    }
+
+    /// Whether the page draws anything as dark as ink here, measured from the window's top left.
+    func hasInk(in area: NSRect) -> Bool {
+        guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let scale = CGFloat(rep.pixelsWide) / view.bounds.width
+        return stride(from: area.minY, to: area.maxY, by: 4).contains { y in
+            stride(from: area.minX, to: area.maxX, by: 4).contains { x in
+                (rep.colorAt(x: Int(x * scale), y: Int(y * scale))?.usingColorSpace(.deviceRGB)?.brightnessComponent ?? 1) < 0.3
+            }
+        }
     }
 }
 
@@ -642,4 +655,37 @@ func runEndToEnd() throws {
     check(handoffs.live.isEmpty && handoffs.past.isEmpty && handoffs.choices.isEmpty && !FileManager.default.fileExists(atPath: kept.path), "Delete Everything takes it all")
     let left = (try? FileManager.default.contentsOfDirectory(atPath: shared.tasks.path)) ?? []
     check(left.isEmpty, "the shared folder's tasks too: \(left)")
+}
+
+/// A day with one task, which an agent takes and brings back.
+@MainActor
+func runOnlyTask() throws {
+    let schema = AppPersistence.schema
+    let model = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: container.appendingPathComponent("OnlyTask.store"), cloudKitDatabase: .none)])
+    let stage = Stage(model, memory: Memory())
+    let (env, store, handoffs) = (stage.env, stage.store, stage.handoffs)
+    defer { ReviewSession.defaults.removePersistentDomain(forName: ReviewSession.suiteName) }
+    store.bootstrap()
+    let list = store.createList(title: "Lantern 0.9", icon: "🏮", accent: .orange, in: store.defaultSection())
+    let task = store.appendBlock(kind: .task, text: "Fix the login redirect loop", to: DocumentContext(listID: list.id))
+    store.setDueDate(Calendar.current.startOfDay(for: Date()), for: task)
+    store.save()
+    env.bootstrap()
+    env.settings.handsOffTasks = true
+    handoffs.activate()
+    handoffs.rememberForChecks(HandoffChoices(agent: .claude, background: false, hasNoFolder: true), for: list.id)
+    env.workbench.go(.today)
+    stage.show(model)
+    // Where the page for an empty day has its picture and button, clear of the row and the hints.
+    let middle = NSRect(x: 300, y: 330, width: 940, height: 400)
+    let ring = { NXTodayProgress.of(store.tasksInOutlineOrder(), workbench: env.workbench, now: Date()) }
+    stage.wait("the day has its one task") { env.workbench.visibleIDs == [task.id] && !stage.hasInk(in: middle) }
+    handoffs.handOff([task.id]); stage.letToastGo()
+    stage.wait("handed off, it leaves the day empty, and Today says so") { env.workbench.visibleIDs.isEmpty && stage.hasInk(in: middle) }
+    check(ring() == (0, 0), "and the sidebar's ring doesn't count it")
+    handoffs.fail(task.id, "It stopped")
+    stage.wait("back, it's on Today") { env.workbench.visibleIDs == [task.id] }
+    check(ring() == (0, 1), "and in the ring again")
+    stage.wait("which doesn't call the day empty under it", 5) { !stage.hasInk(in: middle) }
+    stage.picture("only-task")
 }

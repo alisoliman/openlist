@@ -183,7 +183,10 @@ struct NXTodayModel {
 enum NXTodayProgress {
     @MainActor
     static func of(_ tasks: [Block], workbench: Workbench, now: Date) -> (done: Int, total: Int) {
-        of(TodayTasks(tasks: tasks, now: now))
+        let today = TodayTasks(tasks: tasks, now: now)
+        let progress = of(today)
+        guard let handoffs = workbench.handoffs, handoffs.hasAssignments else { return progress }
+        return handoffs.own(progress, day: (today.main + today.tonight).map(\.id), all: tasks)
     }
 
     static func of(_ today: TodayTasks) -> (done: Int, total: Int) {
@@ -197,6 +200,7 @@ struct NXTodayView: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Environment(\.nextLibrary) private var library
+    @Environment(\.nxMeetingsToFile) private var meetingsToFile
     let outline: [BlockRow]
     static let showsEventsKey = "today.showsEvents"
     @AppStorage(Self.showsEventsKey, store: ReviewSession.defaults) private var showsEvents = true
@@ -212,9 +216,11 @@ struct NXTodayView: View {
     @State private var nextMemo = NXUpNextMemo()
 
     var body: some View {
-        // A 20s clock: the day, Up next and the lines move on with it, midnight included.
-        TimelineView(.periodic(from: .now, by: 20)) { context in
-            let now = context.now
+        // The day, Up next and the lines move on with the page's clock, midnight included.
+        NXPageClock { minute in
+            // A change between two minutes is drawn for its own time: work
+            // just started has all its minutes left.
+            let now = max(minute, .now)
             let workbench = env.workbench
             let schedule = NXUpNext.schedule(env: env, meetings: meetings, now: now)
             let next = !reviewing || env.mcp.agentChanges.review == nil
@@ -261,16 +267,15 @@ struct NXTodayView: View {
         // The title, +, meetings, review and tasks share both edges.
         let trailing = NXShellMetrics.pageSide + (showsSchedule ? 0 : NXShellMetrics.inset)
         return HStack(spacing: 0) {
-            ZStack(alignment: .topTrailing) {
+            GeometryReader { room in
                 // The rows as drawn: grouped under their lists, then Tonight,
                 // then the fold while it's open. All done, the rows are
                 // folded away and the keys leave them be until it opens.
                 let allDone = model.isAllDone && workbench.shownNewTask == nil
                 NXPageScroll(rowIDs: model.drawnIDs(groups: workbench.groupsTodayByList ? model.byList(library) : nil,
                                                     foldOpen: workbench.todayShowsDone, allDone: allDone),
-                             footerRoom: NXNewTaskHints.fadeHeight) {
+                             footerRoom: NXNewTaskHints.fadeHeight, fillHeight: room.size.height) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                         // The + (⌘N) on the title's line at the right (MacNewTask).
                         HStack(alignment: .top, spacing: 12) {
                             NXTodayTitle()
@@ -302,9 +307,9 @@ struct NXTodayView: View {
                             if !expanded {
                                 Group {
                                     if showsEvents { NXTodayEvents(schedule: schedule, now: now) }
-                                    NXTodayInboxRow(count: library.inboxQueue(workbench).count + env.store.meetingsWaitingInInbox().count)
+                                    NXTodayInboxRow(count: library.inboxQueue(workbench).count + meetingsToFile)
                                     NXTodayUpNext(item: next, now: now, isRow: nextIsRow)
-                                    NXHandoffBackRows(tasks: back, now: now)
+                                    NXHandoffBackRows(tasks: back, day: env.day.date(for: now))
                                 }
                                 .transition(.opacity)
                             }
@@ -314,7 +319,7 @@ struct NXTodayView: View {
                     }
                     .onChange(of: review == nil) { _, empty in if empty { reviewing = false } }
                     .animation(NXMotion.state(style), value: review?.changes.map(\.id))
-                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
                     .nxTaskPageWidth()
                     .padding(.leading, NXShellMetrics.pageSide)
                     .padding(.trailing, trailing)
@@ -812,22 +817,16 @@ private struct NXTodayRuns: View {
                     // Once the rows have folded away, so nothing's drawn over them.
                     .transition(.asymmetric(insertion: .opacity.animation(NXMotion.state(style).delay(0.25)),
                                             removal: .opacity))
-                // All of the day's done tasks, whatever Show Done Today or
-                // the flagged filter leave in the run.
-                if !model.doneToday.isEmpty {
-                    NXTodayDoneFold(count: model.doneToday.count, open: $showsDone) {
-                        rows(model.doneToday, card: nil, atTop: false)
-                    }
-                    .padding(.top, 56)
-                    .transition(.asymmetric(insertion: .opacity.animation(NXMotion.state(style).delay(0.25)),
-                                            removal: .opacity))
-                }
             } else if model.lines.isEmpty && model.tonight.isEmpty && card == nil && !hasNext {
-                Text(workbench.todayFlaggedOnly ? "Nothing flagged for today." : "Nothing for today.")
-                    .font(.system(size: NXType.row))
-                    .foregroundStyle(NX.textSecondary)
-                    .padding(.horizontal, 10)
-                    .padding(.top, 14)
+                if workbench.todayFlaggedOnly {
+                    EmptyPage(scene: .search, title: "No flagged tasks for today",
+                              action: .init(title: "Show All Tasks") { workbench.todayFlaggedOnly = false }, compact: true)
+                        .padding(.top, 14)
+                } else if model.back.isEmpty {
+                    EmptyPage.today(first: library.tasks.isEmpty) { workbench.newTask() }
+                        .modifier(NXWaitForFirstImport())
+                        .padding(.top, 18)
+                }
             } else if workbench.groupsTodayByList {
                 if atTop, let card { rows([], card: card, atTop: true).padding(.top, 18) }
                 ForEach(model.byList(library)) { group in
@@ -861,14 +860,16 @@ private struct NXTodayRuns: View {
                 rows(model.tonight, card: anchored ? card : nil, atTop: false)
                     .padding(.top, 2)
             }
-            // What's done today, folded at the end: a finished row slides
-            // away into it, and its count rolls.
-            if !model.fold.isEmpty, !allDone {
-                NXTodayDoneFold(count: model.fold.count, open: $showsDone) {
-                    rows(model.fold, card: nil, atTop: false)
+            // All done includes every completion, even with a filter on.
+            // Use spare room above the fold so its rows can expand and scroll.
+            let completed = allDone ? model.doneToday : model.fold
+            if !completed.isEmpty {
+                Spacer(minLength: allDone ? 56 : 10)
+                NXTodayDoneFold(count: completed.count, open: $showsDone) {
+                    rows(completed, card: nil, atTop: false)
                 }
-                .padding(.top, 10)
-                .transition(.opacity)
+                .transition(allDone ? .asymmetric(insertion: .opacity.animation(NXMotion.state(style).delay(0.25)),
+                                                  removal: .opacity) : .opacity)
             }
         }
         // Lists never jump: rows coming, going, re-dated, filtered or
@@ -893,11 +894,13 @@ private struct NXTodayRuns: View {
     }
 
     private func rows(_ lines: [NXTodayLine], card: NXNewTaskRow?, atTop: Bool) -> some View {
-        LazyVStack(alignment: .leading, spacing: 2) {
+        // The day, not the time, so a tick of the page's clock leaves the rows be.
+        let day = env.day.date(for: now)
+        return LazyVStack(alignment: .leading, spacing: 2) {
             ForEach(Self.items(lines, card: card, atTop: atTop)) { item in
                 switch item {
                 case let .line(line):
-                    NXTodayRow(task: line.task, depth: line.depth, parent: line.parent, now: now)
+                    NXTodayRow(task: line.task, depth: line.depth, parent: line.parent, day: day)
                         .transition(rowTransition)
                 case let .card(_, depth):
                     // Its ring over the rows' rings: 10 in, 18 across, 12 to the title.
@@ -1052,7 +1055,8 @@ struct NXTodayRow: View {
     let task: Block
     var depth = 0
     var parent: String?
-    let now: Date
+    /// The day it's drawn for. Its words change only with the day.
+    let day: Date
     @State private var hovering = false
     @State private var entered = false
 
@@ -1062,14 +1066,6 @@ struct NXTodayRow: View {
     static let height: CGFloat = 42
     static let ring: CGFloat = 18
     static let radius: CGFloat = 11
-
-    /// Under the pointer, or a review script's.
-    private var isHovered: Bool {
-        #if DEBUG
-        if env.workbench.reviewHoverID == task.id { return true }
-        #endif
-        return hovering
-    }
 
     var body: some View {
         // A row's own update can come after its task is deleted.
@@ -1091,7 +1087,7 @@ struct NXTodayRow: View {
         let entering = fresh && !entered
         let restored = workbench.restored.contains(id)
         let done = task.isCompleted
-        let hovered = isHovered
+        let hovered = hovering
         let outlined = opened && !selected && !open
         let tools = (hovered || (focused && workbench.selection.isEmpty && !opened)) && !open
         let handoff = env.handoffs.item(of: task)
@@ -1185,7 +1181,7 @@ struct NXTodayRow: View {
         let workbench = env.workbench
         HStack(spacing: 4) {
             if let handoff { NXHandoffRowEnd(handoff: handoff, tools: tools) }
-            NXRowDeadline(task: task, now: now)
+            NXRowDeadline(task: task, now: day)
             if open {
                 // The open row's date in an ink chip (Main); under the
                 // pointer the row keeps its words and shows Change date,
@@ -1244,8 +1240,8 @@ struct NXTodayRow: View {
     /// for today without a day of its own.
     private var chipLabel: String {
         let when = task.when
-        if !when.hasDay, !when.isSomeday, task.isPlanned(on: now) { return "Today" }
-        return when.label(now: now)
+        if !when.hasDay, !when.isSomeday, task.isPlanned(on: day) { return "Today" }
+        return when.label(now: day)
     }
 
     /// The flag steps aside while the tools show their Flag button. The
@@ -1256,12 +1252,12 @@ struct NXTodayRow: View {
         let done = task.isCompleted
         let words = done ? nil : task.dueDate.flatMap { due in
             // Today's time alone; a late or later day as its chip says it.
-            NXFormat.dayOffset(due, now: now) == 0 ? (task.includesTime ? NXFormat.clock(due) : nil) : task.when.label(now: now)
+            NXFormat.dayOffset(due, now: day) == 0 ? (task.includesTime ? NXFormat.clock(due) : nil) : task.when.label(now: day)
         }
         let list = done || env.workbench.groupsTodayByList ? nil
             : library.list(task.listID).flatMap { $0.isSystemInbox ? nil : $0 }
         if list != nil || words != nil {
-            let at = task.dueDate.flatMap { due in words.map { NXFormat.dayOffset(due, now: now) == 0 ? "At \($0)" : $0 } }
+            let at = task.dueDate.flatMap { due in words.map { NXFormat.dayOffset(due, now: day) == 0 ? "At \($0)" : $0 } }
             HStack(spacing: 7) {
                 if let list {
                     Circle()

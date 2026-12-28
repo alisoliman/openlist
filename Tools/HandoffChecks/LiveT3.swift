@@ -1,5 +1,6 @@
 import AppKit
 import SwiftData
+@testable import OpenlistWorkbench
 
 /// The background route through the real T3 Code, with the app's own code: its
 /// sign-in, which the person approves in their browser, then small tasks for

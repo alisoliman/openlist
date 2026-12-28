@@ -7,7 +7,6 @@ import SwiftUI
 import SwiftData
 import UIKit
 
-/// A task's page (`PhoneTask`).
 struct TaskDetailScreen: View {
     let taskID: UUID
     @Environment(PhoneEnvironment.self) private var env
@@ -30,7 +29,7 @@ struct TaskDetailScreen: View {
     }
 }
 
-/// The task as the design canvas draws it (`PhoneTask`): ⌄ and ⋯ in glass
+/// The task as the design canvas draws it (`PhoneTask`): ‹ and ⋯ in glass
 /// circles; its ring and 28 pt title; its properties as chips in wells (its
 /// day, its list with its ring, its labels, where it came from, Flagged,
 /// and + for another); its note; its steps, each with its ring, and Add a
@@ -49,6 +48,7 @@ struct TaskDetailPage: View {
     /// The step field is up, from Add a step.
     @State private var addsStep = false
     @State private var revealedStep: UUID?
+    @State private var expandedSteps: Set<UUID> = []
     @State private var sheet: DetailSheet?
     @FocusState private var focus: Field?
 
@@ -76,15 +76,17 @@ struct TaskDetailPage: View {
                     .padding(.top, 18)
                     .padding(.horizontal, 4)
                 TaskSuggestedSteps(task: task)
-                steps(done: done)
+                steps
                     .padding(.top, 20)
                     .padding(.horizontal, 4)
             }
         }
         .swipeActionsContainer()
-        // Leave the screen edge to UIKit and a revealed action to its row.
-        .gesture(HorizontalTaskPan(changed: swipeBack, isEnabled: task.parentID != nil && revealedStep == nil,
-                                   rightOnly: true))
+        // A pushed task can always go back. In a column only an open
+        // subtask has a parent to return to. Don't interrupt text selection.
+        .gesture(HorizontalTaskPan(changed: swipeBack,
+                                   isEnabled: (!inColumn || task.parentID != nil) && revealedStep == nil && focus == nil,
+                                   navigatesBack: true))
         // Its own foot in the dock's place.
         .environment(\.olDockRoom, 0)
         .safeAreaInset(edge: .bottom, spacing: 12) {
@@ -156,7 +158,6 @@ struct TaskDetailPage: View {
 
     private var topBar: some View {
         OLPageBar {
-            // ⌄, named for where it goes; in the iPad's column, × closes it.
             if inColumn {
                 // Marked as the page's way back, so the compact bar keeps × as
                 // the page scrolls.
@@ -164,7 +165,7 @@ struct TaskDetailPage: View {
                                   identifier: "column.close") { env.navigator.closeTaskColumn() }
                     .keyboardShortcut(.cancelAction)
             } else {
-                OLRoundBackButton(env.backTitle(for: .taskDetail(task.id)), symbol: "chevron.down") { env.navigator.pop() }
+                OLRoundBackButton(env.backTitle(for: .taskDetail(task.id))) { env.navigator.pop() }
                     .keyboardShortcut(.cancelAction)
             }
         } trailing: {
@@ -173,14 +174,11 @@ struct TaskDetailPage: View {
             if focus == .title || focus == .note {
                 Button("Done") { focus = nil }
                     .buttonStyle(.olLink(strong: true))
-                    .accessibilityIdentifier("detail.doneEditing")
             }
             moreMenu
         }
     }
 
-    /// The ring and the title: the ring as the task's row draws it, 26 pt,
-    /// beside the 28 pt title that wraps under itself.
     private func header(done: Bool, closing: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             OLCheckbox(PhoneTaskRow.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar),
@@ -232,8 +230,6 @@ struct TaskDetailPage: View {
         }
     }
 
-    /// The note in the strong secondary ink, 16 pt with room between its
-    /// lines; the prompt for one in the secondary grey.
     private var noteField: some View {
         TextField("Note", text: $note.value, prompt: Text("Add a note").foregroundStyle(OL.muted), axis: .vertical)
             .font(.callout)
@@ -252,23 +248,39 @@ struct TaskDetailPage: View {
     /// which stays open for the next: Return adds one, an empty Return or
     /// leaving the field ends, and words left in it are added, not lost.
     /// Steps come and go without the page jumping; a tick lands as a row's.
-    private func steps(done: Bool) -> some View {
-        let children = library.subtasks(of: task).sorted { $0.sortIndex < $1.sortIndex }
+    private var steps: some View {
+        let outline = PhoneTaskOutline(library: library, listIDs: task.listID.map { [$0] } ?? [])
+        let children = outline.children[task.id] ?? []
         let completed = children.count { $0.isCompleted || env.actions.isClosing($0.id) }
+        let rows = outline.rows(for: children, expanded: expandedSteps, closing: env.actions.closing)
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(children) { child in
-                TaskStepRow(step: child, parentID: task.id, revealedStep: $revealedStep)
+            ForEach(rows) { row in
+                if let parentID = row.task.parentID {
+                    PhoneTaskDisclosureRow(taskTitle: row.task.displayTitle, separator: .none, progress: row.progress,
+                                           isExpanded: row.isExpanded, identifier: "detail.disclosure.\(row.id)",
+                                           toggle: row.progress == nil ? nil : { toggleSteps(row.id) }) {
+                        TaskStepRow(step: row.task, parentID: parentID, revealedStep: $revealedStep)
+                    }
+                    .padding(.leading, OLMetrics.taskIndent(row.depth))
                     .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                }
             }
             if !task.isCompleted {
                 addStepRow
             }
         }
         .overlay(alignment: .top) { Rectangle().fill(OL.rowLine).frame(height: 1) }
-        .animation(style.fading(OLStyle.snappy), value: children.map(\.id))
+        .animation(style.fading(OLStyle.snappy), value: rows.map(\.id))
+        .onChange(of: rows.map(\.id)) { _, visible in
+            if let revealedStep, !visible.contains(revealedStep) { self.revealedStep = nil }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(children.isEmpty ? "Steps" : "Steps, \(completed) of \(children.count) done")
         .accessibilityIdentifier("detail.steps")
+    }
+
+    private func toggleSteps(_ id: UUID) {
+        if !expandedSteps.insert(id).inserted { expandedSteps.remove(id) }
     }
 
     private var addStepRow: some View {
@@ -349,7 +361,6 @@ struct TaskDetailPage: View {
                 .foregroundStyle(OL.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 6)
-                .accessibilityIdentifier("detail.created")
             OLWellCircle(symbol: "trash", label: "Move to Trash", identifier: "detail.trash") {
                 env.haptics.play(.warning)
                 if env.actions.trash([task]) { env.navigator.closeTrashedPage(of: task.id) }
@@ -437,10 +448,8 @@ struct TaskDetailPage: View {
             Section {
                 if planned {
                     Button("Take off Today", systemImage: "sun.max") { TaskDetailContext.setPlanned(false, for: task, in: env) }
-                        .accessibilityIdentifier("detail.plan")
                 } else if plannable {
                     Button("Plan for today", systemImage: "sun.max") { TaskDetailContext.setPlanned(true, for: task, in: env) }
-                        .accessibilityIdentifier("detail.plan")
                 }
                 if !task.isCompleted {
                     Button(placed ? "Move to another slot" : "Find a slot", systemImage: "calendar.badge.plus") {
@@ -465,7 +474,6 @@ struct TaskDetailPage: View {
                     Button("Add a step", systemImage: "text.badge.plus", action: startStep)
                 }
                 Button("Task history", systemImage: "clock.arrow.circlepath") { env.navigator.open(.taskHistory(task.id)) }
-                    .accessibilityIdentifier("detail.history")
                 Button("Duplicate", systemImage: "plus.square.on.square", action: duplicate)
                 if let libraryID = env.libraryID {
                     Button("Copy link", systemImage: "link") {
@@ -496,17 +504,20 @@ struct TaskDetailPage: View {
     }
 
     private func commitTitle() {
-        guard let text = title.editedValue(normalize: { $0.replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespaces) }), !text.isEmpty else { return }
-        env.store.setText(text, for: task)
-        title.reset(to: text)
+        guard title.value != title.original else { return }
+        if let text = title.editedValue(normalize: { $0.replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespaces) }), !text.isEmpty { env.store.setText(text, for: task) }
+        // A title left blank, or a note with only spaces added, saves nothing.
+        // It still ends the draft, which would stop following the task.
+        title.reset(to: task.text)
     }
 
     private func commitNote() {
-        guard let text = note.editedValue(normalize: { $0.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) })
-        else { return }
-        env.store.setNote(text, for: task)
-        note.reset(to: text)
+        guard note.value != note.original else { return }
+        if let text = note.editedValue(normalize: { $0.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) }) {
+            env.store.setNote(text, for: task)
+        }
+        note.reset(to: task.note)
     }
 }
 

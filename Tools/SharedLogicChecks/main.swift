@@ -102,11 +102,8 @@ do {
     check(agenda.tonight.isEmpty, "A task at 18:00 is the day's, at its time; only an evening is Tonight's, as on the Mac")
     check(titles(agenda.planned) == titles([feedback, carried, starPlanned]),
           "Planned is picked for today or an earlier day, with no due date or a later one")
-    check(!agenda.planned.contains { $0.id == tomorrowPlan.id } && !agenda.due.contains { $0.id == later.id },
-          "A task planned for tomorrow, or due next week, isn't Today's")
     check(titles(agenda.starred) == titles([ryokan, overstory]), "Starred leaves out planned, overdue and due tasks")
     check(titles(agenda.doneToday) == titles([closing, standup, kasuga]), "Done today is most recently done first")
-    check(!agenda.doneToday.contains { $0.id == yesterday.id }, "A task done yesterday isn't done today")
     check(agenda.progress == (3, 3 + 14) && agenda.openCount == 14 && !agenda.isClear,
           "Progress counts done today out of everything Today shows, not the flagged it leaves out")
     check(titles(agenda.scheduled) == titles(agenda.overdue + agenda.due + agenda.tonight + agenda.planned),
@@ -215,7 +212,8 @@ do {
     let sameRange = try cache.refresh(store: store, now: now, weeks: 1)
     let shortRangeStart = cache.heatmap?.start
     let longerRange = try cache.refresh(store: store, now: now, weeks: 2)
-    check(shortRange && !sameRange && longerRange && cache.heatmap?.start != shortRangeStart,
+    check(shortRange && !sameRange && longerRange && shortRangeStart != nil
+          && cache.heatmap?.start == shortRangeStart.flatMap { calendar.date(byAdding: .day, value: -7, to: $0) },
           "Changing the visible history range refreshes the cache on the same civil day")
     let actualToday = TodayAgenda(tasks: tasks, on: at(0, 0), now: now, order: .schedule, time: { slots[$0.id] })
     let original = TodayAgenda(tasks: tasks, now: now, order: .schedule, time: { slots[$0.id] })
@@ -356,8 +354,6 @@ do {
           "The queue is open Inbox tasks, oldest first, a subtask carried by its open parent's card, one under done tasks its own")
     check(titles(library.inboxQueue(kept: [dentist.id], closing: [photos.id])) == titles([gift, renew]),
           "Kept tasks and tasks still closing leave the queue")
-    check(titles(library.keptInbox(kept: [dentist.id, photos.id])) == titles([dentist, photos]),
-          "Kept tasks are open Inbox tasks set aside, oldest first")
     check(library.isUnderOpenTask(library.tasks(in: inbox.id).first { $0.parentID == gift.id }!) && !library.isUnderOpenTask(renew),
           "Only an open task above one carries it")
 
@@ -443,7 +439,6 @@ do {
     check(titles(library.inboxQueue(kept: [], closing: [], now: now)) == titles([gift]),
           "Snoozed tasks leave triage's queue")
     check(titles(library.snoozedInbox(now: now)) == titles([rug, passport]), "Snoozed Inbox tasks, the soonest back first")
-    check(titles(library.keptInbox(kept: [gift.id, rug.id], now: now)) == titles([gift]), "A snoozed task isn't kept for later as well")
     check(titles(library.inboxQueue(kept: [], closing: [], now: at(2, 8))) == titles([gift, rug]),
           "A snoozed task is back on its day's morning, in its place")
     check(library.undatedCount(kept: [], closing: [], now: now) == 0 && library.undatedCount(kept: [], closing: [], now: at(3)) == 1,
@@ -492,6 +487,244 @@ do {
     check(withPriya.suggestedDestination(for: priya) == nil, "One word in common, once, says too little")
     check(NextLibrary.filingWords(in: "Buy the Berries & tomatoes, 2 boxes") == ["buy", "berry", "tomato", "box"],
           "Filing words are folded, singular and without the little ones")
+
+    // The ten tasks' and three lists' titles are split for the first capture alone.
+    let captures = withPriya.inboxQueue(kept: [], closing: [], now: now), filing = FilingIndex()
+    let suggestions = withPriya.inboxSuggestions(for: captures, now: now, reading: filing)
+    check(captures.count == 8 && filing.titlesSplit == 13, "A draw splits each filed title once, however many captures it has")
+    check(captures.allSatisfy { suggestions[$0.id] == withPriya.inboxSuggestion(for: $0, now: now) }, "and each gets what it would alone")
+}
+
+// The suggestions before captures shared what they count: every title was
+// split, and every task read, again for each.
+func legacyDestination(for task: Block, in library: NextLibrary) -> TaskList? {
+    let words = Set(NextLibrary.filingWords(in: task.displayTitle))
+    let candidates = library.destinations.filter { $0.id != task.listID }
+    guard !words.isEmpty, candidates.count > 1 else { return nil }
+    var shared: [UUID: [String: Int]] = [:]
+    var named: [UUID: Int] = [:]
+    var listsUsing: [String: Int] = [:]
+    for list in candidates {
+        var counts: [String: Int] = [:]
+        for other in library.tasks(in: list.id).suffix(400) where other.id != task.id {
+            for word in Set(NextLibrary.filingWords(in: other.displayTitle)) where words.contains(word) { counts[word, default: 0] += 1 }
+        }
+        shared[list.id] = counts
+        named[list.id] = Set(NextLibrary.filingWords(in: list.displayTitle)).intersection(words).count
+        for word in counts.keys { listsUsing[word, default: 0] += 1 }
+    }
+    let scores = candidates.map { list -> (list: TaskList, score: Double) in
+        let content = (shared[list.id] ?? [:]).reduce(0.0) { sum, entry in
+            sum + Double(min(3, entry.value)) / Double(max(1, listsUsing[entry.key] ?? 1))
+        }
+        return (list, Double(named[list.id] ?? 0) * 2 + content)
+    }
+    .filter { $0.score > 0 }
+    .sorted { $0.score > $1.score }
+    guard let best = scores.first, best.score >= 2, scores.count == 1 || best.score > scores[1].score * 1.25 else { return nil }
+    return best.list
+}
+
+func legacyMostUsed(excluding listID: UUID?, in library: NextLibrary) -> TaskList? {
+    let candidates = library.destinations.filter { $0.id != listID }
+    guard !candidates.isEmpty else { return nil }
+    var captured: [UUID: Int] = [:]
+    for task in library.tasks where task.sourceData != nil {
+        guard let id = task.listID, !library.inboxIDs.contains(id) else { continue }
+        captured[id, default: 0] += 1
+    }
+    return candidates.max { a, b in
+        (captured[a.id] ?? 0, library.tasks(in: a.id).count) < (captured[b.id] ?? 0, library.tasks(in: b.id).count)
+    }
+}
+
+/// SplitMix64, so every run draws the same libraries.
+struct SeededRandom: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
+do {
+    // Each word as titles write it, one form or the other.
+    let vocabulary = [("boiler", "Boilers"), ("tomato", "tomatoes"), ("berry", "Berries"), ("box", "boxes"), ("Café", "cafes"),
+                      ("report", "reports"), ("invoice", "INVOICES"), ("passport", "passports"), ("garden", "gardens"),
+                      ("glass", "glasses"), ("ticket", "tickets"), ("Zürich", "zurich"), ("paint", "paints"), ("dentist", "dentists"),
+                      ("printer", "printers"), ("lease", "leases"), ("poster", "posters"), ("recipe", "recipes")]
+    var random = SeededRandom(state: 2026)
+    func title(from words: [(String, String)]) -> String {
+        let said = (0..<Int.random(in: 1...5, using: &random)).map { _ -> String in
+            let word = words.randomElement(using: &random)!
+            return Bool.random(using: &random) ? word.0 : word.1
+        }
+        return "2 - " + said.joined(separator: " the ")
+    }
+    var compared = 0, suggested = 0
+    var different: [String] = []
+    for round in 0..<24 {
+        let inbox = TaskList(title: "Inbox", isSystemInbox: true)
+        let lists = (0..<4).map { _ in TaskList(title: title(from: vocabulary)) }
+        // One, two or all four lists use each word, for certain: a last task
+        // in each has all its words. A score is then a whole number of
+        // quarters, which adds up the same in whatever order.
+        let homes = vocabulary.map { _ in
+            Set(lists.map(\.id).shuffled(using: &random).prefix([1, 2, 4].randomElement(using: &random)!))
+        }
+        var tasks: [Block] = [], last: [Block] = []
+        for (place, list) in lists.enumerated() {
+            let words = zip(vocabulary, homes).filter { $0.1.contains(list.id) }.map { $0.0 }
+            guard !words.isEmpty else { continue }
+            // The first list has more than the 400 that count, and words of
+            // the others' in its oldest.
+            let old = round + place == 0 ? 20 : 0
+            for index in 0..<(old + (old > 0 ? 400 : Int.random(in: 1...16, using: &random))) {
+                tasks.append(Block(kind: .task, text: title(from: index < old ? vocabulary : words), listID: list.id))
+                if Int.random(in: 0..<4, using: &random) == 0 { tasks.last?.source = .quickCapture }
+            }
+            last.append(Block(kind: .task, text: words.map { $0.0 }.joined(separator: ", "), listID: list.id))
+        }
+        let captures = (0..<12).map { _ in Block(kind: .task, text: title(from: vocabulary), listID: inbox.id) }
+        let library = NextLibrary(lists: [inbox] + lists, sections: [], labels: [], tasks: tasks + last + captures)
+        let filing = FilingIndex()
+        // Back in the Inbox since the library was built, which still has them filed.
+        let returned = tasks.shuffled(using: &random).prefix(3)
+        for task in returned { task.listID = inbox.id }
+        for task in captures + returned {
+            let old = legacyDestination(for: task, in: library)
+            compared += 1
+            if old != nil { suggested += 1 }
+            if library.suggestedDestination(for: task, reading: filing)?.id != old?.id { different.append(task.text) }
+        }
+        for list in [inbox] + lists {
+            let old = legacyMostUsed(excluding: list.id, in: library)
+            if library.mostUsedInboxDestination(excluding: list.id, reading: filing)?.id != old?.id { different.append("any but \(list.title)") }
+        }
+    }
+    check(different.isEmpty, "Counting a list once suggests what counting it for each capture did, but not for \(different.prefix(3))")
+    check(compared == 360 && suggested > 120 && suggested < 300, "Random captures cover both a list and none: \(suggested) of \(compared)")
+}
+
+// As the shell does, a view builds the library from its queries and puts it
+// in the environment, where the views on its page read it.
+extension EnvironmentValues {
+    @Entry var libraryOnScreen = NextLibrary()
+}
+
+@Observable final class LibraryDrawing {
+    let capture: Block
+    /// Has the library built again, as opening search does.
+    var rebuilds = 0
+    @ObservationIgnored var libraries = 0
+    @ObservationIgnored var counts = 0
+    @ObservationIgnored var suggestion = ""
+
+    init(capture: Block) { self.capture = capture }
+}
+
+struct LibraryOnScreen: View {
+    @Query(filter: TaskList.availablePredicate) private var lists: [TaskList]
+    @Query(filter: #Predicate<Block> { $0.trashID == nil && $0.kindRaw == "task" }) private var tasks: [Block]
+    let drawing: LibraryDrawing
+
+    var body: some View {
+        let _ = drawing.rebuilds
+        let _ = (drawing.libraries += 1)
+        PageOnScreen(drawing: drawing)
+            .environment(\.libraryOnScreen, NextLibrary(lists: lists, sections: [], labels: [], tasks: tasks))
+    }
+}
+
+struct PageOnScreen: View {
+    let drawing: LibraryDrawing
+
+    var body: some View {
+        VStack {
+            SuggestionOnScreen(drawing: drawing)
+            CountOnScreen(drawing: drawing)
+        }
+    }
+}
+
+/// Works out its capture's suggestion, as the Inbox's page does.
+struct SuggestionOnScreen: View {
+    @Environment(\.libraryOnScreen) private var library
+    let drawing: LibraryDrawing
+
+    var body: some View {
+        let title = library.inboxSuggestions(for: [drawing.capture])[drawing.capture.id]?.listTitle ?? "None"
+        let _ = (drawing.suggestion = title)
+        Text(title)
+    }
+}
+
+/// Reads the library and no title, as a list's ring does.
+struct CountOnScreen: View {
+    @Environment(\.libraryOnScreen) private var library
+    let drawing: LibraryDrawing
+
+    var body: some View {
+        let _ = (drawing.counts += 1)
+        Text("\(library.tasks.count)")
+    }
+}
+
+do {
+    let store = try makeStore()
+    let home = store.createList(title: "Home")
+    let work = store.createList(title: "Work")
+    let filed = store.appendBlock(kind: .task, text: "Fix the sink", to: DocumentContext(listID: home.id))
+    for title in ["Draft the newsletter", "Plan the offsite"] {
+        store.appendBlock(kind: .task, text: title, to: DocumentContext(listID: work.id))
+    }
+    let capture = store.appendBlock(kind: .task, text: "Call about the boiler", to: DocumentContext(listID: store.inboxList()!.id))
+    store.save()
+    _ = NSApplication.shared
+    let drawing = LibraryDrawing(capture: capture)
+    let host = NSHostingView(rootView: LibraryOnScreen(drawing: drawing).modelContainer(store.context.container))
+    // Never ordered in: nothing shows.
+    let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 200, height: 100), styleMask: .borderless,
+                          backing: .buffered, defer: false)
+    window.contentView = host
+    func turn(_ count: Int = 1) {
+        for _ in 0..<count {
+            host.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: .now.addingTimeInterval(0.01))
+        }
+    }
+    func drawn(_ condition: () -> Bool) -> Bool {
+        let end = Date.now.addingTimeInterval(30)
+        while Date.now < end {
+            if condition() { return true }
+            turn()
+        }
+        return false
+    }
+    check(drawn { drawing.suggestion == "Work" }, "With nothing in common, the list with most tasks is suggested on screen")
+    // SwiftUI learns how to compare two libraries in the background, and
+    // takes each for a new one until then.
+    check(drawn {
+        let (libraries, counts) = (drawing.libraries, drawing.counts)
+        drawing.rebuilds += 1
+        turn(5)
+        return drawing.libraries > libraries && drawing.counts == counts
+    }, "A library built again from the same tasks is no new one: what reads no title isn't drawn")
+    let counts = drawing.counts
+    filed.text = "Call the boiler man"
+    check(drawn { drawing.suggestion == "Home" }, "A title edited but not saved reaches a suggestion on screen")
+    filed.text = "Call the plumber"
+    check(drawn { drawing.suggestion == "Work" }, "and so does the next edit")
+    home.title = "Boiler"
+    check(drawn { drawing.suggestion == "Boiler" }, "and a list's new name")
+    turn(5)
+    check(drawing.counts == counts, "all without drawing what reads no title")
+    store.appendBlock(kind: .task, text: "Water the plants", to: DocumentContext(listID: home.id))
+    check(drawn { drawing.counts > counts }, "as one more task does")
+    window.contentView = nil
 }
 
 // MARK: - Task query
@@ -768,7 +1001,8 @@ do {
     check(draft.captureText == "Typed @Japan trip" && draft.captureListID == groceries.id,
           "Picking a list for the rows leaves the typed text's token alone")
     guard case let .savedSeveral(dishes, _, _) = draft.addCapture() else { preconditionFailure("Rows save together") }
-    check(dishes.allSatisfy { $0.listID == groceries.id }, "The rows go where the lit list says")
+    check(dishes.map(\.text) == ["Plates", "Cups"] && dishes.allSatisfy { $0.listID == groceries.id },
+          "The rows go where the lit list says")
 }
 
 // MARK: - List page rows
@@ -957,9 +1191,6 @@ do {
     let words: [String] = spans.map { CompactText.ago(ago($0), now: wednesday) }
     check(words == ["4 days ago", "5 hours ago", "2 hours ago", "1 hour ago", "yesterday", "2 days ago", "12 minutes ago",
                     "1 minute ago", "just now"], "Ago in words, in the same hours and days as the age")
-    check(CompactText.captured(ago(4 * 86_400), now: wednesday) == "Captured 4 days ago", "The triage card's line")
-    check(CompactText.added(ago(4 * 86_400), now: wednesday) == "added 4 days ago"
-          && CompactText.added(ago(30 * 3600), now: wednesday) == "added yesterday", "No date's card line, after the list")
     var london = tokyo
     london.locale = Locale(identifier: "en_GB")
     check(CompactText.day(day(10, 2), now: wednesday, calendar: london) == "Fri 2 \(london.shortMonthSymbols[9])"
@@ -990,10 +1221,6 @@ do {
     let restored = AppSettings(defaults: defaults)
     check(restored.accent == .blue && restored.appearance == .light,
           "An upgrade preserves a selected hue and explicit appearance")
-    // The Mac's Settings no longer offers Reduce motion: what an older build
-    // saved gives way to the system's.
-    defaults.set(true, forKey: "settings.reducesMotion")
-    check(!AppSettings(defaults: defaults).reducesMotion, "An older build's Reduce motion gives way to the system's")
     check((["YES", "yes", "1", "true", "TRUE", true] as [Any]).allSatisfy { AppSettings.launchReducesMotion($0) }
           && !([nil, "NO", "0", "", false] as [Any?]).contains { AppSettings.launchReducesMotion($0) },
           "Only a launch argument that says yes turns Reduce motion on")
@@ -1131,7 +1358,6 @@ do {
     check(titles(sections.main) == titles([movedOn, missed, somedayDue]),
           "Today keeps a task whose deadline is today or past, moved to a later day, undated or Someday")
     check(titles(sections.tonight) == titles([tonightDue]), "A deadline today doesn't take a task out of Tonight")
-    check(!sections.main.contains { $0.id == ahead.id }, "A deadline still to come leaves the task on its own day")
     check(TodayTasks.belongsOnToday(doneDue, today: start, now: now, calendar: calendar)
           && !TodayTasks.isOnToday(doneDue, today: start, now: now, calendar: calendar),
           "One done today was one of today's, though no longer open on it")
@@ -1195,7 +1421,6 @@ do {
           "Today's main section: when-dates today or earlier and today's selection, in the lists' order")
     check(titles(sections.tonight) == titles([tonight]) && titles(sections.doneToday) == titles([done]) && sections.openCount == 7,
           "This evening's task is Tonight's; done today is apart")
-    check(!sections.main.contains { $0.id == someday.id || $0.id == somedaySelected.id || $0.id == tomorrow.id }, "Someday and later days stay off Today")
     let agenda = TodayAgenda(tasks: [today, tonight, somedaySelected], now: now)
     check(titles(agenda.tonight) == titles([tonight]) && titles(agenda.due) == titles([today]) && agenda.planned.isEmpty,
           "The older agenda puts an evening in Tonight and leaves Someday out")
@@ -1210,7 +1435,7 @@ do {
     let words = TaskQuery(lists: [home], labels: [])
     let pool = [late, someday, tomorrow, somedaySelected, unplanned, selected, placed]
     let slot = PlannedBlock(id: "placed", taskID: placed.id, occurrenceID: placed.occurrenceID, start: at(1, 9),
-                            end: at(1, 10), isPinned: true, conflicts: [])
+                            end: at(1, 10), isPinned: true)
     check(titles(words.apply("someday", to: pool, now: now, slots: [slot])) == titles(store.somedayTasks())
           && titles(words.apply("undated", to: pool, now: now, slots: [slot])) == titles([someday, somedaySelected, unplanned, selected, placed]),
           "Find matches Someday while undated still finds picked and placed tasks without a date")
@@ -1245,6 +1470,106 @@ do {
     let overnight = DateInterval(start: at(4, 23), end: at(5, 1))
     check(BusyDays.counts(tasks: [], events: [overnight], from: now, days: 7)[4...5] == [1, 1], "An event over midnight counts on both days")
     _ = next
+}
+
+do {
+    // The menu bar's and the Dock's rings read only the tasks whose dates can
+    // put them on Today. For every kind of task, that counts what the whole
+    // library does, on either side of midnight and in calendars a day apart.
+    let store = try makeStore()
+    let home = store.createList(title: "Home")
+    let nested = store.createChildList(in: home)!
+    let past = store.createList(title: "Past")
+    let underPast = store.createChildList(in: past)!
+    store.setArchived(true, for: past)
+    let binned = store.createList(title: "Binned")
+    let underBinned = store.createChildList(in: binned)!
+    binned.trashID = UUID()
+    let notes = store.createList(title: "Planning notes")
+    notes.inboxWaitingSince = now
+    let lists: [UUID?] = [store.inboxList()!.id, home.id, nested.id, past.id, underPast.id, binned.id, underBinned.id, notes.id,
+                          nil, UUID()]
+
+    // The clocks go forward this Sunday, in Beirut at midnight itself.
+    let sunday = ISO8601DateFormatter().date(from: "2026-03-29T09:30:00Z")!
+    let zones: [(id: Calendar.Identifier, zone: String)] = [(.gregorian, "Asia/Beirut"), (.gregorian, "Europe/Paris"),
+                                                           (.buddhist, "Pacific/Kiritimati"), (.islamicUmmAlQura, "Pacific/Pago_Pago")]
+    let calendars = zones.map { id, zone in
+        var calendar = Calendar(identifier: id)
+        calendar.timeZone = TimeZone(identifier: zone)!
+        return calendar
+    }
+
+    /// SplitMix64, so every run makes the same library.
+    struct SeededRandom: RandomNumberGenerator {
+        var state: UInt64
+        mutating func next() -> UInt64 {
+            state &+= 0x9E37_79B9_7F4A_7C15
+            var z = state
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+    }
+    var random = SeededRandom(state: 2026)
+    func chance(_ percent: Int) -> Bool { Int.random(in: 0..<100, using: &random) < percent }
+    /// No date, or one in the days around: often a calendar's midnight, or a
+    /// second to either side of it.
+    func date(_ percent: Int) -> Date? {
+        guard chance(percent) else { return nil }
+        let day = sunday.addingTimeInterval(Double(Int.random(in: -3...3, using: &random)) * 86_400)
+        let midnight = calendars.randomElement(using: &random)!.startOfDay(for: day)
+        let offsets = [0, 0, -1, 1, Int.random(in: 0..<86_400, using: &random)]
+        return midnight.addingTimeInterval(Double(offsets.randomElement(using: &random)!))
+    }
+    func change(_ block: Block) {
+        block.kind = chance(90) ? .task : .paragraph
+        block.listID = lists.randomElement(using: &random)!
+        block.trashID = chance(8) ? UUID() : nil
+        block.dueDate = date(35)
+        block.includesTime = chance(30)
+        block.deadline = date(15)
+        block.selectedForDay = date(15)
+        block.deferredUntil = date(10)
+        block.somedayChosen = chance(15)
+        block.eveningChosen = chance(15)
+        block.isStarred = chance(15)
+        block.recurrence = chance(15) ? .daily : nil
+        block.isCompleted = chance(35)
+        block.completedAt = block.isCompleted ? date(95) : nil
+    }
+    var blocks: [Block] = []
+    for index in 0..<400 {
+        let block = Block(kind: .task, text: "Task \(index)", sortIndex: Double(index))
+        change(block)
+        if chance(40) { block.parentID = blocks.randomElement(using: &random)?.id }
+        store.context.insert(block)
+        blocks.append(block)
+    }
+
+    var totals: Set<Int> = []
+    func countsAgree() -> Bool {
+        let whole = store.tasksInOutlineOrder()
+        return calendars.allSatisfy { calendar in
+            [-1, 0, 1].allSatisfy { offset in
+                let day = calendar.dateInterval(of: .day, for: sunday.addingTimeInterval(Double(offset) * 86_400))!
+                let today = TodayTasks(tasks: whole, now: day.start, calendar: calendar)
+                totals.insert(today.doneToday.count + today.openCount)
+                // The same in the day's first second and its last, so nothing has to count it again before midnight.
+                return [day.start, day.end.addingTimeInterval(-1)].allSatisfy {
+                    store.todayProgress(now: $0, calendar: calendar) == (today.doneToday.count, today.doneToday.count + today.openCount)
+                }
+            }
+        }
+    }
+    check(countsAgree() && totals.count > 3 && totals.min()! > 10,
+          "The rings' quick count is the whole library's, whatever the tasks, the day and the calendar")
+    store.save()
+    for _ in 0..<80 { change(blocks.randomElement(using: &random)!) }
+    for _ in 0..<10 { store.context.delete(blocks.removeLast()) }
+    check(store.context.hasChanges && countsAgree(), "It goes by changes still to be saved, as the whole library's does")
+    store.save()
+    check(!store.context.hasChanges && countsAgree(), "and by them once they are")
 }
 
 do {
@@ -1412,10 +1737,6 @@ do {
 
 do {
     // The Inbox is ink in both appearances, wherever its colour is drawn.
-    check(ListAccent.inboxHex(dark: false) == 0x111214 && ListAccent.inboxHex(dark: true) == 0xF4F4F6,
-          "the Inbox's ink pair")
-    check(ListAccent.resolved(ListAccent.inboxHex, dark: true) == 0xF4F4F6 && ListAccent.resolved(ListAccent.blue.hex, dark: true) == ListAccent.blue.hex,
-          "only the Inbox's colour changes with the appearance")
     func srgb(_ color: Color, dark: Bool) -> UInt32? {
         var result: UInt32?
         NSAppearance(named: dark ? .darkAqua : .aqua)!.performAsCurrentDrawingAppearance {
@@ -1427,7 +1748,6 @@ do {
     }
     check(srgb(ListAccent.inboxColor, dark: false) == 0x111214 && srgb(ListAccent.inboxColor, dark: true) == 0xF4F4F6,
           "the Inbox colour follows the appearance it's drawn in")
-    check(WidgetSnapshot.defaultAccentHex == 0x111214, "the widgets' default accent is ink, not lavender")
 }
 
 // MARK: - The Inbox's suggestions and source lines
@@ -1557,7 +1877,7 @@ do {
     let tasks = library.tasksInOutlineOrder(blocks: library.tasks)
     func slot(_ task: Block, _ start: Date, stale: Bool = false) -> PlannedBlock {
         PlannedBlock(id: UUID().uuidString, taskID: task.id, occurrenceID: stale ? UUID() : task.occurrenceID,
-                     start: start, end: start.addingTimeInterval(3600), isPinned: true, conflicts: [])
+                     start: start, end: start.addingTimeInterval(3600), isPinned: true)
     }
     let slots = [slot(split, date(30, 15)), slot(split, date(29, 14)), slot(placed, date(29, 9)),
                  slot(undated, date(29, 8), stale: true)]

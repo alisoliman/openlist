@@ -13,6 +13,24 @@ import SwiftUI
 
 // MARK: - Parts
 
+/// A library on its way from iCloud can look like a brand-new one.
+/// Only replace the empty page, so existing tasks and drafts stay usable.
+struct NXWaitForFirstImport: ViewModifier {
+    @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextLibrary) private var library
+
+    func body(content: Content) -> some View {
+        if env.sync.state.isAwaitingFirstImport && library.isEmptyLibrary {
+            ProgressView("Getting your lists from iCloud…")
+                .controlSize(.small)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 40)
+        } else {
+            content
+        }
+    }
+}
+
 /// A state's floating card: 20 pt corners on the voice card's glass.
 struct NXStateCard<Content: View>: View {
     var width: CGFloat
@@ -114,14 +132,13 @@ struct NXMicOffCard: View {
         .accessibilityLabel(StateWords.micOffTitle)
     }
 
-    /// System Settings at Privacy & Security › Microphone.
     static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
 }
 
 // MARK: - Calendar not allowed yet
 
-/// Where events would show before Openlist may read the calendar: four
-/// grey blocks, what it's for, and Allow calendar, which asks, then shows
+/// Where events would show before Openlist may read the calendar:
+/// what it's for, and Allow calendar, which asks, then shows
 /// the calendar; turned down before the tap (or write-only), it opens
 /// System Settings › Privacy & Security › Calendars. In full where there's
 /// nothing else to show; `compact`, a card beside what is, such as the
@@ -153,7 +170,6 @@ struct NXCalendarAllow: View {
         .accessibilityHidden(true)
     }
 
-    /// The card: small blocks, the words, and Allow calendar, in a well.
     private var card: some View {
         HStack(alignment: .top, spacing: 14) {
             blocks(scale: 0.34)
@@ -190,7 +206,8 @@ struct NXCalendarAllow: View {
 
     private var full: some View {
         VStack(spacing: 0) {
-            blocks(scale: 1)
+            PaperIllustration(scene: .calendar)
+                .frame(maxWidth: 180)
             Text(StateWords.calendarTitle)
                 .font(.system(size: NXType.row, weight: .semibold))
                 .foregroundStyle(NX.ink)
@@ -261,7 +278,6 @@ struct NXOfflineLine: View {
             }
         }
         .animation(NXMotion.state(style), value: offline)
-        // Coming and going, it's said, as a status is.
         .onChange(of: offline) { _, offline in
             AccessibilityNotification.Announcement(offline ? ICloudSyncState.offlineLine : "Back online").post()
         }
@@ -375,7 +391,6 @@ struct NXConflictCard: View {
 /// The conflict card's keys, which the window's key monitor hands it while
 /// it's up: ↑ and ↓ pick a version, ↵ keeps it, esc leaves it for later;
 /// the rows' keys wait behind it.
-@MainActor
 enum NXConflictKeys {
     static func handle(_ key: UInt16, env: AppEnvironment) -> Bool {
         let log = env.syncConflicts
@@ -456,6 +471,7 @@ struct NXConflictLayer: View {
     private func offer() {
         let log = env.syncConflicts
         guard log.offered == nil, !log.conflicts.isEmpty else { return }
+        log.refresh(from: env.store)
         if let id = env.workbench.inspectedTaskID, let conflict = log.conflict(for: id) {
             log.offered = conflict.id
         } else if env.navigator.route == .today,

@@ -118,7 +118,6 @@ enum TodayPageRow: Identifiable {
     }
 }
 
-/// One list's rows on Today grouped by list.
 struct TodayListGroup: Identifiable {
     let listID: UUID?
     var rows: [TodayPageRow]
@@ -230,13 +229,11 @@ private struct TodayPage: View {
             if loading {
                 OLLoadingState("Getting your lists from iCloud…")
                     .frame(maxHeight: .infinity)
-            } else if clear && first && events.isEmpty {
-                TodaySkeleton { navigator.open(.capture(CaptureRequest(dueToday: true))) }
-                    .padding(.top, 20)
             }
             // Before the calendar is allowed, where its events would be
             // (⋯'s Show events and Settings › Events on Today hide it too).
-            if showsEvents, !loading, env.calendar.externalCalendars.access != .allowed {
+            // Keep the first task in focus. Calendar can connect events at any time.
+            if showsEvents, !loading, !first, env.calendar.externalCalendars.access != .allowed {
                 PhoneCalendarAllow(compact: true)
                     .padding(.top, 14)
                     .transition(.opacity)
@@ -325,14 +322,12 @@ private struct TodayPage: View {
                     taskRows(run.main, saved: saved, slots: slots, day: day, lined: true)
                         .padding(.top, runGap)
                 }
-                let saysClear = run.main.isEmpty && clear && !first && !loading
+                let saysClear = run.main.isEmpty && clear && !loading && events.isEmpty
                 if saysClear {
-                    Text("Nothing planned for today.")
-                        .font(OLFont.note)
-                        .foregroundStyle(OL.muted)
-                        .padding(.horizontal, OLMetrics.contentInset)
-                        .padding(.top, 20)
-                        .accessibilityIdentifier("today.clear")
+                    EmptyPage.today(first: first) {
+                        navigator.open(.capture(CaptureRequest(dueToday: true)))
+                    }
+                    .padding(.top, 20)
                 }
                 // With no run, the finished repeats are the run: under the
                 // day's message, or where the run would start.
@@ -378,9 +373,10 @@ private struct TodayPage: View {
         .modifier(MorningWalk(queue: $walk, total: $walkTotal))
         // A sync conflict waiting is offered as Today shows.
         .olOffersSyncConflict()
-        // The card drops in once Today is on show; leaving Today settles it
-        // for the day.
-        .task {
+        // The card drops in once Today is on show, or once it has leftovers:
+        // the page can stay open into a new day, or before the first import.
+        // Leaving Today settles it for the day.
+        .task(id: leftovers.isEmpty) {
             // Once the page has drawn as it is, so only the card moves.
             guard !leftovers.isEmpty, !morningDropped else { return }
             try? await Task.sleep(for: .milliseconds(350))
@@ -471,7 +467,6 @@ private struct TodayPage: View {
         }
     }
 
-    /// The ⋯ menu: View options, then Activity and Settings.
     private var viewOptions: some View {
         let navigator = env.navigator
         return Menu {

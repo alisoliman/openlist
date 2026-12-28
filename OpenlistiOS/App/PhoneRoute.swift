@@ -11,19 +11,6 @@ enum PhoneTab: String, CaseIterable, Identifiable, Hashable, Codable {
 
     var id: String { rawValue }
 
-    /// Work moved to Today. Older Inbox tabs are Inbox again.
-    init(from decoder: Decoder) throws {
-        let raw = try decoder.singleValueContainer().decode(String.self)
-        switch raw {
-        case "work": self = .today
-        default:
-            guard let tab = PhoneTab(rawValue: raw) else {
-                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: raw))
-            }
-            self = tab
-        }
-    }
-
     var title: String {
         switch self {
         case .today: "Today"
@@ -75,11 +62,6 @@ struct CaptureRequest: Hashable, Identifiable, Codable {
         self.labelID = labelID
         self.listens = listens
     }
-
-    init(_ request: QuickCaptureRequest) {
-        self.init(listID: request.listID, dueToday: request.dueToday, listens: request.listens)
-    }
-
     func defaultDay(now: Date) -> Date? { dueDay ?? (dueToday ? now : nil) }
 }
 

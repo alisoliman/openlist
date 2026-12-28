@@ -49,15 +49,12 @@ struct NextShell: View {
                 // With no sidebar to hold them, the traffic lights sit on the toolbar.
                 .environment(\.nxTrafficLightsInset, showsSidebar || chrome.isFullScreen ? 0 : chrome.trailingEdge)
         }
-        #if DEBUG
-        // A review script's drag, lifted over the window as a drag's card is.
-        .overlay(alignment: .topLeading) { NXReviewLiftLayer() }
-        #endif
         // Under ⌘K the window blurs, and its panel floats over all of it.
         .blur(radius: env.navigator.isSearchOpen && style.slides ? 2 : 0)
         .animation(NX.ease(180), value: env.navigator.isSearchOpen)
         .overlay { NXCommandLayer(overlays: overlays) }
         .environment(\.nextLibrary, library)
+        .environment(\.nxMeetingsToFile, meetingsToFile)
         .environment(\.nextStyle, style)
         .tint(style.controlTint)
         .background { NXGround() }
@@ -117,6 +114,12 @@ struct NextShell: View {
         let library = NextLibrary(lists: allLists.filter { !$0.waitsInInbox }, sections: sections, labels: labels, tasks: tasks)
         env.workbench.drawnLibrary = library
         return library
+    }
+
+    /// Meetings' notes waiting in the Inbox. Counted here, once for each
+    /// library drawn, as finding them reads every list from the store.
+    private var meetingsToFile: Int {
+        allLists.contains(where: \.waitsInInbox) ? env.store.meetingsWaitingInInbox().count : 0
     }
 
     /// Everything in Trash erased, once confirmed, as Trash's Hold to empty
@@ -401,7 +404,6 @@ struct NXPage<Content: View>: View {
         NXPageScroll(rowIDs: rowIDs, topMargin: 26, footerRoom: bottomPadding) {
             NXReadingColumnView(measure: measure.map { $0 + 80 }) {
                 VStack(alignment: .leading, spacing: 0) {
-                    Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                     content()
                 }
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -426,6 +428,8 @@ struct NXPageScroll<Content: View>: View {
     let topMargin: CGFloat
     /// Room below the last row, clear of the page hints and selection bar.
     let footerRoom: CGFloat
+    /// When supplied, short pages fill this height, including the margins.
+    let fillHeight: CGFloat?
     /// The pointer rests on a part of the page that scrolls on its own, so
     /// the page holds still unless it's already scrolling: the part's own
     /// scrolling never runs on into the page's, as a scroll view in a
@@ -448,10 +452,11 @@ struct NXPageScroll<Content: View>: View {
     private var isShown: Bool { pageRoute == nil || pageRoute == env.navigator.route }
 
     init(rowIDs: [UUID] = [], topMargin: CGFloat = NXShellMetrics.taskPageTop + NXShellMetrics.titleOffset,
-         footerRoom: CGFloat = 120, yields: Bool = false, @ViewBuilder content: () -> Content) {
+         footerRoom: CGFloat = 120, fillHeight: CGFloat? = nil, yields: Bool = false, @ViewBuilder content: () -> Content) {
         self.rowIDs = rowIDs
         self.topMargin = topMargin
         self.footerRoom = footerRoom
+        self.fillHeight = fillHeight
         self.yields = yields
         self.content = content()
     }
@@ -471,10 +476,12 @@ struct NXPageScroll<Content: View>: View {
         // Keep the window buttons clear by moving part of the page's
         // existing top margin outside the scrolling area.
         let topInset = workbench.showsSidebar ? 0 : NXWindowChrome.barHeight
+        let bottomInset = selecting && footerRoom > 0 ? NXNewTaskHints.selectionHeight : footerRoom
         ScrollViewReader { proxy in
             ScrollView {
                 content
                     .padding(.top, max(0, topMargin - topInset))
+                    .frame(minHeight: fillHeight.map { max(0, $0 - topInset - bottomInset) }, alignment: .top)
                     .background { NXPageBackground() }
                     .environment(\.nxPageScrolling, scrolling)
                     .environment(\.nxNarrowPage, narrow)
@@ -482,7 +489,7 @@ struct NXPageScroll<Content: View>: View {
             .padding(.top, topInset)
             // Use the scroll view's visible area for both keyboard focus
             // and selection. Bottom padding alone lets scrollTo stop under the bar.
-            .safeAreaPadding(.bottom, selecting && footerRoom > 0 ? NXNewTaskHints.selectionHeight : footerRoom)
+            .safeAreaPadding(.bottom, bottomInset)
             // Measure the viewport, not the intrinsic width of its children.
             // Only crossing the breakpoint needs to redraw the controls.
             .onGeometryChange(for: Bool.self) { proxy in
@@ -659,6 +666,8 @@ extension EnvironmentValues {
     @Entry var nxPageScrolling = false
     /// The route the routed screen was built for.
     @Entry var nxPageRoute: AppRoute? = nil
+    /// Meetings' notes waiting in the Inbox, which its counts name with the captures.
+    @Entry var nxMeetingsToFile = 0
 }
 
 /// Lays the page's padded column out at most `measure` wide, centred in the
@@ -785,7 +794,6 @@ struct NXEmptyState: View {
 /// the glyph large in a soft tile, what the page is for, and how things come
 /// to it, centred.
 struct NXCentredEmpty: View {
-    @Environment(\.nextStyle) private var style
     let icon: String
     let title: String
     let detail: String
@@ -845,28 +853,3 @@ struct NXDashedEmpty: View {
             .onAppear { withAnimation(NX.ease(240)) { shown = true } }
     }
 }
-
-#if DEBUG
-/// The card a review script's drag lifts (`Workbench.reviewLift`), where it
-/// holds it in the window, as the system draws a drag's image.
-private struct NXReviewLiftLayer: View {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
-
-    var body: some View {
-        let lift = env.workbench.reviewLift
-        ZStack(alignment: .topLeading) {
-            if let lift {
-                NXDragCard(title: lift.ids.first.flatMap { env.store.block(id: $0) }?.displayTitle ?? "", count: lift.ids.count)
-                    .fixedSize()
-                    .position(lift.point)
-                    .transition(.opacity)
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .animation(NXMotion.state(style), value: lift?.point)
-        .animation(NXMotion.state(style), value: lift == nil)
-        .allowsHitTesting(false)
-    }
-}
-#endif

@@ -276,15 +276,11 @@ struct NXDetailsChips: View {
         case .shareSheet: "square.and.arrow.down"
         case .browser: "safari"
         case .meeting: "person.2"
-        case .agent: "sparkles"
         default: "link"
         }
     }
 }
 
-/// A property chip (MacTask): 32pt, the symbol and its words, 500 13, on the
-/// well, the deadline's red on its wash, the ink while its panel is open; a
-/// hover dims it and a press scales it, as the design's chips do.
 struct NXPropertyChip: View {
     enum Tone { case plain, deadline }
     let icon: String?
@@ -486,9 +482,6 @@ struct NXDurationField: View {
 
 // MARK: - Steps
 
-/// "Steps · 1 of 3", whose count rolls; the task's steps, every task under
-/// it in document order, ticked from here and struck once done; steps
-/// suggested for a title that reads like a small project; and "Add a step".
 struct NXDetailsSteps: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -585,8 +578,6 @@ struct NXDetailsSteps: View {
     }
 }
 
-/// One step: the 18pt ring and its 15pt words, struck in the secondary ink
-/// once done; deeper steps step in. A click on its words opens its details.
 private struct NXDetailsStepRow: View {
     @Environment(AppEnvironment.self) private var env
     let row: BlockRow
@@ -595,7 +586,6 @@ private struct NXDetailsStepRow: View {
     @Binding var revealedStep: UUID?
     @State private var hovering = false
 
-    /// Its details, in the main window: from a task's own window, it comes forward.
     private func open(_ id: UUID) {
         NXDetailsPlace.showMain(from: place, env: env)
         env.workbench.inspectStep(id, from: parentID)
@@ -606,6 +596,10 @@ private struct NXDetailsStepRow: View {
         let task = row.block
         let closing = workbench.closing[task.id]
         let done = task.isCompleted || closing != nil
+        // Typed and out of the views below, which take the compiler long enough.
+        let state: String = closing != nil ? "Completing" : done ? "Completed" : "Open"
+        let deadline: String? = done ? nil : task.deadline.flatMap { TaskDeadline.label($0, now: .now) }
+        let spoken: String = deadline.map { "\(state), \($0)" } ?? state
         HStack(spacing: 12) {
             // A step can be with an agent by itself.
             let handoff = env.handoffs.item(of: task)
@@ -652,9 +646,7 @@ private struct NXDetailsStepRow: View {
         // are its actions, the deadline in its value.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(task.displayTitle)
-        .accessibilityValue(([closing != nil ? "Completing" : done ? "Completed" : "Open"]
-                             + (task.deadline.flatMap { done ? nil : TaskDeadline.label($0, now: .now) }.map { [$0] } ?? []))
-            .joined(separator: ", "))
+        .accessibilityValue(spoken)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens its details")
         .accessibilityAction { open(task.id) }
@@ -725,6 +717,8 @@ private struct NXAddStepRow: View {
         .accessibilityLabel("Add a step")
         .accessibilityAddTraits(writing ? [] : .isButton)
         .accessibilityAction { writing = true }
+        // The task's own window closes without ending the field's focus first.
+        .onDisappear(perform: add)
     }
 
     private func add() {
@@ -768,8 +762,6 @@ extension Workbench {
 
 // MARK: - Files
 
-/// The files kept with the task, each a card with its thumbnail, name and
-/// size, and "Attach a file". Files dropped on the details are kept too.
 struct NXDetailsFiles: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -907,7 +899,6 @@ struct NXDetailsHistory: View {
                 // Queried only while open.
                 NXDetailsHistoryLines(task: task, showsAll: $showsAll, limit: $limit,
                                       excluded: Array(env.store.uncommittedActivityIDs))
-                    .id(task.id)
                     .transition(.opacity.combined(with: .offset(y: style.slides ? -4 : 0)))
             }
         }
@@ -1002,8 +993,6 @@ private struct NXCrumbLinkStyle: ButtonStyle {
 
 // MARK: - Planning
 
-/// The planning the ⋯ menu adds in the details: where the calendar has the
-/// task, how its sessions run, Defer, and the sessions recorded on it.
 struct NXDetailsPlanningItems: View {
     @Environment(AppEnvironment.self) private var env
     let task: Block
@@ -1026,8 +1015,6 @@ struct NXDetailsPlanningItems: View {
                     workbench.showOnCalendar(slotOf: task.id, occurrenceID: task.occurrenceID)
                 }
             }
-            Toggle("Keep Sessions Together", isOn: Binding(get: { task.keepsSessionsTogether },
-                                                           set: { env.store.setKeepTogether($0, for: task) }))
             Toggle("Track Away from This Mac", isOn: Binding(get: { task.tracksAwayFromMac },
                                                              set: { env.store.setTracksAway($0, for: task) }))
             if !task.isCompleted {

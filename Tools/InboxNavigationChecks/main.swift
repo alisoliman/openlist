@@ -297,29 +297,6 @@ check(revealing.route == .inbox && revealing.listViewMode(for: revealInbox.id) =
 revealing.go(to: .today)
 check(revealing.listViewMode(for: revealInbox.id) == .tasks, "Leaving the Inbox ends the visit's document")
 
-// A line revealed in an Inbox this Mac shows as Document, reached as triage
-// through the widget's link, lasts the visit; the saved Document stays.
-// This pins Navigator's own contract; the round-6 bug was a view's second,
-// per-visit set that saved Tasks on leaving, which the script's source
-// guard keeps out.
-let visitSuite = "openlist-reveal-visit-checks-\(UUID().uuidString)"
-let visitDefaults = UserDefaults(suiteName: visitSuite)!
-defer { visitDefaults.removePersistentDomain(forName: visitSuite) }
-let visiting = Navigator(defaults: visitDefaults)
-visiting.inboxListID = revealInbox.id
-visiting.setListViewMode(.document, for: revealInbox.id)
-visiting.go(to: .inbox)
-visiting.showInboxTriage()
-check(visiting.listViewMode(for: revealInbox.id) == .tasks, "The widget's Triage link shows the Inbox as triage")
-visiting.reveal(lineReveal)
-check(visiting.route == .inbox && visiting.listViewMode(for: revealInbox.id) == .document,
-      "A line revealed during the triage visit opens the Inbox's document")
-visiting.go(to: .today)
-let revisited = Navigator(defaults: visitDefaults)
-revisited.inboxListID = revealInbox.id
-check(visiting.listViewMode(for: revealInbox.id) == .document && revisited.listViewMode(for: revealInbox.id) == .document,
-      "Leaving it keeps the Inbox's saved Document, on show and after relaunch")
-
 // Where this Mac left the window, the page, never Settings, and the task the
 // details showed, is read as a navigator is made, and opened by the launch
 // only as far as the library still has it.
@@ -357,14 +334,10 @@ check(labelled.launchPlace(list: { $0 }, label: { _ in nil }, isTask: { _ in tru
 for route in [AppRoute.inbox, .today, .calendar, .activity, .lists, .thisWeek, .thisMonth, .someday, .done, .trash, .list(UUID()), .label(UUID())] {
     check(route.savedValue.flatMap(AppRoute.init(savedValue:)) == route, "\(route) reads back as itself")
 }
-check(AppRoute.settings.savedValue == nil && AppRoute(savedValue: "settings") == nil && AppRoute(savedValue: "list:nonsense") == nil,
-      "Settings, and anything unreadable, is never a place to open on")
-// The retired Work and Tasks pages, saved by an earlier version, open Today.
-for retired in ["work", "tasks"] {
-    placeDefaults.set(retired, forKey: "route")
-    check(Navigator(defaults: placeDefaults).launchPlace(list: { $0 }, label: { $0 }, isTask: { _ in true }).route == .today,
-          "A window left on \(retired) opens on Today")
-}
+check(AppRoute.settings.savedValue == nil && AppRoute(savedValue: "settings") == nil, "Settings is never a place to open on")
+placeDefaults.set("list:nonsense", forKey: "route")
+check(Navigator(defaults: placeDefaults).launchPlace(list: { $0 }, label: { $0 }, isTask: { _ in true }).route == .today,
+      "An unreadable saved route opens Today")
 
 // Delete everything takes the pages it took away out of the history, so
 // Back never lands on one, and Back names where it goes.

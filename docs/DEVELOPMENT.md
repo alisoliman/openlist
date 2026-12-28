@@ -45,8 +45,18 @@ Without a signing team, the app can't share data with its widgets, because App
 Groups need one. To work on widgets with real data, use [your own identifiers](#forks)
 and run `./Tools/build-dev.sh --signed --open`.
 
+Local builds share compiled code between checkouts through
+`~/Library/Caches/openlist-build`, about 3 GB. `OPENLIST_BUILD_CACHE=off` turns that
+off; delete the folder only while nothing is building. To see source lines in LLDB, run
+`settings set target.source-map /^openlist <your checkout>`.
+
 `./Tools/build-release.sh 0.1.0 1` makes an unsigned Release build, which checks that
-it compiles and that its metadata is right.
+it compiles and that its metadata is right. CI makes the same build without the
+optimiser; release tags use it.
+
+Builds leave a gigabyte or more in each checkout. `python3 Tools/clean-builds.py` shows
+how much, here and in the other worktrees. With `--delete` it removes `.build` and the
+scripts' `DerivedData` folders from this checkout, and keeps everything else in `build/`.
 
 ## Where things live
 
@@ -74,9 +84,11 @@ agree on what Today holds, how a title is read and how a row is worded.
 ## Checks
 
 ```sh
+./Tools/check-changed.sh                  # the suites your change needs
 ./Tools/check.sh                          # every Mac suite
 ./Tools/check.sh capture shared-logic     # the suites you name
 OPENLIST_CHECK_JOBS=2 ./Tools/check.sh    # two at a time
+./Tools/check.sh --build 0.1.0 1          # include the unsigned Mac build and verification
 ```
 
 Each suite is a script, `Tools/run-<name>-checks.sh`, that compiles the real sources
@@ -84,6 +96,17 @@ with a small program and exits on the first failure. They use temporary stores a
 never open your library. Some guard rules rather than behaviour: `type-scale` rejects
 literal font sizes on the Mac, and `ios-core` type-checks the iPhone app without a
 simulator.
+
+Run related suites in one invocation to share compilation. The five Workbench
+suites compile the app once, and the migration suites share a reader. Each suite
+still runs in a separate process with its own fixtures. The shared test binaries are
+private to that invocation. With `--build`, the unsigned build can run alongside
+the smaller suites. Set `OPENLIST_CHECK_JOBS=1` to run them in sequence.
+
+Most suites that check the store link one compiled copy of it (`Tools/CoreChecks`),
+kept in the temporary folder for later runs and other checkouts. A file they all need
+goes in `Tools/CoreChecks/build.sh`, and in the `reminder-store`, `mcp` and
+`voice-audio` scripts, which compile their own copy.
 
 A few need more than the default setup:
 
@@ -95,13 +118,46 @@ A few need more than the default setup:
 | `make-rich-text-fixtures.sh` | The iOS simulator. Rewrites the fixtures `rich-text-parity` reads |
 
 CI runs only what a change needs, as `Tools/ci-scope.py` decides from the files it
-touches. To see its choice, run
+touches. `check-changed.sh` runs the same suites for what you've changed since your
+branch left `origin/main`, committed or not. With `--list` it only shows them. It never
+runs the iOS tests or a release build, and says when your change needs them. To ask
+about other files, run
 `python3 Tools/ci-scope.py --files openlist/Services/DateParser.swift`. After a merge,
-CI reuses passing jobs from the pull request when the merged files are identical. Run
-the CI workflow by hand with no inputs to run everything.
+CI can reuse passing jobs from the pull request when the merged files are identical.
+Run the CI workflow by hand with no inputs to request all suites. A build alone
+cannot count as a passing simulator run.
 
 Release scripts are tested against macOS's `/bin/bash` 3.2. Don't rely on `set -e` to
-catch a mismatch inside `[[ … ]]`; fail explicitly.
+catch a mismatch inside `[[ … ]]`; fail explicitly. The scripts CI relies on have tests
+that need no Mac: `python3 -B -m unittest discover -s Tools/PipelineTests`.
+
+### Good tests to keep
+
+These checks caught mistakes in development or CI. If you combine tests, keep a
+way to reproduce each failure.
+
+| Check | What went wrong |
+| --- | --- |
+| `rich-text-parity` stored point sizes | Inline code saved on iPhone reopened at a different size on Mac. Keep the older iPhone archive for the read and edit checks on both platforms. |
+| `mac-workflow` task history dates | Formatting ignored the supplied calendar. Keep US month order and the Pacific midnight boundary too. |
+| `mcp` notices and `mcp-helper` package pins | A dependency update left notices or Xcode's lockfile stale. |
+| `ios-core` SDK type checks | A shared change broke the iPad task column. |
+| `ReviewFollowUpTests.fileAllDatesOnlyWhatItMoved` | File All offered Undo even when it skipped every task. |
+| `CaptureTriageUITests.testFileAllThenCaptureInTheEmptyInbox` | The empty Inbox hid the Add button's accessibility identifier. |
+| `IPadShellUITests.testSelectingPutsTheSelectBarInThePlusPlace` | The keyboard moved the selection bar when a menu opened. |
+| `NavigationTests.numberedKeysKeepEachPlace` | Switching tabs by keyboard erased the saved stack. Check both returning to a place and deliberately selecting it again. |
+| `IPadShellUITests.testListShortcutOpensTaskDetailAndKeepsCaptureInThatList` | A single simulated ⌘4 delivered two commands. The second lost the selected list, open task and capture destination. |
+| The row drags in `IPadShellUITests` and `PadWorkspaceTests.droppingRowsMovesOrDatesThem` | A swipe could take a held row before the drag started. Verify list membership and the task’s date after dropping on Today or a calendar day. |
+| `ListsTasksUITests.testUpcomingJumpsToDatesWithoutFiltering` | Jumping to a date made Tomorrow inaccessible. The compact bar also exposed two Jump buttons. Check there is exactly one and that it works. |
+| Right swipes in `TaskSwipeUITests` and `InteractionUITests` | A recognised swipe sometimes failed to open the date sheet, including on an archived list. |
+
+Related regression guards cover the release of a swipe on its original page
+(`InteractionLogicTests`), separate date and deadline edits (`DateSheetPathsTests`
+and `TaskDueMenuUITests`), and moving a Someday task to Today and undoing it
+(`today`). Keep the saved-place cases in `NavigationTests` when tabs change.
+Users still have drafts from older versions. `ShellUITests.testTabsCaptureAndSettings`
+checks direct tab access, and `NavigationUITests.testThePlaceComesBackAfterTheSystemEndsTheApp`
+restores an actual background scene.
 
 ## iPhone and iPad
 
@@ -120,6 +176,27 @@ OPENLIST_IOS_TEST=IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay ./To
 
 `run-ios-checks.sh` makes a simulator, deletes it afterwards and leaves its logs and
 `Tests.xcresult` in `build/ios`. Set `OPENLIST_IOS_DEVICE_TYPE` to pick another model.
+If the simulator loses its connection before any suite starts, the script can
+try one fresh device using the same build. It preserves any startup result in
+`Startup.xcresult` and leaves a caller's `OPENLIST_IOS_UDID` alone.
+To repeat tests on the same revision, run the script with `--build-for-testing`
+once, then use `--test-without-building` with each `OPENLIST_IOS_PART`
+(`1/3`, `2/3`, `3/3` or `ipad`). Rebuild after changing source or tests.
+The script skips optional review pictures and their animation delays. It keeps
+failure diagnostics and checks the pixels in widget tests. Run in Xcode for
+review attachments or set `TEST_RUNNER_OPENLIST_SHOTS_DIR` to an export folder.
+
+Scripts that use a simulator wait for each other, across checkouts too, and start only
+with 5 GB of disk free and, on a Mac with less than 32 GB of memory, no other simulator
+booted. A script of your own can join in with `source Tools/ios-simulator.sh` and
+`take_simulator_turn || exit 1`.
+
+CI checks the app and extensions before sharing the build with the test jobs.
+On the [affected runner image](https://github.com/actions/runner-images/issues/15553)
+the default run stops after the iOS build and warns that the simulators didn't run.
+To exercise them on iOS 27.2, select `try_simulators` in a manual CI run.
+Use `ios_test` to diagnose one UI test by `Class/testMethod`. These focused
+runs also use iOS 27.2. The normal simulator lane still targets iOS 27.0.
 
 **Sharing code with the Mac.** The iPhone app compiles the Mac's models, store and
 services. `Tools/iOS/shared-sources.txt` lists them. To share another file, add a line
@@ -193,8 +270,10 @@ SDK and SwiftNIO. Tools are defined in `openlist/Services/MCPTools.swift`.
 OPENLIST_DEV_CHECKS=1 ./Tools/run-mcp-checks.sh    # the Dev build's port and names
 ```
 
-Keep the versions and revisions in `Package.resolved` and the Xcode workspace's copy the
-same. After updating a dependency, refresh the bundled licences with
+Keep the versions and revisions in `Package.resolved` and the Xcode workspace's copy
+(`openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`) the same.
+Dependabot updates only the first, and CI stops until you copy the pins. After updating
+a dependency, refresh the bundled licences with
 `./Tools/update-mcp-notices.sh .build/checkouts`.
 
 ## Handing tasks to agents
@@ -288,20 +367,8 @@ iPhone and iPad (pass them to `simctl launch` with the prefix `SIMCTL_CHILD_`):
 | `OpenlistLibraryFailure` | Shows the failure screen with this reason |
 | `OpenlistComponentGallery=1` | Opens the component gallery |
 
-Mac routes have more forms, such as `focus:<task>`, `voice:review` and
-`new-task:<text>`. `AppEnvironment.swift` lists them all where it reads
+The Mac's routes are listed in `AppEnvironment.swift`, where it reads
 `OpenlistOpenRoute`.
-
-### Record motion on the Mac
-
-`OpenlistReviewScript` plays steps into a review session without Accessibility access:
-
-```
-wait 5; key j; key d; key 3; key cmd+z
-```
-
-It can press keys, click, hover, type, drag rows, and drive capture, voice and the menu
-bar. `openlist/Services/ReviewScript.swift` documents every step.
 
 ## App icon
 
