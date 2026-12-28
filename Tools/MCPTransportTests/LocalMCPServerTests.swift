@@ -502,6 +502,29 @@ struct LocalMCPServerTests {
     }
 
     @Test
+    func stoppingCancelsAnInFlightEventSubscription() async throws {
+        let events = ToolProbe()
+        try await withFixture(events: { method, _ in
+            do {
+                _ = try await events.call("echo", arguments: ["text": .string(method), "delay": .int(60_000)])
+                return .success(.object([:]))
+            } catch {
+                return .cancelled
+            }
+        }) { fixture in
+            let socket = try await fixture.socket()
+            let body = #"{"jsonrpc":"2.0","id":45,"method":"events/subscribe","params":{}}"#
+            try await socket.write(fixture.requestBytes(body))
+            try await eventually { await events.started == ["events/subscribe"] }
+            await fixture.server.stop()
+            #expect(try await socket.bytesOnClose().isEmpty)
+            #expect(await events.cancelled == ["events/subscribe"])
+            #expect(await events.started.count == 1)
+            #expect(await fixture.probe.started.isEmpty)
+        }
+    }
+
+    @Test
     func stopClosesIdleAndInFlightConnectionsAndReleasesThePort() async throws {
         try await withFixture { fixture in
             let idle = try await fixture.socket()

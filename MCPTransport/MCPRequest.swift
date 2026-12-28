@@ -36,13 +36,15 @@ actor MCPRequest {
         if let events = configuration.events, let body = request.body,
            let call = MCPEventRequest(body) {
             let task = Task {
-                guard !Task.isCancelled else { return MCPEventReply.cancelled }
+                guard !Task.isCancelled, !cancelled, !registry.isStopping else { return MCPEventReply.cancelled }
                 return await events(call.method, call.params)
             }
             eventTask = task
             defer { eventTask = nil }
             let reply = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
-            guard !cancelled, !registry.isStopping else { return unavailable() }
+            guard !Task.isCancelled, !cancelled, !registry.isStopping else {
+                return .error(statusCode: 503, .internalError("MCP endpoint is stopping"))
+            }
             return call.response(reply)
         }
         let tools = configuration.tools
