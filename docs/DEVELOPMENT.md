@@ -176,6 +176,10 @@ OPENLIST_IOS_TEST=IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay ./To
 If the simulator loses its connection before any suite starts, the script can
 try one fresh device using the same build. It preserves any startup result in
 `Startup.xcresult` and leaves a caller's `OPENLIST_IOS_UDID` alone.
+It does the same if no test starts within 15 minutes, or 20 on CI
+(`OPENLIST_IOS_START_LIMIT` changes that, in seconds). A test that takes ten minutes
+is stopped and fails the run, without a second try. Without a part, the unit tests run
+first, into `Units.xcresult`, and the UI tests only if they pass.
 To repeat tests on the same revision, run the script with `--build-for-testing`
 once, then use `--test-without-building` with each `OPENLIST_IOS_PART`
 (`1/3`, `2/3`, `3/3` or `ipad`). Rebuild after changing source or tests.
