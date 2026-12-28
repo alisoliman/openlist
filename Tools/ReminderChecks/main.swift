@@ -7,12 +7,12 @@ func check(_ condition: @autoclosure () -> Bool, _ message: String) {
     checks += 1
     guard condition() else { fatalError("FAIL: \(message)") }
 }
-func settleUntil(_ condition: @escaping () -> Bool) async {
-    for _ in 0..<1000 {
-        if condition() { return }
-        await Task.yield()
+func settleUntil(line: Int = #line, _ condition: () -> Bool) async {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while !condition() {
+        guard ContinuousClock.now < deadline else { fatalError("Timed out at line \(line)") }
+        try? await Task.sleep(for: .milliseconds(5))
     }
-    fatalError("Async test boundary never arrived")
 }
 var clock = Date(timeIntervalSince1970: 1_900_000_000)
 func intent(_ id: UUID = UUID(), date: Date? = nil, title: String = "Literal weekly task", inactive: String? = nil) -> ReminderIntent {
@@ -61,7 +61,7 @@ check(secondPromptResult && promptClient.permissionRequests == 1 && promptClient
 let second = intent()
 client.addFailures = 1
 recovery.reconcile([first, second]); await recovery.waitUntilIdle()
-if case .failed = recovery.statuses[second.id] { check(true, "Add rejection reported") } else { check(false, "Add rejection reported") }
+guard case .failed = recovery.statuses[second.id] else { fatalError("Add rejection went unreported") }
 let failedAttempts = client.adds.count
 recovery.refresh(); await recovery.waitUntilIdle()
 check(client.adds.count == failedAttempts, "Ordinary refresh does not loop rejected adds")
@@ -214,14 +214,16 @@ let restartedSimulation = ReminderRecovery(client: ReviewReminderClient(defaults
 restartedSimulation.reconcile([simulatedIntent]); await restartedSimulation.waitUntilIdle()
 check(restartedSimulation.statuses[simulatedIntent.id] == .accepted, "Review simulation inventory is reconstructable after relaunch")
 
-// Real elapsed time verifies status changes without leaving the open view.
-let timerClient = FakeReminderClient()
-let timerRecovery = ReminderRecovery(client: timerClient)
-let timed = intent(date: Date.now.addingTimeInterval(0.15))
+// Let the real timer refresh an open view. Hold its clock still until the
+// reminder has actually been scheduled, even on a busy runner.
+var timerNow = clock
+let timerRecovery = ReminderRecovery(client: FakeReminderClient(), now: { timerNow })
+let timed = intent(date: timerNow.addingTimeInterval(0.1))
 timerRecovery.reconcile([timed]); await timerRecovery.waitUntilIdle()
-try await Task.sleep(for: .milliseconds(400))
+check(timerRecovery.statuses[timed.id] == .accepted, "The reminder starts out scheduled")
+timerNow = timed.date
+await settleUntil { timerRecovery.statuses[timed.id] == .expired }
 await timerRecovery.waitUntilIdle()
-check(timerRecovery.statuses[timed.id] == .expired, "Open recovery state updates when the deadline passes")
 var draft = "Before quit"
 var persisted = ""
 var pendingWork = false
@@ -246,8 +248,10 @@ do {
         saveAttempts += 1
         if saveAttempts == 2 { throw CocoaError(.fileWriteNoPermission) }
     }, wait: { true }, hasPendingWork: { false }, finish: { failureFinished = true })
-} catch {}
-check(!failureFinished && saveAttempts == 2, "Late final save failure never replies to quit successfully")
+    fatalError("Quit swallowed the final save error")
+} catch let error as CocoaError where error.code == .fileWriteNoPermission {
+    check(!failureFinished && saveAttempts == 2, "Late final save failure never replies to quit successfully")
+}
 let hungClient = FakeReminderClient()
 let hung = ReminderRecovery(client: hungClient)
 hungClient.holdNextAdd = true

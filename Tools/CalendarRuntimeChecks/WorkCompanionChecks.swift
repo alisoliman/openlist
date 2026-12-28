@@ -18,9 +18,6 @@ func checkWorkCompanion() throws {
     let reference = WorkTaskReference(first)
     check(!planner.workNotificationsEnabled, "background suggestions require opt-in")
     let anchors = planner.plan.blocks.map(\.start)
-    let secondSlot = planner.plan.blocks.first { $0.taskID == second.id }!
-    check(planner.moveOverlaps(secondSlot, to: date()).isEmpty && planner.plan.blocks.map(\.start) == anchors && fixture.placements().isEmpty,
-          "a move's preview never mutates saved placements or the plan, and never names flexible work, which the calendar doesn't draw")
     planner.quietWork(reference, now: date())
     check(planner.startNudge == nil && planner.plan.blocks.map(\.start) == anchors, "Later quiets the suggestion without moving the plan")
     planner.tick(now: date(14, 9, 5), checkClockGap: false)

@@ -171,6 +171,7 @@ undo.undo()
 check(store.block(id: copyID) == nil && store.allLabels().count == 1, "One Undo removes whole insertion without existing labels")
 undo.redo()
 check(BlockTree.descendants(of: copyID, in: store.blocks(inList: target.id)).count == 25, "One Redo restores complete hierarchy")
+check(store.attachments(for: copyID).map(\.filename) == [copiedFilename], "Redo restores the pasted attachment")
 check(store.block(id: copyID)?.inboxMembershipData == nil, "Paste Redo retains clean metadata")
 check(try store.taskActivity(for: copyID).map(\.kind).contains(.restored), "Redo records Restored under pasted UUID")
 var active = fragment
@@ -356,7 +357,7 @@ try store.persistChanges()
 let deepRoots = try store.pasteFragment(deep, inList: deepList.id, after: nil)
 check(nestedOutline(deepList.id) == ["0 A", "1 B", "2 C", "2 D", "1 E"] && deepRoots.count == 1,
     "An older outline's lines past two levels come up to the second, in their order, under the same task")
-check(nestedOutline(target.id).allSatisfy { Int($0.prefix(1))! <= OutlinePolicy.maximumDepth },
+check(BlockTree.flatten(store.blocks(inList: target.id), respectCollapse: false).allSatisfy { $0.depth <= OutlinePolicy.maximumDepth },
     "The mixed-depth fixture pasted at the top keeps to two levels")
 
 // External text as a paste reads it: what doesn't read as Markdown keeps its words, a

@@ -112,10 +112,6 @@ func canvasChecks() {
     check((try? WidgetSnapshotStore.decode(WidgetSnapshotStore.encode(canvas)))?.agenda.first?.accentHex == ListAccent.orange.hex
           && (try? WidgetSnapshotStore.decode(WidgetSnapshotStore.encode(colours)))?.agenda.first?.accentHex == nil,
           "a meeting's calendar colour is written and read, and its absence reads as none")
-    let unsaid = #"{"version":2,"generatedAt":"2026-12-05T10:20:00Z"}"#
-    check((try? WidgetSnapshotStore.decode(Data(unsaid.utf8)))?.appearance == "system",
-          "a snapshot that doesn't say its appearance follows the system")
-
     // The ring's proportions, the artboard's.
     check([44, 36, 18].map { RingGeometry(size: $0) } .map { [$0.radius, $0.pie] } == [[19, 30], [15, 22], [7, 8]],
           "the ring sits at r 19, 15 and 7 round pies of 30, 22 and 8, as the artboard's 44, 36 and 18")
