@@ -73,6 +73,7 @@ struct NextSidebar: View {
     }
 
     var body: some View {
+        let showsAgents = !NXAgentsCorner.ids(env).isEmpty
         VStack(alignment: .leading, spacing: 18) {
             topRow
             searchField
@@ -88,6 +89,13 @@ struct NextSidebar: View {
                     .padding(.bottom, 12)
                 }
                 .scrollIndicators(.never)
+                // Lists that run on under Agents fade into it.
+                .mask {
+                    VStack(spacing: 0) {
+                        Rectangle()
+                        if showsAgents { LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 22) }
+                    }
+                }
                 // File ▸ New Section's section: its name field opens, in view.
                 .onChange(of: workbench.namingSectionID, initial: true) { _, id in
                     guard let id, let section = env.store.allSections().first(where: { $0.id == id }) else { return }
@@ -96,6 +104,7 @@ struct NextSidebar: View {
                     DispatchQueue.main.async { withAnimation(style.ease(240)) { proxy.scrollTo(id, anchor: .center) } }
                 }
             }
+            if showsAgents { NXAgentsCorner() }
             footer
         }
         .padding(.vertical, 14)

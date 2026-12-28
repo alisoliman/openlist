@@ -53,6 +53,10 @@ struct NXNotificationSettings: View {
             }
             NXSettingToggle(label: "Notify me about planned work", isOn: $calendar.workNotificationsEnabled)
                 .help("Alerts appear in the background. Starting a session is always up to you.")
+            if env.settings.handsOffTasks {
+                NXSettingToggle(label: "Notify me about agents", isOn: Bindable(env.settings).notifiesHandoffs)
+                    .help("When an agent Openlist started needs you or has finished, while you’re in another app.")
+            }
         }
         .task { env.store.refreshAllReminders(); recovery.refresh() }
     }

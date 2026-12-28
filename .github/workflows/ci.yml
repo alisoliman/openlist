@@ -116,6 +116,7 @@ jobs:
           ./Tools/check.sh --build 0.1.0 "$GITHUB_RUN_NUMBER" $SUITES
         env:
           SUITES: ${{ needs.scope.outputs.suites }}
+          OPENLIST_HANDOFF_SANDBOX: '1'
       - name: Regression checks
         if: needs.scope.outputs.release != 'true'
         run: |
@@ -123,6 +124,7 @@ jobs:
           ./Tools/check.sh $SUITES
         env:
           SUITES: ${{ needs.scope.outputs.suites }}
+          OPENLIST_HANDOFF_SANDBOX: '1'
           OPENLIST_CHECK_JOBS: '2'
       - name: Build log
         if: always() && needs.scope.outputs.release == 'true'

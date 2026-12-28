@@ -98,6 +98,22 @@ final class AppSettings {
     var mcpPort: Int {
         didSet { defaults.set(mcpPort, forKey: Key.mcpPort) }
     }
+    /// Beta: tasks can be handed to coding agents (`HandoffCenter`). Off, and
+    /// nothing about it shows, until it's turned on in Settings › Agents.
+    var handsOffTasks: Bool {
+        didSet { defaults.set(handsOffTasks, forKey: Key.handsOffTasks) }
+    }
+    /// An agent reads tasks ahead of time and suggests which it could do.
+    var suggestsHandoffs: Bool {
+        didSet { defaults.set(suggestsHandoffs, forKey: Key.suggestsHandoffs) }
+    }
+    var suggestingAgentRaw: String {
+        didSet { defaults.set(suggestingAgentRaw, forKey: Key.suggestingAgent) }
+    }
+    /// News about background agents while Openlist isn't in front.
+    var notifiesHandoffs: Bool {
+        didSet { defaults.set(notifiesHandoffs, forKey: Key.notifiesHandoffs) }
+    }
     /// Takes a library snapshot each day, keeping the last fourteen.
     var takesDailySnapshots: Bool {
         didSet { defaults.set(takesDailySnapshots, forKey: Key.dailySnapshots) }
@@ -153,6 +169,9 @@ final class AppSettings {
             Key.mcpEnabled: false,
             Key.mcpAllowsWrites: false,
             Key.mcpPort: defaultMCPPort,
+            Key.handsOffTasks: false,
+            Key.suggestsHandoffs: false,
+            Key.notifiesHandoffs: true,
             Key.undoDwell: 5,
             Key.dailySnapshots: true,
             Key.haptics: true,
@@ -177,6 +196,10 @@ final class AppSettings {
         mcpEnabled = defaults.bool(forKey: Key.mcpEnabled)
         mcpAllowsWrites = defaults.bool(forKey: Key.mcpAllowsWrites)
         mcpPort = defaults.integer(forKey: Key.mcpPort)
+        handsOffTasks = defaults.bool(forKey: Key.handsOffTasks)
+        suggestsHandoffs = defaults.bool(forKey: Key.suggestsHandoffs)
+        suggestingAgentRaw = defaults.string(forKey: Key.suggestingAgent) ?? ""
+        notifiesHandoffs = defaults.bool(forKey: Key.notifiesHandoffs)
         takesDailySnapshots = defaults.bool(forKey: Key.dailySnapshots)
         let savedAccent = defaults.string(forKey: Key.accent).flatMap(NextAccent.init(rawValue:))
         // Earlier versions wrote Neutral even when a person never picked an
@@ -243,6 +266,10 @@ final class AppSettings {
         static let mcpEnabled = "settings.mcpEnabled"
         static let mcpAllowsWrites = "settings.mcpAllowsWrites"
         static let mcpPort = "settings.mcpPort"
+        static let handsOffTasks = "settings.handoffs"
+        static let suggestsHandoffs = "settings.handoffSuggestions"
+        static let suggestingAgent = "settings.handoffSuggestionsAgent"
+        static let notifiesHandoffs = "settings.handoffNotifications"
         static let accent = "settings.accent"
         static let usesLavenderPalette = "settings.usesLavenderPalette"
         static let reducesMotion = "settings.reducesMotion"
