@@ -41,6 +41,9 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     check(desk.suggests(hotel) && !desk.isAway(hotel.id), "a suggestion never removes a task from Today")
     check(env.agentTickets.filter { $0.taskID == hotel.id && $0.group == .needsYou }.count == 1, "a single row for a proposal with two questions")
     check(NXAgentsCorner.ids(env).contains(hotel.id), "the questions are reachable in the live sidebar")
+    check(env.agentAttentionCount == desk.yours + 1, "both sidebar sizes count only one request for the hotel")
+    check(HandoffTicket.Group.allCases == [.needsYou, .ready, .working, .suggestions],
+          "answers and reviews precede running work and optional suggestions")
     planner.setAutomatic(false)
 
     let reply = try store.saveCapture(.init(title: "Plan the team welcome"), destinationID: home.id)
@@ -76,6 +79,8 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     let draft = try HandoffDraft(text: #"{"tasks":["Meet the team","Walk through the project"]}"#, action: .checklist)
     chat.receive(job, state: .result(HandoffReview(draft)))
     check(desk.back(among: [reply]).map(\.id) == [reply.id] && !desk.isAway(reply.id), "a result returns for review")
+    check(env.agentAttentionCount == desk.yours + 1 && chat.attentionCount == 2,
+          "the returned draft counts once alongside the unanswered questions")
     check(desk.own((0, 0), day: [], all: [reply]).total == 1 && !reply.isCompleted, "review does not complete a task")
     check(!NXAgentsCorner.ids(env, inPanel: true).contains(reply.id) && env.agentTickets.contains { $0.taskID == reply.id && $0.group == .ready },
           "the dot moved out of running work into review")

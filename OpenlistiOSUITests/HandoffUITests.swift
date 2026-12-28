@@ -187,6 +187,16 @@ final class HandoffUITests: XCTestCase {
         let apply = app.buttons["handoff.apply"]
         XCTAssertTrue(apply.waitForExistence(timeout: 10))
         XCTAssertEqual(apply.label, "Add 3 steps")
+        apply.tap()
+        let history = app.buttons["handoffs.history"]
+        let receipt = app.buttons["handoffs.receipt"]
+        XCTAssertTrue(history.waitForExistence(timeout: 10))
+        XCTAssertFalse(receipt.exists)
+        history.tap()
+        XCTAssertTrue(receipt.waitForExistence(timeout: 10))
+        XCTAssertTrue(receipt.label.contains("Added 3 steps"))
+        history.tap()
+        XCTAssertTrue(receipt.waitForNonExistence(timeout: 10))
     }
 
     @MainActor

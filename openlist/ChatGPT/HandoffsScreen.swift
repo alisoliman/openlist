@@ -15,6 +15,8 @@ struct HandoffsScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     #endif
     @State private var selected: Target?
+    @State private var historyExpanded = false
+    @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private struct Target: Identifiable {
@@ -29,7 +31,7 @@ struct HandoffsScreen: View {
     private var hasPast: Bool { !connection.recent.isEmpty || !env.handoffs.recentProjects.isEmpty }
 
     private func summary(for tickets: [HandoffTicket]) -> String {
-        if tickets.isEmpty { return hasPast ? "You’re all caught up" : "A place for work you delegate" }
+        guard !tickets.isEmpty else { return "" }
         return HandoffTicket.Group.allCases.compactMap { group -> String? in
             let count = tickets.count { $0.group == group }
             guard count > 0 else { return nil }
@@ -80,12 +82,10 @@ struct HandoffsScreen: View {
                         .font(.system(size: NXType.pageTitle, weight: .bold))
                         .kerning(-NXType.pageTitle * 0.025)
                         .accessibilityAddTraits(.isHeader)
+                        .accessibilityValue(Text(verbatim: summary(for: tickets)))
                     Spacer()
                     if canChoose, !tickets.isEmpty || hasPast { newHandoff }
                 }
-                Text(verbatim: summary(for: tickets))
-                    .font(HandoffStyle.body).foregroundStyle(HandoffStyle.muted)
-                    .accessibilityIdentifier("handoffs.summary").padding(.top, 8)
                 contents(tickets).padding(.top, 28)
             }
             .nxTaskPageWidth()
@@ -105,7 +105,7 @@ struct HandoffsScreen: View {
                     }
                 }
                 OLTitle("Handoffs").padding(.horizontal, OLMetrics.contentInset).padding(.top, 8)
-                summary.padding(.horizontal, OLMetrics.contentInset).padding(.top, 6)
+                    .accessibilityValue(Text(verbatim: connection.hasWork ? connection.statusSummary : ""))
             }
         } content: {
             contents(HandoffTicket.all(connection)).padding(.horizontal, OLMetrics.contentInset).padding(.top, 24)
@@ -122,13 +122,6 @@ struct HandoffsScreen: View {
             .accessibilityIdentifier("handoffs.new")
     }
 
-    private var summary: some View {
-        Text(connection.hasWork ? connection.statusSummary : connection.recent.isEmpty ? "A place for work you delegate" : "You’re all caught up")
-            .font(HandoffStyle.body)
-            .foregroundStyle(HandoffStyle.muted)
-            .accessibilityIdentifier("handoffs.summary")
-    }
-
     private func contents(_ tickets: [HandoffTicket]) -> some View {
         VStack(alignment: .leading, spacing: 26) {
             if let message = connection.workspaceNotice {
@@ -140,25 +133,28 @@ struct HandoffsScreen: View {
             if tickets.isEmpty, !hasPast {
                 empty
             } else {
+                if tickets.isEmpty { Text("You’re all caught up").font(HandoffStyle.body).foregroundStyle(HandoffStyle.muted) }
                 ForEach(HandoffTicket.Group.allCases, id: \.self) { group in
                     let items = tickets.filter { $0.group == group }
                     if !items.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             section(group.rawValue, count: items.count)
-                            ForEach(items) { ticket in
-                                HandoffTicketRow(ticket: ticket) {
-                                    show(ticket)
+                            VStack(spacing: 0) {
+                                ForEach(items) { ticket in
+                                    if ticket.id != items.first?.id {
+                                        Divider().padding(.leading, type.isAccessibilitySize ? 16 : 50)
+                                    }
+                                    HandoffTicketRow(ticket: ticket) { show(ticket) }
+                                        .contextMenu { menu(ticket) }
                                 }
-                                .contextMenu { menu(ticket) }
                             }
+                            .background(HandoffStyle.paper)
+                            .clipShape(.rect(cornerRadius: 16))
+                            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(HandoffStyle.edge).allowsHitTesting(false) }
                         }
                     }
                 }
-                if !connection.recent.isEmpty { history }
-                #if os(macOS)
-                let projects = env.handoffs.recentProjects
-                if !projects.isEmpty { NXAgentHistory(history: projects) }
-                #endif
+                if hasPast { activity }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -238,6 +234,37 @@ struct HandoffsScreen: View {
         .frame(maxWidth: .infinity)
     }
 
+    private var activity: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { historyExpanded.toggle() }
+            } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: "clock.arrow.circlepath")
+                    Text("History")
+                    Image(systemName: historyExpanded ? "chevron.down" : "chevron.forward")
+                        .imageScale(.small)
+                }
+                .font(HandoffStyle.label)
+                .foregroundStyle(HandoffStyle.muted)
+                .frame(minHeight: HandoffStyle.hit)
+                .contentShape(.rect)
+            }
+            .handoffPress()
+            .accessibilityLabel("History")
+            .accessibilityValue(historyExpanded ? "Expanded" : "Collapsed")
+            .accessibilityIdentifier("handoffs.history")
+            if historyExpanded {
+                if !connection.recent.isEmpty { history }
+                #if os(macOS)
+                let projects = env.handoffs.recentProjects
+                if !projects.isEmpty { NXAgentHistory(history: projects) }
+                #endif
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     private var history: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -269,6 +296,7 @@ struct HandoffsScreen: View {
                     .contentShape(.rect)
                 }
                 .handoffPress()
+                .accessibilityIdentifier("handoffs.receipt")
             }
         }
     }
@@ -305,10 +333,10 @@ private struct HandoffFlight: View {
                 triangle.closeSubpath()
                 context.fill(triangle, with: .color(color))
             }
-            fold(CGPoint(x: 79, y: 32), CGPoint(x: 111, y: 45), color: .indigo.opacity(0.45))
-            fold(CGPoint(x: 111, y: 45), CGPoint(x: 114, y: 70), color: .indigo.opacity(0.85))
+            fold(CGPoint(x: 79, y: 32), CGPoint(x: 111, y: 45), color: HandoffStyle.ink.opacity(0.24))
+            fold(CGPoint(x: 111, y: 45), CGPoint(x: 114, y: 70), color: HandoffStyle.ink.opacity(0.89))
             fold(CGPoint(x: 114, y: 70), CGPoint(x: 121, y: 52), color: HandoffStyle.ink.opacity(0.78))
-            fold(CGPoint(x: 119, y: 49), CGPoint(x: 145, y: 78), color: .indigo.opacity(0.68))
+            fold(CGPoint(x: 119, y: 49), CGPoint(x: 145, y: 78), color: HandoffStyle.ink.opacity(0.56))
         }
     }
 }

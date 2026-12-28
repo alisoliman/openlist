@@ -36,17 +36,23 @@ unless you turn on **Include task note**. Nothing is booked.
 Click **Agents** at the foot of the sidebar on Mac, open **Handoffs** on
 iPad or use the paper plane on Today on iPhone. On Mac, a running request
 leaves Today until it needs you or there's a result. A suggestion alone
-leaves the task in place. Return to unanswered questions, check a running request,
-stop it or review a result. Optional system notifications open the relevant
-handoff without showing its title or contents on the Lock Screen. On Mac,
-**H** returns to the existing request. With only ChatGPT enabled, **H**
-on an unassigned task opens the draft and research choices. Edit the
-draft, uncheck anything you don't want, then add a note, steps or separate
-tasks. One Undo reverses the addition and brings the draft back to review
+leaves the task in place. Questions and results waiting for review come first.
+Suggestions you can already send stay in **Suggestions** without a badge.
+Open a running request to follow its progress or stop it.
+
+If you turn on notifications, clicking one opens the relevant handoff.
+The Lock Screen hides the task title and contents. On Mac, **H** returns
+to the existing request. With only ChatGPT enabled, **H** on an
+unassigned task opens the draft and research choices.
+
+Edit the draft, uncheck anything you don't want, then add a note, steps
+or separate tasks. One Undo reverses the addition and brings the draft back to review
 with your selections intact, without sending another request. If you clear
 the recent list, sign out or reassign the task, Undo still reverses the
-library edit but won't reopen that draft.
-On Mac, the task inspector stays tucked away while you use Agents.
+library edit but won't reopen that draft. Expand **History** to see what
+you saved. On Mac it also shows recent project work.
+
+The Mac task inspector stays tucked away while you use Agents.
 Choose **Open task** from a handoff’s menu to return to its list.
 
 If you asked for steps but wanted research, open the draft and choose

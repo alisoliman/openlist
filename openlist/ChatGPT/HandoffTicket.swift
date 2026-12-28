@@ -33,8 +33,8 @@ struct HandoffBadge: View {
 struct HandoffTicket: Identifiable {
     enum Group: String, CaseIterable {
         case needsYou = "Needs you"
-        case working = "In progress"
         case ready = "Ready to review"
+        case working = "In progress"
         case suggestions = "Suggestions"
     }
 
@@ -145,32 +145,25 @@ struct HandoffTicketRow: View {
     var compact = false
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var type
-    @Environment(\.colorScheme) private var scheme
     @State private var hovering = false
-
-    private var accent: Color {
-        switch ticket.group {
-        case .needsYou: scheme == .light ? Color(red: 0.43, green: 0.29, blue: 0.74) : Color(red: 0.77, green: 0.70, blue: 1)
-        case .ready: scheme == .light ? Color(red: 0.1, green: 0.46, blue: 0.33) : Color(red: 0.5, green: 0.85, blue: 0.71)
-        case .working: scheme == .light ? Color(red: 0.17, green: 0.38, blue: 0.67) : Color(red: 0.55, green: 0.76, blue: 1)
-        case .suggestions: HandoffStyle.muted
-        }
-    }
 
     var body: some View {
         Button(action: open) {
             VStack(alignment: .leading, spacing: 12) {
                 content
-                if !compact, let running = ticket.running { HandoffProgressLine(job: running) }
+                if !compact, let running = ticket.running {
+                    HandoffProgressLine(job: running)
+                        #if os(macOS)
+                        .padding(.leading, type.isAccessibilitySize ? 0 : 34)
+                        #endif
+                }
             }
             .foregroundStyle(HandoffStyle.ink)
             .multilineTextAlignment(.leading)
-            .padding(compact ? 13 : 17)
-            .background(compact ? HandoffStyle.well : HandoffStyle.paper, in: .rect(cornerRadius: 16))
-            .overlay {
-                RoundedRectangle(cornerRadius: 16).strokeBorder(hovering ? accent.opacity(0.5) : HandoffStyle.edge)
-            }
-            .contentShape(.rect(cornerRadius: 16))
+            .padding(compact ? 13 : 16)
+            .background(compact ? HandoffStyle.well : .clear, in: .rect(cornerRadius: 14))
+            .background(HandoffStyle.ink.opacity(hovering ? 0.045 : 0))
+            .contentShape(.rect)
         }
         .handoffPress()
         .onHover { hovering = $0 }
@@ -187,28 +180,66 @@ struct HandoffTicketRow: View {
         #endif
     }
 
+    private var title: some View {
+        Text(verbatim: ticket.title)
+            .font(HandoffStyle.label)
+            .lineLimit(type.isAccessibilitySize ? nil : 2)
+    }
+
+    private var status: some View {
+        Text(verbatim: ticket.status)
+            .font(compact ? HandoffStyle.label : HandoffStyle.meta)
+            .foregroundStyle(compact ? HandoffStyle.ink : HandoffStyle.muted)
+    }
+
+    @ViewBuilder private var identity: some View {
+        if compact {
+            status
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    title
+                    status
+                }
+                .fixedSize()
+                VStack(alignment: .leading, spacing: 4) {
+                    title
+                    status
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var symbol: some View {
+        #if os(macOS)
+        if ticket.group == .working {
+            let pickedUp = ticket.running?.dot.map { $0 == .claimed } ?? true
+            NXHandoffRing(working: ticket.coding?.isWorking ?? pickedUp, yours: false, size: 16)
+        } else {
+            Image(systemName: ticket.symbol)
+        }
+        #else
+        Image(systemName: ticket.symbol)
+        #endif
+    }
+
     private var content: some View {
-        HStack(alignment: .center, spacing: 13) {
+        HStack(alignment: .center, spacing: 12) {
             if !type.isAccessibilitySize {
-                Image(systemName: ticket.symbol)
+                symbol
                     .font(.body.weight(.medium))
-                    .frame(width: 38, height: 38)
-                    .foregroundStyle(accent)
-                    .background(accent.opacity(0.1), in: .circle)
+                    .frame(width: 22, height: 22)
+                    .foregroundStyle(ticket.group == .needsYou ? HandoffStyle.ink : HandoffStyle.muted)
+                    .accessibilityHidden(true)
             }
             VStack(alignment: .leading, spacing: 5) {
-                Text(verbatim: ticket.status)
-                    .font(HandoffStyle.meta.weight(.medium))
-                    .foregroundStyle(accent)
-                if !compact {
-                    Text(verbatim: ticket.title)
-                        .font(.body.weight(.semibold))
+                identity
+                if !ticket.preview.isEmpty {
+                    preview
+                        .font(compact ? HandoffStyle.meta : HandoffStyle.body)
+                        .foregroundStyle(HandoffStyle.muted)
                         .lineLimit(type.isAccessibilitySize ? nil : 2)
                 }
-                preview
-                    .font(compact ? HandoffStyle.meta : HandoffStyle.body)
-                    .foregroundStyle(HandoffStyle.muted)
-                    .lineLimit(type.isAccessibilitySize ? nil : 2)
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -223,9 +254,7 @@ struct HandoffTicketRow: View {
                 Text(ticket.action)
                     .font(HandoffStyle.label)
                     .fixedSize()
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 7)
-                    .background(HandoffStyle.ink.opacity(hovering ? 0.11 : 0.055), in: .capsule)
+                    .foregroundStyle(ticket.group == .needsYou ? HandoffStyle.ink : HandoffStyle.muted)
             } else {
                 Image(systemName: "chevron.forward").font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
             }
@@ -238,7 +267,6 @@ struct HandoffTicketRow: View {
 struct HandoffProgressLine: View {
     let job: ChatGPTConnection.Handoff
     @Environment(\.dynamicTypeSize) private var type
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var current: Int {
         switch job.dot {
@@ -291,7 +319,6 @@ struct HandoffProgressLine: View {
         HStack(spacing: 5) {
             if i == current {
                 Image(systemName: "paperplane.fill")
-                    .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion)
             } else if i < current {
                 Image(systemName: "checkmark")
             }

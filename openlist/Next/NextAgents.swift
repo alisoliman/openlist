@@ -10,6 +10,7 @@ import SwiftUI
 
 extension AppEnvironment {
     var showsAgents: Bool { chatGPT.showsHandoffs || handoffs.isOn }
+    var agentAttentionCount: Int { handoffs.yours + chatGPT.planner.needsInputCount }
 
     /// Build these only for the page. The sidebar does not need to render
     /// results or validate every suggested coding task on each update.

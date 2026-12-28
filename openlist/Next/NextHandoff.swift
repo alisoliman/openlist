@@ -235,11 +235,7 @@ struct NXAgentsCorner: View {
 
     private var heading: some View {
         let on = env.navigator.route == .handoffs
-        let waiting = env.handoffs.yours + env.chatGPT.planner.entries.values.count {
-            if case .proposed(let brief) = $0.phase { return !brief.canSend }
-            if case .failed = $0.phase { return true }
-            return false
-        }
+        let waiting = env.agentAttentionCount
         let working = env.handoffs.away.count
         return Button { env.workbench.go(.handoffs) } label: {
             HStack(spacing: 6) {
@@ -337,7 +333,7 @@ struct NXAgentsDot: View {
     @Environment(AppEnvironment.self) private var env
 
     var body: some View {
-        if env.handoffs.yours > 0 || env.chatGPT.attentionCount > 0 {
+        if env.agentAttentionCount > 0 {
             Circle().fill(NX.ink).frame(width: 6, height: 6)
                 .overlay(Circle().strokeBorder(NX.ground, lineWidth: 1).padding(-1))
                 .accessibilityLabel("An agent needs you")

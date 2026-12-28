@@ -36,6 +36,19 @@ final class HandoffPlanner {
 
     private(set) var entries = [UUID: Entry]()
     private(set) var automatic = false
+
+    /// Only unresolved questions and errors ask for attention. A suggestion
+    /// someone can send as-is stays available without an unread badge.
+    var needsInputCount: Int {
+        entries.values.count {
+            switch $0.phase {
+            case .failed: true
+            case .proposed(let brief): !brief.canSend
+            case .checking, .noMatch: false
+            }
+        }
+    }
+
     @ObservationIgnored private weak var connection: ChatGPTConnection?
     @ObservationIgnored private var queue: [UUID] = []
     @ObservationIgnored private var worker: Task<Void, Never>?

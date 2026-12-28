@@ -86,6 +86,7 @@ extension ChatGPTChecks {
         require(sent == [sample, second.title] && prompts == 1 && connection.handoffs.isEmpty, "Sent work or announced a no-match")
         let brief = planner.entries[first.taskID]!.brief!
         require(brief.missing == [0, 1] && !brief.canSend, "An untouched control supplied an answer")
+        require(connection.attentionCount == 1, "One task with two questions should have one badge")
         brief.answers[0].choose(.family)
         brief.answers[0].children = 2
         var calendar = Calendar(identifier: .gregorian)
@@ -95,6 +96,7 @@ extension ChatGPTChecks {
         require(!brief.canSend, "Nights without arrival are not a stay")
         brief.answers[1].arrive(start, calendar: calendar)
         require(brief.canSend && calendar.component(.day, from: brief.answers[1].end!) == 30, "Nights not linked across DST")
+        require(connection.attentionCount == 0 && connection.hasWork, "An answered suggestion kept asking for attention")
         brief.answers[1].leave(calendar.date(byAdding: .day, value: 2, to: start)!, calendar: calendar)
         brief.answers[1].leave(start, calendar: calendar)
         require(brief.answers[1].nights == 2 && brief.instructions.contains("2 children"), "Check-out or party was dropped")
@@ -189,6 +191,7 @@ extension ChatGPTChecks {
         require(planner.entries.isEmpty && sent.count == 2, "Continued sharing after opt-out")
         require(planner.suggest(second, automatic: false), "Manual checks should remain available")
         try await eventually("No-match never completed") { if case .noMatch = planner.entries[second.taskID]?.phase { true } else { false } }
+        require(connection.attentionCount == 0, "An unmatched title should not add a badge")
         planner.dismiss(second.taskID)
         var stale = false
         planner.eligible = { _ in !stale }

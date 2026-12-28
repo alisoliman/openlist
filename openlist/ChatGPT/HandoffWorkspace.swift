@@ -43,13 +43,16 @@ extension ChatGPTConnection {
         return true
     }
 
+    private var activeRequestCount: Int {
+        handoffs.values.count { if case .running = $0.state { true } else { false } }
+    }
+
     var runningCount: Int {
-        handoffs.values.filter { if case .running = $0.state { true } else { false } }.count
-            + planner.entries.values.filter { if case .checking = $0.phase { true } else { false } }.count
+        activeRequestCount + planner.entries.values.count { if case .checking = $0.phase { true } else { false } }
     }
 
     var attentionCount: Int {
-        handoffs.count + planner.entries.count - runningCount
+        handoffs.count - activeRequestCount + planner.needsInputCount
     }
 
     var statusSummary: String {
@@ -71,8 +74,8 @@ extension ChatGPTConnection {
         }
         var pieces = [String]()
         if waiting > 0 { pieces.append(waiting == 1 ? "1 needs you" : "\(waiting) need you") }
-        if working > 0 { pieces.append("\(working) in progress") }
         if ready > 0 { pieces.append("\(ready) ready to review") }
+        if working > 0 { pieces.append("\(working) in progress") }
         if suggested > 0 { pieces.append(suggested == 1 ? "1 suggestion" : "\(suggested) suggestions") }
         if checking > 0 { pieces.append(checking == 1 ? "Checking a title" : "Checking \(checking) titles") }
         return pieces.isEmpty ? "No active handoffs" : pieces.joined(separator: " · ")
