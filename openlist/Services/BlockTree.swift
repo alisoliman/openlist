@@ -278,14 +278,32 @@ enum BlockTree {
                 parents[block.id] = parent
             }
         }
-        // Concurrent moves can form a cycle even though each Mac validated its
-        // own move. Break a deterministic edge in the projection, not in stored
-        // data; incomplete imports must never cause destructive "repairs".
+        parents = breakingCycles(in: parents)
+        var byParent: [UUID?: [Block]] = [:]
+        for block in blocks {
+            byParent[parents[block.id], default: []].append(block)
+        }
+        for key in byParent.keys {
+            byParent[key]?.sort { lhs, rhs in
+                if lhs.sortIndex != rhs.sortIndex { return lhs.sortIndex < rhs.sortIndex }
+                if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+        }
+        return byParent
+    }
+
+    /// `parents`, by child, with each loop broken at one line. Concurrent moves
+    /// can form a cycle even though each Mac validated its own move. Break a
+    /// deterministic edge in the projection, not in stored data; incomplete
+    /// imports must never cause destructive "repairs".
+    nonisolated static func breakingCycles(in parents: [UUID: UUID]) -> [UUID: UUID] {
+        var parents = parents
         var visited: Set<UUID> = []
-        for block in blocks where !visited.contains(block.id) {
+        for child in parents.keys where !visited.contains(child) {
             var path: [UUID] = []
             var positions: [UUID: Int] = [:]
-            var current: UUID? = block.id
+            var current: UUID? = child
             while let id = current, !visited.contains(id) {
                 if let start = positions[id] {
                     if let anchor = path[start...].min(by: { $0.uuidString < $1.uuidString }) {
@@ -299,18 +317,7 @@ enum BlockTree {
             }
             visited.formUnion(path)
         }
-        var byParent: [UUID?: [Block]] = [:]
-        for block in blocks {
-            byParent[parents[block.id], default: []].append(block)
-        }
-        for key in byParent.keys {
-            byParent[key]?.sort { lhs, rhs in
-                if lhs.sortIndex != rhs.sortIndex { return lhs.sortIndex < rhs.sortIndex }
-                if lhs.createdAt != rhs.createdAt { return lhs.createdAt < rhs.createdAt }
-                return lhs.id.uuidString < rhs.id.uuidString
-            }
-        }
-        return byParent
+        return parents
     }
 
     /// Every descendant of `blockID`, at any depth.

@@ -325,10 +325,11 @@ extension Workbench {
 
     /// File ▸ New Task… (⌘N), Space, a page's + and Ask's "Add as task
     /// instead": a new-task row where you are, or, on a page with nowhere
-    /// to put one, Quick capture. `text` is written into it.
+    /// to put one, Quick capture. `text` is written into it, or into Quick
+    /// capture while the row holds a task kept for later.
     func newTask(text: String? = nil) {
         if gPressedAt != nil { endGoChord() }
-        guard let place = newTaskPlace(calendar: settings.calendar) else {
+        guard text == nil || newTaskDraft.isBlank, let place = newTaskPlace(calendar: settings.calendar) else {
             QuickCapturePanel.shared.show(text.map { QuickCaptureRequest(text: $0) })
             return
         }

@@ -27,6 +27,8 @@ final class MCPStoreAdapter {
         var eventIDs: Set<UUID> = []
         /// Subtasks a completion may tick or reset, as they were.
         var subtasks: [UUID: AgentTaskState] = [:]
+        /// The calendar slots they had.
+        var slots: [CompletionPlacementState] = []
     }
 
     init(store: Store, changeLog: AgentChangeLog? = nil) {
@@ -73,6 +75,7 @@ final class MCPStoreAdapter {
                 let ids = [id] + pending.subtasks.keys
                 pending.recordIDs = Set(ids.flatMap { store.completionRecords(taskID: $0).map(\.id) })
                 pending.eventIDs = Set(ids.flatMap(events(of:)))
+                pending.slots = ids.flatMap { store.placements(taskID: $0).map(CompletionPlacementState.init) }
                 pendingChange = pending
             }
             store.isSavingSuspended = true
@@ -131,7 +134,9 @@ final class MCPStoreAdapter {
         case .updateTask, .setTaskCompleted, .moveTask:
             guard let task = store.block(id: id), let before = pending.before else { return }
             let after = AgentTaskState(task)
-            guard after != before else { return }
+            let slots = Set(ids.flatMap { store.placements(taskID: $0).map(\.id) })
+            let removedSlots = pending.slots.filter { !slots.contains($0.id) }
+            guard after != before || !removedSlots.isEmpty else { return }
             let kind: AgentChange.Kind = pending.tool == .setTaskCompleted && args.bool("completed") == true ? .completed
                 : after.differsOnlyInPlace(from: before) ? .moved : .edited
             // Subtasks the write ticked or reset.
@@ -141,7 +146,7 @@ final class MCPStoreAdapter {
             })
             changeLog.record(kind, taskID: id, title: task.displayTitle, agent: agentName, before: before, after: after,
                              completionRecordIDs: madeRecords, eventIDs: madeEvents, subtasksBefore: subtasks,
-                             subtasksAfter: subtasksAfter)
+                             subtasksAfter: subtasksAfter, removedSlots: removedSlots)
         default:
             break
         }

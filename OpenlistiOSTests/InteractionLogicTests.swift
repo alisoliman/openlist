@@ -420,6 +420,9 @@ struct InteractionLogicTests {
         #expect(SpokenOutline.read("pack: socks, shoes and a jacket")?.steps == ["Socks", "Shoes", "A jacket"])
         #expect(SpokenOutline.read("Call the bank tomorrow") == nil, "No steps and no note: the interpreter's")
         #expect(SpokenOutline.read("water the plants, note that the fern is thirsty")?.note == "The fern is thirsty")
+        #expect(SpokenOutline.read("Call the plumber at 5:30 PM tomorrow") == nil, "A time's colon starts no steps")
+        #expect(SpokenOutline.read("Call the dentist tomorrow at 9:30. Buy milk.") == nil)
+        #expect(SpokenOutline.read("Pack by 5:30: socks, shoes")?.steps == ["Socks", "Shoes"])
     }
 
     @Test func voiceSaysWhatAddMakes() {

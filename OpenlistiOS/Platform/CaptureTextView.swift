@@ -42,6 +42,10 @@ struct CaptureTextView: UIViewRepresentable {
     /// The note scrolls beyond its last visible line. Return writes a
     /// newline there, while the title uses Return to add the task.
     var lineLimit: Int?
+    /// Text put in at once with line breaks in it, as a paste is: the words
+    /// to put in its place, or nil when the screen has taken its lines. The
+    /// note has none, and keeps the lines as they are.
+    var onLines: ((String) -> String?)?
     let onReturn: (() -> Void)?
 
     func makeUIView(context: Context) -> FieldView {
@@ -177,10 +181,18 @@ struct CaptureTextView: UIViewRepresentable {
         init(parent: CaptureTextView) { self.parent = parent }
 
         func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            // Return adds, as the field's Next key says; pasted lines reach
-            // the screen, which makes rows of them.
-            guard text == "\n", let onReturn = parent.onReturn else { return true }
-            onReturn()
+            // Return adds, as the field's Next key says, or starts a line in
+            // the note.
+            if text == "\n" {
+                guard let onReturn = parent.onReturn else { return true }
+                onReturn()
+                return false
+            }
+            guard text.contains(where: \.isNewline), let onLines = parent.onLines else { return true }
+            guard let view = view as? FieldView, let words = onLines(text) else { return false }
+            let rest = (view.text as NSString).length - NSMaxRange(range)
+            CaptureTextView.replace(view, with: (view.text as NSString).replacingCharacters(in: range, with: words), keepingFromEnd: rest)
+            textViewDidChange(view)
             return false
         }
 
@@ -188,8 +200,7 @@ struct CaptureTextView: UIViewRepresentable {
             guard let view = view as? FieldView else { return }
             let fromEnd = (view.text as NSString).length - view.selectedRange.location
             parent.text = view.text
-            // The screen may keep something else: pasted lines become rows,
-            // and one pasted line's break a space.
+            // The screen may keep something else.
             let kept = parent.text
             if kept != view.text { CaptureTextView.replace(view, with: kept, keepingFromEnd: fromEnd) }
             CaptureTextView.style(view, runs: parent.runs)

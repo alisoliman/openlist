@@ -1505,6 +1505,8 @@ final class Workbench {
         let owned = store.listHierarchy().subtree(of: list.id).map(\.id)
         let wasOpen = navigator.route.listID.map(Set(owned).contains) == true
         let blockIDs = Set(owned.flatMap { store.blocks(inList: $0).map(\.id) })
+        // A task just ticked goes to Trash done.
+        for completion in completions where completion.pending.contains(where: blockIDs.contains) { settle(completion) }
         guard store.trashList(list) else { return false }
         if wasOpen { navigator.replace(with: .today) }
         if let open = navigator.openTaskID, blockIDs.contains(open) { navigator.closeTask() }

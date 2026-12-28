@@ -233,7 +233,7 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
                 // hydrated after the same preflight and generation boundary.
                 let sections = try records("SidebarSection", BackupSidebarSection.init(values:))
                 try afterFirstFetch()
-                let snapshot = LibraryBackup(
+                var snapshot = LibraryBackup(
                     libraryID: libraryID, createdAt: createdAt,
                     lists: try records("TaskList", BackupTaskList.init(values:)),
                     blocks: try records("Block", BackupBlock.init(values:)),
@@ -254,6 +254,7 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
                 guard expectedCovers.isSubset(of: hydratedCovers), expectedImages.isSubset(of: hydratedImages), expectedAttachments.isSubset(of: hydratedAttachments) else {
                     throw LibraryBackupError.invalid("Media changed while the backup was being read. No backup was created. Try again after synchronization finishes.")
                 }
+                snapshot.settleBrokenLinks()
                 try snapshot.validate()
                 return snapshot
             }

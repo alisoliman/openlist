@@ -119,9 +119,10 @@ final class NXVoiceDraft {
     @ObservationIgnored private var nextKey = 0
     /// Where this run's keys start.
     @ObservationIgnored private var runBase = 0
-    /// Rows × took out while listening, by key, and by title once read again.
+    /// Rows × took out while listening, by key.
     @ObservationIgnored private var droppedKeys: Set<Int> = []
-    @ObservationIgnored private var droppedTitles: Set<String> = []
+    /// Every title heard while listening, by key, × or not.
+    @ObservationIgnored private var heardTitles: [Int: String] = [:]
     /// ↵ while listening: add everything once it's read.
     @ObservationIgnored private var addsWhenRead = false
     @ObservationIgnored private var vocabulary = SpokenCapture.Vocabulary()
@@ -202,7 +203,7 @@ final class NXVoiceDraft {
         kept = rows
         runBase = nextKey
         droppedKeys = []
-        droppedTitles = []
+        heardTitles = [:]
         pending = ""
         saveFailure = nil
         addsWhenRead = false
@@ -280,11 +281,10 @@ final class NXVoiceDraft {
 
     /// The × on a row: leaves it out.
     func drop(_ id: Int) {
-        guard let row = rows.first(where: { $0.id == id }) else { return }
+        guard rows.contains(where: { $0.id == id }) else { return }
         rows.removeAll { $0.id == id }
         kept.removeAll { $0.id == id }
         droppedKeys.insert(id)
-        droppedTitles.insert(row.task.snapshot.title.lowercased())
         if rows.isEmpty, !isListening, !isReading { close() }
     }
 
@@ -323,7 +323,9 @@ final class NXVoiceDraft {
         let reading = SpokenReading.read(confirmed, final: false, vocabulary: vocabulary, reference: .now)
         pending = [reading.pending, tentative.trimmingCharacters(in: .whitespacesAndNewlines)]
             .filter { !$0.isEmpty }.joined(separator: " ")
-        let live = reading.tasks.map { Row(id: runBase + $0.key, task: $0.task) }.filter { !droppedKeys.contains($0.id) }
+        let heard = reading.tasks.map { Row(id: runBase + $0.key, task: $0.task) }
+        heardTitles = Dictionary(heard.map { ($0.id, $0.task.snapshot.title.lowercased()) }, uniquingKeysWith: { first, _ in first })
+        let live = heard.filter { !droppedKeys.contains($0.id) }
         nextKey = max(nextKey, (live.map(\.id).max() ?? runBase - 1) + 1)
         rows = kept + live
     }
@@ -333,7 +335,7 @@ final class NXVoiceDraft {
     private func heard(_ tasks: [SpokenTask]) {
         var live = rows.filter { row in !kept.contains { $0.id == row.id } }
         var result: [Row] = []
-        for task in tasks where !droppedTitles.contains(task.snapshot.title.lowercased()) {
+        for task in withoutDropped(tasks) {
             if let index = live.firstIndex(where: { $0.task.snapshot.title.caseInsensitiveCompare(task.snapshot.title) == .orderedSame }) {
                 result.append(Row(id: live[index].id, task: task))
                 live.remove(at: index)
@@ -346,6 +348,26 @@ final class NXVoiceDraft {
         rows = kept + result
         listeningEnded()
         if addsWhenRead || voice.completionMode == .saveAutomatically { save() }
+    }
+
+    /// `tasks` without those × took out. Read again they have no keys, so
+    /// each is told by which of the tasks with its title it was: one said
+    /// again after × stays.
+    private func withoutDropped(_ tasks: [SpokenTask]) -> [SpokenTask] {
+        guard !droppedKeys.isEmpty else { return tasks }
+        var dropped: [String: [Bool]] = [:]
+        for (key, title) in heardTitles.sorted(by: { $0.key < $1.key }) { dropped[title, default: []].append(droppedKeys.contains(key)) }
+        let read = Dictionary(grouping: tasks) { $0.snapshot.title.lowercased() }
+        var seen: [String: Int] = [:]
+        return tasks.filter { task in
+            let title = task.snapshot.title.lowercased()
+            let index = seen[title, default: 0]
+            seen[title] = index + 1
+            guard let marks = dropped[title] else { return true }
+            // Said more often than it was read: it goes only if × took each.
+            if (read[title]?.count ?? 0) < marks.count { return marks.contains(false) }
+            return index >= marks.count || !marks[index]
+        }
     }
 
     private func listeningEnded() {
