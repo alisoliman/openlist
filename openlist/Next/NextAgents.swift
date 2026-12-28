@@ -50,6 +50,13 @@ extension AppSettings {
         get { HandoffHarness(key: defaultHarnessRaw) }
         set { defaultHarnessRaw = newValue.key }
     }
+
+    /// Clear a deliberate opt-out. Temporary loss of a session or a local
+    /// connection must not forget the person's choice.
+    func clearDraftDefault(for agent: TaskHandoff.Agent? = nil) {
+        guard case .draft(let current) = defaultHarness, agent == nil || current == agent else { return }
+        defaultHarness = .automatic
+    }
 }
 
 extension AppEnvironment {

@@ -64,6 +64,13 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
           "an offline destination isn't offered and reconnecting keeps its preference")
     chat.dotAvailable = true
     check(AppSettings().defaultHarness == .draft(.dot), "routing survives relaunch")
+    settings.clearDraftDefault(for: .codex)
+    check(settings.defaultHarness == .draft(.dot), "switching off another harness keeps the chosen default")
+    settings.clearDraftDefault(for: .dot)
+    check(AppSettings().defaultHarness == .automatic, "explicitly disabling the default returns to Automatic")
+    settings.defaultHarness = .draft(.chatGPT)
+    settings.clearDraftDefault()
+    check(settings.defaultHarness == .automatic, "turning off the account clears draft defaults")
     check(HandoffHarness.draft(.codex).key != HandoffHarness.project(.codex).key &&
           env.harnesses.allSatisfy { HandoffHarness(key: $0.key) == $0 }, "project and draft harnesses persist independently")
     settings.defaultHarness = .project(.codex)

@@ -20,6 +20,9 @@ struct NXAgentSettings: View {
     var body: some View {
         routing
         ChatGPTSettings(connection: env.chatGPT)
+            .onChange(of: env.chatGPT.enabled) { _, enabled in
+                if !enabled { env.settings.clearDraftDefault() }
+            }
         #if canImport(OpenlistMCP)
         if env.chatGPT.connected { NXDotSettings() }
         #elseif DEBUG
@@ -28,7 +31,7 @@ struct NXAgentSettings: View {
                 NXSettingToggle(label: "My dot", hint: "Sample queue on this Mac.",
                                 isOn: Binding(get: { env.chatGPT.dotAvailable }, set: { active in
                                     env.chatGPT.dotAvailable = active
-                                    if !active, env.settings.defaultHarness == .draft(.dot) { env.settings.defaultHarness = .automatic }
+                                    if !active { env.settings.clearDraftDefault(for: .dot) }
                                 }))
                     .accessibilityIdentifier("settings.harness.dot")
             }

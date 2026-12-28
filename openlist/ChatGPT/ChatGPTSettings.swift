@@ -107,7 +107,7 @@ struct ChatGPTSettings: View {
                                     hint: CodexTaskAgent.installed ? "Uses this ChatGPT account without access to your project." : "Install Codex or ChatGPT on this Mac.",
                                     isOn: Binding(get: { connection.codexDraftsEnabled }, set: { on in
                                         connection.codexDraftsEnabled = on
-                                        if !on && env.settings.defaultHarness == .draft(.codex) { env.settings.defaultHarness = .automatic }
+                                        if !on { env.settings.clearDraftDefault(for: .codex) }
                                     }))
                         .disabled(!CodexTaskAgent.installed && !connection.codexDraftsEnabled)
                         .accessibilityIdentifier("settings.codexDrafts")

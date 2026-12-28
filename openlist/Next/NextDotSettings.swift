@@ -19,7 +19,7 @@ struct NXDotSettings: View {
                             hint: "A private queue on this Mac for tasks you send to your dot.",
                             isOn: Binding(get: { service.enabled }, set: { value in
                                 if !value && service.hasAssignments { stopping = true }
-                                else { service.setEnabled(value) }
+                                else { setEnabled(value) }
                             }))
                 .disabled(ReviewSession.identifier != nil)
                 .accessibilityIdentifier("settings.dotHandoffs")
@@ -56,8 +56,13 @@ struct NXDotSettings: View {
         .sheet(isPresented: $stopping) {
             NXConfirmationSheet(title: "Disconnect your dot?",
                                 message: "Your dot won’t be able to pick up requests or return work. You can still review drafts already here.",
-                                confirm: "Disconnect") { service.setEnabled(false) }
+                                confirm: "Disconnect") { setEnabled(false) }
         }
+    }
+
+    private func setEnabled(_ value: Bool) {
+        service.setEnabled(value)
+        if !value, !service.enabled { env.settings.clearDraftDefault(for: .dot) }
     }
 
     private var setupGuide: some View {
