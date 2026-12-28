@@ -3,18 +3,11 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 case $1 in
-iphone) T="unit ListDocumentUITests ListAppearanceUITests
-    ScreensUITests/testListPageFoldAndSelect ScreensUITests/testALabelFromSettingsOpensItsTasksWhereTheyWork
-    ScreensUITests/testTaskDetailEdits ScreensUITests/testStepsAndEstimate ScreensUITests/testWorkingPauseAndResume
-    ScreensUITests/testTodayTickAndUndo ScreensUITests/testSettingsAndTrash
-    InteractionUITests/testNewListNeedsANameAndSaysItIsEmpty
-    ListsTasksUITests/testUpcomingListAndLabelStaySelectedAcrossTabsAndDetail
-    ListsTasksUITests/testSomedayAndDoneFindTheirTasks" ;;
-ipad) T="IPadShellUITests/testSidebarNavigationWithinListsAndSelection
-    IPadShellUITests/testListShortcutOpensTaskDetailAndKeepsCaptureInThatList
-    IPadShellUITests/testRotatingKeepsTheListAndTaskOpenedAtLaunch
-    IPadShellUITests/testDraggingARowOntoAListMovesIt
-    IPadShellUITests/testTheInboxFilesThroughFiling" ;;
+iphone) T="unit TaskDetailContextUITests
+    ScreensUITests/testTaskDetailEdits ScreensUITests/testStepsAndEstimate ScreensUITests/testTaskDetailScrollsClearOfItsFoot
+    ScreensUITests/testWorkingPauseAndResume ListDocumentUITests/testReturnAddsTasksToTheSameSection" ;;
+ipad) T="IPadShellUITests/testListShortcutOpensTaskDetailAndKeepsCaptureInThatList
+    IPadShellUITests/testLargeTextKeepsTheActiveNoteAboveTheToolbar IPadShellUITests/testHistoryOpensInsideTheTaskColumn" ;;
 esac
 # As on a Mac of one's own, where a list of tests is allowed.
 env -u GITHUB_ACTIONS -u GITHUB_EVENT_NAME -u GITHUB_OUTPUT OPENLIST_IOS_TEST="$(echo $T)" \
