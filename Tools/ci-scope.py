@@ -189,7 +189,8 @@ def scope(files):
             parts.add(1)
             reasons.append(f'{path}: iOS unit tests')
         elif path.startswith('OpenlistiOSUITests/') or path in (
-                'Tools/run-ios-checks.sh', 'Tools/ios-test-focus.py', 'Tools/verify-ios-build.py', 'Tools/local-build.sh'):
+                'Tools/run-ios-checks.sh', 'Tools/ios-test-focus.py', 'Tools/verify-ios-build.py', 'Tools/local-build.sh',
+                'Tools/ios-simulator.sh'):
             part = ui_test_part(path)
             parts |= {part} if part else IOS_PARTS
             reasons.append(f'{path}: iOS UI tests, part {part or "all"}')

@@ -34,6 +34,7 @@ class ScopeTests(unittest.TestCase):
             ('OpenlistiOSTests/New.swift',): ('none', '', 'false', [1]),
             ('OpenlistiOSUITests/TodayScheduleUITests.swift',): ('none', '', 'false', [3]),
             ('OpenlistiOSUITests/ScreensUITests.swift',): ('none', '', 'false', [1, 2, 3, 4]),
+            ('Tools/ios-simulator.sh',): ('none', '', 'false', [1, 2, 3, 4]),
             ('Shared/New.swift', 'New/File.swift'): ('full', '', 'true', [1, 2, 3, 4]),
             ('openlist.xcodeproj/project.pbxproj',): ('full', '', 'true', [1, 2, 3, 4]),
         }.items():
