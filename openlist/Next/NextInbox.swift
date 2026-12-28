@@ -13,6 +13,7 @@ import SwiftUI
 struct NextInboxScreen: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
+    @Environment(\.nxMeetingsToFile) private var meetingsToFile
     @Environment(\.nextStyle) private var style
 
     static func countText(_ count: Int, meetings: Int = 0) -> String? {
@@ -21,10 +22,8 @@ struct NextInboxScreen: View {
     }
 
     var body: some View {
-        // A 20s clock: "2 h ago" and the suggested days move on with it.
-        TimelineView(.periodic(from: .now, by: 20)) { context in
-            page(now: context.now)
-        }
+        // "2 h ago" and the suggested days move on with the page's clock.
+        NXPageClock { page(now: $0) }
     }
 
     private func page(now: Date) -> some View {
@@ -32,16 +31,18 @@ struct NextInboxScreen: View {
         let captures = workbench.inboxCaptures(library)
         let ids = captures.map(\.id)
         let staying = ids.filter { workbench.inboxLeaving[$0] == nil }
-        let canFile = captures.contains { workbench.inboxLeaving[$0.id] == nil && library.inboxSuggestion(for: $0) != nil }
+        // Worked out here: an arrow key draws the captures again, not the page.
+        let suggestions = library.inboxSuggestions(for: captures, now: now)
+        let canFile = staying.contains { suggestions[$0] != nil }
         // Meeting notes awaiting filing also keep the Inbox open.
-        let meetings = env.store.meetingsWaitingInInbox().count
+        let meetings = meetingsToFile
         return NXPageScroll(rowIDs: staying) {
             VStack(alignment: .leading, spacing: 0) {
                 Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 NXInboxHeader(count: staying.count, canFile: canFile, meetings: meetings)
                 ZStack(alignment: .topLeading) {
                     if !captures.isEmpty {
-                        NXInboxCaptures(captures: captures, now: now)
+                        NXInboxCaptures(captures: captures, suggestions: suggestions, now: now)
                             .padding(.top, 26)
                     }
                 }
@@ -173,6 +174,7 @@ private struct NXInboxCaptures: View {
     @Environment(\.nextLibrary) private var library
     @Environment(\.nextStyle) private var style
     let captures: [Block]
+    let suggestions: [UUID: InboxSuggestion]
     let now: Date
     /// How each capture last left, kept past its leaving mark.
     @State private var exits: [UUID: NXInboxExit] = [:]
@@ -186,9 +188,9 @@ private struct NXInboxCaptures: View {
         let queued = Set(workbench.inboxCaptures(library).map(\.id))
         VStack(alignment: .leading, spacing: 4) {
             ForEach(captures, id: \.id) { task in
-                let suggestion = library.inboxSuggestion(for: task, now: now)
+                let suggestion = suggestions[task.id]
                 NXInboxCapture(task: task, suggestion: suggestion,
-                               others: workbench.focusID == task.id ? workbench.numberedDestinations(for: task, library: library) : [],
+                               others: workbench.focusID == task.id ? workbench.numberedDestinations(besides: suggestion, library: library) : [],
                                open: workbench.focusID == task.id && workbench.inboxLeaving[task.id] == nil,
                                exit: workbench.inboxLeaving[task.id] ?? (queued.contains(task.id) ? nil : exits[task.id] ?? .gone),
                                now: now)
@@ -519,10 +521,9 @@ struct NextInboxDocumentScreen: View {
                     // The Turn into card draws over the Completed group.
                     .zIndex(1)
                     .onPreferenceChange(NXDocumentRowsKey.self) { documentRowIDs = $0 }
-                // The design's 20s clock, so Completed's done-ago chips move on.
-                TimelineView(.periodic(from: .now, by: 20)) { context in
-                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: inbox.id,
-                                                                        now: context.now))
+                // The page's clock, so Completed's done-ago chips move on.
+                NXPageClock { now in
+                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: false, listID: inbox.id, now: now))
                 }
             }
             .nxBarePage()

@@ -1,5 +1,7 @@
 #if os(macOS)
 import AppKit
+#else
+import UIKit
 #endif
 import Foundation
 import SwiftData
@@ -61,7 +63,11 @@ final class CalendarCoordinator {
     /// the running session, or the paused work that can resume.
     @ObservationIgnored var onWidgetStateChange: (() -> Void)?
     private var activeSessionID: UUID? {
-        didSet { if oldValue != activeSessionID { onWidgetStateChange?() } }
+        didSet {
+            guard oldValue != activeSessionID else { return }
+            setClock()
+            onWidgetStateChange?()
+        }
     }
     var activeSession: WorkSession? {
         guard let activeSessionID else { return nil }
@@ -74,6 +80,7 @@ final class CalendarCoordinator {
     var workNotificationsEnabled: Bool {
         didSet {
             defaults.set(workNotificationsEnabled, forKey: "work.notificationsEnabled")
+            setClock()
             onNudgesChanged?()
         }
     }
@@ -85,6 +92,7 @@ final class CalendarCoordinator {
     private let monitor = MacWorkMonitor()
     #endif
     private var timer: Timer?
+    private var runsClock = false
     private var isUpdating = false
     private var hasStarted = false
     /// Where the running work's block has to stop growing: the next meeting or
@@ -193,11 +201,58 @@ final class CalendarCoordinator {
             #if os(macOS)
             monitor.start()
             #endif
-            timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            for name in Self.ticksAtOnce {
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated { self?.tick() }
+                }
+            }
+            runsClock = true
+            setClock()
+        }
+    }
+
+    // MARK: - The clock
+
+    /// What the slow clock would notice minutes late: a new day, a new time
+    /// zone, which can start the same day at another hour, and on an iPhone
+    /// coming back to the app, as its clock stands still while the app is
+    /// suspended.
+    #if os(macOS)
+    private static let ticksAtOnce: [Notification.Name] = [.NSCalendarDayChanged, .NSSystemTimeZoneDidChange]
+    #else
+    private static let ticksAtOnce: [Notification.Name] = [.NSCalendarDayChanged, .NSSystemTimeZoneDidChange,
+                                                           UIApplication.didBecomeActiveNotification]
+    #endif
+
+    /// Seconds between ticks. Running work needs them close together: a tick
+    /// saves how far it got, grows its block a minute before the end and takes
+    /// more than 75 seconds without one for time away. So do notifications
+    /// about planned work, which say that a slot has started. Otherwise a tick
+    /// only looks at the calendars.
+    var clockInterval: TimeInterval { activeSessionID != nil || workNotificationsEnabled ? 15 : 5 * 60 }
+
+    /// When the next tick is due; nil while the clock is off.
+    var nextTick: Date? { timer?.fireDate }
+
+    /// Runs the clock at the pace it needs now. Work that starts after a quiet
+    /// spell gets its first tick within seconds, not at the slow clock's next,
+    /// which would take the wait for time away.
+    private func setClock() {
+        guard runsClock else { return }
+        if timer?.timeInterval != clockInterval {
+            timer?.invalidate()
+            let timer = Timer(timeInterval: clockInterval, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.tick() }
             }
-            if let timer { RunLoop.main.add(timer, forMode: .common) }
+            // Lets the system wake the app along with others.
+            timer.tolerance = clockInterval / 10
+            RunLoop.main.add(timer, forMode: .common)
+            self.timer = timer
         }
+        // The slow clock counts from the last look at the calendars, whatever
+        // asked for it, and a second over, so its tick finds them due. Never
+        // from later than now, should the system's clock have been set back.
+        if clockInterval > 15 { timer?.fireDate = min(lastCalendarRefresh, .now).addingTimeInterval(clockInterval + 1) }
     }
 
     /// The task an open session of this device can carry on recording:
@@ -262,6 +317,7 @@ final class CalendarCoordinator {
 
     func refreshCalendars(now: Date = .now) {
         lastCalendarRefresh = now
+        setClock()
         let start = calendar.startOfDay(for: now)
         let end = calendar.date(byAdding: .day, value: 28, to: start)!
         isRefreshingCalendars = true
@@ -285,7 +341,11 @@ final class CalendarCoordinator {
     /// Works out again where the running work ends and what the calendar draws.
     func replan(now: Date = .now) {
         refreshActiveEstimate(now: now)
-        plannedDay = calendar.startOfDay(for: now)
+        let today = calendar.startOfDay(for: now)
+        // iPhone's Find reads the blocks, shows what's due today and has no
+        // clock of its own, so a new day counts as a change to them.
+        if plannedDay != today { withMutation(keyPath: \.visibleBlocks) {} }
+        plannedDay = today
         storeSchedulingSignature = schedulingSignature()
         refreshVisibleBlocks(now: now)
         if let nudge = overrunNudge, store.block(id: nudge.taskID)?.occurrenceID != nudge.occurrenceID || store.block(id: nudge.taskID)?.isCompleted != false {
