@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """A stand-in for T3 Code's local MCP server, for the handoff checks.
 
-    stand_in_t3.py <port file> <log file>
+    stand_in_t3.py <log file> <handoff-checks> <container> <run id> <openlist-mcp> <fixtures>
 
 It answers as T3 Code 0.1.18 does (its public source is what this follows):
 sign-in with a code challenge, MCP sessions over HTTP, tool results as JSON in
 text, refusals with a code. Nothing is ever started. What its "agents" do is
 told by the task's title, and a check moves them on by calling /_check/<verb>.
-It writes the port it got to <port file> and every call to <log file>.
+It passes its bound port to the checks and writes every call to <log file>.
 """
 import base64
 import hashlib
 import json
+import subprocess
 import sys
 import threading
 import time
@@ -19,7 +20,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
 
-PORT_FILE, LOG_FILE = sys.argv[1], sys.argv[2]
+LOG_FILE, program, container, run_id, helper, fixtures = sys.argv[1:]
 LOCK = threading.RLock()
 STATE = {'codes': {}, 'tokens': set(), 'sessions': set(), 'threads': {}, 'projects': [], 'uploads': {}, 'level': 'auto', 'brief': {}, 'sse': False,
          # Agents it has set up, seconds it takes over a project, whether it can stop a chat, and what it says it is.
@@ -289,9 +290,13 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, answer)
 
 
-server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-server.daemon_threads = True
-PORT = server.server_address[1]
-with open(PORT_FILE, 'w') as f:
-    f.write(str(PORT))
-server.serve_forever()
+# Bind synchronously. A slow host or a failed bind must never start the
+# checks with an empty port, and a failed check must still fail the suite.
+with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
+    PORT = server.server_port
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        result = subprocess.run([program, container, run_id, helper, str(PORT), LOG_FILE, fixtures])
+    finally:
+        server.shutdown()
+sys.exit(result.returncode if result.returncode >= 0 else 128 - result.returncode)

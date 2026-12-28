@@ -24,17 +24,27 @@ func check(_ value: @autoclosure () -> Bool, _ message: @autoclosure () -> Strin
     }
 }
 
-let container = URL(fileURLWithPath: CommandLine.arguments[1])
-let helper = CommandLine.arguments[3], isLive = helper == "live-t3"
-let t3Port = isLive ? 0 : Int(CommandLine.arguments[4])!
-let fixtures = URL(fileURLWithPath: isLive ? "/" : CommandLine.arguments[6])
+let arguments = CommandLine.arguments
+let isLive = arguments.count > 3 && arguments[3] == "live-t3"
+guard arguments.count == (isLive ? 5 : 7) else {
+    print("Expected handoff check arguments. Use Tools/run-handoff-checks.sh for the offline suite.")
+    exit(64)
+}
+let container = URL(fileURLWithPath: arguments[1])
+let helper = arguments[3]
+let t3Port = isLive ? 0 : Int(arguments[4]) ?? 0
+guard isLive || (1...65535).contains(t3Port) else {
+    print("Invalid port for the local T3 test server.")
+    exit(64)
+}
+let fixtures = URL(fileURLWithPath: isLive ? "/" : arguments[6])
 /// Pictures of the window at each step, for a person to look at.
 let shots = ProcessInfo.processInfo.environment["OPENLIST_HANDOFF_SHOTS"].map { URL(fileURLWithPath: $0) }
 
 _ = NSApplication.shared
 NSApp.setActivationPolicy(.accessory)
 if isLive {
-    try runLiveT3(project: URL(fileURLWithPath: CommandLine.arguments[4]))
+    try runLiveT3(project: URL(fileURLWithPath: arguments[4]))
     exit(0)
 }
 runRules()

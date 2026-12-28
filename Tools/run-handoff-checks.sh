@@ -12,13 +12,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT=$(mktemp -d)
-SERVER=
 SHARED=
 cleanup() {
-    if [[ -n "$SERVER" ]]; then
-        kill "$SERVER" 2>/dev/null || true
-        wait "$SERVER" 2>/dev/null || true
-    fi
     rm -rf "$OUT"
     if [[ -n "$SHARED" ]]; then rm -rf "$SHARED"; rmdir "$(dirname "$SHARED")" 2>/dev/null || true; fi
 }
@@ -29,8 +24,6 @@ xcrun swiftc -wmo -swift-version 6 -warnings-as-errors -parse-as-library -O -tar
 HELPER=$!
 bash Tools/WidgetWorkbenchChecks/run.sh --compile-only "$OUT/handoff-checks" handoff Tools/HandoffChecks openlist Shared
 wait "$HELPER"
-python3 -B Tools/HandoffChecks/stand_in_t3.py "$OUT/port" "$OUT/calls.jsonl" & SERVER=$!
-for _ in $(seq 100); do [[ -s "$OUT/port" ]] && break; sleep 0.1; done
 PROGRAM="$OUT/handoff-checks" HELPER_TOOL="$OUT/openlist-mcp" PLACE="$OUT" FIXTURES="$PWD/Tools/HandoffChecks"
 if [[ "${OPENLIST_HANDOFF_SANDBOX:-}" == 1 ]]; then
     # An app of its own with Openlist Dev's entitlements, working only where
@@ -60,4 +53,6 @@ PY
 fi
 mkdir "$PLACE/container"
 [[ -z "${OPENLIST_HANDOFF_SHOTS:-}" ]] || mkdir -p "$OPENLIST_HANDOFF_SHOTS"
-OpenlistReviewHandoff=off "$PROGRAM" "$PLACE/container" "$(uuidgen)" "$HELPER_TOOL" "$(cat "$OUT/port")" "$OUT/calls.jsonl" "$FIXTURES"
+# The fixture starts the test only after the loopback listener is ready.
+OpenlistReviewHandoff=off python3 -B Tools/HandoffChecks/stand_in_t3.py "$OUT/calls.jsonl" \
+    "$PROGRAM" "$PLACE/container" "$(uuidgen)" "$HELPER_TOOL" "$FIXTURES"
