@@ -197,8 +197,9 @@ those states distinct.
 
 On iPhone and iPad, tap the count beside a step in task detail to expand or
 collapse its subtasks. Each count covers that step's immediate children.
-Tap the title to open the step. The back chevron and a swipe from the leading
-edge return to the previous page. The iPad's task column closes with **×**.
+Tap the title to open the step. Tap the back chevron or swipe right to
+return to the previous page. A downward pull scrolls the task. On iPad,
+**×** closes the task column.
 
 In **No date**, start at the top of the page and pull the card down until
 you see **Release to move to Trash**. Pull back to cancel. The Trash

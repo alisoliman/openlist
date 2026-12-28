@@ -13,10 +13,11 @@ struct HorizontalTaskPan: UIGestureRecognizerRepresentable {
     let changed: (UIGestureRecognizer.State, _ translation: CGFloat, _ velocity: CGFloat) -> Void
     /// Off, the row doesn't swipe: a vertical scroll and taps go on as ever.
     var isEnabled = true
-    /// A step's back gesture leaves left swipes to the row's Trash action.
-    var rightOnly = false
+    /// Task detail can go back when the navigation stack doesn't take
+    /// the swipe. Leave left swipes to the step's Trash action.
+    var navigatesBack = false
 
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(rightOnly: rightOnly) }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator(navigatesBack: navigatesBack) }
 
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
         let recognizer = UIPanGestureRecognizer()
@@ -44,20 +45,23 @@ struct HorizontalTaskPan: UIGestureRecognizerRepresentable {
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        let rightOnly: Bool
+        let navigatesBack: Bool
 
-        init(rightOnly: Bool = false) { self.rightOnly = rightOnly }
+        init(navigatesBack: Bool = false) { self.navigatesBack = navigatesBack }
 
         func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
             guard let pan = gestureRecognizer as? UIPanGestureRecognizer else { return false }
             let velocity = pan.velocity(in: pan.view)
-            if rightOnly && velocity.x <= 0 { return false }
+            guard TaskSwipeMotion.isHorizontal(x: velocity.x, y: velocity.y) else { return false }
+            // If UIKit didn't recognize the swipe, only a back action
+            // may start at the edge.
+            if navigatesBack { return velocity.x > 0 }
             if let window = pan.view?.window,
                HorizontalTaskPan.startsAtBackEdge(locationX: pan.location(in: window).x - window.bounds.minX,
                                                    translationX: pan.translation(in: window).x, velocityX: velocity.x) {
                 return false
             }
-            return TaskSwipeMotion.isHorizontal(x: velocity.x, y: velocity.y)
+            return true
         }
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
@@ -72,7 +76,7 @@ struct HorizontalTaskPan: UIGestureRecognizerRepresentable {
             // SwiftUI's gesture wrapper must not cancel an edge pop when
             // the moving navigation page crosses a task row. The origin
             // check above still prevents that touch from changing the task.
-            otherGestureRecognizer is UIScreenEdgePanGestureRecognizer
+            !navigatesBack && otherGestureRecognizer is UIScreenEdgePanGestureRecognizer
         }
     }
 }

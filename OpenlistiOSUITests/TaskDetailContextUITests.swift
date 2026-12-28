@@ -109,10 +109,22 @@ final class TaskDetailContextUITests: XCTestCase {
                      withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertTrue(back.isHittable)
         waitForTitle(parent, in: app)
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.45)).withOffset(CGVector(dx: 3, dy: 0))
-        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.87, dy: 0.45)))
-        app.waitForScreen("screen.list")
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 2, dy: 0))
+        edge.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)),
+                   withVelocity: XCUIGestureVelocity(rawValue: 1200), thenHoldForDuration: 0)
+        let list = app.waitForScreen("screen.list")
         app.waitForScreenToClose("screen.taskDetail")
+
+        // A task opened from its list can also go back from within the page.
+        let row = list.buttons[parent].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let detail = app.waitForScreen("screen.taskDetail")
+        waitForTitle(parent, in: app)
+        let start = detail.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.72))
+        start.press(forDuration: 0.05, thenDragTo: detail.coordinate(withNormalizedOffset: CGVector(dx: 0.86, dy: 0.72)))
+        app.waitForScreenToClose("screen.taskDetail")
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
     }
 
     @MainActor

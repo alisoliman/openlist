@@ -22,4 +22,13 @@ struct HorizontalTaskPanTests {
         #expect(coordinator.gestureRecognizer(taskPan, shouldRecognizeSimultaneouslyWith: back))
         #expect(!coordinator.gestureRecognizer(taskPan, shouldRecognizeSimultaneouslyWith: UIPanGestureRecognizer()))
     }
+
+    @Test func taskDetailLetsTheSystemGoBackFirstAndNeverPopsAlongsideIt() {
+        let coordinator = HorizontalTaskPan.Coordinator(navigatesBack: true)
+        let pan = UIPanGestureRecognizer()
+        let edge = UIScreenEdgePanGestureRecognizer()
+        edge.edges = .left
+        #expect(coordinator.gestureRecognizer(pan, shouldRequireFailureOf: edge))
+        #expect(!coordinator.gestureRecognizer(pan, shouldRecognizeSimultaneouslyWith: edge))
+    }
 }

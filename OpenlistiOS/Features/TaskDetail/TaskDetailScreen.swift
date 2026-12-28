@@ -83,9 +83,11 @@ struct TaskDetailPage: View {
             }
         }
         .swipeActionsContainer()
-        // Leave the screen edge to UIKit and a revealed action to its row.
-        .gesture(HorizontalTaskPan(changed: swipeBack, isEnabled: task.parentID != nil && revealedStep == nil,
-                                   rightOnly: true))
+        // A pushed task can always go back. In a column only an open
+        // subtask has a parent to return to. Don't interrupt text selection.
+        .gesture(HorizontalTaskPan(changed: swipeBack,
+                                   isEnabled: (!inColumn || task.parentID != nil) && revealedStep == nil && focus == nil,
+                                   navigatesBack: true))
         // Its own foot in the dock's place.
         .environment(\.olDockRoom, 0)
         .safeAreaInset(edge: .bottom, spacing: 12) {
