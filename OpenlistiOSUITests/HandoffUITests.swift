@@ -97,7 +97,10 @@ final class HandoffUITests: XCTestCase {
         snapshot("handoff-stay")
         let extras = app.buttons["handoff.extras"]
         reveal(extras, in: app)
+        let instructions = app.descendants(matching: .any)["handoff.instructions"]
+        XCTAssertFalse(instructions.exists)
         extras.tap()
+        XCTAssertTrue(instructions.waitForExistence(timeout: 10))
         let preference = app.buttons["Free cancellation"]
         reveal(preference, in: app)
         preference.tap()
@@ -112,6 +115,7 @@ final class HandoffUITests: XCTestCase {
         XCTAssertTrue(guests.isSelected)
         XCTAssertTrue(nights.isSelected)
         XCTAssertFalse(extras.exists)
+        XCTAssertTrue(instructions.exists)
         reveal(preference, in: app)
         XCTAssertTrue(preference.isSelected)
         send.tap()

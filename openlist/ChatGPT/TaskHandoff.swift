@@ -132,6 +132,12 @@ nonisolated struct HandoffDraft: Equatable, Codable, Sendable {
     var tasks: [String]
     let sources: [Source]
 
+    func titles(excluding excluded: Set<Int>) -> [String] {
+        tasks.enumerated().compactMap { index, text in
+            excluded.contains(index) ? nil : text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+    }
+
     init(text: String, action: TaskHandoff.Action, sources: [Source] = [], searched: Bool = false) throws {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               text.utf8.count <= 64 * 1024 else { throw ChatGPTError.invalidReply }

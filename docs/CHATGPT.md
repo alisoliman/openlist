@@ -24,14 +24,17 @@ a coding agent and a folder to make changes. The two choices keep separate
 permissions. Questions and answers for a ChatGPT draft stay out of the project
 handoff.
 
-For “Find hotels in Auckland”, Openlist can ask who's staying, then link
-arrival, departure and nights. **Optional details** reveals extra choices
-such as a nightly budget or free cancellation. If you already gave enough
-detail, it can skip the questions. You can edit the request, close it while deciding,
-dismiss the suggestion or choose a different action. Notes stay private
-unless you turn on **Include task note**. Nothing is booked.
+For “Find hotels in Auckland”, Openlist can ask who's staying and when.
+Choose a check-in date and three nights to fill in the check-out date,
+or pick both dates to set the length of the stay. Open **Optional details**
+to add a budget, preferences or instructions. If the task has a note,
+it stays private unless you turn on **Include task note**.
 
-![Preparing a handoff in the Mac app](images/mac-handoff.png)
+You can edit the request, close it while deciding, dismiss it or choose
+a different action. Openlist can skip questions you've already answered
+in the title. The examples below use fictional stays. Nothing is booked.
+
+<img src="images/mac-handoff.png" width="542" alt="An Auckland hotel search for a family, with linked dates and three nights">
 
 Click **Agents** at the foot of the sidebar on Mac, open **Handoffs** on
 iPad or use the paper plane on Today on iPhone. On Mac, a running request
@@ -45,12 +48,13 @@ The Lock Screen hides the task title and contents. On Mac, **H** returns
 to the existing request. With only ChatGPT enabled, **H** on an
 unassigned task opens the draft and research choices.
 
-Edit the draft, uncheck anything you don't want, then add a note, steps
-or separate tasks. One Undo reverses the addition and brings the draft back to review
-with your selections intact, without sending another request. If you clear
-the recent list, sign out or reassign the task, Undo still reverses the
-library edit but won't reopen that draft. Expand **History** to see what
-you saved. On Mac it also shows recent project work.
+Edit a draft and uncheck anything you don't want. The queue previews
+only the items still selected. Add a note, steps or separate tasks.
+**Undo** reverses the addition and brings the draft back with your
+selections intact. It never sends another request. If you clear the
+recent list, sign out or reassign the task, Undo still reverses the
+library edit but won't reopen that draft. Expand **History** to see
+what you saved. On Mac it also shows recent project work.
 
 The Mac task inspector stays tucked away while you use Agents.
 Choose **Open task** from a handoff’s menu to return to its list.
@@ -61,12 +65,12 @@ the title, or pick **Research**. Your current draft stays available until
 you send the replacement. **More › Edit request** reopens the original
 instructions and answers instead.
 
-When a reply compares options in a table, each option gets its own section
-with labels and links to the sources cited for that option. Copy, Edit and
+For a comparison, the queue lists the first few options. Open the result
+to see each option's details and links to its sources. Copy, Edit and
 Append use plain text with numbered references. If the task changed while
 the agent worked, Openlist asks you to review it again before adding anything.
 
-![Reviewing options with their sources before adding a note](images/mac-handoff-review.png)
+<img src="images/mac-handoff-review.png" width="542" alt="Comparing fictional hotel rates and cancellation policies with sources">
 
 ### On iPhone
 
@@ -76,8 +80,8 @@ At larger text sizes, the actions scroll with the form so you can still
 reach every field.
 
 <p>
-  <img src="images/iphone-handoff-empty.png" width="250" alt="Starting a request in Handoffs on iPhone">
   <img src="images/iphone-handoff-preferences.png" width="250" alt="Choosing stay preferences before sending a request">
+  <img src="images/iphone-handoff-comparison.png" width="250" alt="Reviewing fictional stays and their sources on iPhone">
 </p>
 
 ## Connect a dot on Mac
@@ -93,6 +97,8 @@ reach every field.
    the queue. It can list IDs, claim the request, ask for more details or
    return a draft. Openlist shows questions with the same native controls as
    suggestions. A reply becomes a fresh assignment. Old requests close.
+
+<img src="images/mac-dot-reply.png" width="542" alt="A dot asks how the team will meet before finishing a checklist">
 
 ### Automatic pickup
 

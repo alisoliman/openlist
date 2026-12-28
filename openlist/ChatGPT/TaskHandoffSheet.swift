@@ -175,7 +175,7 @@ struct TaskHandoffSheet: View {
             .padding(.leading, 24)
             .padding(.trailing, 16)
             .padding(.top, 14)
-            scroll.frame(height: min(reviewingResearch ? 512 : brief != nil ? 472 : 420, contentHeight))
+            scroll.frame(height: min(reviewingResearch || brief != nil ? 512 : 420, contentHeight))
             if !choosing { footer }
         }
         .background(HandoffStyle.paper)
@@ -239,8 +239,9 @@ struct TaskHandoffSheet: View {
                         running(job)
                     case .questions(let draft):
                         if let task, store.canHandOff(task), connection.currentTask?(job.request) != false {
-                            HandoffBriefEditor(brief: draft, field: $field, replying: true)
-                            prompt(task)
+                            HandoffBriefEditor(brief: draft, field: $field, replying: true) {
+                                prompt(task)
+                            }
                         } else {
                             Text("The original task changed. Start a new handoff from the task.")
                         }
@@ -265,8 +266,10 @@ struct TaskHandoffSheet: View {
                 } else if let task, store.canHandOff(task), connection.connected {
                     taskTitle(task.text)
                     if let brief {
-                        HandoffBriefEditor(brief: brief, field: $field, reveal: { showExtra = $0 })
-                        prompt(task)
+                        HandoffBriefEditor(brief: brief, field: $field, taskHasNote: !task.note.isEmpty,
+                                           sharingNote: shareNote, reveal: { showExtra = $0 }) {
+                            prompt(task)
+                        }
                         proposalActions
                     } else if let action {
                         selectedAction(action)

@@ -93,9 +93,7 @@ struct HandoffTicket: Identifiable {
             let count = review.result.sources.count
             let description = count > 0 ? "\(count) \(count == 1 ? "source" : "sources")" : job.label
             status = "\(agent) · \(description)"
-            let summary = review.result.tasks.isEmpty ? review.result.editableNote : review.result.tasks.prefix(3).joined(separator: " · ")
-            let excerpt = summary.prefix(220).split(whereSeparator: \.isWhitespace).joined(separator: " ")
-            preview = summary.dropFirst(220).isEmpty ? excerpt : excerpt + "…"
+            preview = review.preview
             action = "Review"
         }
     }

@@ -394,7 +394,7 @@ final class ChatGPTConnection {
             case .questions: "My dot has a question"
             case .result(let review):
                 switch request.action {
-                case .checklist: review.result.tasks.count == 1 ? "Review 1 item" : "Review \(review.result.tasks.count) items"
+                case .checklist: review.checklistLabel
                 case .research: "Review research"
                 case .enrich: "Review note"
                 case .code: "Review code"
@@ -506,4 +506,22 @@ final class HandoffReview {
     var asTasks = false { didSet { changed?() } }
 
     init(_ result: HandoffDraft) { self.result = result }
+
+    var checklistLabel: String {
+        let count = result.tasks.count
+        guard excluded.isEmpty else { return "\(result.titles(excluding: excluded).count) of \(count) selected" }
+        return count == 1 ? "Review 1 item" : "Review \(count) items"
+    }
+
+    var preview: String {
+        let text: String
+        if result.tasks.isEmpty {
+            text = result.findings?.optionSummary ?? result.note
+        } else {
+            let included = result.titles(excluding: excluded)
+            text = included.isEmpty ? "Choose which items to keep." : included.prefix(3).joined(separator: " · ")
+        }
+        let excerpt = text.prefix(220).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return text.dropFirst(220).isEmpty ? excerpt : excerpt + "…"
+    }
 }

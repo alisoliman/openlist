@@ -42,6 +42,18 @@ nonisolated struct HandoffFindings {
     }
 
     let blocks: [Block]
+
+    /// Show the options side by side in the queue. Their fields, caveats
+    /// and links stay in the full comparison and saved note.
+    var optionSummary: String {
+        let titles = blocks.flatMap { block -> [String] in
+            guard case .options(let rows) = block else { return [] }
+            return rows.map(\.title)
+        }
+        let names = titles.prefix(3).joined(separator: " · ")
+        return titles.count > 3 ? names + " · \(titles.count - 3) more" : names
+    }
+
     var text: String { blocks.map(\.text).joined(separator: "\n\n") }
 
     init?(_ note: String) {

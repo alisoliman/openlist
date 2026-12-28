@@ -7,11 +7,14 @@ import SwiftUI
 
 /// A proposal stays editable, including the actual instruction. The service
 /// can choose among these controls but can't supply interface code or actions.
-struct HandoffBriefEditor: View {
+struct HandoffBriefEditor<AdditionalFields: View>: View {
     @Bindable var brief: HandoffProposal
     let field: FocusState<HandoffField?>.Binding
     var replying = false
+    var taskHasNote = false
+    var sharingNote = false
     var reveal: ((Int) -> Void)?
+    @ViewBuilder let additionalFields: () -> AdditionalFields
     @State private var editingAsk = false
     @State private var showExtras = false
 
@@ -19,6 +22,28 @@ struct HandoffBriefEditor: View {
         let questions = brief.plan.questions
         guard !replying, questions.contains(where: \.required) else { return [] }
         return questions.indices.filter { !questions[$0].required }
+    }
+
+    private func optionalLabel(_ extras: [Int]) -> some View {
+        let labels = extras.map { brief.plan.questions[$0].label }
+            + [taskHasNote ? "Instructions and task note" : "Instructions"]
+        let title = Label("Optional details", systemImage: "plus.circle").font(HandoffStyle.label)
+        let summary = Text(verbatim: labels.joined(separator: " · "))
+            .font(HandoffStyle.meta)
+            .foregroundStyle(HandoffStyle.muted)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 9) {
+                title
+                summary
+            }.fixedSize()
+            VStack(alignment: .leading, spacing: 5) {
+                title
+                summary.fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, minHeight: HandoffStyle.hit, alignment: .leading)
+        .contentShape(.rect)
     }
 
     @ViewBuilder private func question(_ index: Int) -> some View {
@@ -72,28 +97,20 @@ struct HandoffBriefEditor: View {
             ForEach(brief.plan.questions.indices.filter { !extras.contains($0) }, id: \.self) { question($0) }
             // Keep optional answers in sight once the person starts. This also
             // makes a half-entered date range or budget reachable on reopening.
-            if let first = extras.first, !showExtras, extras.allSatisfy({ brief.answers[$0] == HandoffFieldValue() }) {
+            if let first = extras.first, !showExtras, brief.extra.isEmpty, !sharingNote,
+               extras.allSatisfy({ brief.answers[$0] == HandoffFieldValue() }) {
                 Button {
                     field.wrappedValue = nil
                     showExtras = true
                     reveal?(first)
                 } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: "plus.circle").accessibilityHidden(true)
-                        Text("Optional details").font(HandoffStyle.label)
-                        Text(verbatim: extras.map { brief.plan.questions[$0].label }.joined(separator: " · "))
-                            .font(HandoffStyle.meta)
-                            .foregroundStyle(HandoffStyle.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, minHeight: HandoffStyle.hit, alignment: .leading)
-                    .contentShape(.rect)
+                    optionalLabel(extras)
                 }
                 .handoffPress()
                 .accessibilityIdentifier("handoff.extras")
             } else {
                 ForEach(extras, id: \.self) { question($0) }
+                additionalFields()
             }
         }
         .id(brief.id)

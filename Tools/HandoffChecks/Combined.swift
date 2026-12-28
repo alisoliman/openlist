@@ -110,6 +110,9 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     check(steps().isEmpty && chat.recent.isEmpty && desk.refusal(reply) != nil, "Undo removes the receipt and keeps the work in review")
     guard case .result(let restored) = chat.handoffs[reply.id]?.state else { return check(false, "Undo lost the draft") }
     check(restored.excluded == [1] && restored.result == draft && !restored.asTasks, "Undo preserves selection, contents and placement")
+    let ticket = env.agentTickets.first { $0.taskID == reply.id }
+    check(ticket?.status == "My dot · 1 of 2 selected" && ticket?.preview == "Meet the team",
+          "the queue previews only the selection restored by Undo")
     check((try? DotInbox(connection: chat).call(.claim, arguments: ["handoff_id": job.id.uuidString])) == nil,
           "Undo cannot cause a new dot pickup")
     manager.redo()

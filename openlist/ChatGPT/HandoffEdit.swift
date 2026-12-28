@@ -18,11 +18,7 @@ struct HandoffEdit {
     var placement: Placement
     var excluded: Set<Int>
 
-    var titles: [String] {
-        result.tasks.enumerated().compactMap { index, text in
-            excluded.contains(index) ? nil : text.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-    }
+    var titles: [String] { result.titles(excluding: excluded) }
 
     var label: String {
         if result.tasks.isEmpty { return "Added to note" }
