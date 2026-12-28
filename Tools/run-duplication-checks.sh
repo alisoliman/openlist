@@ -1,14 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-OUT=$(mktemp -d)
-trap 'rm -rf "$OUT"' EXIT
-xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -o "$OUT/duplication-checks" \
-  openlist/Model/*.swift Shared/ListAccent.swift Tools/DuplicationChecks/ReviewSession.swift openlist/Next/NextEditorTypography.swift \
-  openlist/Services/Store.swift openlist/Services/Store+Trash.swift openlist/Services/Store+Activity.swift openlist/Services/Store+Blocks.swift openlist/Services/Store+Copies.swift openlist/Services/Store+Sync.swift \
-  openlist/Services/Store+Tasks.swift openlist/Services/Store+LabelMerge.swift openlist/Services/Store+Calendar.swift openlist/Services/Store+CompletionUndo.swift openlist/Services/Store+Capture.swift \
-  openlist/Services/BlockTree.swift openlist/Services/RichTextCodec.swift \
-  openlist/Services/MediaStore.swift openlist/Services/EditorUndo.swift \
-  openlist/Services/DateParser.swift openlist/Services/RegexCache.swift openlist/Services/RecurrenceEngine.swift \
-  Tools/EditorChecks/Support.swift Tools/DuplicationChecks/main.swift
+source Tools/CoreChecks/core.sh "duplication-$(uuidgen)"
+xcrun swiftc "${CORE[@]}" -o "$OUT/duplication-checks" \
+  Tools/DuplicationChecks/main.swift
 "$OUT/duplication-checks"

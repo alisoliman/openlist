@@ -71,6 +71,8 @@ class IOSReleaseTests(unittest.TestCase):
         self.commands.append(command)
         if stage == "archive":
             self.assertEqual(command[command.index("-project") + 1].read_text(), "committed")
+            self.build_output = command[command.index("-derivedDataPath") + 1]
+            (self.build_output / "Build").mkdir(parents=True, exist_ok=True)
             archive = command[command.index("-archivePath") + 1]
             self.archive = folder / archive.name
             app = archive / "Products/Applications/OpenlistiOS.app"
@@ -80,6 +82,7 @@ class IOSReleaseTests(unittest.TestCase):
                 CFBundleIdentifier="solimanali.openlist.ios", Team="Y5UE64R7TQ",
                 CFBundleVersion=self.archive_build, CFBundleShortVersionString="1.7"))))
         elif stage == "export":
+            self.assertFalse(self.build_output.exists())
             path = command[command.index("-exportPath") + 1]
             path.mkdir()
             self.ipa = folder / "export/OpenlistiOS.ipa"
@@ -176,6 +179,27 @@ class IOSReleaseTests(unittest.TestCase):
             self.run_tool()
         self.assertFalse(self.archive.exists())
         self.assertEqual(self.calls, ["archive"])
+
+    def test_build_output_goes_only_once_the_archive_is_stored(self):
+        self.interrupt = "archive"
+        with self.assertRaisesRegex(SystemExit, "interrupted"):
+            self.run_tool()
+        self.assertTrue((self.build_output / "Build").is_dir())
+        self.interrupt = None
+        self.archive_build = "12"
+        with self.assertRaisesRegex(SystemExit, "Archive identity"):
+            self.run_tool()
+        self.assertTrue((self.build_output / "Build").is_dir())
+        self.archive_build = "13"
+        self.run_tool()
+        self.assertFalse(self.build_output.exists())
+        self.run_tool("--check")
+        # A run killed between storing the archive and deleting leaves this for the next one.
+        self.build_output.mkdir()
+        self.ipa.unlink()
+        self.run_tool()
+        self.assertFalse(self.build_output.exists())
+        self.assertEqual(self.calls, ["archive"] * 3 + ["export", "validate"] * 2)
 
     def test_reexport_requires_unchanged_source_and_contents(self):
         self.interrupt = "export"

@@ -40,7 +40,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 DOCS = re.compile(r'(^|/)[^/]+\.md$|^docs/|^LICENSE$|^\.gitignore$|^\.github/(dependabot\.yml|ISSUE_TEMPLATE/\w+\.yml|workflows/retry\.yml)$')
 # Tested only on Linux, in the scope job. A full run takes no notice of the scope, so it can't test that.
-PIPELINE_TESTS = re.compile(r'^Tools/(PipelineTests/|ci-scope\.py$|ci_reuse\.py$|prepare-ios-release\.py$|check-changed\.sh$)')
+PIPELINE_TESTS = re.compile(r'^Tools/(PipelineTests/|ci-scope\.py$|ci_reuse\.py$|prepare-ios-release\.py$|clean-builds\.py$|check-changed\.sh$)')
 # CI's own definition: every job, every suite.
 CI = re.compile(r'^(\.github/workflows/ci\.yml|Tools/(ci-scope|ci_reuse)\.py)$')
 # Only the Mac app links the packages, and Tools/PipelineTests keeps Xcode's copy of the pins in step.
@@ -58,6 +58,7 @@ ROOTS = r'(?:openlist|Shared|SharediOS|OpenlistiOS\w*|OpenlistWidget|OpenlistMCP
 PATH_TOKEN = re.compile(r'(?<![\w$/.-])(' + ROOTS + r'(?:/[\w+./*-]*)?)')
 FIND_ROOTS = re.compile(r'\bfind\s+((?:[\w/.+-]+\s+)+)-')
 NESTED = re.compile(r'\./Tools/run-([a-z-]+)-checks\.sh')
+HELPER = re.compile(r'(?<![\w/])Tools/\w+Checks/[\w-]+\.sh\b')
 # Inputs that suites read without naming them in their scripts.
 UNNAMED = {
     'mcp': ['MCPTransport/', 'Tools/MCPTransportTests/', 'Package.swift', 'Package.resolved', XCODE_PINS,
@@ -84,6 +85,15 @@ def all_suites():
     return re.search(r'SUITES=\(([^)]*)\)', text).group(1).split()
 
 
+def script_text(path, seen=()):
+    """A script's text with that of the helpers it runs or sources: what a
+    shared compile names counts for every suite that links it."""
+    text = (ROOT / path).read_text()
+    for helper in sorted(set(HELPER.findall(text)) - {path, *seen}):
+        text += script_text(helper, (*seen, path))
+    return text
+
+
 def references(suite, seen=None):
     """What a suite's script names: paths, globs and folders, its nested
     suites' too."""
@@ -92,7 +102,7 @@ def references(suite, seen=None):
         return []
     seen.add(suite)
     script = f'Tools/run-{suite}-checks.sh'
-    text = (ROOT / script).read_text()
+    text = script_text(script)
     refs = [script] + UNNAMED.get(suite, [])
     if suite == 'ios-core':
         # Its paths are patterns over what Tools/ios-sources.py lists.
@@ -189,7 +199,8 @@ def scope(files):
             parts.add(1)
             reasons.append(f'{path}: iOS unit tests')
         elif path.startswith('OpenlistiOSUITests/') or path in (
-                'Tools/run-ios-checks.sh', 'Tools/ios-test-focus.py', 'Tools/verify-ios-build.py', 'Tools/local-build.sh'):
+                'Tools/run-ios-checks.sh', 'Tools/ios-test-focus.py', 'Tools/verify-ios-build.py', 'Tools/local-build.sh',
+                'Tools/ios-simulator.sh'):
             part = ui_test_part(path)
             parts |= {part} if part else IOS_PARTS
             reasons.append(f'{path}: iOS UI tests, part {part or "all"}')

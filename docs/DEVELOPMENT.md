@@ -51,7 +51,12 @@ off; delete the folder only while nothing is building. To see source lines in LL
 `settings set target.source-map /^openlist <your checkout>`.
 
 `./Tools/build-release.sh 0.1.0 1` makes an unsigned Release build, which checks that
-it compiles and that its metadata is right.
+it compiles and that its metadata is right. CI makes the same build without the
+optimiser; release tags use it.
+
+Builds leave a gigabyte or more in each checkout. `python3 Tools/clean-builds.py` shows
+how much, here and in the other worktrees. With `--delete` it removes `.build` and the
+scripts' `DerivedData` folders from this checkout, and keeps everything else in `build/`.
 
 ## Where things live
 
@@ -84,7 +89,7 @@ agree on what Today holds, how a title is read and how a row is worded.
 ./Tools/check.sh                          # every Mac suite
 ./Tools/check.sh capture shared-logic     # the suites you name
 OPENLIST_CHECK_JOBS=2 ./Tools/check.sh    # two at a time
-./Tools/check.sh --build 0.1.0 1          # include CI's unsigned Mac build and verification
+./Tools/check.sh --build 0.1.0 1          # include the unsigned Mac build and verification
 ```
 
 Each suite is a script, `Tools/run-<name>-checks.sh`, that compiles the real sources
@@ -98,6 +103,11 @@ suites compile the app once, and the migration suites share a reader. Each suite
 still runs in a separate process with its own fixtures. The shared test binaries are
 private to that invocation. With `--build`, the unsigned build can run alongside
 the smaller suites. Set `OPENLIST_CHECK_JOBS=1` to run them in sequence.
+
+Most suites that check the store link one compiled copy of it (`Tools/CoreChecks`),
+kept in the temporary folder for later runs and other checkouts. A file they all need
+goes in `Tools/CoreChecks/build.sh`, and in the `reminder-store`, `mcp` and
+`voice-audio` scripts, which compile their own copy.
 
 A few need more than the default setup:
 
@@ -176,6 +186,11 @@ once, then use `--test-without-building` with each `OPENLIST_IOS_PART`
 The script skips optional review pictures and their animation delays. It keeps
 failure diagnostics and checks the pixels in widget tests. Run in Xcode for
 review attachments or set `TEST_RUNNER_OPENLIST_SHOTS_DIR` to an export folder.
+
+Scripts that use a simulator wait for each other, across checkouts too, and start only
+with 5 GB of disk free and, on a Mac with less than 32 GB of memory, no other simulator
+booted. A script of your own can join in with `source Tools/ios-simulator.sh` and
+`take_simulator_turn || exit 1`.
 
 CI checks the app and extensions before sharing the build with the test jobs.
 On the [affected runner image](https://github.com/actions/runner-images/issues/15553)
