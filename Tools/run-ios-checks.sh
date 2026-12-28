@@ -78,6 +78,8 @@ build_for_testing() {
         CODE_SIGNING_ALLOWED=NO ICLOUD_CONTAINER_ENVIRONMENT=)
     if [[ -n "${OPENLIST_SPM_DIR:-}" ]]; then flags+=(-clonedSourcePackagesDirPath "$OPENLIST_SPM_DIR"); fi
     if [[ $1 == generic/* ]]; then flags+=("ARCHS=$(uname -m)"); fi
+    source Tools/local-build.sh
+    flags+=(${LOCAL_BUILD[@]+"${LOCAL_BUILD[@]}"})
     SECONDS=0
     xcodebuild "${flags[@]}" build-for-testing > "$OUT/build.log" 2>&1 || { tail -100 "$OUT/build.log"; exit 1; }
     echo "Built the app and its tests in $((SECONDS / 60)) min $((SECONDS % 60)) s"

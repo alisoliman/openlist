@@ -239,9 +239,10 @@ capture_ios() {
     fi
     if [[ "${OPENLIST_CAPTURE_SKIP_BUILD:-}" != 1 ]] || ! ls "$DERIVED"/Build/Products/*.xctestrun > /dev/null 2>&1; then
         echo "Building the iOS app and its UI tests"
+        source Tools/local-build.sh
         xcodebuild -project openlist.xcodeproj -scheme OpenlistiOS -configuration Debug \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" \
-            CODE_SIGNING_ALLOWED=NO ICLOUD_CONTAINER_ENVIRONMENT= build-for-testing > "$WORK/ios-build.log" 2>&1 || {
+            ${LOCAL_BUILD[@]+"${LOCAL_BUILD[@]}"} CODE_SIGNING_ALLOWED=NO ICLOUD_CONTAINER_ENVIRONMENT= build-for-testing > "$WORK/ios-build.log" 2>&1 || {
             tail -60 "$WORK/ios-build.log" >&2
             echo "The iOS build failed; see $WORK/ios-build.log" > "$WORK/ios-failed"
             return 0

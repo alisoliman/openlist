@@ -44,7 +44,7 @@ class FocusedIOSTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         (root / 'Tools').mkdir()
-        for name in ('run-ios-checks.sh', 'ios-test-focus.py'):
+        for name in ('run-ios-checks.sh', 'ios-test-focus.py', 'local-build.sh'):
             shutil.copy(TOOLS / name, root / 'Tools')
         (root / 'OpenlistiOSUITests').symlink_to(TOOLS.parent / 'OpenlistiOSUITests')
         (root / 'xcrun').write_text('''#!/bin/bash
