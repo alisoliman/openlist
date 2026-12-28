@@ -30,5 +30,8 @@ struct HorizontalTaskPanTests {
         edge.edges = .left
         #expect(coordinator.gestureRecognizer(pan, shouldRequireFailureOf: edge))
         #expect(!coordinator.gestureRecognizer(pan, shouldRecognizeSimultaneouslyWith: edge))
+        let step = UIPanGestureRecognizer()
+        #expect(!coordinator.gestureRecognizer(pan, shouldRequireFailureOf: step))
+        #expect(coordinator.gestureRecognizer(pan, shouldRecognizeSimultaneouslyWith: step))
     }
 }

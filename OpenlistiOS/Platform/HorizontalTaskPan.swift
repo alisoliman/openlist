@@ -73,10 +73,14 @@ struct HorizontalTaskPan: UIGestureRecognizerRepresentable {
 
         func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                                shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            // SwiftUI tracks a step's trailing swipe even on a drag to
+            // the right. Observe that drag without taking the step's
+            // gesture away. Only the native edge can also navigate.
+            if navigatesBack { return !(otherGestureRecognizer is UIScreenEdgePanGestureRecognizer) }
             // SwiftUI's gesture wrapper must not cancel an edge pop when
             // the moving navigation page crosses a task row. The origin
             // check above still prevents that touch from changing the task.
-            !navigatesBack && otherGestureRecognizer is UIScreenEdgePanGestureRecognizer
+            return otherGestureRecognizer is UIScreenEdgePanGestureRecognizer
         }
     }
 }

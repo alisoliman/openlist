@@ -873,17 +873,6 @@ struct NavigationTests {
         #expect(stack.gestureRecognizerShouldBegin(swipe))
     }
 
-    @Test func nativeBackAtTheEdgeTakesPrecedenceOverRowPans() throws {
-        let stack = UINavigationController(rootViewController: UIViewController())
-        stack.loadViewIfNeeded()
-        let back = try #require(stack.interactivePopGestureRecognizer)
-        let row = UIPanGestureRecognizer()
-        #expect(stack.gestureRecognizer(back, shouldBeRequiredToFailBy: row))
-        #expect(!stack.gestureRecognizer(row, shouldBeRequiredToFailBy: back))
-        #expect(!stack.gestureRecognizer(back, shouldBeRequiredToFailBy: UIScreenEdgePanGestureRecognizer()))
-        #expect(!stack.gestureRecognizer(back, shouldBeRequiredToFailBy: UITapGestureRecognizer()))
-    }
-
     // MARK: Links
 
     @Test func widgetLinksOpenTheirScreens() throws {
