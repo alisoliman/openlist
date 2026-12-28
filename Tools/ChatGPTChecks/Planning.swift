@@ -98,6 +98,18 @@ extension ChatGPTChecks {
         brief.answers[1].leave(calendar.date(byAdding: .day, value: 2, to: start)!, calendar: calendar)
         brief.answers[1].leave(start, calendar: calendar)
         require(brief.answers[1].nights == 2 && brief.instructions.contains("2 children"), "Check-out or party was dropped")
+        var travelled = try JSONDecoder().decode(HandoffFieldValue.self, from: JSONEncoder().encode(brief.answers[1]))
+        var pacific = Calendar(identifier: .gregorian)
+        pacific.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        require(pacific.component(.day, from: travelled.localDay(travelled.start, in: pacific)!) == 27
+                && travelled.reply(to: valid.questions[1]) == "2027-03-27 to 2027-03-29 · 2 nights", "Stay shifted after travel")
+        travelled.setNights(4, calendar: pacific)
+        require(travelled.reply(to: valid.questions[1]) == "2027-03-27 to 2027-03-31 · 4 nights", "Editing nights abroad moved arrival")
+        var auckland = Calendar(identifier: .gregorian)
+        auckland.timeZone = TimeZone(identifier: "Pacific/Auckland")!
+        travelled.arrive(auckland.date(from: DateComponents(year: 2027, month: 4, day: 3))!, calendar: auckland)
+        travelled.leave(calendar.date(from: DateComponents(year: 2027, month: 4, day: 6))!, calendar: calendar)
+        require(travelled.reply(to: valid.questions[1]) == "2027-04-03 to 2027-04-06 · 3 nights", "Departure edited in another time zone")
         brief.answers[2].text = "-25"
         require(!brief.canSend, "Ignored invalid optional budget")
         brief.answers[2].text = "135,50"

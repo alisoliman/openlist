@@ -24,6 +24,28 @@ struct HandoffsScreen: View {
 
     private var connection: ChatGPTConnection { env.chatGPT }
 
+    #if os(macOS)
+    private var canChoose: Bool { connection.connected || env.handoffs.isOn && !env.handoffs.agents.isEmpty }
+    private var hasPast: Bool { !connection.recent.isEmpty || !env.handoffs.recentProjects.isEmpty }
+
+    private func summary(for tickets: [HandoffTicket]) -> String {
+        if tickets.isEmpty { return hasPast ? "You’re all caught up" : "A place for work you delegate" }
+        return HandoffTicket.Group.allCases.compactMap { group -> String? in
+            let count = tickets.count { $0.group == group }
+            guard count > 0 else { return nil }
+            switch group {
+            case .needsYou: return count == 1 ? "1 needs you" : "\(count) need you"
+            case .working: return "\(count) in progress"
+            case .ready: return "\(count) ready to review"
+            case .suggestions: return count == 1 ? "1 suggestion" : "\(count) suggestions"
+            }
+        }.joined(separator: " · ")
+    }
+    #else
+    private var canChoose: Bool { connection.connected }
+    private var hasPast: Bool { !connection.recent.isEmpty }
+    #endif
+
     var body: some View {
         page
             .foregroundStyle(HandoffStyle.ink)
@@ -50,18 +72,21 @@ struct HandoffsScreen: View {
 
     #if os(macOS)
     private var page: some View {
-        NXPageScroll(topMargin: NXShellMetrics.pageTop + NXShellMetrics.titleOffset) {
+        let tickets = env.agentTickets
+        return NXPageScroll(topMargin: NXShellMetrics.pageTop + NXShellMetrics.titleOffset) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 12) {
-                    Text("Handoffs")
+                    Text("Agents")
                         .font(.system(size: NXType.pageTitle, weight: .bold))
                         .kerning(-NXType.pageTitle * 0.025)
                         .accessibilityAddTraits(.isHeader)
                     Spacer()
-                    if connection.connected, connection.hasWork || !connection.recent.isEmpty { newHandoff }
+                    if canChoose, !tickets.isEmpty || hasPast { newHandoff }
                 }
-                summary.padding(.top, 8)
-                contents.padding(.top, 28)
+                Text(verbatim: summary(for: tickets))
+                    .font(HandoffStyle.body).foregroundStyle(HandoffStyle.muted)
+                    .accessibilityIdentifier("handoffs.summary").padding(.top, 8)
+                contents(tickets).padding(.top, 28)
             }
             .nxTaskPageWidth()
             .padding(.horizontal, NXShellMetrics.pageSide)
@@ -83,7 +108,7 @@ struct HandoffsScreen: View {
                 summary.padding(.horizontal, OLMetrics.contentInset).padding(.top, 6)
             }
         } content: {
-            contents.padding(.horizontal, OLMetrics.contentInset).padding(.top, 24)
+            contents(HandoffTicket.all(connection)).padding(.horizontal, OLMetrics.contentInset).padding(.top, 24)
         }
         .onChange(of: connection.showsHandoffs, initial: true) { _, shown in
             if !shown, env.navigator.visibleRoute == .handoffs { env.navigator.pop() }
@@ -104,16 +129,15 @@ struct HandoffsScreen: View {
             .accessibilityIdentifier("handoffs.summary")
     }
 
-    private var contents: some View {
-        let tickets = HandoffTicket.all(connection)
-        return VStack(alignment: .leading, spacing: 26) {
+    private func contents(_ tickets: [HandoffTicket]) -> some View {
+        VStack(alignment: .leading, spacing: 26) {
             if let message = connection.workspaceNotice {
                 Label(message, systemImage: "exclamationmark.triangle").font(HandoffStyle.body)
             }
-            if !connection.connected {
+            if connection.enabled && !connection.connected {
                 Text("Sign in again in Settings to continue.").font(HandoffStyle.body)
             }
-            if tickets.isEmpty, connection.recent.isEmpty {
+            if tickets.isEmpty, !hasPast {
                 empty
             } else {
                 ForEach(HandoffTicket.Group.allCases, id: \.self) { group in
@@ -123,7 +147,7 @@ struct HandoffsScreen: View {
                             section(group.rawValue, count: items.count)
                             ForEach(items) { ticket in
                                 HandoffTicketRow(ticket: ticket) {
-                                    selected = Target(taskID: ticket.taskID)
+                                    show(ticket)
                                 }
                                 .contextMenu { menu(ticket) }
                             }
@@ -131,6 +155,10 @@ struct HandoffsScreen: View {
                     }
                 }
                 if !connection.recent.isEmpty { history }
+                #if os(macOS)
+                let projects = env.handoffs.recentProjects
+                if !projects.isEmpty { NXAgentHistory(history: projects) }
+                #endif
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -147,7 +175,28 @@ struct HandoffsScreen: View {
         .accessibilityAddTraits(.isHeader)
     }
 
+    private func show(_ ticket: HandoffTicket) {
+        #if os(macOS)
+        if ticket.coding != nil || ticket.codingSuggestion {
+            openTask(ticket.taskID)
+            return
+        }
+        #endif
+        selected = Target(taskID: ticket.taskID)
+    }
+
     @ViewBuilder private func menu(_ ticket: HandoffTicket) -> some View {
+        #if os(macOS)
+        if let job = ticket.coding {
+            if env.handoffs.canOpenChat(job) { Button("Open Chat") { env.handoffs.openChat(ticket.taskID) } }
+            Button(job.background && !job.isYours ? "Stop \(job.agent.name)" : "Take Back") {
+                env.handoffs.takeBack(ticket.taskID)
+            }
+        } else if ticket.codingSuggestion {
+            Button("Choose how to hand off…") { env.handoffs.choose([ticket.taskID]) }
+            Button("Dismiss suggestion") { env.handoffs.dismissSuggestion(ticket.taskID) }
+        }
+        #endif
         Button("Open task", systemImage: "arrow.up.forward.square") { openTask(ticket.taskID) }
         if let job = connection.handoffs[ticket.taskID], case .running = job.state {
             Button("Stop handoff", systemImage: "stop.circle", role: .destructive) { connection.discard(job) }
@@ -156,19 +205,33 @@ struct HandoffsScreen: View {
         }
     }
 
+    private var introduction: String {
+        #if os(macOS)
+        if env.handoffs.isOn {
+            if !canChoose { return "Connect a coding agent in Settings or sign in with ChatGPT to get started." }
+            if !connection.connected { return "Press H on a task to hand it to a coding agent. Press ⇧H to choose the folder and how it works." }
+            return "Ask for research, steps or a draft. For work in a project, press ⇧H on a task to choose a coding agent."
+        }
+        #endif
+        return connection.planner.automatic
+            ? "When ChatGPT spots a way to help with a new task, you’ll see it here. You choose what to send."
+            : "Pick a task to research, plan or draft. Follow its progress here and decide what to keep."
+    }
+
     private var empty: some View {
         VStack(spacing: 12) {
             HandoffFlight().frame(width: 180, height: 100).accessibilityHidden(true)
             Text("Start with one task").font(HandoffStyle.title)
-            Text(connection.planner.automatic
-                 ? "When ChatGPT spots a way to help with a new task, you’ll see it here. You choose what to send."
-                 : "Pick a task to research, plan or draft. Follow its progress here and decide what to keep.")
+            Text(introduction)
                 .font(HandoffStyle.body)
                 .foregroundStyle(HandoffStyle.muted)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 340)
-            if connection.connected { newHandoff.padding(.top, 8) }
+            if canChoose { newHandoff.padding(.top, 8) }
+            #if os(macOS)
+            if !canChoose { Button("Agent settings…") { env.handoffs.openSettings() }.buttonStyle(HandoffPrimary()) }
+            #endif
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 30)
@@ -252,6 +315,9 @@ private struct HandoffFlight: View {
 
 private struct HandoffTaskPicker: View {
     let store: Store
+    #if os(macOS)
+    @Environment(AppEnvironment.self) private var env
+    #endif
     @Query(filter: #Predicate<Block> { $0.trashID == nil && $0.kindRaw == "task" && !$0.isCompleted },
            sort: \Block.updatedAt, order: .reverse) private var tasks: [Block]
     @Environment(\.dismiss) private var dismiss
@@ -263,9 +329,28 @@ private struct HandoffTaskPicker: View {
         else { picker }
     }
 
+    private func available(_ task: Block) -> Bool {
+        #if os(macOS)
+        env.offersDraft(task) || env.handoffs.isOn && !env.handoffs.agents.isEmpty && env.handoffs.refusal(task) == nil
+        #else
+        store.canHandOff(task)
+        #endif
+    }
+
+    private func choose(_ task: Block) {
+        #if os(macOS)
+        if !env.offersDraft(task) {
+            dismiss()
+            env.handoffs.choose([task.id])
+            return
+        }
+        #endif
+        choice = task.id
+    }
+
     private var picker: some View {
         let matches = tasks.lazy.filter { query.isEmpty || $0.text.localizedStandardContains(query) }
-            .filter { store.canHandOff($0) }.prefix(50)
+            .filter { available($0) }.prefix(50)
         return VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text("Choose a task").font(HandoffStyle.title)
@@ -288,7 +373,7 @@ private struct HandoffTaskPicker: View {
                 }
                 LazyVStack(alignment: .leading, spacing: 3) {
                     ForEach(Array(matches), id: \.id) { task in
-                        Button { choice = task.id } label: {
+                        Button { choose(task) } label: {
                             HStack {
                                 VStack(alignment: .leading, spacing: 3) {
                                     Text(verbatim: task.text).font(HandoffStyle.label)

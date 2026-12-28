@@ -234,8 +234,8 @@ private struct NXInboxCapture: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 14) {
                 NXCheckbox(filled: task.isCompleted || workbench.closing[id] != nil, closing: workbench.closing[id],
-                           title: task.displayTitle, size: 18, agent: env.handoffs.item(of: task)) {
-                    workbench.toggle(id)
+                           title: task.displayTitle, size: 18, agent: env.handoffs.item(of: task), draft: env.handoffs.draft(of: task)) {
+                    if env.handoffs.isAway(id) { workbench.inspect(id) } else { workbench.toggle(id) }
                 }
                 .help("Mark as done (E)")
                 let columns = narrow

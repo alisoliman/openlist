@@ -81,8 +81,16 @@ fi
         for path in (*builds, *containers):
             self.assertFalse(Path(path).parent.exists(), path)
 
+    def test_handoff_binary_can_have_its_own_launcher(self):
+        output = self.root / 'handoff-checks'
+        self.invoke('bash', 'Tools/WidgetWorkbenchChecks/run.sh', '--compile-only', str(output),
+                    'handoff', 'Tools/MacWorkflowChecks', 'openlist', 'Shared')
+        self.assertTrue(output.exists())
+        self.assertFalse((self.root / 'runs').exists())
+        self.assertEqual(len((self.root / 'builds').read_text().splitlines()), 1)
+
     def test_scope_sees_shared_sources_and_compiler(self):
         scope = runpy.run_path(str(TOOLS / 'ci-scope.py'))
         for path in ('openlist/New.swift', 'Shared/New.swift', 'Tools/WidgetWorkbenchChecks/run.sh',
                      'Tools/WidgetWorkbenchChecks/Support.swift'):
-            self.assertTrue(set(SUITES).issubset(scope['suites_naming']([path])), path)
+            self.assertTrue(set((*SUITES, 'handoff')).issubset(scope['suites_naming']([path])), path)

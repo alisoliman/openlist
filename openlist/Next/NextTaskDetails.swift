@@ -255,10 +255,10 @@ struct NXTaskDetails: View {
                         .padding(.top, -6)
                         // An empty note asks for nothing while an agent has the task.
                         if !(task.note.isEmpty && env.handoffs.item(of: task) != nil) {
-                        noteBox
-                            .id(ContentReveal.Anchor.taskNote(task.id))
-                            // Its `/` menu draws over what's under it.
-                            .zIndex(1)
+                            noteBox
+                                .id(ContentReveal.Anchor.taskNote(task.id))
+                                // Its slash menu draws over what's under it.
+                                .zIndex(1)
                         }
                         NXHandoffDetails(task: task)
                         NXDetailsSteps(task: task, place: place, revealedStep: $revealedStep)
@@ -436,10 +436,6 @@ struct NXTaskDetails: View {
         HStack(spacing: 2) {
             NXDetailsCrumb(task: task, place: place)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if env.chatGPT.connected, env.store.canHandOff(task), env.chatGPT.handoffs[task.id] == nil,
-               env.chatGPT.planner.entries[task.id] == nil {
-                HandoffButton(open: openHandoff).padding(.trailing, 6)
-            }
             if place == .card {
                 Button { workbench.openInWindow(task.id) } label: {
                     Image(systemName: "square.and.arrow.up").font(.system(size: NXGlyph.bar, weight: .medium))
@@ -486,9 +482,9 @@ struct NXTaskDetails: View {
         let line = NXTaskTextView.metrics(.title).line
         return HStack(alignment: .top, spacing: 14) {
             NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 24,
-                       agent: env.handoffs.item(of: task)) {
+                       agent: env.handoffs.item(of: task), draft: env.handoffs.draft(of: task)) {
                 // While an agent's on it, a click on its arc does nothing by accident.
-                if env.handoffs.item(of: task).map({ !$0.isYours }) == true { return }
+                if env.handoffs.isAway(task.id) { return }
                 workbench.toggle(task.id)
             }
             .help(done ? "Reopen  ⌘↵" : "Complete  ⌘↵")
@@ -534,8 +530,12 @@ struct NXTaskDetails: View {
             (.date, "D date", "D changes the date"),
             (.trash, "⌫ delete", "Delete moves to Trash"),
         ]
-        // Beside Hand to there's room for one.
-        let shown = Array(hints.filter { workbench.hints.shows($0.0, in: scope) }.prefix(env.handoffs.offers(task) ? 1 : 3))
+        // A single handoff entry point. Once there is work to review, the
+        // live row above takes its place.
+        let occupied = env.handoffs.hasDraft(task.id)
+        let draft = !occupied && env.offersDraft(task)
+        let coding = !occupied && env.handoffs.offers(task)
+        let shown = Array(hints.filter { workbench.hints.shows($0.0, in: scope) }.prefix(draft || coding ? 1 : 3))
         let words = shown.map { $0.1 }.joined(separator: " · ")
         return HStack(spacing: 8) {
             Text(words)
@@ -558,7 +558,8 @@ struct NXTaskDetails: View {
             .buttonStyle(NXIconButtonStyle(size: 36, radius: 12))
             .help("Move to Trash  ⌫")
             .accessibilityLabel("Move to Trash")
-            NXHandButton(task: task)
+            if draft { HandoffButton(open: openHandoff) }
+            else if coding { NXHandButton(task: task) }
             Button { startFocus() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "play.fill").font(.system(size: NXGlyph.sparkle))

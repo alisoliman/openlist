@@ -20,16 +20,16 @@ struct NXHandoffSettings: View {
         let settings = env.settings
         let handoffs = env.handoffs
         // The first group on its page, whose switch says what it is.
-        NXSettingsGroup(title: "", footer: settings.handsOffTasks && !handoffs.agents.isEmpty
+        NXSettingsGroup(title: "Coding agents", footer: settings.handsOffTasks && !handoffs.agents.isEmpty
                         ? "An agent gets the task’s title, note, subtasks, link and files, and the title of the task it’s part of. Nothing else from Openlist." : nil) {
-            NXSettingRow(label: "Hand tasks to agents", hint: "Press H on a task, and Claude Code, Codex or T3 Code does it. You check the result.") {
+            NXSettingRow(label: "Hand tasks to coding agents", hint: "Press H on a task, and Claude Code, Codex or T3 Code does it. You check the result.") {
                 Text("Beta")
                     .font(.system(size: NXType.caption, weight: .semibold))
                     .foregroundStyle(NX.textSecondary)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(NX.ink(0.06), in: Capsule())
-                Toggle("Hand tasks to agents", isOn: Binding(get: { settings.handsOffTasks }, set: { turn($0) }))
+                Toggle("Hand tasks to coding agents", isOn: Binding(get: { settings.handsOffTasks }, set: { turn($0) }))
                     .toggleStyle(NXSwitchStyle())
                     .labelsHidden()
                     .accessibilityHint("In beta")
@@ -45,6 +45,7 @@ struct NXHandoffSettings: View {
                     if connecting == agent { steps(agent).transition(.opacity) }
                 }
                 suggestions
+                NXProjectAlerts()
                 folders
             }
         }
@@ -175,14 +176,14 @@ struct NXHandoffSettings: View {
         let limit = "for up to \(HandoffCenter.looksADay) tasks a day."
         let hint = if let current {
             agents.contains(current)
-                ? "\(current.name) reads tasks in lists with a folder and marks the ones it could do. It can’t change anything, and you start the work. Uses your \(current.name) plan, \(limit)"
+                ? "\(current.name) reads titles, notes and subtasks in lists with a folder. Only you can start the work. Uses your \(current.name) plan, \(limit)"
                 : "T3 Code can’t start \(current.name) now, so it reads nothing."
         } else {
-            agents.isEmpty ? "An agent reads your tasks ahead of time and marks the ones it could do. Connect T3 Code first."
-                : "An agent reads your tasks ahead of time and marks the ones it could do. Uses its plan, \(limit)"
+            agents.isEmpty ? "An agent checks titles, notes and subtasks in lists with a folder. Connect T3 Code first."
+                : "An agent checks titles, notes and subtasks in lists with a folder. Uses its plan, \(limit)"
         }
         let choices = [nil] + HandoffAgent.allCases.filter { agents.contains($0) || $0 == current }.map(Optional.some)
-        return NXSettingMenu(label: "Suggest tasks to hand off", hint: hint, value: current?.name ?? "Off",
+        return NXSettingMenu(label: "Suggest project work", hint: hint, value: current?.name ?? "Off",
                              entries: nxChoices(choices, selection: Binding(get: { current }, set: { agent in
                                  settings.suggestsHandoffs = agent != nil
                                  if let agent { settings.suggestingAgent = agent }

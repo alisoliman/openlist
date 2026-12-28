@@ -187,12 +187,13 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
 
         let outlined = opened && !selected
         let handoff = env.handoffs.item(of: task)
+        let draft = env.handoffs.draft(of: task)
         HStack(alignment: .top, spacing: 0) {
             NXCheckbox(filled: task.isCompleted || closing != nil,
-                       closing: closing, title: task.displayTitle, agent: handoff) {
+                       closing: closing, title: task.displayTitle, agent: handoff, draft: draft) {
                 // A line being written is left first, as a click on the box leaves it in the design.
                 NXDocumentEditing.end()
-                if handoff.map({ !$0.isYours }) == true { workbench.inspect(id) } else { workbench.toggle(id) }
+                if env.handoffs.isAway(id) { workbench.inspect(id) } else { workbench.toggle(id) }
             }
             // E only completes, as in the design; Task ▸ Reopen takes one back.
             .help(task.isCompleted || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
@@ -215,7 +216,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
                 if let handoff {
                     if handoff.isYours { NXHandoffSaid(handoff: handoff, size: NXType.callout) }
                     else { NXHandoffLine(handoff: handoff).font(.system(size: NXType.callout)).foregroundStyle(NX.textSecondary) }
-                }
+                } else if let draft { NXDraftSaid(job: draft, size: NXType.callout) }
                 ForEach(leadingChips + chips) { chip in
                     // A change pops every chip but the subtask count and done time; a new
                     // row pops all but those and its list and star.
@@ -578,6 +579,7 @@ struct NXCheckbox: View {
     /// The agent that has the task or brought it back. While it works, a click
     /// opens the task: `action` has to do that instead of ticking it off.
     var agent: Handoff?
+    var draft: ChatGPTConnection.Handoff?
     var action: () -> Void
 
     var body: some View {
@@ -593,10 +595,13 @@ struct NXCheckbox: View {
                 Circle()
                     .strokeBorder(lineWidth: 1.5)
                     .animation(NX.ease(160)) {
-                        $0.foregroundStyle(filled || agent != nil ? .clear : NX.openRing)
+                        $0.foregroundStyle(filled || agent != nil || draft != nil ? .clear : NX.openRing)
                     }
                 if let agent {
                     NXHandoffRing(handoff: agent, size: size).opacity(filled ? 0 : 1).animation(NX.ease(140), value: filled)
+                } else if let draft {
+                    NXHandoffRing(working: draft.inProgress, yours: !draft.inProgress, size: size)
+                        .opacity(filled ? 0 : 1).animation(NX.ease(140), value: filled)
                 }
                 // The design's row tick: a 140ms fade and a spring.
                 Image(systemName: "checkmark")
@@ -612,9 +617,9 @@ struct NXCheckbox: View {
         }
         .buttonStyle(NXPressStyle())
         // Filled covers the completion dwell too; clicking then cancels it, so it reads as Reopen.
-        .accessibilityLabel("\(filled ? "Reopen" : agent.map { !$0.isYours } == true ? "Open" : "Mark as done"), \(title.isEmpty ? "task" : title)")
+        .accessibilityLabel("\(filled ? "Reopen" : agent.map { !$0.isYours } == true || draft?.inProgress == true ? "Open" : "Mark as done"), \(title.isEmpty ? "task" : title)")
         // Its value says whether it's done: "selected" is for a row's selection.
-        .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : agent.map { "Open, " + NXHandoffSaid.spoken($0) } ?? "Open")
+        .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : agent.map { "Open, " + NXHandoffSaid.spoken($0) } ?? draft?.label ?? "Open")
     }
 }
 

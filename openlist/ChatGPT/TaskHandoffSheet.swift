@@ -28,6 +28,7 @@ struct TaskHandoffSheet: View {
     @State private var revising: UUID?
     @State private var revision: HandoffProposal?
     @State private var focusQuestion = UUID()
+    @State private var showExtra: Int?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var failure: String?
     @State private var modelFailure: ChatGPTError?
@@ -174,7 +175,7 @@ struct TaskHandoffSheet: View {
             .padding(.leading, 24)
             .padding(.trailing, 16)
             .padding(.top, 14)
-            scroll.frame(height: min(reviewingResearch ? 512 : brief != nil ? 448 : 420, contentHeight))
+            scroll.frame(height: min(reviewingResearch ? 512 : brief != nil ? 472 : 420, contentHeight))
             if !choosing { footer }
         }
         .background(HandoffStyle.paper)
@@ -211,6 +212,13 @@ struct TaskHandoffSheet: View {
     private var scroll: some View {
         ScrollViewReader { reader in
             scrollContent
+                .onChange(of: showExtra) {
+                    guard let index = showExtra else { return }
+                    showExtra = nil
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+                        reader.scrollTo(HandoffField.answer(index), anchor: .center)
+                    }
+                }
                 .onChange(of: focusQuestion) {
                     guard let index = brief?.missing.first else { return }
                     field = nil
@@ -257,7 +265,7 @@ struct TaskHandoffSheet: View {
                 } else if let task, store.canHandOff(task), connection.connected {
                     taskTitle(task.text)
                     if let brief {
-                        HandoffBriefEditor(brief: brief, field: $field)
+                        HandoffBriefEditor(brief: brief, field: $field, reveal: { showExtra = $0 })
                         prompt(task)
                         proposalActions
                     } else if let action {
@@ -272,7 +280,14 @@ struct TaskHandoffSheet: View {
                             .handoffPress()
                             .accessibilityHint(revision.ask)
                         } else { suggestion(task) }
-                        if !checking { choices }
+                        if !checking {
+                            choices
+                            #if os(macOS)
+                            if handoff == nil, env.handoffs.isOn, !env.handoffs.agents.isEmpty, env.handoffs.refusal(task) == nil {
+                                codingChoice
+                            }
+                            #endif
+                        }
                     }
                     if let handoff, case .result = handoff.state {
                         Text("Sending again replaces this draft.")
@@ -344,7 +359,7 @@ struct TaskHandoffSheet: View {
                 ProgressView().controlSize(.small)
                 Text("Looking for a useful handoff…").font(HandoffStyle.label)
             }
-            Text(revising == nil ? "ChatGPT is checking the title. You can close this and come back in Handoffs."
+            Text(revising == nil ? "ChatGPT is checking the title. You can close this and come back in \(ChatGPTConnection.destinationTitle)."
                  : "ChatGPT is checking the title. Close this to keep your current draft.")
                 .font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
         case .noMatch:
@@ -436,6 +451,32 @@ struct TaskHandoffSheet: View {
             }
         }
     }
+
+    #if os(macOS)
+    private var codingChoice: some View {
+        Button {
+            dismiss()
+            env.handoffs.choose([taskID])
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "terminal").font(.title3).frame(width: 26)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Work in a project").font(HandoffStyle.label)
+                    Text("Choose a coding agent and folder. Review access before it starts.")
+                        .font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                Image(systemName: "chevron.forward").foregroundStyle(HandoffStyle.muted)
+            }
+            .multilineTextAlignment(.leading).padding(14)
+            .background(HandoffStyle.well, in: .rect(cornerRadius: 14))
+            .contentShape(.rect(cornerRadius: 14))
+        }
+        .handoffPress()
+        .accessibilityIdentifier("handoff.project")
+    }
+    #endif
 
     private func selectedAction(_ choice: TaskHandoff.Action) -> some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -532,9 +573,9 @@ struct TaskHandoffSheet: View {
                             .accessibilityIdentifier("handoff.retryDot")
                     }
                 } else if job.dot != nil {
-                    Text("Keep Openlist open on this Mac so your dot can reply. You’ll find questions and results in Handoffs.")
+                    Text("Keep Openlist open on this Mac so your dot can reply. You’ll find questions and results in \(ChatGPTConnection.destinationTitle).")
                 } else {
-                    Text("You can close this window. Keep Openlist running and check Handoffs for the result.")
+                    Text("You can close this window. Keep Openlist running and check \(ChatGPTConnection.destinationTitle) for the result.")
                 }
             }
             .foregroundStyle(HandoffStyle.muted)

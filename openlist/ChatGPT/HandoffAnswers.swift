@@ -18,6 +18,9 @@ nonisolated struct HandoffFieldValue: Codable, Equatable, Sendable {
     var children = 0
     var start: Date?
     var end: Date?
+    // Calendar days, not instants. Older journals had no selection zone and
+    // retain their original local interpretation.
+    private var selectionZone: TimeZone?
     var nights: Int?
     var number: Int?
     var unit = "days"
@@ -36,13 +39,23 @@ nonisolated struct HandoffFieldValue: Codable, Equatable, Sendable {
         text = ""
     }
 
+    /// A date chosen in Auckland still reads 14 March in Amsterdam.
+    func localDay(_ date: Date?, in calendar: Calendar = .current) -> Date? {
+        guard let date, let selectionZone, selectionZone != calendar.timeZone else { return date }
+        var source = calendar
+        source.timeZone = selectionZone
+        let parts = source.dateComponents([.era, .year, .month, .day], from: date)
+        return calendar.date(from: parts)
+    }
+
     mutating func arrive(_ date: Date, calendar: Calendar = .current) {
+        selectionZone = calendar.timeZone
         start = calendar.startOfDay(for: date)
         end = nights.flatMap { calendar.date(byAdding: .day, value: $0, to: calendar.startOfDay(for: date)) }
     }
 
     mutating func leave(_ date: Date, calendar: Calendar = .current) {
-        guard let start,
+        guard let start = localDay(start, in: calendar),
               let count = calendar.dateComponents([.day], from: calendar.startOfDay(for: start),
                                                   to: calendar.startOfDay(for: date)).day, count > 0 else { return }
         setNights(count, calendar: calendar)
@@ -51,7 +64,8 @@ nonisolated struct HandoffFieldValue: Codable, Equatable, Sendable {
     mutating func setNights(_ value: Int, calendar: Calendar = .current) {
         guard (1...365).contains(value) else { return }
         nights = value
-        end = start.flatMap { calendar.date(byAdding: .day, value: value, to: $0) }
+        if let start = localDay(start, in: calendar) { arrive(start, calendar: calendar) }
+        else { end = nil }
     }
 
     func reply(to question: HandoffPlan.Question) -> String? {
@@ -64,8 +78,8 @@ nonisolated struct HandoffFieldValue: Codable, Equatable, Sendable {
             return [party.rawValue, people, detail].filter { !$0.isEmpty }.joined(separator: " · ")
         case .stay:
             guard let start, let end, let nights, end > start else { return nil }
-            return "\(Self.day(start)) to \(Self.day(end)) · \(nights) \(nights == 1 ? "night" : "nights")"
-        case .date: return start.map(Self.day)
+            return "\(day(start)) to \(day(end)) · \(nights) \(nights == 1 ? "night" : "nights")"
+        case .date: return start.map(day)
         case .duration: return number.map { "\($0) \($0 == 1 ? String(unit.dropLast()) : unit)" }
         case .count: return number.map(String.init)
         case .budget:
@@ -86,9 +100,9 @@ nonisolated struct HandoffFieldValue: Codable, Equatable, Sendable {
             || (question.kind == .budget && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
-    private static func day(_ date: Date) -> String {
+    private func day(_ date: Date) -> String {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = .current
+        calendar.timeZone = selectionZone ?? .current
         let parts = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }

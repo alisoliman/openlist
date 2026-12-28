@@ -171,7 +171,7 @@ final class AppSettings {
             Key.mcpPort: defaultMCPPort,
             Key.handsOffTasks: false,
             Key.suggestsHandoffs: false,
-            Key.notifiesHandoffs: true,
+            Key.notifiesHandoffs: false,
             Key.undoDwell: 5,
             Key.dailySnapshots: true,
             Key.haptics: true,

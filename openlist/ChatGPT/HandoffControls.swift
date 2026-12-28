@@ -83,7 +83,7 @@ struct HandoffButton: View {
         }
         .handoffPress()
         .fixedSize(horizontal: true, vertical: false)
-        .help("Hand off this task with your ChatGPT plan")
+        .help("Choose what to hand off and who can help")
         .accessibilityLabel("Hand off")
         .accessibilityIdentifier("detail.handoff")
     }

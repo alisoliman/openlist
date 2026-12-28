@@ -3,6 +3,13 @@
 # check.sh gives them a private build directory and schedules them serially.
 # A standalone run owns both its build and its fixtures.
 set -euo pipefail
+# A suite with its own launch protocol (a sandbox or a test server) can
+# request only the compiled binary while reusing the same tested module.
+binary=
+if [[ $1 == --compile-only ]]; then
+    binary=$2
+    shift 2
+fi
 suite=$1
 harness=$2
 shift 2
@@ -29,7 +36,8 @@ CHECKS=(Tools/WidgetWorkbenchChecks/FixtureClock.swift)
 for file in "$harness"/*.swift; do
     if [[ "$file" != "$SUPPORT" && "$file" != "${CHECKS[0]}" ]]; then CHECKS+=("$file"); fi
 done
-xcrun swiftc "${FLAGS[@]}" -I "$BUILD" "$BUILD/OpenlistWorkbench.o" "${CHECKS[@]}" -o "$OUT/$suite-checks"
+xcrun swiftc "${FLAGS[@]}" -I "$BUILD" "$BUILD/OpenlistWorkbench.o" "${CHECKS[@]}" -o "${binary:-$OUT/$suite-checks}"
+if [[ -n "$binary" ]]; then exit 0; fi
 mkdir "$OUT/container"
 if [[ "$suite" == widget-workbench ]]; then
     # Pin ReviewClock to Monday morning so Fit has enough of the week left.

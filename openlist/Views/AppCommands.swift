@@ -203,11 +203,12 @@ struct AppCommands: Commands {
             Button("Complete Current Task") { env.workbench.finishWork() }
                 .disabled(waits || env.workbench.workTask == nil)
 
-            // Handing it to a coding agent, once that's turned on in Settings.
-            if env.handoffs.isOn {
+            if env.showsAgents {
                 Divider()
-                taskItem(.handOff, state) { act { env.handoffs.press($0) } }
-                taskItem(.handOffHow, state) { act { env.handoffs.choose($0) } }
+                taskItem(.handOff, state) { act { env.handOffSelection($0) } }
+                if env.handoffs.isOn {
+                    taskItem(.handOffHow, state) { act { env.handOffSelection($0, choosing: true) } }
+                }
             }
 
             Divider()

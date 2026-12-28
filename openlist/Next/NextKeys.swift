@@ -594,7 +594,7 @@ final class NextKeyHandler {
         // how to focus one.
         let ids = workbench.targetIDs
         let isTrash = key == Key.delete || key == Key.forwardDelete
-        if ids.isEmpty, isTrash || Self.rowActions.contains(chars), chars != "h" || env.handoffs.isOn {
+        if ids.isEmpty, isTrash || Self.rowActions.contains(chars), chars != "h" || env.showsAgents {
             hintFocus()
             return true
         }
@@ -612,7 +612,7 @@ final class NextKeyHandler {
         case "f", "!": workbench.star(ids)
         case "p": workbench.plan(ids)
         // H hands them to an agent; with Shift it says how first.
-        case "h" where env.handoffs.isOn: if shift { env.handoffs.choose(ids) } else { env.handoffs.press(ids) }
+        case "h" where env.showsAgents: env.handOffSelection(ids, choosing: shift)
         // L moves them, in ⌘K's Move to list….
         case "l": workbench.pickListToMove()
         // D changes the date, in the date panel by the focused row; ⌫ trashes.

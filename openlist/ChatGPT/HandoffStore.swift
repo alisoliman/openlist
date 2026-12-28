@@ -14,15 +14,17 @@ extension Store {
 
     /// Use the same activity facts as Changes. A paste can produce several,
     /// but a restore, sync import, failed save or edit isn't a fresh capture.
-    func connectHandoffs(_ connection: ChatGPTConnection) {
+    func connectHandoffs(_ connection: ChatGPTConnection,
+                         permits: @escaping (Block) -> Bool = { _ in true },
+                         automatic: @escaping (Block) -> Bool = { _ in true }) {
         connection.currentTask = { [weak self] request in
             guard let self, let task = block(id: request.taskID), task.text == request.title,
-                  task.listID == request.listID, canHandOff(task) else { return false }
+                  task.listID == request.listID, canHandOff(task), permits(task) else { return false }
             return request.note == nil || task.note == request.note
         }
         connection.planner.eligible = { [weak self] item in
             guard let self, let task = block(id: item.taskID) else { return false }
-            return candidate(for: task) == item
+            return permits(task) && candidate(for: task) == item
         }
         onCommittedTaskActivity = { [weak self, weak connection] events in
             guard let self, let connection, connection.enabled, connection.connected,
@@ -38,11 +40,11 @@ extension Store {
                     connection.discard(job)
                 }
                 guard connection.planner.automatic, event.kind == .created,
-                      let task = block(id: id), let candidate = candidate(for: task) else { continue }
+                      let task = block(id: id), automatic(task), let candidate = candidate(for: task) else { continue }
                 // Only titles the user captured here. Accepting a checklist or
                 // receiving tasks from an agent must never feed a request loop.
                 if let source = task.source {
-                    guard let kind = source.kind, [.voice, .quickCapture, .browser].contains(kind) else { continue }
+                    guard let kind = source.kind, [.voice, .quickCapture].contains(kind) else { continue }
                 }
                 connection.planner.suggest(candidate, automatic: true)
             }

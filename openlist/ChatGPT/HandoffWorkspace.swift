@@ -6,6 +6,12 @@
 import Foundation
 
 extension ChatGPTConnection {
+    #if os(macOS)
+    static let destinationTitle = "Agents"
+    #else
+    static let destinationTitle = "Handoffs"
+    #endif
+
     /// Use the assignment or brief ID, never a library identifier. Briefs
     /// retain this ID when restored, while a replacement has a new one.
     func taskForAlert(_ id: UUID) -> UUID? {
@@ -25,7 +31,7 @@ extension ChatGPTConnection {
 
     func announce(_ message: String, id: UUID, taskID: UUID) {
         if let prior = banner, prior.taskID != taskID {
-            banner = Banner(id: UUID(), text: "Updates in Handoffs", taskID: nil)
+            banner = Banner(id: UUID(), text: "Updates in \(Self.destinationTitle)", taskID: nil)
         } else {
             banner = Banner(id: id, text: message, taskID: taskID)
         }
@@ -145,6 +151,7 @@ extension ChatGPTConnection {
     }
 
     func checkpoint() {
+        onActivityChange?()
         draftSave?.cancel()
         draftSave = nil
         guard let journal, connected, let id = active?.id else { return }

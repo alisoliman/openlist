@@ -85,6 +85,8 @@ struct NXCommandState {
     var canUndo = false
     /// The agent the targets can be handed to. Nil when none can go, and while the feature is off.
     var handsTo: String?
+    enum DirectHandoff { case start, resume }
+    var directHandoff: DirectHandoff?
 
     init(targets: [Block] = []) { self.targets = targets }
 
@@ -107,6 +109,9 @@ struct NXCommandState {
         showsShortcuts = env.isShowingShortcuts
         canUndo = workbench.undoLabel != nil
         let handoffs = env.handoffs
+        if targets.count == 1, let task = targets.first, env.prefersDraft(task) {
+            directHandoff = handoffs.hasDraft(task.id) ? .resume : .start
+        }
         if handoffs.isOn, !handoffs.agents.isEmpty, targets.contains(where: { handoffs.refusal($0) == nil }) {
             handsTo = handoffs.agent(for: targets.first).name
         }
@@ -144,8 +149,8 @@ enum NXCommandAction: String, CaseIterable {
         case .planToday: "Plan for Today"
         case .findSlot: "Find a Slot"
         case .startFocus: "Start Focus"
-        case .handOff: "Hand to \(state.handsTo ?? "an Agent")"
-        case .handOffHow: "Hand Off…"
+        case .handOff: state.directHandoff.map { $0 == .resume ? "Open Handoff" : "Hand Off…" } ?? "Hand to \(state.handsTo ?? "an Agent")"
+        case .handOffHow: state.directHandoff == nil ? "Hand Off…" : "Work in a Project…"
         case .moveToList: "Move to List…"
         case .openDetails: "Open Details"
         case .openInWindow: "Open in New Window"
@@ -163,8 +168,8 @@ enum NXCommandAction: String, CaseIterable {
         case .clearDate: "Clear date"
         case .planToday: "Plan for today"
         case .findSlot: "Find a slot"
-        case .handOff: "Hand to \(state.handsTo ?? "an agent")"
-        case .handOffHow: "Hand off, and say how…"
+        case .handOff: state.directHandoff.map { $0 == .resume ? "Open handoff" : "Hand off…" } ?? "Hand to \(state.handsTo ?? "an agent")"
+        case .handOffHow: state.directHandoff == nil ? "Hand off, and say how…" : "Work in a project…"
         case .moveToList: "Move to list…"
         case .openDetails: "Open details"
         case .openInWindow: "Open in new window"
@@ -252,7 +257,8 @@ enum NXCommandAction: String, CaseIterable {
         case .today, .tonight, .tomorrow, .someday, .changeDate, .clearDate, .deadline: return state.canSchedule
         case .planToday, .findSlot: return state.canPlan
         case .startFocus: return state.canFocus
-        case .handOff, .handOffHow: return state.handsTo != nil
+        case .handOff: return state.directHandoff != nil || state.handsTo != nil
+        case .handOffHow: return state.handsTo != nil
         case .openDetails, .openInWindow: return state.targets.count == 1
         case .snooze, .snoozeWeek: return state.onInbox
         case .done, .flag, .moveToList, .trash: return true
@@ -411,7 +417,7 @@ enum NXPlaces {
         case .inbox: "Inbox"
         case .lists: "Lists"
         case .activity: "Activity"
-        case .handoffs: "Handoffs"
+        case .handoffs: "Agents"
         case .trash: "Trash"
         case .settings: "Settings"
         case .thisWeek: "Upcoming"
@@ -429,7 +435,7 @@ enum NXPlaces {
         case .inbox: "tray"
         case .lists: "square.2.layers.3d"
         case .activity: "square.grid.2x2"
-        case .handoffs: "paperplane"
+        case .handoffs: "person.2"
         case .trash: "trash"
         case .settings: "gearshape"
         case .thisWeek: "arrow.forward.circle"
@@ -553,7 +559,7 @@ enum NXCommandPanel {
                         query: workbench.searchQuery, picksList: workbench.commandPicksList, state: state,
                         lists: library.lists.map { ($0.id, $0.displayTitle) }, currentListIDs: Set(selected.compactMap(\.listID)),
                         labels: labels, sidebarSections: library.sections, meetingFiling: filing,
-                        asks: AskOpenlist.isAvailable(), showsHandoffs: env.chatGPT.showsHandoffs)
+                        asks: AskOpenlist.isAvailable(), showsHandoffs: env.showsAgents)
     }
 
     /// The sections for `hits` found for `query`, with `state`'s tasks
@@ -626,7 +632,7 @@ enum NXCommandPanel {
             if needle.isEmpty || named([title, "Go to \(title)"]) {
                 return .go(route, title, currentPeriod: route == .thisMonth)
             }
-            if route == .handoffs && named(["Hand off", "ChatGPT", "Codex", "Dots"]) {
+            if route == .handoffs && named(["Hand off", "Handoffs", "ChatGPT", "Codex", "Dots", "Claude Code", "T3 Code"]) {
                 return .go(route, title, currentPeriod: false)
             }
             if route == .thisWeek && named(["This week", "Go to this week"]) {
@@ -783,8 +789,8 @@ enum NXCommandPanel {
         case .planToday: workbench.plan(ids)
         case .findSlot: workbench.fit(ids)
         case .startFocus: workbench.openFocus(on: first)
-        case .handOff: env.handoffs.press(ids)
-        case .handOffHow: env.handoffs.choose(ids)
+        case .handOff: env.handOffSelection(ids)
+        case .handOffHow: env.handOffSelection(ids, choosing: true)
         case .moveToList: break
         case .openDetails: workbench.inspect(first)
         case .openInWindow: workbench.openInWindow(first)
@@ -1131,8 +1137,8 @@ private struct NXCommandRow: View {
         case .task:
             if let block {
                 NXCheckbox(filled: block.isCompleted || env.workbench.closing[block.id] != nil,
-                           closing: env.workbench.closing[block.id], title: block.displayTitle, size: 18, agent: env.handoffs.item(of: block)) {
-                    env.workbench.toggle(block.id)
+                           closing: env.workbench.closing[block.id], title: block.displayTitle, size: 18, agent: env.handoffs.item(of: block), draft: env.handoffs.draft(of: block)) {
+                    if env.handoffs.isAway(block.id) { env.workbench.inspect(block.id) } else { env.workbench.toggle(block.id) }
                 }
             } else {
                 Circle().strokeBorder(NX.openRing, lineWidth: 1.5)

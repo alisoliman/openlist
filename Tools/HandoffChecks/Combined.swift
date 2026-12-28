@@ -1,0 +1,92 @@
+import AppKit
+import Foundation
+@testable import OpenlistWorkbench
+
+/// A single library, two independent opt-ins. All input is invented. The
+/// command-line runner uses HandoffSample and no Dot listener or real plan.
+@MainActor
+func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assigned: Block) throws {
+    let env = stage.env, store = stage.store, desk = stage.handoffs, workbench = stage.workbench
+    let chat = env.chatGPT
+    check(HandoffSample.current != nil && !chat.enabled && desk.isOn && env.showsAgents, "coding only has a destination")
+    guard HandoffSample.current != nil else { return }
+    chat.setEnabled(true)
+    chat.signIn()
+    chat.showWelcome = false
+    check(chat.connected && !chat.planner.automatic, "connecting does not enable either automatic title sharing or the dot")
+    check(!chat.dotAvailable, "no dot connection is inferred")
+    check(env.agentTickets.contains { $0.taskID == assigned.id && $0.coding != nil }, "the coding job appears in Agents")
+    check(!env.offersDraft(assigned) && !desk.allowsDraft(assigned), "a coding job cannot also be handed to a dot")
+    let planner = chat.planner
+    planner.delay = .zero
+    var titles: [String] = []
+    planner.check = { title in
+        titles.append(title)
+        return HandoffPlan(intent: .research, ask: "Compare three stays by price and location.", questions: [
+            .init(kind: .guests, label: "Who’s staying?"),
+            .init(kind: .stay, label: "When are you staying?"),
+        ])
+    }
+    planner.setAutomatic(true)
+    let code = try store.saveCapture(.init(title: "Improve the search results page"), destinationID: project.id)
+    let page = try store.saveCapture(.init(title: "A page from the web", source: .browser(title: "Forum", url: URL(string: "https://forum.example/1"), appName: "Safari")), destinationID: home.id)
+    let hotel = try store.saveCapture(.init(title: "Find hotels in Auckland", note: "Private detail"), destinationID: home.id)
+    check(desk.checksProject(code) && !desk.checksProject(hotel), "only the linked project delegates planning to the selected agent")
+    stage.wait("a captured title gets its own adaptive proposal") { planner.entries[hotel.id]?.brief != nil }
+    check(titles == [hotel.text] && planner.entries[code.id] == nil && planner.entries[page.id] == nil,
+          "no double classification, project title, web clip or note shared")
+    check(desk.suggests(hotel) && !desk.isAway(hotel.id), "a suggestion never removes a task from Today")
+    check(env.agentTickets.filter { $0.taskID == hotel.id && $0.group == .needsYou }.count == 1, "a single row for a proposal with two questions")
+    check(NXAgentsCorner.ids(env).contains(hotel.id), "the questions are reachable in the live sidebar")
+    planner.setAutomatic(false)
+
+    let reply = try store.saveCapture(.init(title: "Plan the team welcome"), destinationID: home.id)
+    let request = TaskHandoff(taskID: reply.id, listID: home.id, title: reply.text, note: nil,
+                              instructions: "Prepare a checklist.", action: .checklist, agent: .dot, model: "")
+    chat.dotAvailable = true
+    check(chat.send(request), "place an invented request in the fake queue")
+    guard let job = chat.handoffs[reply.id] else { return }
+    check(desk.refusal(reply) != nil && !desk.offers(reply), "a coding shortcut cannot reassign a running dot")
+    desk.handOff([reply.id])
+    check(desk.live[reply.id] == nil && chat.handoffs[reply.id]?.id == job.id, "attempting H keeps the assigned owner")
+    workbench.dismissTray()
+    check(desk.isAway(reply.id) && desk.away.contains(reply.id), "dot work leaves the person's day")
+    check(NXAgentsCorner.ids(env, inPanel: true).contains(reply.id), "the menu bar also shows active dot work")
+    let personal = desk.own((0, 1), day: [reply.id], all: [reply])
+    check(personal.total == 0, "a delegated task is not counted in personal progress")
+    workbench.go(.today)
+    stage.spin(0.45)
+    stage.picture("mixed-sidebar")
+    check(NXCommandState(env: env, targets: [reply]).directHandoff == .resume, "the Task menu and command palette know a dot is assigned")
+    check(env.prefersDraft(reply) && env.prefersDraft(hotel) && !env.prefersDraft(assigned), "H follows current assignments and proposals")
+    env.handOffSelection([reply.id])
+    stage.wait("H opens the current dot without reassigning it") { env.navigator.route == .handoffs }
+    check(desk.live[reply.id] == nil && chat.handoffs[reply.id]?.id == job.id, "the keyboard reopens only the first request")
+    chat.revealTaskID = nil
+    stage.spin(0.5)
+    check(workbench.inspectedTaskID == nil && env.agentTickets.contains { $0.taskID == reply.id && $0.group == .working },
+          "one destination hosts the live queue without a second task inspector")
+    let recent = desk.recentProjects.map(\.taskID)
+    check(Set(recent).count == recent.count && Set(recent).isDisjoint(with: env.agentTickets.map(\.taskID)),
+          "recent project rows are unique and never repeat live work")
+    stage.picture("mixed-agents")
+    let draft = try HandoffDraft(text: #"{"tasks":["Meet the team","Walk through the project"]}"#, action: .checklist)
+    chat.receive(job, state: .result(HandoffReview(draft)))
+    check(desk.back(among: [reply]).map(\.id) == [reply.id] && !desk.isAway(reply.id), "a result returns for review")
+    check(desk.own((0, 0), day: [], all: [reply]).total == 1 && !reply.isCompleted, "review does not complete a task")
+    check(!NXAgentsCorner.ids(env, inPanel: true).contains(reply.id) && env.agentTickets.contains { $0.taskID == reply.id && $0.group == .ready },
+          "the dot moved out of running work into review")
+    env.showAgentTask(assigned.id)
+    stage.wait("opening project work from Agents reveals its actual task") { workbench.inspectedTaskID == assigned.id }
+    workbench.go(.today)
+    stage.spin(0.4)
+    stage.picture("mixed-return")
+    chat.discard(job)
+    check(desk.refusal(reply) == nil && !desk.isAway(reply.id), "discard releases ownership")
+    chat.dotAvailable = false
+    planner.dismiss(hotel.id)
+    chat.setEnabled(false)
+    check(env.showsAgents && env.agentTickets.allSatisfy { $0.coding != nil || $0.codingSuggestion },
+          "disconnecting ChatGPT preserves project work")
+    workbench.go(.today)
+}

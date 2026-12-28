@@ -61,7 +61,7 @@ final class HandoffSample: ChatGPTAccountStorage {
     }
 
     func run(_ work: TaskHandoff) async throws -> HandoffDraft {
-        try await Task.sleep(for: mode == "slow" ? .seconds(30) : .seconds(1))
+        try await Task.sleep(for: mode == "slow" ? .seconds(600) : .seconds(1))
         if mode == "limit" { throw ChatGPTError.limit }
         switch work.action {
         case .checklist:

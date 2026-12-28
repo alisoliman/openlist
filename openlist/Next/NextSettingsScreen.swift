@@ -281,8 +281,7 @@ private struct NXSettingsGroups: View {
                 NXLabelSettings(title: groupTitle(.labels))
             }
             if tabs.contains(.agents) {
-                NXHandoffSettings()
-                NXAgentSettings(title: "AI clients")
+                NXAgentSettings(title: "Local MCP server")
             }
             if tabs.contains(.data) {
                 NXSettingsGroup(title: groupTitle(.data)) {

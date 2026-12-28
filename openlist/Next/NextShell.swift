@@ -278,7 +278,7 @@ enum NXCrumb {
         case .done: "Done"
         case let .query(text): NXTaskSearch(text, library: library).title
         case .activity: "Activity"
-        case .handoffs: "Handoffs"
+        case .handoffs: "Agents"
         case .trash: "Trash"
         case .settings: "Settings"
         }
@@ -340,7 +340,7 @@ private struct NextRoutedScreen: View {
             case .calendar: NextCalendarScreen()
             case .activity: NextActivityScreen()
             case .handoffs:
-                if env.chatGPT.showsHandoffs {
+                if env.showsAgents {
                     HandoffsScreen()
                 } else {
                     Color.clear.task { env.navigator.replace(with: .today) }

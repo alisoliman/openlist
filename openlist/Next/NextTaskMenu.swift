@@ -48,9 +48,9 @@ struct NXTaskMenu: View {
                     workbench.openFocus(on: task.id)
                 }
             }
-            if !done, env.chatGPT.connected, env.store.canHandOff(task),
+            if !done, env.offersDraft(task),
                session == nil || session?.occurrenceID == task.occurrenceID {
-                Button(env.chatGPT.handoffs[task.id]?.label ?? "Hand Off…", systemImage: "paperplane") {
+                Button(env.chatGPT.handoffs[task.id]?.label ?? (env.handoffs.isOn ? "Ask for a Draft or Research…" : "Hand Off…"), systemImage: "paperplane") {
                     showMain?()
                     workbench.handoffRequest = task.id
                     workbench.inspect(task.id)
@@ -136,7 +136,7 @@ struct NXTaskMenu: View {
         } else if handoffs.isOn, !handoffs.agents.isEmpty, tasks.contains(where: { handoffs.refusal($0) == nil }) {
             Divider()
             Button("Hand to \(handoffs.agent(for: tasks.first).name)", systemImage: "arrowshape.turn.up.right") { showMain?(); handoffs.handOff(tasks.map(\.id)) }
-            Button("Hand Off…") { showMain?(); handoffs.choose(tasks.map(\.id)) }
+            Button(env.chatGPT.connected ? "Choose Coding Agent…" : "Hand Off…") { showMain?(); handoffs.choose(tasks.map(\.id)) }
         }
     }
 

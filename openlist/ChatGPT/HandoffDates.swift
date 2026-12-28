@@ -9,10 +9,10 @@ struct StayDates: View {
     @Binding var answer: HandoffFieldValue
     @Environment(\.dynamicTypeSize) private var type
     private var earliestEnd: Date? {
-        answer.start.flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) }
+        answer.localDay(answer.start).flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) }
     }
     private var latestEnd: Date? {
-        answer.start.flatMap { Calendar.current.date(byAdding: .day, value: 365, to: $0) }
+        answer.localDay(answer.start).flatMap { Calendar.current.date(byAdding: .day, value: 365, to: $0) }
     }
 
     var body: some View {
@@ -21,10 +21,10 @@ struct StayDates: View {
             : AnyLayout(HStackLayout(spacing: 8))
         VStack(alignment: .leading, spacing: 8) {
             layout {
-                HandoffDayButton(label: "Check in", value: answer.start, lower: Calendar.current.startOfDay(for: .now)) {
+                HandoffDayButton(label: "Check in", value: answer.localDay(answer.start), lower: Calendar.current.startOfDay(for: .now)) {
                     answer.arrive($0)
                 }
-                HandoffDayButton(label: "Check out", value: answer.end, lower: earliestEnd, upper: latestEnd) {
+                HandoffDayButton(label: "Check out", value: answer.localDay(answer.end), lower: earliestEnd, upper: latestEnd) {
                     answer.leave($0)
                 }
                 .disabled(answer.start == nil)

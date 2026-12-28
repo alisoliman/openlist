@@ -405,7 +405,7 @@ enum NXHandoffKeys {
     /// J and K between the page's last row and Agents, at the sidebar's foot.
     static func move(by step: Int, env: AppEnvironment) -> Bool {
         let workbench = env.workbench
-        let agents = NXAgentsCorner.ids(env)
+        let agents = Array(NXAgentsCorner.ids(env).prefix(NXAgentsCorner.limit))
         guard !agents.isEmpty, workbench.showsSidebar, workbench.selection.isEmpty, let focus = workbench.focusID else { return false }
         var next: UUID?
         if let index = agents.firstIndex(of: focus), !workbench.visibleIDs.contains(focus) {

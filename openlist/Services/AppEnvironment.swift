@@ -185,6 +185,8 @@ final class AppEnvironment {
                 navigator.closeTask()
             }
         }
+        handoffs.direct = chatGPT
+        chatGPT.onActivityChange = { NXMenuBarItem.shared.storeDidChange() }
         handoffs.isAwaitingReview = { [weak mcp] in mcp?.agentChanges.change(for: $0) != nil }
         handoffs.onChange = { NXMenuBarItem.shared.storeDidChange() }
         workbench.handoffs = handoffs
@@ -686,6 +688,15 @@ final class AppEnvironment {
             workbench.go(.handoffs)
             NSApp.activate()
         }
+        notificationDelegate.onProjectResponse = { [weak self] id, grouped in
+            guard let self else { return }
+            bootstrap()
+            guard let task = handoffs.taskForNews(id) else { return }
+            openMainWindow()
+            if grouped { workbench.go(.handoffs) }
+            else { workbench.openHandoffTask(task) }
+            NSApp.activate()
+        }
         notificationDelegate.onTaskResponse = { [weak self] response in self?.handleTaskNotification(response) }
         NotificationService.shared.install(delegate: notificationDelegate)
     }
@@ -826,7 +837,9 @@ final class AppEnvironment {
                 }
             }
         calendarNotifications.update()
-        store.connectHandoffs(chatGPT)
+        store.connectHandoffs(chatGPT,
+                              permits: { [weak handoffs] in handoffs?.allowsDraft($0) != false },
+                              automatic: { [weak handoffs] in handoffs?.checksProject($0) != true })
         #if canImport(OpenlistMCP)
         if store.persistenceError == nil { dotHandoffs.attach() }
         #endif

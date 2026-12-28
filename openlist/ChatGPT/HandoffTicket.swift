@@ -49,6 +49,10 @@ struct HandoffTicket: Identifiable {
     let action: String
     let isProposal: Bool
     var running: ChatGPTConnection.Handoff?
+    #if os(macOS)
+    var coding: Handoff?
+    var codingSuggestion = false
+    #endif
 
     static func all(_ connection: ChatGPTConnection) -> [Self] {
         let jobs = connection.handoffs.values.map(Self.init)
@@ -174,6 +178,15 @@ struct HandoffTicketRow: View {
         .accessibilityIdentifier(compact ? (ticket.isProposal ? "detail.suggestion" : "detail.handoffStatus") : "handoffs.item")
     }
 
+    @ViewBuilder private var preview: some View {
+        #if os(macOS)
+        if let coding = ticket.coding, !coding.isYours { NXHandoffLine(handoff: coding) }
+        else { Text(verbatim: ticket.preview) }
+        #else
+        Text(verbatim: ticket.preview)
+        #endif
+    }
+
     private var content: some View {
         HStack(alignment: .center, spacing: 13) {
             if !type.isAccessibilitySize {
@@ -192,7 +205,7 @@ struct HandoffTicketRow: View {
                         .font(.body.weight(.semibold))
                         .lineLimit(type.isAccessibilitySize ? nil : 2)
                 }
-                Text(verbatim: ticket.preview)
+                preview
                     .font(compact ? HandoffStyle.meta : HandoffStyle.body)
                     .foregroundStyle(HandoffStyle.muted)
                     .lineLimit(type.isAccessibilitySize ? nil : 2)

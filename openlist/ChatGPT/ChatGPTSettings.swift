@@ -29,7 +29,7 @@ struct ChatGPTSettings: View {
 
     private var hint: String {
         connection.connected
-        ? "Send a task for help. Follow the work and review results in Handoffs."
+        ? "Send a task for help. Follow the work and review results in \(ChatGPTConnection.destinationTitle)."
         : "Research a question, make a list or draft a note with your ChatGPT plan."
     }
 
@@ -43,7 +43,13 @@ struct ChatGPTSettings: View {
         })
     }
 
-    private let automaticHint = "Sends the title of each task you add here to ChatGPT using your plan. Notes stay private. You decide what to send next."
+    private var automaticHint: String {
+        #if os(macOS)
+        "Checks new titles with ChatGPT using your plan. Notes stay private. Skips lists with project suggestions on. You decide what to send next."
+        #else
+        "Sends the title of each task you add here to ChatGPT using your plan. Notes stay private. You decide what to send next."
+        #endif
+    }
     private let alertsHint = "Get a private alert when a result or question needs you. Task details stay off the Lock Screen."
 
     var body: some View {
@@ -86,7 +92,7 @@ struct ChatGPTSettings: View {
     @ViewBuilder private var section: some View {
         #if os(macOS)
         NXSettingsGroup(title: "ChatGPT · Beta") {
-            NXSettingToggle(label: "Hand off tasks", hint: hint, isOn: enabled)
+            NXSettingToggle(label: "Use ChatGPT for handoffs", hint: hint, isOn: enabled)
                 .accessibilityIdentifier("settings.chatgpt")
                 .disabled(connection.signingOut)
             if connection.enabled || connection.notice != nil || connection.signingOut {
@@ -95,7 +101,7 @@ struct ChatGPTSettings: View {
             if connection.connected {
                 NXSettingToggle(label: "Suggest handoffs on new tasks", hint: automaticHint, isOn: automatic)
                     .accessibilityIdentifier("settings.handoffSuggestions")
-                NXSettingToggle(label: "Handoff notifications", hint: alertsHint, isOn: alerts)
+                NXSettingToggle(label: "ChatGPT and dot notifications", hint: alertsHint, isOn: alerts)
                     .accessibilityIdentifier("settings.handoffAlerts")
             }
         }

@@ -420,6 +420,7 @@ extension HandoffCenter {
     /// comes back with why if they couldn't be sent.
     func send(_ words: String, for id: UUID, line: String) {
         guard let handoff = live[id], let thread = handoff.thread else { return }
+        withdrawNews(handoff)
         withAnimation(NXMotion.snappy) { live[id]?.carryOn(line, at: system.now()) }
         save()
         Task {

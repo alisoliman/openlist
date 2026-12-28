@@ -55,10 +55,14 @@ struct TaskNotificationResponse: Equatable {
 /// system to show reminders anyway, and routes a click or a button to the task.
 @MainActor
 final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    /// Handoff alerts carry only an opaque assignment ID and open for review.
+    var onHandoffResponse: ((UUID) -> Void)?
+    #if os(macOS)
+    var onProjectResponse: ((UUID, Bool) -> Void)?
+    #endif
     /// A task notification's click or button (a reminder's Done or snooze,
     /// a deadline notice's click), on the main actor; the app has acted by
     /// the time it returns, so a background launch can end.
-    var onHandoffResponse: ((UUID) -> Void)?
     var onTaskResponse: ((TaskNotificationResponse) async -> Void)?
     /// Action id, notification identity, task id and occurrence id. The bridge
     /// validates these against the live nudge before performing an action.
@@ -83,6 +87,15 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     ) async {
         let content = response.notification.request.content
         let info = content.userInfo
+        #if os(macOS)
+        if response.notification.request.identifier.hasPrefix("handoff.project.") {
+            guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+                  let key = info["projectHandoffID"] as? String, let id = UUID(uuidString: key),
+                  response.notification.request.identifier == "handoff.project." + id.uuidString else { return }
+            onProjectResponse?(id, info["grouped"] as? Bool == true)
+            return
+        }
+        #endif
         if let key = info["handoffID"] as? String, let id = UUID(uuidString: key),
            response.notification.request.identifier == "handoff." + id.uuidString {
             if response.actionIdentifier == UNNotificationDefaultActionIdentifier { onHandoffResponse?(id) }

@@ -95,6 +95,14 @@ final class HandoffUITests: XCTestCase {
         let send = app.buttons["handoff.send"]
         XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         snapshot("handoff-stay")
+        let extras = app.buttons["handoff.extras"]
+        reveal(extras, in: app)
+        extras.tap()
+        let preference = app.buttons["Free cancellation"]
+        reveal(preference, in: app)
+        preference.tap()
+        XCTAssertTrue(preference.isSelected)
+        snapshot("handoff-preferences")
         app.buttons["handoff.close"].tap()
         let suggestion = app.buttons["detail.suggestion"]
         XCTAssertTrue(suggestion.waitForExistence(timeout: 10))
@@ -103,6 +111,9 @@ final class HandoffUITests: XCTestCase {
         XCTAssertTrue(send.isEnabled)
         XCTAssertTrue(guests.isSelected)
         XCTAssertTrue(nights.isSelected)
+        XCTAssertFalse(extras.exists)
+        reveal(preference, in: app)
+        XCTAssertTrue(preference.isSelected)
         send.tap()
         let status = app.buttons["detail.handoffStatus"]
         XCTAssertTrue(status.waitForExistence(timeout: 10))
@@ -251,7 +262,10 @@ final class HandoffUITests: XCTestCase {
         active.buttons["detail.handoff"].tap()
         active.buttons["handoff.checklist"].tap()
         active.buttons["handoff.send"].tap()
-        active.buttons["detail.handoffStatus"].tap()
+        let progress = active.buttons["detail.handoffStatus"]
+        XCTAssertTrue(active.buttons["handoff.send"].waitForNonExistence(timeout: 12))
+        XCTAssertTrue(progress.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        progress.tap()
         XCTAssertTrue(active.buttons["handoff.stop"].waitForExistence(timeout: 10))
         active.buttons["handoff.stop"].tap()
         XCTAssertTrue(active.buttons["detail.handoff"].waitForExistence(timeout: 10))

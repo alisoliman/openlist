@@ -1,6 +1,7 @@
 import AppKit
 import SwiftData
 import SwiftUI
+@testable import OpenlistWorkbench
 
 // Handing a task to a coding agent, from the key in the window to the result
 // back on Today, with nothing real started.

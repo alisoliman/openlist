@@ -31,6 +31,7 @@ final class ChatGPTConnection {
     @ObservationIgnored var onAttention: ((Handoff) -> Void)?
     @ObservationIgnored var onWithdraw: ((UUID) -> Void)?
     @ObservationIgnored var onDotChange: (() -> Void)?
+    @ObservationIgnored var onActivityChange: (() -> Void)?
     @ObservationIgnored var currentTask: ((TaskHandoff) -> Bool)?
     var dotAvailable = false
     var dotSubscribed = false

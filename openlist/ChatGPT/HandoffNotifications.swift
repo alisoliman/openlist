@@ -11,6 +11,18 @@ import AppKit
 import UIKit
 #endif
 
+extension NotificationService {
+    /// Only a switch the person turned on may ask for system permission.
+    func allowHandoffAlerts() async -> Bool {
+        guard ReviewSession.identifier == nil else { return true }
+        switch await authorizationStatus() {
+        case .authorized, .provisional: return true
+        case .notDetermined: return await requestAuthorization()
+        default: return false
+        }
+    }
+}
+
 /// Foreground updates are transient. The badge in Handoffs always reflects
 /// the actual queue, even when notifications are off or Focus hides banners.
 extension ChatGPTConnection {
@@ -18,18 +30,11 @@ extension ChatGPTConnection {
 
     func setAlerts(_ enable: Bool) async {
         guard let owner = active?.id, connected else { return }
-        if enable, ReviewSession.identifier == nil {
-            let service = NotificationService.shared
-            let status = await service.authorizationStatus()
-            let allowed: Bool
-            switch status {
-            case .authorized, .provisional: allowed = true
-            case .notDetermined: allowed = await service.requestAuthorization()
-            default: allowed = false
-            }
+        if enable {
+            let allowed = await NotificationService.shared.allowHandoffAlerts()
             guard owner == active?.id, connected else { return }
             if !allowed {
-                notice = "Allow notifications for Openlist in system settings. Handoffs will still show updates here."
+                notice = "Allow notifications for Openlist in system settings. \(Self.destinationTitle) will still show updates here."
                 return
             }
         }
@@ -97,7 +102,7 @@ extension ChatGPTConnection {
         Task { [weak self] in
             guard let self, alertsEnabled, taskForAlert(id) == taskID else { return }
             let content = UNMutableNotificationContent()
-            content.title = "Openlist · Handoffs"
+            content.title = "Openlist · \(Self.destinationTitle)"
             content.body = suggestion ? "A suggested handoff needs a few details" : message
             content.threadIdentifier = "openlist.handoffs"
             content.userInfo = ["handoffID": id.uuidString]
@@ -106,7 +111,7 @@ extension ChatGPTConnection {
                 try await UNUserNotificationCenter.current().add(request)
                 if !alertsEnabled || taskForAlert(id) != taskID || visibleTaskID == taskID { onWithdraw?(id) }
             } catch {
-                notice = "Openlist couldn’t show an alert. Check Handoffs for updates."
+                notice = "Openlist couldn’t show an alert. Check \(Self.destinationTitle) for updates."
             }
         }
     }
@@ -151,7 +156,7 @@ struct HandoffBanner: View {
                                 Text(verbatim: task).font(HandoffStyle.label).lineLimit(1)
                                 Text(banner.text).font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
                             } else {
-                                Text("Handoffs").font(HandoffStyle.label)
+                                Text(ChatGPTConnection.destinationTitle).font(HandoffStyle.label)
                                 Text(connection.statusSummary).font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
                             }
                         }
@@ -166,7 +171,7 @@ struct HandoffBanner: View {
                     .contentShape(.rect)
                 }
                 .handoffPress()
-                .accessibilityHint("Opens Handoffs")
+                .accessibilityHint("Opens \(ChatGPTConnection.destinationTitle)")
                 .accessibilityIdentifier("handoffs.update")
                 Button {
                     connection.banner = nil

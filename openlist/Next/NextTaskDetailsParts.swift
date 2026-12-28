@@ -609,8 +609,8 @@ private struct NXDetailsStepRow: View {
         HStack(spacing: 12) {
             // A step can be with an agent by itself.
             let handoff = env.handoffs.item(of: task)
-            NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 18, agent: handoff) {
-                if handoff.map({ !$0.isYours }) == true { open(task.id) } else { workbench.toggle(task.id) }
+            NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 18, agent: handoff, draft: env.handoffs.draft(of: task)) {
+                if env.handoffs.isAway(task.id) { open(task.id) } else { workbench.toggle(task.id) }
             }
             .help(done ? "Reopen" : "Complete")
             Button { open(task.id) } label: {

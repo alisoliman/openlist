@@ -11,7 +11,20 @@ struct HandoffBriefEditor: View {
     @Bindable var brief: HandoffProposal
     let field: FocusState<HandoffField?>.Binding
     var replying = false
+    var reveal: ((Int) -> Void)?
     @State private var editingAsk = false
+    @State private var showExtras = false
+
+    private var optional: [Int] {
+        let questions = brief.plan.questions
+        guard !replying, questions.contains(where: \.required) else { return [] }
+        return questions.indices.filter { !questions[$0].required }
+    }
+
+    @ViewBuilder private func question(_ index: Int) -> some View {
+        HandoffQuestion(question: brief.plan.questions[index], answer: $brief.answers[index], index: index, field: field)
+            .id(HandoffField.answer(index))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
@@ -55,10 +68,32 @@ struct HandoffBriefEditor: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .background(HandoffStyle.well, in: .rect(cornerRadius: 14))
-            ForEach(brief.plan.questions.indices, id: \.self) { i in
-                let question = brief.plan.questions[i]
-                HandoffQuestion(question: question, answer: $brief.answers[i], index: i, field: field)
-                    .id(HandoffField.answer(i))
+            let extras = optional
+            ForEach(brief.plan.questions.indices.filter { !extras.contains($0) }, id: \.self) { question($0) }
+            // Keep optional answers in sight once the person starts. This also
+            // makes a half-entered date range or budget reachable on reopening.
+            if let first = extras.first, !showExtras, extras.allSatisfy({ brief.answers[$0] == HandoffFieldValue() }) {
+                Button {
+                    field.wrappedValue = nil
+                    showExtras = true
+                    reveal?(first)
+                } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: "plus.circle").accessibilityHidden(true)
+                        Text("Optional details").font(HandoffStyle.label)
+                        Text(verbatim: extras.map { brief.plan.questions[$0].label }.joined(separator: " · "))
+                            .font(HandoffStyle.meta)
+                            .foregroundStyle(HandoffStyle.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, minHeight: HandoffStyle.hit, alignment: .leading)
+                    .contentShape(.rect)
+                }
+                .handoffPress()
+                .accessibilityIdentifier("handoff.extras")
+            } else {
+                ForEach(extras, id: \.self) { question($0) }
             }
         }
         .id(brief.id)
@@ -119,7 +154,7 @@ private struct HandoffQuestion: View {
         case .stay:
             StayDates(answer: $answer)
         case .date:
-            HandoffDayButton(label: "Date", value: answer.start) { answer.arrive($0) }
+            HandoffDayButton(label: "Date", value: answer.localDay(answer.start)) { answer.arrive($0) }
         case .duration, .count:
             let range = 1...9999
             HStack(spacing: 12) {

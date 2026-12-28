@@ -19,7 +19,7 @@ extension HandoffCenter {
     /// The agent's view of a task as it stands. Nothing once the task has
     /// changed, or when it doesn't suit an agent or the person.
     func brief(for task: Block) -> HandoffBrief? {
-        guard isOn, settings.suggestsHandoffs, let brief = briefs[task.id], brief.isOffered, live[task.id] == nil, brief.given == given(task) else { return nil }
+        guard isOn, settings.suggestsHandoffs, !hasDraft(task.id), let brief = briefs[task.id], brief.isOffered, live[task.id] == nil, brief.given == given(task) else { return nil }
         return brief
     }
 
@@ -30,7 +30,9 @@ extension HandoffCenter {
     }
 
     /// Whether the row says so: an agent could take this one.
-    func suggests(_ task: Block) -> Bool { !task.isCompleted && brief(for: task) != nil }
+    func suggests(_ task: Block) -> Bool {
+        !task.isCompleted && (direct?.planner.entries[task.id]?.brief != nil || brief(for: task) != nil)
+    }
 
     /// The agent that reads them, while T3 Code has it. Never another in its
     /// place: that would send the person's tasks to a company they didn't choose.
@@ -69,10 +71,10 @@ extension HandoffCenter {
             let blocks = store.blocks(inList: list.id)
             let index = BlockTree.childIndex(of: blocks), tasks = Set(blocks.lazy.filter(\.isTask).map(\.id))
             for task in blocks where task.isTask && !task.isCompleted && !task.text.isEmpty && active.includes(task) {
-                guard live[task.id] == nil, workbench?.closing[task.id] == nil, now.timeIntervalSince(task.updatedAt) > Self.settledAfter,
+                guard live[task.id] == nil, !hasDraft(task.id), workbench?.closing[task.id] == nil, now.timeIntervalSince(task.updatedAt) > Self.settledAfter,
                       task.parentID.map({ !tasks.contains($0) }) ?? true, briefs[task.id]?.isDismissed != true else { continue }
                 let below = Self.subtasks(of: task, index)
-                guard briefs[task.id]?.given != given(task, below), !below.contains(where: { live[$0.block.id] != nil }),
+                guard briefs[task.id]?.given != given(task, below), !below.contains(where: { live[$0.block.id] != nil || hasDraft($0.block.id) }),
                       outsideSource(task, below: below) == nil else { continue }
                 found.append((task, task.dueDate.map { $0 < tomorrow } ?? false))
             }
@@ -93,6 +95,7 @@ extension HandoffCenter {
                 let given = given(task)
                 let result = await look(at: task, with: agent)
                 reading = nil
+                guard !Task.isCancelled, isOn, settings.suggestsHandoffs, settings.suggestingAgent == agent else { return }
                 switch result {
                 case .success(let brief):
                     // One that changed meanwhile is read again as it is now.

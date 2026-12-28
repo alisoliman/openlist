@@ -23,6 +23,7 @@ struct NXAgentSettings: View {
         #if canImport(OpenlistMCP)
         if env.chatGPT.connected { NXDotSettings() }
         #endif
+        NXHandoffSettings()
         localServer
     }
 
@@ -32,7 +33,7 @@ struct NXAgentSettings: View {
         NXSettingsGroup(title: title, footer: settings.mcpEnabled ? "Update each client if you change the port or token." : nil) {
             NXSettingToggle(label: "Enable MCP server", hint: "Agents on this Mac can read your tasks, lists and connected calendars.",
                             isOn: Binding(get: { settings.mcpEnabled }, set: { mcp.setEnabled($0) }))
-                .help("Turning off the server disconnects all agents.")
+                .help("Turning off this server disconnects library clients. Your private handoffs keep working.")
             NXSettingToggle(label: "Allow changes without asking",
                             isOn: Binding(get: { settings.mcpAllowsWrites }, set: { mcp.setAllowsWrites($0) }))
                 .disabled(!settings.mcpEnabled)
