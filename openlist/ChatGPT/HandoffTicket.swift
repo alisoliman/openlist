@@ -55,12 +55,14 @@ struct HandoffTicket: Identifiable {
     #endif
 
     static func all(_ connection: ChatGPTConnection) -> [Self] {
-        let jobs = connection.handoffs.values.map(Self.init)
+        let jobs = connection.handoffs.values.map { Self($0) }
         let plans = connection.planner.entries.values.map(Self.init)
         return (jobs + plans).sorted { $0.started > $1.started }
     }
 
-    init(_ job: ChatGPTConnection.Handoff) {
+    /// The sidebar only shows status. In particular, don't parse a whole
+    /// comparison or observe edits to its note to draw one line there.
+    init(_ job: ChatGPTConnection.Handoff, includingPreview: Bool = true) {
         isProposal = false
         id = job.id
         taskID = job.request.taskID
@@ -73,19 +75,21 @@ struct HandoffTicket: Identifiable {
             running = job
             symbol = job.request.action.symbol
             status = job.dot == nil ? "\(agent) · \(job.label)" : job.label
-            preview = job.request.instructions.split(separator: "\n").first.map(String.init) ?? job.request.action.name
+            preview = includingPreview
+                ? job.request.instructions.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? job.request.action.name
+                : ""
             action = "View"
         case .questions(let brief):
             group = .needsYou
             symbol = "questionmark.bubble"
             status = job.label
-            preview = brief.plan.questions.first?.label ?? brief.ask
+            preview = includingPreview ? brief.plan.questions.first?.label ?? brief.ask : ""
             action = "Reply"
         case .failed(let reason):
             group = .needsYou
             symbol = "exclamationmark.circle"
             status = "\(agent) · Stopped"
-            preview = reason.localizedDescription
+            preview = includingPreview ? reason.localizedDescription : ""
             action = "Details"
         case .result(let review):
             group = .ready
@@ -93,7 +97,7 @@ struct HandoffTicket: Identifiable {
             let count = review.result.sources.count
             let description = count > 0 ? "\(count) \(count == 1 ? "source" : "sources")" : job.label
             status = "\(agent) · \(description)"
-            preview = review.preview
+            preview = includingPreview ? review.preview : ""
             action = "Review"
         }
     }
@@ -211,8 +215,7 @@ struct HandoffTicketRow: View {
     @ViewBuilder private var symbol: some View {
         #if os(macOS)
         if ticket.group == .working {
-            let pickedUp = ticket.running?.dot.map { $0 == .claimed } ?? true
-            NXHandoffRing(working: ticket.coding?.isWorking ?? pickedUp, yours: false, size: 16)
+            NXHandoffRing(working: ticket.isWorking, yours: false, size: 16)
         } else {
             Image(systemName: ticket.symbol)
         }

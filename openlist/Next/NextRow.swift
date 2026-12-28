@@ -599,7 +599,7 @@ struct NXCheckbox: View {
                 if let agent {
                     NXHandoffRing(handoff: agent, size: size).opacity(filled ? 0 : 1).animation(NX.ease(140), value: filled)
                 } else if let draft {
-                    NXHandoffRing(working: draft.inProgress, yours: !draft.inProgress, size: size)
+                    NXHandoffRing(working: draft.isWorking, yours: !draft.inProgress, size: size)
                         .opacity(filled ? 0 : 1).animation(NX.ease(140), value: filled)
                 }
                 Image(systemName: "checkmark")

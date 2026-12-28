@@ -275,13 +275,13 @@ private struct NXAgentsRow: View {
 
     var body: some View {
         let coding = env.handoffs.item(id)
-        let draft = env.chatGPT.handoffs[id].map(HandoffTicket.init) ?? env.chatGPT.planner.entries[id].map(HandoffTicket.init)
+        let draft = env.chatGPT.handoffs[id].map { HandoffTicket($0, includingPreview: false) }
+            ?? env.chatGPT.planner.entries[id].map(HandoffTicket.init)
         if let task = env.store.block(id: id), coding != nil || draft != nil {
             let open = env.workbench.inspectedTaskID == id && action == nil
             let focused = env.workbench.focusID == id && action == nil
             let yours = coding?.isYours ?? (draft?.group == .needsYou || draft?.group == .ready)
-            let pickedUp = draft?.running?.dot.map { $0 == .claimed } ?? true
-            let working = coding?.isWorking ?? (draft?.group == .working && pickedUp)
+            let working = coding?.isWorking ?? (draft?.isWorking == true)
             let detail = draft?.group == .ready ? "Ready to review" : draft?.status ?? ""
             let spoken = coding.map(NXHandoffSaid.spoken) ?? detail
             Button(action: show) {

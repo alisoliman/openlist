@@ -77,6 +77,13 @@ extension AppEnvironment {
 }
 
 extension HandoffTicket {
+    /// Title checks run before an assignment exists. An assigned dot
+    /// stays still until it has actually picked up the task.
+    var isWorking: Bool {
+        guard group == .working else { return false }
+        return coding?.isWorking ?? running?.isWorking ?? true
+    }
+
     init(coding job: Handoff, task: Block) {
         self.coding = job
         isProposal = false
@@ -172,6 +179,10 @@ extension ChatGPTConnection.Handoff {
         if case .running = state { return true }
         return false
     }
+
+    /// Waiting for pickup takes the task off Today without suggesting
+    /// that somebody is already doing the work.
+    var isWorking: Bool { inProgress && (dot == nil || dot == .claimed) }
 
     var readyToReview: Bool {
         if case .result = state { return true }

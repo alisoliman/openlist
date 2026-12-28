@@ -76,8 +76,18 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     check(Set(recent).count == recent.count && Set(recent).isDisjoint(with: env.agentTickets.map(\.taskID)),
           "recent project rows are unique and never repeat live work")
     stage.picture("mixed-agents")
+    for phase in [ChatGPTConnection.Handoff.DotStage.queued, .retry, .notified] {
+        var waiting = job
+        waiting.dot = phase
+        check(waiting.inProgress && !waiting.isWorking && !HandoffTicket(waiting).isWorking,
+              "neither waiting nor notifying a dot means work has begun")
+    }
+    _ = try DotInbox(connection: chat).call(.claim, arguments: ["handoff_id": job.id.uuidString])
+    guard let pickedUp = chat.handoffs[reply.id] else { return check(false, "missing claimed assignment") }
+    check(pickedUp.isWorking && HandoffTicket(pickedUp).isWorking && desk.isAway(reply.id),
+          "the task and queue rings turn together after a dot picks up")
     let draft = try HandoffDraft(text: #"{"tasks":["Meet the team","Walk through the project"]}"#, action: .checklist)
-    chat.receive(job, state: .result(HandoffReview(draft)))
+    chat.receive(pickedUp, state: .result(HandoffReview(draft)))
     check(desk.back(among: [reply]).map(\.id) == [reply.id] && !desk.isAway(reply.id), "a result returns for review")
     check(env.agentAttentionCount == desk.yours + 1 && chat.attentionCount == 2,
           "the returned draft counts once alongside the unanswered questions")
@@ -94,6 +104,9 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     guard let returned = chat.handoffs[reply.id], case .result(let review) = returned.state else {
         return check(false, "missing returned checklist")
     }
+    check(!returned.isWorking && !HandoffTicket(returned).isWorking, "both rings stop when a result returns")
+    let sidebar = HandoffTicket(returned, includingPreview: false)
+    check(sidebar.group == .ready && sidebar.preview.isEmpty, "the sidebar needs no result preview to show a return")
     review.excluded = [1]
     let edit = HandoffEdit(request: request, result: review.result, placement: .steps, excluded: review.excluded)
     let manager = UndoManager()
