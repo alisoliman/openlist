@@ -190,9 +190,9 @@ struct PlanAtSheet: View {
     let task: Block
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var type
     @State private var start = Date.now
 
-    @Environment(\.dynamicTypeSize) private var type
     private var calendar: Calendar { env.settings.calendar }
 
     var body: some View {
@@ -216,7 +216,7 @@ struct PlanAtSheet: View {
                     layout {
                         VStack(alignment: .leading, spacing: 3) {
                             Text("Start time").font(.headline)
-                            Text(CompactText.estimate(env.actions.planMinutes(for: task)))
+                            Text("\(CompactText.estimate(env.actions.planMinutes(for: task))) estimate")
                                 .font(OLFont.meta)
                                 .foregroundStyle(OL.muted)
                         }

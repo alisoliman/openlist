@@ -213,6 +213,9 @@ struct TaskHandoffSheet: View {
                     }
                 }
         }
+        // A short update fits above the task it came from. Give an answer
+        // or result the whole sheet as soon as it arrives.
+        .presentationDetents(shown?.inProgress == true ? [.height(contentHeight + 72)] : [.large])
         .presentationDragIndicator(.visible)
         #endif
     }
@@ -314,9 +317,12 @@ struct TaskHandoffSheet: View {
             .padding(.horizontal, 24)
             .padding(.top, 10)
             .padding(.bottom, 20)
-            #if os(macOS)
-            .onGeometryChange(for: CGFloat.self, of: \.size.height) { contentHeight = $0 }
-            #endif
+            .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
+                #if os(iOS)
+                guard shown?.inProgress == true else { return }
+                #endif
+                contentHeight = height
+            }
             #if os(iOS)
             if inlineActions && showsFooter { footer }
             #endif
