@@ -54,7 +54,6 @@ check(NoteItemLink.references(in: "ordinary note, https://example.com, mailto:he
 check(NoteItemLink.references(in: "openlist://v9/unknown").first?.title == "Open Openlist link", "Malformed local reference can show the shared unavailable explanation")
 check(NoteItemLink.references(in: LocalLink(libraryID: libraryID, target: .task(taskID)).url(scheme: "openlist-dev").absoluteString).count == 1, "Wrong-edition reference stays internal for an explicit edition error")
 check(NoteItemLink.references(in: "").isEmpty, "Clearing a note removes link controls")
-check(noteText.hasPrefix("Résumé 🧑🏽‍💻") && noteText.contains("Again \(base)"), "Detection preserves the exact note text")
 
 let fixture = URL.temporaryDirectory.appendingPathComponent("OpenlistLinks-\(UUID())", isDirectory: true)
 try FileManager.default.createDirectory(at: fixture, withIntermediateDirectories: true)

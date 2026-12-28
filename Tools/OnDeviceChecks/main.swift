@@ -177,15 +177,25 @@ do {
 // MARK: Waiting on the model
 
 @MainActor
+func waitWhile(_ pending: @autoclosure () -> Bool, line: Int = #line) async {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while pending() {
+        guard ContinuousClock.now < deadline else { fatalError("Timed out at line \(line)") }
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+}
+
+@MainActor
 func waitingOnTheModel() async {
     let quick = await OnDeviceModel.result(within: 5) { 42 }
     check(quick == 42, "an answer in time comes back")
-    var started = ContinuousClock.now
+    var timedOut = false
     let slow = await OnDeviceModel.result(within: 0.1) { () async throws -> Int in
+        defer { timedOut = Task.isCancelled }
         try await Task.sleep(for: .seconds(5))
         return 1
     }
-    check(slow == nil && ContinuousClock.now - started < .seconds(1), "an answer that takes too long is given up on")
+    check(slow == nil && timedOut, "the deadline cancels the model's work")
     let failing = await OnDeviceModel.result(within: 5) { () async throws -> Int in throw CancellationError() }
     check(failing == nil, "a failed answer is none")
     var asked = false
@@ -198,18 +208,19 @@ func waitingOnTheModel() async {
     }
     let afterMovingOn = await already.value
     check(afterMovingOn == nil && !asked, "a request made after the person moved on never asks the model")
-    started = ContinuousClock.now
+    var started = false, stopped = false
     let waiting = Task { @MainActor in
         await OnDeviceModel.result(within: 10) { () async throws -> Int in
+            started = true
+            defer { stopped = Task.isCancelled }
             try await Task.sleep(for: .seconds(5))
             return 1
         }
     }
-    try? await Task.sleep(for: .milliseconds(50))
+    await waitWhile(!started)
     waiting.cancel()
     let cancelled = await waiting.value
-    check(cancelled == nil && ContinuousClock.now - started < .seconds(1),
-          "when the person moves on, the model's work stops at once")
+    check(cancelled == nil && stopped, "leaving cancels work already running in the model")
 }
 
 await waitingOnTheModel()
@@ -233,13 +244,10 @@ func recordFixture() async {
     // A language the on-device model doesn't speak: the notes are the transcript.
     let recorder = MeetingRecorder(locale: Locale(identifier: "zz"))
     recorder.start(.fixture("Sam will draft the proposal before the holidays."))
-    for _ in 0..<50 where recorder.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    await waitWhile(recorder.state == .preparing)
     check(recorder.state == .recording && recorder.isRecording, "the recorder records once the listener listens")
     recorder.stop()
-    for _ in 0..<100 {
-        if case .finished = recorder.state { break }
-        try? await Task.sleep(for: .milliseconds(20))
-    }
+    await waitWhile(recorder.state == .summarising)
     guard case let .finished(notes) = recorder.state else {
         preconditionFailure("the recording becomes notes: \(recorder.state)")
     }
@@ -249,12 +257,9 @@ func recordFixture() async {
 
     let titled = MeetingRecorder(locale: Locale(identifier: "zz"))
     titled.start(.fixture("We agreed to try the workshop."), title: "  Product guild sync. ")
-    for _ in 0..<50 where titled.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    await waitWhile(titled.state == .preparing)
     titled.stop()
-    for _ in 0..<100 {
-        if case .finished = titled.state { break }
-        try? await Task.sleep(for: .milliseconds(20))
-    }
+    await waitWhile(titled.state == .summarising)
     if case let .finished(notes) = titled.state {
         check(notes.title == "Product guild sync", "a known title, such as the calendar event's, names the meeting: \(notes.title)")
     } else {
@@ -263,7 +268,7 @@ func recordFixture() async {
 
     let empty = MeetingRecorder(locale: Locale(identifier: "zz"))
     empty.start(.fixture(""))
-    for _ in 0..<50 where empty.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    await waitWhile(empty.state == .preparing)
     empty.stop()
     check(empty.state == .failed(.nothingHeard), "a meeting where nothing was said fails as nothing heard")
 
@@ -271,19 +276,19 @@ func recordFixture() async {
     // not on the idle recorder and not on the next recording.
     let thrown = MeetingRecorder(locale: Locale(identifier: "zz"))
     thrown.start(.fixture("We agreed to ship on Friday."))
-    for _ in 0..<50 where thrown.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    await waitWhile(thrown.state == .preparing)
     thrown.stop()
     check(thrown.state == .summarising, "stopping makes the notes: \(thrown.state)")
     thrown.cancel()
     try? await Task.sleep(for: .milliseconds(200))
     check(thrown.state == .idle, "a recording thrown away while summarising stays thrown away: \(thrown.state)")
     thrown.start(.fixture("Next meeting."))
-    for _ in 0..<50 where thrown.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    await waitWhile(thrown.state == .preparing)
     thrown.stop()
     check(thrown.state == .summarising, "the second recording is being summarised: \(thrown.state)")
     thrown.cancel()
     thrown.start(.fixture("Third meeting."))
-    for _ in 0..<50 where thrown.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    await waitWhile(thrown.state == .preparing)
     try? await Task.sleep(for: .milliseconds(200))
     check(thrown.state == .recording, "an earlier recording's notes never replace the one recording now: \(thrown.state)")
     thrown.cancel()

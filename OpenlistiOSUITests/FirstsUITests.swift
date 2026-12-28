@@ -22,7 +22,7 @@ final class FirstsUITests: XCTestCase {
     func testWelcomeHandsOverToToday() {
         let app = firstLaunch()
         let practice = app.buttons["welcome.practice"]
-        XCTAssertEqual(app.staticTexts["Welcome to Openlist"].exists, true)
+        XCTAssertTrue(app.staticTexts["Welcome to Openlist"].exists)
         XCTAssertEqual(practice.value as? String, "Open")
         snap(app, "welcome")
         practice.tap()
@@ -124,7 +124,7 @@ final class FirstsUITests: XCTestCase {
         XCTAssertTrue(app.screen("sheet.newList").waitForExistence(timeout: 5))
         let create = app.buttons["newList.create"]
         XCTAssertFalse(create.isEnabled, "✓ waits for a name")
-        XCTAssertEqual(app.staticTexts["Sections, icon and sharing live in list options later."].exists, true)
+        XCTAssertTrue(app.staticTexts["Sections, icon and sharing live in list options later."].exists)
         let name = app.textFields["newList.name"]
         XCTAssertTrue(app.waitForKeyboardToShow(), "The name has the keyboard as the sheet opens")
         app.type("   ", into: name)
@@ -134,7 +134,7 @@ final class FirstsUITests: XCTestCase {
         green.tap()
         XCTAssertTrue(green.isSelected)
         // ✓ fills once there's a name.
-        wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: create)], timeout: 5)
+        XCTAssertTrue(create.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         snap(app, "new-list")
         create.tap()
         app.waitForScreen("screen.list")
@@ -184,7 +184,8 @@ final class FirstsUITests: XCTestCase {
         XCTAssertTrue((tap.value as? String ?? "").contains("Home"), "Its list under the title: \(tap.value ?? "")")
         let filters = app.buttons["Order new water filters"]
         for _ in 0..<6 where !(filters.exists && filters.isHittable) { app.swipeUp() }
-        XCTAssertFalse((filters.value as? String ?? "").contains("Home"), "A time says enough: \(filters.value ?? "")")
+        XCTAssertTrue(filters.isHittable)
+        XCTAssertEqual(filters.value as? String, "16:30", "A timed task gives its time instead of the list")
         snap(app, "today-large-text")
     }
 
@@ -198,16 +199,6 @@ final class FirstsUITests: XCTestCase {
     }
 
     private func snap(_ app: XCUIApplication, _ name: String) {
-        usleep(800_000)
-        let shot = app.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
+        reviewShot(app, name, settle: 800_000)
     }
 }

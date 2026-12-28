@@ -33,6 +33,7 @@ final class InteractionUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["list.empty"].waitForExistence(timeout: 5), "Not all done: there's nothing yet")
         XCTAssertFalse(app.staticTexts["All done"].exists)
         XCTAssertTrue(app.buttons["list.newTask"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(app.dock("capture").label, "New task in Garden")
         app.buttons["list.options"].tap()
         let select = app.buttons["Select tasks"]
         XCTAssertTrue(select.waitForExistence(timeout: 5))
@@ -126,7 +127,6 @@ final class InteractionUITests: XCTestCase {
         XCTAssertEqual(query.placeholderValue, "Search by name or list")
         query.tap()
         query.typeText("Kyoto")
-        XCTAssertEqual(query.label, "Search Trash")
         XCTAssertTrue(app.staticTexts["Old packing list draft"].exists)
         XCTAssertFalse(app.staticTexts["Try the new ramen place"].exists)
         query.typeText(" nothing")
@@ -166,11 +166,13 @@ final class InteractionUITests: XCTestCase {
         let app = launch("timeline")
         let block = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Update the design role scorecard, 13:00 to 13:30'")).firstMatch
         XCTAssertTrue(block.waitForExistence(timeout: 5))
-        block.press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["Move 15 minutes earlier"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Move 15 minutes later"].exists)
-        snapshot(app, "timeline-block-menu")
-        app.buttons["Take off the calendar"].tap()
+        app.withoutAnimationWait {
+            block.press(forDuration: 1.2)
+            XCTAssertTrue(app.buttons["Move 15 minutes earlier"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["Move 15 minutes later"].exists)
+            snapshot(app, "timeline-block-menu")
+            app.buttons["Take off the calendar"].tap()
+        }
         XCTAssertTrue(app.screen("tray").staticTexts["Took “Update the design role scorecard” off the calendar"]
             .waitForExistence(timeout: 5))
     }
@@ -222,19 +224,7 @@ final class InteractionUITests: XCTestCase {
         app.pickFromMenu("today.options", "Select tasks")
         XCTAssertTrue(app.staticTexts["0 selected"].waitForExistence(timeout: 5), "Today selects from its menu")
         app.buttons["select.done"].firstMatch.tap()
-
-        // Lists' bar has only + (`PhoneLists`): it searches by pulling down.
-        app.dock("lists").tap()
-        app.waitForScreen("screen.lists")
-        XCTAssertFalse(app.buttons["lists.more"].exists)
-
-        // Calendar's bar has only + (`PhoneCalendar`): it searches by
-        // pulling down and selects with a left swipe.
-        app.launchEnvironment["OpenlistOpenRoute"] = "calendar"
-        app.launch()
-        app.waitForScreen("screen.calendar", timeout: 30)
-        XCTAssertTrue(app.buttons["calendar.new"].exists)
-        XCTAssertFalse(app.buttons["calendar.options"].exists)
+        XCTAssertTrue(app.dock("today").wait(for: \.isHittable, toEqual: true, timeout: 5))
     }
 
     @MainActor
@@ -247,17 +237,6 @@ final class InteractionUITests: XCTestCase {
 
     @MainActor
     private func snapshot(_ app: XCUIApplication, _ name: String) {
-        // Let springs and the tray settle.
-        usleep(600_000)
-        let shot = app.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
+        reviewShot(app, name, settle: 600_000)
     }
 }

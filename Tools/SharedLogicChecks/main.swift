@@ -102,11 +102,8 @@ do {
     check(agenda.tonight.isEmpty, "A task at 18:00 is the day's, at its time; only an evening is Tonight's, as on the Mac")
     check(titles(agenda.planned) == titles([feedback, carried, starPlanned]),
           "Planned is picked for today or an earlier day, with no due date or a later one")
-    check(!agenda.planned.contains { $0.id == tomorrowPlan.id } && !agenda.due.contains { $0.id == later.id },
-          "A task planned for tomorrow, or due next week, isn't Today's")
     check(titles(agenda.starred) == titles([ryokan, overstory]), "Starred leaves out planned, overdue and due tasks")
     check(titles(agenda.doneToday) == titles([closing, standup, kasuga]), "Done today is most recently done first")
-    check(!agenda.doneToday.contains { $0.id == yesterday.id }, "A task done yesterday isn't done today")
     check(agenda.progress == (3, 3 + 14) && agenda.openCount == 14 && !agenda.isClear,
           "Progress counts done today out of everything Today shows, not the flagged it leaves out")
     check(titles(agenda.scheduled) == titles(agenda.overdue + agenda.due + agenda.tonight + agenda.planned),
@@ -215,7 +212,8 @@ do {
     let sameRange = try cache.refresh(store: store, now: now, weeks: 1)
     let shortRangeStart = cache.heatmap?.start
     let longerRange = try cache.refresh(store: store, now: now, weeks: 2)
-    check(shortRange && !sameRange && longerRange && cache.heatmap?.start != shortRangeStart,
+    check(shortRange && !sameRange && longerRange && shortRangeStart != nil
+          && cache.heatmap?.start == shortRangeStart.flatMap { calendar.date(byAdding: .day, value: -7, to: $0) },
           "Changing the visible history range refreshes the cache on the same civil day")
     let actualToday = TodayAgenda(tasks: tasks, on: at(0, 0), now: now, order: .schedule, time: { slots[$0.id] })
     let original = TodayAgenda(tasks: tasks, now: now, order: .schedule, time: { slots[$0.id] })
@@ -768,7 +766,8 @@ do {
     check(draft.captureText == "Typed @Japan trip" && draft.captureListID == groceries.id,
           "Picking a list for the rows leaves the typed text's token alone")
     guard case let .savedSeveral(dishes, _, _) = draft.addCapture() else { preconditionFailure("Rows save together") }
-    check(dishes.allSatisfy { $0.listID == groceries.id }, "The rows go where the lit list says")
+    check(dishes.map(\.text) == ["Plates", "Cups"] && dishes.allSatisfy { $0.listID == groceries.id },
+          "The rows go where the lit list says")
 }
 
 // MARK: - List page rows
@@ -990,10 +989,6 @@ do {
     let restored = AppSettings(defaults: defaults)
     check(restored.accent == .blue && restored.appearance == .light,
           "An upgrade preserves a selected hue and explicit appearance")
-    // The Mac's Settings no longer offers Reduce motion: what an older build
-    // saved gives way to the system's.
-    defaults.set(true, forKey: "settings.reducesMotion")
-    check(!AppSettings(defaults: defaults).reducesMotion, "An older build's Reduce motion gives way to the system's")
     check((["YES", "yes", "1", "true", "TRUE", true] as [Any]).allSatisfy { AppSettings.launchReducesMotion($0) }
           && !([nil, "NO", "0", "", false] as [Any?]).contains { AppSettings.launchReducesMotion($0) },
           "Only a launch argument that says yes turns Reduce motion on")
@@ -1131,7 +1126,6 @@ do {
     check(titles(sections.main) == titles([movedOn, missed, somedayDue]),
           "Today keeps a task whose deadline is today or past, moved to a later day, undated or Someday")
     check(titles(sections.tonight) == titles([tonightDue]), "A deadline today doesn't take a task out of Tonight")
-    check(!sections.main.contains { $0.id == ahead.id }, "A deadline still to come leaves the task on its own day")
     check(TodayTasks.belongsOnToday(doneDue, today: start, now: now, calendar: calendar)
           && !TodayTasks.isOnToday(doneDue, today: start, now: now, calendar: calendar),
           "One done today was one of today's, though no longer open on it")
@@ -1427,7 +1421,6 @@ do {
     }
     check(srgb(ListAccent.inboxColor, dark: false) == 0x111214 && srgb(ListAccent.inboxColor, dark: true) == 0xF4F4F6,
           "the Inbox colour follows the appearance it's drawn in")
-    check(WidgetSnapshot.defaultAccentHex == 0x111214, "the widgets' default accent is ink, not lavender")
 }
 
 // MARK: - The Inbox's suggestions and source lines

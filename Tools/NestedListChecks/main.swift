@@ -74,11 +74,14 @@ if phase == "write" {
     try check(copied.count == 3 && Set(copied.map(\.id)).isDisjoint(with: [parent.id, child.id, grandchild.id]), "Duplicate owns all available child documents with fresh IDs")
     let copiedChild = copied.first { $0.title == "Research" }!
     let copiedTask = store.blocks(inList: copiedChild.id).first { $0.text == childTask.text }!
-    try check(copiedChild.coverFilename != child.coverFilename && copiedChild.coverData == child.coverData
+    try check(copiedChild.coverFilename != nil && copiedChild.coverFilename != child.coverFilename
+        && copiedChild.coverData == child.coverData
         && copiedChild.coverPresentationRaw == child.coverPresentationRaw, "Descendant copy owns fresh cover media with original bytes and visibility")
     let copiedImage = store.blocks(inList: copiedChild.id).first { $0.kind == .image }!
-    try check(copiedImage.mediaFilename != image.mediaFilename && copiedImage.mediaData == image.mediaData
-        && store.attachments(for: copiedTask.id).first?.filename != attachment.filename,
+    let copiedFiles = store.attachments(for: copiedTask.id)
+    try check(copiedImage.mediaFilename != nil && copiedImage.mediaFilename != image.mediaFilename
+        && copiedImage.mediaData == image.mediaData && copiedFiles.count == 1
+        && copiedFiles[0].filename != attachment.filename && copiedFiles[0].contentData == attachment.contentData,
         "Child block media and attachments get independent filenames")
     try check(copiedTask.id != childTask.id && copiedTask.note == childTask.note, "Duplicate preserves child contents under new document identity")
     let events = try context.fetch(FetchDescriptor<ActivityEvent>())
@@ -96,7 +99,7 @@ if phase == "write" {
         "Folder export includes the child cover's exact bytes")
     try check(MarkdownExporter.markdown(for: parent, store: store).contains("Document: Project › Research"), "Clipboard export identifies each document path")
     do { try MarkdownExporter.write(list: parent, store: store, to: export); fatalError("Overwrote an existing export") }
-    catch { checks += 1 }
+    catch let error as CocoaError where error.code == .fileWriteFileExists { checks += 1 }
     let everyList = directory.appendingPathComponent("Every list")
     try FileManager.default.createDirectory(at: everyList, withIntermediateDirectories: false)
     var exported = 0
@@ -128,7 +131,8 @@ if phase == "write" {
     childTask.isCompleted = true; childTask.completedAt = .now; try store.persistChanges()
     let template = store.list(id: try store.copyList(parent, mode: .template(keepingRecurrence: false)))!
     let templateChild = store.listHierarchy().subtree(of: template.id).first { $0.title == child.title }!
-    try check(store.blocks(inList: templateChild.id).filter(\.isTask).allSatisfy { !$0.isCompleted },
+    let templateTasks = store.blocks(inList: templateChild.id).filter(\.isTask)
+    try check(Set(templateTasks.map(\.text)) == [childTask.text, nestedTask.text] && templateTasks.allSatisfy { !$0.isCompleted },
         "Template reset applies inside every copied child document")
     childTask.isCompleted = false; childTask.completedAt = nil; try store.persistChanges()
 
@@ -144,8 +148,11 @@ if phase == "write" {
             "Actual read-only subtree deletion cannot retain only part of the document tree")
         let mediaDirectory = directory.appendingPathComponent("Media")
         let before = Set(try FileManager.default.contentsOfDirectory(atPath: mediaDirectory.path))
+        // A missing file can fail the copy before it ever tries to save.
+        var stagedChild = false
+        readonly.stampEdit = { if $0.text == childTask.text { stagedChild = true } }
         do { _ = try readonly.copyList(roParent, mode: .duplicate); fatalError("Read-only subtree copy succeeded") }
-        catch { checks += 1 }
+        catch where stagedChild { checks += 1 }
         _ = MediaStore.shared.fileContents(filename: "sentinel") // Drain the serial cache-cleanup queue.
         try check(Set(try FileManager.default.contentsOfDirectory(atPath: mediaDirectory.path)) == before,
             "Rejected subtree copy discards only its newly staged child media")
@@ -163,7 +170,7 @@ if phase == "write" {
     let childOffset = invalidBoundary.blocks.firstIndex { $0.id == childTask.id }!
     invalidBoundary.blocks[childOffset].parentID = parentTask.id
     do { try invalidBoundary.validate(); fatalError("Accepted a retained task parent in another child document") }
-    catch { checks += 1 }
+    catch LibraryBackupError.invalid { checks += 1 }
     try check(!rejecting.restoreTrash(ids: [parent.id]) && parent.trashID == parent.id && child.trashID == parent.id
         && child.parentListID == parent.id, "Rejected subtree restore preserves its retained unit and parent references")
     try store.persistChanges()
@@ -266,7 +273,7 @@ if phase == "reopen" {
         _ = reset.appendBlock(kind: .task, text: "Nested reset task", to: DocumentContext(listID: child.id))
         try reset.persistChanges()
         try check(reset.permanentlyResetLibrary(), "Delete everything finishes with parentFirst=\(parentFirst)")
-        try check(reset.allLists(includeArchived: true).allSatisfy(\.isSystemInbox)
+        try check(reset.allLists(includeArchived: true).map(\.isSystemInbox) == [true]
             && reset.trashEntries().isEmpty && isolated.mainContext.fetchCount(FetchDescriptor<Block>()) == 0,
             "Reset removes all child documents and content in either list order")
     }

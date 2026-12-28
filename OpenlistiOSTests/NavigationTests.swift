@@ -4,7 +4,6 @@
 //
 
 import Foundation
-import ObjectiveC
 import Testing
 import UIKit
 @testable import OpenlistiOS
@@ -858,19 +857,20 @@ struct NavigationTests {
         #expect(navigator.todayPath.isEmpty)
     }
 
-    /// Swipe back (Platform/SwipeBack.swift) adds its methods to UIKit's
-    /// navigation controller. Had UIKit its own, the category would have
-    /// replaced them: each name must appear once.
-    @Test func swipeBackReplacesNothingOfUIKits() {
-        var count: UInt32 = 0
-        guard let methods = class_copyMethodList(UINavigationController.self, &count) else {
-            Issue.record("No methods on UINavigationController")
-            return
-        }
-        defer { free(methods) }
-        let names = (0..<Int(count)).map { NSStringFromSelector(method_getName(methods[$0])) }
-        #expect(names.filter { $0 == "viewDidLoad" }.count == 1)
-        #expect(names.filter { $0 == "gestureRecognizerShouldBegin:" }.count == 1)
+    @Test func swipeBackRequiresAPushedScreenAndNoSelection() throws {
+        let stack = UINavigationController(rootViewController: UIViewController())
+        stack.loadViewIfNeeded()
+        let swipe = try #require(stack.interactivePopGestureRecognizer)
+        #expect(swipe.delegate === stack)
+        #expect(!stack.gestureRecognizerShouldBegin(swipe))
+        stack.pushViewController(UIViewController(), animated: false)
+        #expect(stack.gestureRecognizerShouldBegin(swipe))
+
+        let token = UUID()
+        SwipeBack.suspend(true, for: token)
+        #expect(!stack.gestureRecognizerShouldBegin(swipe))
+        SwipeBack.suspend(false, for: token)
+        #expect(stack.gestureRecognizerShouldBegin(swipe))
     }
 
     // MARK: Links
