@@ -91,7 +91,26 @@ final class HandoffUITests: XCTestCase {
         checkIn.tap()
         let useDate = app.buttons["handoff.date.confirm"]
         XCTAssertTrue(useDate.waitForExistence(timeout: 10))
+        let tomorrow = app.buttons["dateSheet.day.1"]
+        XCTAssertTrue(tomorrow.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["dateSheet.previous"].isEnabled, "A stay can't start last month")
+        tomorrow.tap()
+        XCTAssertTrue(tomorrow.isSelected)
+        snapshot("handoff-check-in")
         useDate.tap()
+        let checkOut = app.buttons["handoff.date.Check out"]
+        XCTAssertTrue(checkOut.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let originalEnd = checkOut.value as? String
+        checkOut.tap()
+        let end = app.buttons["dateSheet.day.4"]
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        XCTAssertTrue(end.isSelected, "Three nights from tomorrow")
+        XCTAssertFalse(tomorrow.isEnabled, "Check-out must be after check-in")
+        app.buttons["dateSheet.day.3"].tap()
+        app.buttons["handoff.date.cancel"].tap()
+        XCTAssertTrue(checkOut.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(checkOut.value as? String, originalEnd, "Cancel keeps the original departure")
+        XCTAssertTrue(nights.isSelected)
         let send = app.buttons["handoff.send"]
         XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         snapshot("handoff-stay")
@@ -297,8 +316,23 @@ final class HandoffUITests: XCTestCase {
         XCTAssertTrue(active.buttons["handoff.send"].waitForNonExistence(timeout: 12))
         XCTAssertTrue(progress.wait(for: \.isHittable, toEqual: true, timeout: 10))
         progress.tap()
-        XCTAssertTrue(active.buttons["handoff.stop"].waitForExistence(timeout: 10))
-        active.buttons["handoff.stop"].tap()
+        let stop = active.buttons["handoff.stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        let details = active.buttons["handoff.details"]
+        XCTAssertTrue(details.exists)
+        XCTAssertTrue(active.staticTexts["handoff.working"].exists)
+        let request = active.staticTexts["handoff.sentAction"]
+        XCTAssertFalse(request.exists)
+        snapshot("handoff-running")
+        details.tap()
+        XCTAssertTrue(request.waitForExistence(timeout: 5))
+        details.tap()
+        XCTAssertTrue(request.waitForNonExistence(timeout: 5))
+        active.buttons["handoff.close"].tap()
+        XCTAssertTrue(progress.waitForExistence(timeout: 5), "Closing leaves work active")
+        progress.tap()
+        XCTAssertTrue(stop.waitForExistence(timeout: 5))
+        stop.tap()
         XCTAssertTrue(active.buttons["detail.handoff"].waitForExistence(timeout: 10))
         XCTAssertFalse(active.buttons["detail.handoffStatus"].exists)
     }

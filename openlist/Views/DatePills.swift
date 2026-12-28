@@ -1,25 +1,5 @@
 import SwiftUI
 
-/// The scheduling editors own their browsing state. Keep task counts out
-/// of reminders and rules, and honor the earliest day a caller allows.
-struct CalendarMonthPicker: View {
-    let selection: Date?
-    let calendar: Calendar
-    var earliest: Date?
-    let onSelect: (Date) -> Void
-
-    @State private var displayedMonth: Date?
-
-    var body: some View {
-        TaskDateCalendar(calendar: calendar, now: .now, month: displayedMonth ?? selection ?? .now,
-                         selection: selection, deadline: nil, earliest: earliest, isTaskDate: false,
-                         browse: { displayedMonth = $0 }, pick: onSelect)
-            .onChange(of: selection) { _, _ in displayedMonth = nil }
-            .accessibilityHint("Use arrow keys to move between dates, then Space to choose.")
-            .environment(\.calendar, calendar)
-    }
-}
-
 /// A date as a value pill that opens a month, as its chevron shows: under its
 /// row in a popover with no room to keep one open, or in a popover of its own.
 struct NXDatePill: View {

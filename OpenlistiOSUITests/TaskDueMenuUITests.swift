@@ -239,6 +239,25 @@ final class TaskDueMenuUITests: XCTestCase {
         XCTAssertTrue(deadline.waitForNonExistence(timeout: 5), "No deadline takes the chip away")
     }
 
+    @MainActor
+    func testPlanAtTimeUsesTaskCalendar() {
+        let app = launch("task:Fix the dripping bathroom tap", screen: "taskDetail")
+        app.buttons["detail.more"].tap()
+        app.buttons["Plan at a time…"].tap()
+        let month = app.buttons["dateSheet.month"]
+        XCTAssertTrue(month.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["dateSheet.previous"].isEnabled)
+        XCTAssertFalse(app.buttons["dateSheet.day.-1"].isEnabled)
+        XCTAssertTrue(app.buttons["dateSheet.day.0"].isSelected)
+        let tomorrow = app.buttons["dateSheet.day.1"]
+        tomorrow.tap()
+        XCTAssertTrue(tomorrow.isSelected)
+        XCTAssertTrue(app.descendants(matching: .any)["dateSheet.clock"].exists)
+        reviewShot(app, "plan-at-time")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(month.waitForNonExistence(timeout: 5))
+    }
+
     /// Browsing the year is inert. The first date chosen saves the month
     /// and day together, and clearing it is reversible.
     @MainActor

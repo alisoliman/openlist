@@ -74,10 +74,10 @@ struct HandoffTicket: Identifiable {
             group = .working
             running = job
             symbol = job.request.action.symbol
-            status = job.dot == nil ? "\(agent) · \(job.label)" : job.label
-            preview = includingPreview
-                ? job.request.instructions.split(separator: "\n", maxSplits: 1).first.map(String.init) ?? job.request.action.name
-                : ""
+            status = job.runningLabel
+            // Running work has no result to preview. Keep the original
+            // instructions inside the request instead of repeating them.
+            preview = ""
             action = "View"
         case .questions(let brief):
             group = .needsYou
@@ -151,21 +151,13 @@ struct HandoffTicketRow: View {
 
     var body: some View {
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 12) {
-                content
-                if !compact, let running = ticket.running {
-                    HandoffProgressLine(job: running)
-                        #if os(macOS)
-                        .padding(.leading, type.isAccessibilitySize ? 0 : 34)
-                        #endif
-                }
-            }
-            .foregroundStyle(HandoffStyle.ink)
-            .multilineTextAlignment(.leading)
-            .padding(compact ? 13 : 16)
-            .background(compact ? HandoffStyle.well : .clear, in: .rect(cornerRadius: 14))
-            .background(HandoffStyle.ink.opacity(hovering ? 0.045 : 0))
-            .contentShape(.rect)
+            content
+                .foregroundStyle(HandoffStyle.ink)
+                .multilineTextAlignment(.leading)
+                .padding(compact ? 13 : 16)
+                .background(compact ? HandoffStyle.well : .clear, in: .rect(cornerRadius: 14))
+                .background(HandoffStyle.ink.opacity(hovering ? 0.045 : 0))
+                .contentShape(.rect)
         }
         .handoffPress()
         .onHover { hovering = $0 }
@@ -245,11 +237,7 @@ struct HandoffTicketRow: View {
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if ticket.group == .working, !type.isAccessibilitySize {
-                Text(ticket.started, style: .timer)
-                    .font(HandoffStyle.meta)
-                    .foregroundStyle(HandoffStyle.muted)
-                    .monospacedDigit()
-                    .fixedSize()
+                HandoffAge(started: ticket.started)
                     .accessibilityHidden(true)
             } else if !compact, !type.isAccessibilitySize {
                 Text(ticket.action)
@@ -263,82 +251,61 @@ struct HandoffTicketRow: View {
     }
 }
 
-/// Show only observed transitions. Time spent waiting never advances this
-/// line, and a delivered event isn't treated as a claim by the dot.
-struct HandoffProgressLine: View {
+/// A queued request can wait for hours. Its age is useful, but the
+/// seconds ticking by don't say anything about progress.
+private struct HandoffAge: View {
+    let started: Date
+
+    var body: some View {
+        TimelineView(.everyMinute) { tick in
+            #if os(macOS)
+            Text(NXFormat.relative(started, now: tick.date))
+            #else
+            Text(CompactText.ago(started, now: tick.date))
+            #endif
+        }
+        .font(HandoffStyle.meta)
+        .foregroundStyle(HandoffStyle.muted)
+        .fixedSize()
+        .accessibilityLabel("Sent \(started, format: .dateTime.month(.abbreviated).day().hour().minute())")
+    }
+}
+
+/// Only show the state we have actually observed. In particular, notifying
+/// a dot does not mean it has picked up the work.
+struct HandoffRunningStatus: View {
     let job: ChatGPTConnection.Handoff
     @Environment(\.dynamicTypeSize) private var type
 
-    private var current: Int {
-        switch job.dot {
-        case .queued, .retry: 0
-        case .notified: 1
-        case .claimed: 2
-        case nil:
-            switch job.stage {
-            case .contacting: 0
-            case .working, .searching: 1
-            case .drafting: 2
-            }
-        }
-    }
-
-    private var labels: [String] {
-        if job.dot != nil {
-            if job.dot == .notified { return ["Queued", "Notified", "Picked up", "Review"] }
-            return [job.dot == .retry ? "Waiting" : "Queued", "Picked up", "Working", "Review"]
-        }
-        let work = job.request.action == .research ? "Research" : "Working"
-        return [current == 0 ? "Sending" : "Sent", work, "Draft", "Review"]
+    private var status: String {
+        #if os(macOS)
+        job.runningLabel
+        #else
+        job.label // The navigation title names the agent.
+        #endif
     }
 
     var body: some View {
-        Group {
-            if type.isAccessibilitySize {
-                step(current)
+        HStack(spacing: 9) {
+            if job.isWorking {
+                #if os(macOS)
+                NXHandoffRing(working: true, yours: false, size: 16)
+                #else
+                ProgressView().controlSize(.small).accessibilityHidden(true)
+                #endif
             } else {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        ForEach(labels.indices, id: \.self) { i in
-                            if i > 0 { trail(past: i <= current) }
-                            step(i).fixedSize()
-                        }
-                    }
-                    step(current)
-                }
+                Image(systemName: job.dot == .retry ? "exclamationmark.circle" : "clock")
+                    .accessibilityHidden(true)
+            }
+            Text(status)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("handoff.working")
+            if !type.isAccessibilitySize {
+                Spacer(minLength: 0)
+                HandoffAge(started: job.started)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(HandoffStyle.well, in: .rect(cornerRadius: 12))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Current step, \(labels[current])")
-    }
-
-    private func step(_ i: Int) -> some View {
-        HStack(spacing: 5) {
-            if i == current {
-                Image(systemName: "paperplane.fill")
-            } else if i < current {
-                Image(systemName: "checkmark")
-            }
-            Text(labels[i])
-                .fontWeight(i == current ? .semibold : .regular)
-        }
-        .font(HandoffStyle.meta)
-        .foregroundStyle(i == current ? HandoffStyle.ink : HandoffStyle.muted)
-    }
-
-    private func trail(past: Bool) -> some View {
-        Canvas { context, size in
-            var path = Path()
-            path.move(to: CGPoint(x: 0, y: 1))
-            path.addLine(to: CGPoint(x: size.width, y: 1))
-            context.stroke(path, with: .color(HandoffStyle.muted.opacity(past ? 0.6 : 0.4)),
-                           style: .init(lineWidth: 1.5, lineCap: .round, dash: past ? [] : [1, 5]))
-        }
-        .frame(minWidth: 10, maxWidth: .infinity)
-        .frame(height: 2)
+        .font(HandoffStyle.label)
+        .foregroundStyle(HandoffStyle.muted)
     }
 }

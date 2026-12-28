@@ -192,22 +192,42 @@ struct PlanAtSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var start = Date.now
 
+    @Environment(\.dynamicTypeSize) private var type
+    private var calendar: Calendar { env.settings.calendar }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let now = env.now
+        VStack(alignment: .leading, spacing: 8) {
             OLSheetHeader(confirmTitle: "Plan", cancel: { dismiss() }) {
-                if env.actions.place(task, at: start) { dismiss() }
+                if env.actions.place(task, at: max(start, env.now)) { dismiss() }
             }
-            Text("Plan at a time").font(OLFont.groupHeader).foregroundStyle(OL.muted).padding(.top, 6)
-            DatePicker("Starts", selection: $start, in: env.now..., displayedComponents: [.date, .hourAndMinute])
-                .datePickerStyle(.graphical)
-                // Its month, arrows and chosen day are words and marks on
-                // the page: the ring's honey, which holds its contrast in dark.
-                .tint(OL.accentRing)
-                .padding(.top, 6)
-            Text("For \(CompactText.estimate(env.actions.planMinutes(for: task))), its estimate.")
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-                .padding(.horizontal, 4)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(task.displayTitle)
+                        .font(.title3.bold())
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    CalendarMonthPicker(selection: start, calendar: calendar, now: now, earliest: now) { day in
+                        start = CalendarMonthGrid.date(day, atMinute: CalendarMonthGrid.minute(of: start, calendar: calendar),
+                                                       notBefore: env.now, calendar: calendar)
+                    }
+                    Divider()
+                    let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
+                    layout {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Start time").font(.headline)
+                            Text(CompactText.estimate(env.actions.planMinutes(for: task)))
+                                .font(OLFont.meta)
+                                .foregroundStyle(OL.muted)
+                        }
+                        if !type.isAccessibilitySize { Spacer(minLength: 4) }
+                        DateSheetClock(time: $start, earliest: now)
+                    }
+                }
+                .padding(.vertical, 8)
+                .foregroundStyle(OL.ink)
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
         .padding(.horizontal, OLMetrics.gutter)
         .padding(.top, 8)
@@ -215,8 +235,9 @@ struct PlanAtSheet: View {
         .presentationDetents([.large])
         .olSheet(grabber: false)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel("Plan at a time")
         .accessibilityAction(.escape) { dismiss() }
-        .onAppear { start = Self.nextQuarterHour(after: env.now, calendar: env.settings.calendar) }
+        .onAppear { start = Self.nextQuarterHour(after: env.now, calendar: calendar) }
     }
 
     /// The quarter hour after `now`: 10:40 starts at 10:45, 10:45 at 11:00.

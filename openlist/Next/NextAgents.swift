@@ -175,15 +175,6 @@ extension HandoffCenter {
 }
 
 extension ChatGPTConnection.Handoff {
-    var inProgress: Bool {
-        if case .running = state { return true }
-        return false
-    }
-
-    /// Waiting for pickup takes the task off Today without suggesting
-    /// that somebody is already doing the work.
-    var isWorking: Bool { inProgress && (dot == nil || dot == .claimed) }
-
     var readyToReview: Bool {
         if case .result = state { return true }
         return false

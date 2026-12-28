@@ -79,8 +79,11 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     for phase in [ChatGPTConnection.Handoff.DotStage.queued, .retry, .notified] {
         var waiting = job
         waiting.dot = phase
-        check(waiting.inProgress && !waiting.isWorking && !HandoffTicket(waiting).isWorking,
+        let ticket = HandoffTicket(waiting)
+        check(waiting.inProgress && !waiting.isWorking && !ticket.isWorking,
               "neither waiting nor notifying a dot means work has begun")
+        check(ticket.preview.isEmpty && ticket.status == waiting.label,
+              "the queue shows just the current dot status, leaving instructions inside details")
     }
     _ = try DotInbox(connection: chat).call(.claim, arguments: ["handoff_id": job.id.uuidString])
     guard let pickedUp = chat.handoffs[reply.id] else { return check(false, "missing claimed assignment") }

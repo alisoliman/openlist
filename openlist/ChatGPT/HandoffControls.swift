@@ -144,3 +144,59 @@ extension TaskHandoff.Action {
         }
     }
 }
+
+/// Keep the count between two full-size targets. VoiceOver can adjust it
+/// as one control, and holding a button repeats for longer stays.
+struct HandoffCounter: View {
+    let label: String
+    @Binding var value: Int
+    let range: ClosedRange<Int>
+    var display: String?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            step(-1)
+            if let display {
+                Text(verbatim: display)
+                    .font(HandoffStyle.label)
+                    .monospacedDigit()
+                    .frame(minWidth: 17)
+            } else {
+                Divider().frame(height: 16)
+            }
+            step(1)
+        }
+        .foregroundStyle(HandoffStyle.ink)
+        .background(HandoffStyle.well, in: .capsule)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .accessibilityValue(String(value))
+        .accessibilityAdjustableAction { direction in
+            switch direction {
+            case .increment: adjust(1)
+            case .decrement: adjust(-1)
+            @unknown default: break
+            }
+        }
+    }
+
+    private func step(_ amount: Int) -> some View {
+        let enabled = range.contains(value + amount)
+        return Button { adjust(amount) } label: {
+            Image(systemName: amount > 0 ? "plus" : "minus")
+                .font(HandoffStyle.meta.weight(.semibold))
+                .frame(width: HandoffStyle.hit, height: HandoffStyle.hit)
+                .contentShape(.rect)
+        }
+        .handoffPress()
+        .buttonRepeatBehavior(.enabled)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.32)
+        .accessibilityLabel(amount > 0 ? "Increase \(label)" : "Decrease \(label)")
+    }
+
+    private func adjust(_ amount: Int) {
+        let next = value + amount
+        if range.contains(next) { value = next }
+    }
+}

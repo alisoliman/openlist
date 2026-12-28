@@ -218,6 +218,21 @@ private struct DateSheetPresentation: ViewModifier {
     }
 }
 
+/// The same time field sits beside both scheduling calendars. Keep the
+/// locale's hour cycle and the system's minute and keyboard input.
+struct DateSheetClock: View {
+    @Binding var time: Date
+    var earliest: Date?
+
+    var body: some View {
+        DatePicker("Time", selection: $time, in: (earliest ?? .distantPast)..., displayedComponents: .hourAndMinute)
+            .labelsHidden()
+            .datePickerStyle(.compact)
+            .tint(OL.ink)
+            .accessibilityIdentifier("dateSheet.clock")
+    }
+}
+
 /// The date sheet's content, which Capture shows in its own sheet too: it
 /// says what was picked through `apply`, and its owner makes the change.
 struct DatePanel: View {
@@ -438,12 +453,7 @@ struct DatePanel: View {
     private func clock(_ draft: Date) -> some View {
         let layout = large ? AnyLayout(VStackLayout()) : AnyLayout(HStackLayout())
         return layout {
-            DatePicker("Time", selection: Binding(get: { draft }, set: { timeDraft = $0 }),
-                       displayedComponents: .hourAndMinute)
-                .labelsHidden()
-                .datePickerStyle(.compact)
-                .tint(OL.ink)
-                .accessibilityIdentifier("dateSheet.clock")
+            DateSheetClock(time: Binding(get: { draft }, set: { timeDraft = $0 }))
             Spacer(minLength: 4)
             if let when = selection.when, when.includesTime, selection.day == calendar.startOfDay(for: draft) {
                 Button("Remove time") {

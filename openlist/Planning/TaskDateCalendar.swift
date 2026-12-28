@@ -1,5 +1,29 @@
 import SwiftUI
 
+/// The scheduling editors own their browsing state. Keep task counts out
+/// of these editors and honor the bounds each one supplies.
+struct CalendarMonthPicker: View {
+    let selection: Date?
+    let calendar: Calendar
+    var now: Date = .now
+    var earliest: Date?
+    var latest: Date?
+    let onSelect: (Date) -> Void
+
+    @State private var displayedMonth: Date?
+
+    var body: some View {
+        TaskDateCalendar(calendar: calendar, now: now, month: displayedMonth ?? selection ?? now,
+                         selection: selection, deadline: nil, earliest: earliest, latest: latest, isTaskDate: false,
+                         browse: { displayedMonth = $0 }, pick: onSelect)
+            .onChange(of: selection) { _, _ in displayedMonth = nil }
+            #if os(macOS)
+            .accessibilityHint("Use arrow keys to move between dates, then Space to choose.")
+            #endif
+            .environment(\.calendar, calendar)
+    }
+}
+
 /// The month and year controls shared by task dates and scheduling editors.
 /// Browsing, keyboard focus and the saved day are three separate things.
 struct TaskDateCalendar: View {
@@ -11,6 +35,7 @@ struct TaskDateCalendar: View {
     let deadline: Date?
     var highlight: Date?
     var earliest: Date?
+    var latest: Date?
     /// Only the task picker has day shortcuts and workload dots.
     var isTaskDate = true
     let browse: (Date) -> Void
@@ -107,7 +132,8 @@ struct TaskDateCalendar: View {
 
     private func navigationButton(_ step: Int) -> some View {
         let name = choosingMonth ? (step < 0 ? "Previous year" : "Next year") : (step < 0 ? "Previous month" : "Next month")
-        let target = CalendarMonthGrid.browse(from: start, by: step, years: choosingMonth, earliest: earliest, calendar: calendar)
+        let target = CalendarMonthGrid.browse(from: start, by: step, years: choosingMonth,
+                                              earliest: earliest, latest: latest, calendar: calendar)
         return Button {
             if let target { browse(target) }
         } label: {
@@ -132,7 +158,7 @@ struct TaskDateCalendar: View {
         return LazyVGrid(columns: columns, spacing: 4) {
             ForEach(values, id: \.self) { date in
                 let current = calendar.isDate(date, equalTo: selection ?? now, toGranularity: .month)
-                let unavailable = earliest.map { calendar.compare(date, to: $0, toGranularity: .month) == .orderedAscending } ?? false
+                let unavailable = !CalendarMonthGrid.allows(date, unit: .month, earliest: earliest, latest: latest, calendar: calendar)
                 Button {
                     choosingMonth = false
                     browse(date)
@@ -214,7 +240,7 @@ struct TaskDateCalendar: View {
         let focused = highlight.map { calendar.isDate($0, inSameDayAs: day) } == true
         let isDue = deadline.map { calendar.isDate($0, inSameDayAs: day) } == true
         let inMonth = calendar.isDate(day, equalTo: start, toGranularity: .month)
-        let unavailable = CalendarMonthGrid.isBefore(day, earliest: earliest, calendar: calendar)
+        let unavailable = !CalendarMonthGrid.allows(day, earliest: earliest, latest: latest, calendar: calendar)
         let count = busy[day] ?? 0
         let date = day.formatted(dateStyle.weekday(.wide).day().month(.wide).year())
         let info = count == 0 ? "" : ", \(count) \(count == 1 ? "item" : "items") planned"
@@ -280,7 +306,8 @@ struct TaskDateCalendar: View {
 
     #if os(macOS)
     private func moveFocus(from day: Date, by amount: Int) -> KeyPress.Result {
-        guard let date = CalendarMonthGrid.day(day, movedBy: amount, earliest: earliest, calendar: calendar) else { return .ignored }
+        guard let date = CalendarMonthGrid.day(day, movedBy: amount, earliest: earliest, latest: latest, calendar: calendar)
+        else { return .ignored }
         if !calendar.isDate(date, equalTo: start, toGranularity: .month) {
             browse(CalendarMonthGrid.start(of: date, calendar: calendar))
         }

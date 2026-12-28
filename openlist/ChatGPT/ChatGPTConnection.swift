@@ -375,6 +375,19 @@ final class ChatGPTConnection {
         var stage: TaskHandoff.Stage = .contacting
         var sentBrief: HandoffJournal.Brief?
 
+        var inProgress: Bool {
+            if case .running = state { return true }
+            return false
+        }
+
+        /// Waiting for pickup takes the task off Today without suggesting
+        /// that somebody is already doing the work.
+        var isWorking: Bool { inProgress && (dot == nil || dot == .claimed) }
+
+        var runningLabel: String {
+            dot == nil ? "\(request.agent.rawValue) · \(label)" : label
+        }
+
         var label: String {
             switch state {
             case .running:

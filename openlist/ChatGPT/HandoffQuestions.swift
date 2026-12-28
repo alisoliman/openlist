@@ -158,11 +158,9 @@ private struct HandoffQuestion: View {
                 }
             }
             if let party = answer.party, ![.solo, .pair].contains(party) {
-                let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-                    : AnyLayout(HStackLayout(spacing: 20))
-                layout {
-                    counter("Adults", value: $answer.adults, range: 1...50)
-                    counter("Children", value: $answer.children, range: 0...50)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 20) { guests }.fixedSize()
+                    VStack(alignment: .leading, spacing: 8) { guests }
                 }
                 if party == .other {
                     shortText("Who’s it for? For example, my parents")
@@ -173,34 +171,28 @@ private struct HandoffQuestion: View {
         case .date:
             HandoffDayButton(label: "Date", value: answer.localDay(answer.start)) { answer.arrive($0) }
         case .duration, .count:
-            let range = 1...9999
-            HStack(spacing: 12) {
+            let layout = type >= .xxLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 12))
+            layout {
                 numberField
                 if question.kind == .duration {
-                    Picker("Time unit", selection: $answer.unit) {
-                        ForEach(["minutes", "hours", "days", "nights", "weeks", "months"], id: \.self) { unit in
-                            Text(answer.number == 1 ? String(unit.dropLast()) : unit).tag(unit)
-                        }
+                    options("Time unit", value: $answer.unit, choices: ["minutes", "hours", "days", "nights", "weeks", "months"]) {
+                        answer.number == 1 ? String($0.dropLast()) : $0
                     }
-                    .labelsHidden()
-                    .fixedSize()
                 }
-                Stepper("Amount", value: Binding(get: { answer.number ?? 0 }, set: { answer.number = $0 }),
-                        in: 0...range.upperBound)
-                    .labelsHidden()
-                    .onChange(of: answer.number) { if answer.number == 0 { answer.number = nil } }
+                HandoffCounter(label: "Amount", value: Binding(get: { answer.number ?? 0 }, set: {
+                    answer.number = $0 == 0 ? nil : $0
+                }), range: 0...9999)
             }
         case .budget:
-            HStack(spacing: 10) {
+            let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 10))
+            layout {
                 shortText("Amount")
                     #if os(iOS)
                     .keyboardType(.decimalPad)
                     #endif
-                Picker("Currency", selection: $answer.currency) {
-                    ForEach(currencies, id: \.self) { code in Text(verbatim: code).tag(code) }
-                }
-                .labelsHidden()
-                .fixedSize()
+                options("Currency", value: $answer.currency, choices: currencies) { $0 }
             }
             if answer.incomplete(for: question), !answer.text.isEmpty {
                 Text("Enter a positive amount, for example 150 or 99.50.")
@@ -250,13 +242,41 @@ private struct HandoffQuestion: View {
         .accessibilityIdentifier("handoff.answer.\(index)")
     }
 
+    @ViewBuilder private var guests: some View {
+        counter("Adults", value: $answer.adults, range: 1...50)
+        counter("Children", value: $answer.children, range: 0...50)
+    }
+
     private func counter(_ name: String, value: Binding<Int>, range: ClosedRange<Int>) -> some View {
-        Stepper(value: value, in: range) {
-            Text("\(name) · \(value.wrappedValue)").monospacedDigit().fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: 8) {
+            Text(name).fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+            HandoffCounter(label: name, value: value, range: range, display: String(value.wrappedValue))
         }
-        .frame(minHeight: HandoffStyle.hit)
-        .accessibilityLabel(name)
-        .accessibilityValue(String(value.wrappedValue))
+    }
+
+    private func options(_ title: String, value: Binding<String>, choices: [String], name: @escaping (String) -> String) -> some View {
+        Menu {
+            Picker(title, selection: value) {
+                ForEach(choices, id: \.self) { item in Text(verbatim: name(item)).tag(item) }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 6) {
+                Text(verbatim: name(value.wrappedValue)).font(HandoffStyle.label)
+                Image(systemName: "chevron.down").font(HandoffStyle.meta)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: HandoffStyle.hit)
+            .background(HandoffStyle.well, in: .capsule)
+        }
+        #if os(macOS)
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        #endif
+        .handoffPress()
+        .fixedSize()
+        .accessibilityLabel(title)
+        .accessibilityValue(name(value.wrappedValue))
     }
 
     private func chips(@ViewBuilder content: () -> some View) -> some View {

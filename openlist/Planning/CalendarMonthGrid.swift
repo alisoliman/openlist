@@ -10,18 +10,26 @@ nonisolated enum CalendarMonthGrid {
         return (0..<42).compactMap { calendar.date(byAdding: .day, value: $0, to: first) }
     }
 
-    /// Whether `day` comes before the day of `earliest`, so it can't be picked.
-    static func isBefore(_ day: Date, earliest: Date?, calendar: Calendar) -> Bool {
-        guard let earliest else { return false }
-        return calendar.startOfDay(for: day) < calendar.startOfDay(for: earliest)
+    /// A day is selectable through either endpoint. A month or year is
+    /// browsable if it contains at least one selectable day.
+    static func allows(_ date: Date, unit: Calendar.Component = .day, earliest: Date?, latest: Date? = nil,
+                       calendar: Calendar) -> Bool {
+        if let earliest, calendar.compare(date, to: earliest, toGranularity: unit) == .orderedAscending { return false }
+        if let latest, calendar.compare(date, to: latest, toGranularity: unit) == .orderedDescending { return false }
+        return true
     }
 
-    /// Where the arrow keys take focus from `day`, `amount` days on: never to
-    /// a day before `earliest`, which can't be picked, but to the earliest's own.
-    static func day(_ day: Date, movedBy amount: Int, earliest: Date?, calendar: Calendar) -> Date? {
+    /// The initial selection and arrow keys stop at the same two day cells.
+    static func clampedDay(_ day: Date, earliest: Date?, latest: Date?, calendar: Calendar) -> Date {
+        var date = day
+        if let earliest { date = max(date, earliest) }
+        if let latest { date = min(date, latest) }
+        return calendar.startOfDay(for: date)
+    }
+
+    static func day(_ day: Date, movedBy amount: Int, earliest: Date?, latest: Date? = nil, calendar: Calendar) -> Date? {
         guard let moved = calendar.date(byAdding: .day, value: amount, to: day) else { return nil }
-        guard let earliest, isBefore(moved, earliest: earliest, calendar: calendar) else { return moved }
-        return calendar.startOfDay(for: earliest)
+        return clampedDay(moved, earliest: earliest, latest: latest, calendar: calendar)
     }
 
     /// The wall-clock time of `date`, in minutes after midnight.
@@ -47,14 +55,14 @@ extension CalendarMonthGrid {
         calendar.dateInterval(of: .month, for: month)?.start ?? calendar.startOfDay(for: month)
     }
 
-    /// Browsing a year back can land in the earliest allowed year, but
-    /// never on an unavailable month when the year chooser closes.
-    static func browse(from month: Date, by step: Int, years: Bool, earliest: Date?, calendar: Calendar) -> Date? {
+    /// A jump into a partially available year must land on a month
+    /// the user can open. Browsing never changes the actual selection.
+    static func browse(from month: Date, by step: Int, years: Bool, earliest: Date?, latest: Date? = nil,
+                       calendar: Calendar) -> Date? {
         let unit: Calendar.Component = years ? .year : .month
-        guard let target = calendar.date(byAdding: unit, value: step, to: start(of: month, calendar: calendar)) else { return nil }
-        guard let earliest else { return target }
-        guard calendar.compare(target, to: earliest, toGranularity: unit) != .orderedAscending else { return nil }
-        return max(target, start(of: earliest, calendar: calendar))
+        guard let target = calendar.date(byAdding: unit, value: step, to: start(of: month, calendar: calendar)),
+              allows(target, unit: unit, earliest: earliest, latest: latest, calendar: calendar) else { return nil }
+        return start(of: clampedDay(target, earliest: earliest, latest: latest, calendar: calendar), calendar: calendar)
     }
 
     static func months(in year: Date, calendar: Calendar) -> [Date] {
