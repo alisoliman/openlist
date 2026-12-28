@@ -253,23 +253,36 @@ final class HandoffUITests: XCTestCase {
     }
 
     @MainActor
-    func testResearchSourcesAndUndo() {
+    func testResearchSourcesAndUndo() throws {
         let app = openTask()
+        let note = app.descendants(matching: .any)["detail.note"]
+        let originalNote = try XCTUnwrap(note.value as? String)
+        let status = app.buttons["detail.handoffStatus"]
         app.buttons["detail.handoff"].tap()
         app.buttons["handoff.research"].tap()
         app.switches["handoff.note"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["handoff.sharedNote"].waitForExistence(timeout: 5))
         snapshot("handoff-research")
         app.buttons["handoff.send"].tap()
-        XCTAssertTrue(app.buttons["detail.handoffStatus"].waitForExistence(timeout: 10))
-        app.buttons["detail.handoffStatus"].tap()
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        status.tap()
         let source = app.descendants(matching: .any)["handoff.source.0"]
         XCTAssertTrue(source.waitForExistence(timeout: 12))
+        let citation = source.label
+        XCTAssertFalse(citation.isEmpty)
         snapshot("handoff-sources")
         app.buttons["handoff.apply"].tap()
-        XCTAssertTrue(app.buttons["tray.action"].waitForExistence(timeout: 10))
-        app.buttons["tray.action"].tap()
-        XCTAssertTrue(app.buttons["detail.handoff"].exists)
+        let undo = app.buttons["tray.action"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 10))
+        XCTAssertTrue((note.value as? String)?.contains("www.japan.travel/") == true)
+        undo.tap()
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "Undo should return research to review")
+        XCTAssertEqual(note.value as? String, originalNote)
+        XCTAssertFalse(app.buttons["detail.handoff"].exists)
+        status.tap()
+        XCTAssertTrue(source.waitForExistence(timeout: 10))
+        XCTAssertEqual(source.label, citation)
+        XCTAssertTrue(app.buttons["handoff.apply"].isEnabled)
     }
 
     @MainActor
