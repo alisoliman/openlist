@@ -79,10 +79,16 @@ agents have.
 
 ## Steer a task
 
-Open a running project in **Agents**. If Openlist started it through
-T3 Code, type in the message field at the bottom and press **Return**. For instance, “Keep the original column order” goes to
-the same chat. The agent can pick that up as it works. If T3 queues
-it instead, Openlist says **Message queued for the next turn**.
+Open a running project in **Agents**. For work running through T3 Code,
+press **H** or click the message field at the bottom of the task. Type
+“Include empty columns” and press **Return** or click the send arrow.
+
+The instruction goes to the same chat. The agent can act on it while it
+works. If it's busy, Openlist shows **Message queued for the next turn**.
+If delivery is unclear, your text stays in the field. Check the chat before
+sending it again.
+
+![Sending an instruction from an active task](images/mac-handoff-steering.png)
 
 **Open chat** takes you to the full thread in the agent's app. Use it
 for projects you started in a separate window and for permissions.

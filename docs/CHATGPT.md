@@ -97,11 +97,12 @@ the agent worked, Openlist asks you to review it again before adding anything.
 ### On iPhone
 
 Open **Handoffs** from Today to start a request or come back to a draft.
-Tap **Add details** for preferences. You can leave them blank.
-At larger text sizes, the actions scroll with the form so you can still
-reach every field.
+A short request opens over its task. Tap **Add details** for optional
+preferences. Editing or reviewing a result gives you more room. At larger
+text sizes, the actions scroll with the form.
 
 <p>
+  <img src="images/iphone-handoff-stay.png" width="250" alt="Two guests and three nights over New Year">
   <img src="images/iphone-handoff-preferences.png" width="250" alt="Choosing stay preferences before sending a request">
   <img src="images/iphone-handoff-comparison.png" width="250" alt="Reviewing fictional stays and their sources on iPhone">
 </p>
