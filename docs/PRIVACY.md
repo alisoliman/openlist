@@ -99,7 +99,10 @@ ChatGPT plugin are managed separately in your OpenAI account.
 Openlist stores pending handoffs, answers, unsaved drafts and the last 20
 saved handoffs in an encrypted file on this device. The key stays in
 Keychain. These drafts stay out of library sync, exports and backups. You can
-clear recent handoffs without removing anything from the library.
+clear recent handoffs without removing anything from the library. While Undo
+is available, it can keep the reviewed draft in memory so you can reopen
+it without another request. Clearing recent handoffs or signing out releases
+those copies.
 Optional system alerts contain a general status and an opaque ID. Changes you
 accept become part of the library and can sync and appear in backups.
 

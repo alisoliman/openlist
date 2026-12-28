@@ -25,6 +25,7 @@ final class ChatGPTConnection {
     private(set) var models = [ChatGPTAPI.Model]()
     var handoffs = [UUID: Handoff]()
     var recent: [HandoffReceipt] = []
+    @ObservationIgnored let reviewBackups = NSHashTable<ReviewBackup>.weakObjects()
     @ObservationIgnored private(set) lazy var planner = HandoffPlanner(connection: self)
     @ObservationIgnored var journal: HandoffJournal?
     @ObservationIgnored var draftSave: Task<Void, Never>?
@@ -484,6 +485,7 @@ final class ChatGPTConnection {
         handoffs.removeAll()
         planner.clear()
         lastQuestionAlert = nil
+        forgetReviewBackups()
         recent.removeAll()
         revealTaskID = nil
         banner = nil

@@ -232,6 +232,10 @@ final class HandoffUITests: XCTestCase {
         XCTAssertEqual(steps.label, "Steps, 1 of 6 done")
         app.buttons["tray.action"].tap()
         XCTAssertEqual(steps.label, "Steps, 1 of 3 done")
+        XCTAssertTrue(status.waitForExistence(timeout: 10), "Undo should return the same result for review")
+        status.tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        XCTAssertEqual(save.label, "Add 3 steps", "Keep the previously excluded item unchecked")
     }
 
     @MainActor

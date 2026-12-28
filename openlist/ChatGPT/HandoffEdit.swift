@@ -81,14 +81,15 @@ extension Store {
         return nil
     }
 
-    func applyHandoff(_ edit: HandoffEdit, undoManager: UndoManager?) -> Bool {
+    func applyHandoff(_ edit: HandoffEdit, undoManager: UndoManager?,
+                      didRestore: (@MainActor (_ isRedo: Bool) -> Void)? = nil) -> Bool {
         guard !isSavingSuspended, handoffConflict(edit) == nil,
               let task = block(id: edit.request.taskID), let listID = task.listID else { return false }
         // Flush unrelated typing first. A failed agent save must roll back
         // only its own changes and must not register an Undo entry.
         if hasUnsavedChanges || persistenceError != nil { save() }
         guard persistenceError == nil, !hasUnsavedChanges else { return false }
-        return undoableEditorEdit(in: listID, name: edit.label, undoManager: undoManager) {
+        return undoableEditorEdit(in: listID, name: edit.label, undoManager: undoManager, didRestore: didRestore) {
             batch {
                 if edit.result.tasks.isEmpty {
                     let prefix = task.note.isEmpty ? "" : task.note + "\n\n"

@@ -844,7 +844,7 @@ struct TaskHandoffSheet: View {
                 .accessibilityIdentifier("handoff.more")
             } primary: {
                 Button(edit.button) {
-                    guard handoff?.id == job.id, connection.connected, apply(edit) else {
+                    guard handoff?.id == job.id, connection.connected, apply(edit, for: job) else {
                         failure = "Couldn’t save this result. Check the task and try again."
                         return
                     }
@@ -857,16 +857,17 @@ struct TaskHandoffSheet: View {
         }
     }
 
-    private func apply(_ edit: HandoffEdit) -> Bool {
+    private func apply(_ edit: HandoffEdit, for job: ChatGPTConnection.Handoff) -> Bool {
+        let didRestore = connection.reviewRestoration(for: job, outcome: edit.label)
         #if os(macOS)
         let workbench = env.workbench
         workbench.separateUndoStep()
-        guard store.applyHandoff(edit, undoManager: workbench.undoManager) else { return false }
+        guard store.applyHandoff(edit, undoManager: workbench.undoManager, didRestore: didRestore) else { return false }
         workbench.snap(edit.label, icon: "checkmark", tone: .accent, ids: [taskID])
         return true
         #else
         return env.actions.perform(edit.label, icon: "checkmark", tone: .accent) { manager in
-            store.applyHandoff(edit, undoManager: manager)
+            store.applyHandoff(edit, undoManager: manager, didRestore: didRestore)
         }
         #endif
     }

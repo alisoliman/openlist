@@ -200,11 +200,55 @@ extension ChatGPTConnection {
         guard handoffs[job.request.taskID]?.id == job.id else { return }
         recent.insert(.init(id: job.id, taskID: job.request.taskID, title: job.request.title,
                             outcome: outcome, agent: job.request.agent, date: .now), at: 0)
-        recent = Array(recent.prefix(20))
+        if recent.count > 20 {
+            let evicted = recent.removeLast()
+            forgetReviewBackups(for: evicted.id)
+        }
         discard(job)
     }
 
+    /// Only the undo stack retains the snapshot. Clearing history or
+    /// changing accounts can release it even when the library edit remains.
+    @MainActor final class ReviewBackup {
+        var snapshot: HandoffJournal.Job?
+        init(_ job: Handoff) { snapshot = HandoffJournal.Job(job) }
+    }
+
+    func forgetReviewBackups(for id: UUID? = nil) {
+        for backup in reviewBackups.allObjects where id == nil || backup.snapshot?.id == id {
+            backup.snapshot = nil
+        }
+    }
+
+    /// Undo returns a finished draft to review without sending anything.
+    /// Never reclaim a task another request or project has since taken over.
+    func reviewRestoration(for job: Handoff, outcome: String) -> @MainActor (_ isRedo: Bool) -> Void {
+        let backup = ReviewBackup(job)
+        reviewBackups.add(backup)
+        return { [weak self] isRedo in
+            guard let self, let snapshot = backup.snapshot, let result = snapshot.result else { return }
+            let id = snapshot.request.taskID
+            if isRedo {
+                // Preserve any edits made to the reopened draft since Undo.
+                guard let current = handoffs[id], current.id == snapshot.id,
+                      case .result(let review) = current.state, review.result == result,
+                      review.excluded == snapshot.excluded, review.asTasks == snapshot.asTasks else { return }
+                accepted(current, outcome: outcome)
+                return
+            }
+            guard let index = recent.firstIndex(where: { $0.id == snapshot.id }) else { return }
+            recent.remove(at: index)
+            if connected, handoffs[id] == nil, planner.entries[id] == nil,
+               currentTask?(snapshot.request) == true, let restored = try? snapshot.restored() {
+                attach(restored.state)
+                handoffs[id] = restored
+            }
+            checkpoint()
+        }
+    }
+
     func clearRecent() {
+        forgetReviewBackups()
         recent.removeAll()
         checkpoint()
     }

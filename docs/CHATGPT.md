@@ -42,7 +42,10 @@ handoff without showing its title or contents on the Lock Screen. On Mac,
 **H** returns to the existing request. With only ChatGPT enabled, **H**
 on an unassigned task opens the draft and research choices. Edit the
 draft, uncheck anything you don't want, then add a note, steps or separate
-tasks. One Undo reverses the addition. Clear the recent list at any time.
+tasks. One Undo reverses the addition and brings the draft back to review
+with your selections intact, without sending another request. If you clear
+the recent list, sign out or reassign the task, Undo still reverses the
+library edit but won't reopen that draft.
 On Mac, the task inspector stays tucked away while you use Agents.
 Choose **Open task** from a handoff’s menu to return to its list.
 

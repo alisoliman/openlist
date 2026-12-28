@@ -120,7 +120,7 @@ results. On iPhone and iPad, use **ChatGPT handoff** in Settings and open
    Edit the request, choose who should handle it, then send. Your note stays
    private unless you choose **Include task note**. Keep Openlist running.
 4. Review sources, append a note or choose which steps or tasks to add.
-   One Undo reverses the addition.
+   Undo reverses the addition and returns the draft for review when it’s still available.
 
 [ChatGPT](docs/CHATGPT.md) uses your eligible plan or credits. You can
 [manage usage](https://chatgpt.com/settings/usage). Research can send

@@ -51,8 +51,23 @@ extension ChatGPTChecks {
         require(connection.recent.isEmpty && connection.attentionCount == 1, "Reply bypassed review")
         guard case .result(let review) = connection.handoffs[request.taskID]?.state else { fatalError("Missing result") }
         require(review.result.sources.count == 1, "Source missing")
-        connection.accepted(revision, outcome: "Added a note")
+        let completed = connection.handoffs[request.taskID]!
+        let restore = connection.reviewRestoration(for: completed, outcome: "Added a note")
+        connection.accepted(completed, outcome: "Added a note")
         require(connection.recent.count == 1 && (try? inbox.call(.submit, arguments: result)) == nil, "Replayed a closed result")
+        restore(false)
+        guard case .result(let reopened) = connection.handoffs[request.taskID]?.state else { fatalError("Undo lost a finished result") }
+        require(connection.recent.isEmpty && reopened.result == review.result, "Undo lost the source or kept a stale receipt")
+        let relaunched = workspace.connect()
+        require(relaunched.recent.isEmpty && relaunched.handoffs[request.taskID]?.id == revision.id,
+                "Undo left a stale receipt or lost the draft on restart")
+        require((try? inbox.call(.claim, arguments: ["handoff_id": newID])) == nil, "Undo requeued a finished assignment")
+        restore(true)
+        require(connection.recent.map(\.id) == [revision.id] && connection.handoffs[request.taskID] == nil, "Redo didn't restore history")
+        connection.clearRecent()
+        require(connection.reviewBackups.allObjects.allSatisfy { $0.snapshot == nil }, "Clear left private drafts on the undo stack")
+        restore(false)
+        require(connection.handoffs[request.taskID] == nil, "Undo brought back cleared history")
         let changed = work(.checklist, agent: .dot)
         require(connection.send(changed), "Can't send another request")
         let other = connection.handoffs[changed.taskID]!
@@ -62,6 +77,20 @@ extension ChatGPTChecks {
         connection.discard(other)
         connection.currentTask = { _ in true }
         require((try? inbox.call(.claim, arguments: otherID)) == nil, "Returned a stopped request")
+
+        // A later assignment takes precedence over recovering an old result.
+        connection.handoffs[request.taskID] = completed
+        let oldEdit = connection.reviewRestoration(for: completed, outcome: "Added a note")
+        connection.accepted(completed, outcome: "Added a note")
+        require(connection.send(request), "Couldn't reassign the task")
+        let replacement = connection.handoffs[request.taskID]!
+        oldEdit(false)
+        require(connection.recent.isEmpty && connection.handoffs[request.taskID]?.id == replacement.id,
+                "Undo reclaimed work from the new assignment")
+        connection.signOut()
+        require(connection.reviewBackups.allObjects.allSatisfy { $0.snapshot == nil }, "Sign-out retained a private Undo snapshot")
+        oldEdit(true)
+        require(connection.recent.isEmpty && connection.handoffs.isEmpty, "Redo restored reviews after sign-out")
     }
 
     static func subscription(url: String = "https://chatgpt.com/mcp-events/fixture", byte: UInt8 = 65) -> [String: Any] {

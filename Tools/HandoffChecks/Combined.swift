@@ -81,6 +81,39 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     workbench.go(.today)
     stage.spin(0.4)
     stage.picture("mixed-return")
+    // The same editor step owns the library changes and the handoff receipt.
+    // The restored result stays closed to the dot, even after a second Undo.
+    guard let returned = chat.handoffs[reply.id], case .result(let review) = returned.state else {
+        return check(false, "missing returned checklist")
+    }
+    review.excluded = [1]
+    let edit = HandoffEdit(request: request, result: review.result, placement: .steps, excluded: review.excluded)
+    let manager = UndoManager()
+    manager.groupsByEvent = false
+    manager.beginUndoGrouping()
+    check(store.applyHandoff(edit, undoManager: manager, didRestore: chat.reviewRestoration(for: returned, outcome: edit.label)),
+          "add just the selected step")
+    manager.endUndoGrouping()
+    chat.accepted(returned, outcome: edit.label)
+    let steps = { store.children(of: reply.id, listID: home.id).map(\.text) }
+    check(steps() == ["Meet the team"] && chat.recent.first?.id == job.id && chat.handoffs[reply.id] == nil,
+          "saved result leaves review for Recently saved")
+    manager.undo()
+    check(steps().isEmpty && chat.recent.isEmpty && desk.refusal(reply) != nil, "Undo removes the receipt and keeps the work in review")
+    guard case .result(let restored) = chat.handoffs[reply.id]?.state else { return check(false, "Undo lost the draft") }
+    check(restored.excluded == [1] && restored.result == draft && !restored.asTasks, "Undo preserves selection, contents and placement")
+    check((try? DotInbox(connection: chat).call(.claim, arguments: ["handoff_id": job.id.uuidString])) == nil,
+          "Undo cannot cause a new dot pickup")
+    manager.redo()
+    check(steps() == ["Meet the team"] && chat.recent.map(\.id) == [job.id] && chat.handoffs[reply.id] == nil,
+          "Redo applies the edit and restores a single receipt")
+    manager.undo()
+    guard case .result(let reopened) = chat.handoffs[reply.id]?.state else { return check(false, "second Undo lost the draft") }
+    reopened.excluded.removeAll()
+    manager.redo()
+    check(chat.handoffs[reply.id]?.id == job.id && chat.recent.isEmpty && reopened.excluded.isEmpty,
+          "Redo never wipes a revised draft")
+    manager.undo()
     chat.discard(job)
     check(desk.refusal(reply) == nil && !desk.isAway(reply.id), "discard releases ownership")
     chat.dotAvailable = false
