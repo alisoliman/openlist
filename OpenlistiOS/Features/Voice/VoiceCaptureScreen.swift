@@ -330,8 +330,6 @@ struct VoiceCaptureScreen: View {
 
     // MARK: When it can't listen
 
-    /// Whether the mic can listen again: unless it failed in a way trying
-    /// again can't help.
     private var canListenAgain: Bool {
         if case let .failed(failure) = voice.phase { return Self.canRetry(failure) }
         return true
@@ -413,8 +411,6 @@ struct VoiceCaptureScreen: View {
                     .contentShape(.circle)
             }
             .olShapeButton(.circle)
-            // Listening again can't help without a microphone, the leave to
-            // use it, or the language.
             .disabled(!listening && !canListenAgain)
             .accessibilityLabel(listening ? "Stop listening" : "Listen again")
             .accessibilityIdentifier("voice.stop")
@@ -464,7 +460,6 @@ struct VoiceCaptureScreen: View {
     /// Adds what was heard (`read`, just now), as the preview shows it:
     /// stops listening first, and adds once it's read. Once only.
     private func add(_ read: [SpokenTask]? = nil) {
-        guard !preview.hasAdded else { return }
         guard let heard = read ?? heard else {
             preview.addsWhenRead = true
             if voice.phase == .listening { voice.stop() } else if voice.phase == .understanding { voice.skipReading() }

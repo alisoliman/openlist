@@ -7,10 +7,9 @@ import Foundation
 
 /// The phone design's compact wording for when things are due and how long
 /// ago they arrived: a row's one trailing value ("3d late", "18:00", "Sat"),
-/// an Inbox age ("2h"), the triage card's "Captured 4 days ago" and the
-/// capture sheet's chips ("Fri 25, 18:00", "15 min"). The Mac's rows name
-/// days as `MomentText` does ("Sat 26"); the phone's single trailing slot
-/// has room for less.
+/// an Inbox age ("2h"), Trash's "4 days ago" and the capture sheet's chips
+/// ("Fri 25, 18:00", "15 min"). The Mac's rows name days as `MomentText`
+/// does ("Sat 26"); the phone's single trailing slot has room for less.
 ///
 /// Clock times are 24-hour "HH:mm", as everywhere in the app. Day and month
 /// names come from the calendar's locale, so tests pin them with a fixed
@@ -146,12 +145,6 @@ nonisolated enum CompactText {
             return days == 1 ? "yesterday" : "\(days) days ago"
         }
     }
-
-    /// The triage card's line: "Captured 4 days ago", "Captured just now".
-    static func captured(_ date: Date, now: Date) -> String { "Captured \(ago(date, now: now))" }
-
-    /// A No date card's age beside its list: "added 4 days ago".
-    static func added(_ date: Date, now: Date) -> String { "added \(ago(date, now: now))" }
 
     private static func count(_ value: Int, _ unit: String) -> String { "\(value) \(unit)\(value == 1 ? "" : "s")" }
 }

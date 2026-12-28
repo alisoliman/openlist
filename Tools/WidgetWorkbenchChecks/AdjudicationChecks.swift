@@ -2,13 +2,11 @@ import AppKit
 import Foundation
 @testable import OpenlistWorkbench
 
-@MainActor
 private final class RecorderCheckWindow: NSWindow {
     var fixtureIsKey = true
     override var isKeyWindow: Bool { fixtureIsKey }
 }
 
-@MainActor
 func runWorkbenchAdjudicationChecks() async throws {
     var failures: [String] = []
     func expect(_ condition: Bool, _ message: String) {
@@ -37,11 +35,6 @@ func runWorkbenchAdjudicationChecks() async throws {
                "Words shared through Services keep the link they came from")
     } else {
         expect(false, "A shared capture saves")
-    }
-    for title in ["Source plain quick capture", "Source book this flight", "Source shared words"] {
-        if let block = store.allLists().flatMap({ store.blocks(inList: $0.id) }).first(where: { $0.text == title }) {
-            _ = store.trashBlocks([block])
-        }
     }
 
     // The voice card's Undo reaches what ↵ added with the main window or

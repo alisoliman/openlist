@@ -207,17 +207,6 @@ struct DateSheetPathsTests {
 
     // MARK: Clearing a day
 
-    /// "none", "no date" or "clear" typed is no day at all, as the Mac's ⌫.
-    @Test func typingNoneIsNoDay() {
-        let now = TestClock.mockupNow
-        for words in ["none", "No date", " clear "] {
-            #expect(DateParser.parseWhen(words, reference: now, calendar: TestClock.calendar) == .unscheduled, "\(words)")
-        }
-        #expect(DateParser.parseWhen("nonesuch", reference: now, calendar: TestClock.calendar) == nil)
-        // Capture's panel keeps it as a draft with no day.
-        #expect(CaptureDueDate(.unscheduled, calendar: TestClock.calendar) == .cleared)
-    }
-
     /// Capture keeps an evening's own time ("tonight 8pm"), and its date
     /// button is lit, with Clear date, only while there's a day or Someday.
     @Test func captureKeepsTonightsTimeAndShowsItsDate() throws {

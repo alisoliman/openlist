@@ -4,7 +4,6 @@ import OpenlistMCP
 import SwiftData
 
 /// All MCP reads and edits stay on the context used by SwiftUI's queries.
-@MainActor
 final class MCPStoreAdapter {
     let store: Store
     var calendar: (any MCPCalendarAccess)?
@@ -27,6 +26,8 @@ final class MCPStoreAdapter {
         var eventIDs: Set<UUID> = []
         /// Subtasks a completion may tick or reset, as they were.
         var subtasks: [UUID: AgentTaskState] = [:]
+        /// The calendar slots they had.
+        var slots: [CompletionPlacementState] = []
     }
 
     init(store: Store, changeLog: AgentChangeLog? = nil) {
@@ -73,6 +74,7 @@ final class MCPStoreAdapter {
                 let ids = [id] + pending.subtasks.keys
                 pending.recordIDs = Set(ids.flatMap { store.completionRecords(taskID: $0).map(\.id) })
                 pending.eventIDs = Set(ids.flatMap(events(of:)))
+                pending.slots = ids.flatMap { store.placements(taskID: $0).map(CompletionPlacementState.init) }
                 pendingChange = pending
             }
             store.isSavingSuspended = true
@@ -131,7 +133,9 @@ final class MCPStoreAdapter {
         case .updateTask, .setTaskCompleted, .moveTask:
             guard let task = store.block(id: id), let before = pending.before else { return }
             let after = AgentTaskState(task)
-            guard after != before else { return }
+            let slots = Set(ids.flatMap { store.placements(taskID: $0).map(\.id) })
+            let removedSlots = pending.slots.filter { !slots.contains($0.id) }
+            guard after != before || !removedSlots.isEmpty else { return }
             let kind: AgentChange.Kind = pending.tool == .setTaskCompleted && args.bool("completed") == true ? .completed
                 : after.differsOnlyInPlace(from: before) ? .moved : .edited
             // Subtasks the write ticked or reset.
@@ -141,7 +145,7 @@ final class MCPStoreAdapter {
             })
             changeLog.record(kind, taskID: id, title: task.displayTitle, agent: agentName, before: before, after: after,
                              completionRecordIDs: madeRecords, eventIDs: madeEvents, subtasksBefore: subtasks,
-                             subtasksAfter: subtasksAfter)
+                             subtasksAfter: subtasksAfter, removedSlots: removedSlots)
         default:
             break
         }
@@ -492,7 +496,6 @@ private struct TaskPatch {
     let plannedForToday: Bool?
     let changesDeferral: Bool
     let deferredUntil: Date?
-    let keepTogether: Bool?
     let trackAway: Bool?
 
     /// Picks the task for a day, which a completed task can't be.
@@ -553,7 +556,6 @@ private struct TaskPatch {
         if plannedForToday != nil, changesDeferral {
             throw MCPToolFailure.invalid("Use planned_for_today or deferred_until, not both.")
         }
-        keepTogether = args.bool("keep_together")
         trackAway = args.bool("track_away")
     }
 
@@ -616,7 +618,6 @@ private struct TaskPatch {
         if changesDuration, (duration ?? 0) != task.schedulingEstimateMinutes { store.setTaskEstimate(duration ?? 0, for: task) }
         // After the due date, which a rule repeats from.
         if changesRepeat, repeatRule?.anchored(to: task.dueDate) != task.recurrence { store.setRecurrence(repeatRule, for: task) }
-        if let keepTogether, keepTogether != task.keepsSessionsTogether { store.setKeepTogether(keepTogether, for: task) }
         if let trackAway, trackAway != task.tracksAwayFromMac { store.setTracksAway(trackAway, for: task) }
         if let plannedForToday, plannedForToday != task.isPlannedForToday || plannedForToday && task.deferredUntil != nil {
             if plannedForToday { store.selectForToday(task) } else { store.deselectForToday(task) }
@@ -822,7 +823,6 @@ private struct Snapshot {
                 "duration_minutes": .int(durationMinutes(of: block)),
                 "duration_is_default": .bool(block.schedulingEstimateMinutes == 0),
                 "deferred_until": block.deferredUntil.map { .string(MCPDates.day($0)) } ?? .null,
-                "keep_together": .bool(block.keepsSessionsTogether),
                 "track_away": .bool(block.tracksAwayFromMac),
                 "calendar_slots": .array(((try? placements(of: block)) ?? []).map { slotValue($0) }),
             ]

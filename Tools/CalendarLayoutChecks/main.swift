@@ -62,7 +62,7 @@ let eight = Date(timeIntervalSinceReferenceDate: 800_000_000)
 @MainActor func block(_ id: String, _ start: Double, _ end: Double, placed: Bool = false, done: Bool = false,
                       tracked: Bool = false, keepsSlot: Bool = false) -> Item {
     .block(PlannedBlock(id: id, taskID: UUID(), occurrenceID: UUID(), start: at(start), end: at(end), isPinned: false,
-                        placementID: placed ? UUID() : nil, conflicts: [], completionID: done ? UUID() : nil,
+                        placementID: placed ? UUID() : nil, completionID: done ? UUID() : nil,
                         isTimeTracked: tracked, keepsSlot: keepsSlot), y: y)
 }
 @MainActor func event(_ id: String, _ start: Double, _ end: Double) -> Item {
@@ -200,8 +200,6 @@ expect(CalendarMonthGrid.date(earliest, atMinute: 9 * 60, notBefore: earliest, c
 }
 let earliestDay = calendar.startOfDay(for: earliest)
 expect(moved(earliestDay, -1, earliest: earliest) == earliestDay, "Left from the earliest day stays on it")
-expect(CalendarMonthGrid.days(in: earliest, calendar: calendar).contains(earliestDay),
-       "The earliest day focus stops at is one of the grid's own cells")
 let monday = calendar.date(from: DateComponents(year: 2026, month: 9, day: 28))!
 expect(moved(monday, -7, earliest: earliest) == earliestDay, "Up past the earliest day stops on it")
 expect(moved(earliestDay, 1, earliest: earliest) == calendar.date(byAdding: .day, value: 1, to: earliestDay),

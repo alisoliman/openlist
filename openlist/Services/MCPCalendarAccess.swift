@@ -8,7 +8,6 @@ import Foundation
 /// What the calendar tools read of the running calendar: the busy times of
 /// the Mac's calendars, and a free slot for a task. The app's calendar
 /// provides it; without one, as in the store checks, those tools say so.
-@MainActor
 protocol MCPCalendarAccess: AnyObject {
     func busyTimes(in span: DateInterval) -> [FixedBusyTime]
     /// The next free slot `minutes` long for `task`, as Plan finds one: around

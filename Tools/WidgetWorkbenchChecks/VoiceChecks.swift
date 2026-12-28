@@ -7,10 +7,7 @@ import Foundation
 /// without review, corrections, ×, saying more, Escape, Undo, partial
 /// failures and the chips each row shows. Fixtures stand in for the
 /// microphone and the speech model.
-@MainActor
 func runVoiceWorkbenchChecks() async throws {
-    let previousAfter = settings.afterVoiceCapture
-    defer { settings.afterVoiceCapture = previousAfter }
     func settle() async { for _ in 0..<30 { await Task.yield() } }
     func captured(_ prefix: String, in listID: UUID = home.id) -> [Block] {
         store.blocks(inList: listID).filter { $0.kind == .task && $0.text.hasPrefix(prefix) && $0.trashID == nil }
@@ -47,6 +44,22 @@ func runVoiceWorkbenchChecks() async throws {
     check(draft.canUndo && workbench.canUndo, "what ↵ added can be undone, from the toast and the window")
     draft.undo()
     check(captured("Voice card").isEmpty && draft.added?.undone == true && !draft.canUndo, "Undo takes all of them back")
+
+    // × while listening takes out that row, not the same words said after it.
+    draft.start(shortcut, destination: toHome, source: .fixture("Voice twice\nVoice twice tomorrow at 5"))
+    await settle()
+    draft.drop(draft.rows[0].id)
+    draft.stop()
+    await settle()
+    check(draft.rows.map(\.task.snapshot.title) == ["Voice twice"] && draft.rows[0].task.snapshot.includesTime,
+          "a task said again after × stays")
+    draft.start(shortcut, destination: toHome, source: .fixture("Voice dropped"))
+    await settle()
+    draft.drop(draft.rows.last!.id)
+    draft.stop()
+    await settle()
+    check(draft.rows.map(\.task.snapshot.title) == ["Voice twice"], "and one × took out stays out once it's read")
+    draft.discard()
 
     // Hold fn with "Save spoken tasks without review": letting go saves.
     settings.afterVoiceCapture = .saveAutomatically
@@ -155,7 +168,6 @@ func runVoiceWorkbenchChecks() async throws {
     check(draft.isMicrophoneOff, "a denied microphone is \"Openlist can't hear you\" in the card's place")
     // Type instead: the typed field of where voice started, aimed the same way.
     var typedInstead: [(NXVoiceDraft.Typing, NXVoiceDraft.Destination)] = []
-    let typesInstead = draft.onTypeInstead
     draft.onTypeInstead = { typedInstead.append(($0, $1)) }
     draft.typeInstead()
     check(!draft.isOpen && typedInstead.count == 1 && typedInstead[0].0 == .quickCapture && typedInstead[0].1 == toHome,
@@ -164,7 +176,6 @@ func runVoiceWorkbenchChecks() async throws {
     await settle()
     draft.typeInstead()
     check(typedInstead.count == 2 && typedInstead[1].0 == .window, "Type instead from the window opens its new-task row")
-    draft.onTypeInstead = typesInstead
 
     // Each row's chips: its day (Today from Today), its list unless it's
     // the Inbox, its red deadline, labels and the flag.

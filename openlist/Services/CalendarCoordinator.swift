@@ -25,20 +25,18 @@ struct WorkPresencePolicy {
     static var pausesWhenUnobserved: WorkPresencePolicy { WorkPresencePolicy() }
 }
 
-/// Owns the live clock on this Mac. Plans are derived, never synced as generated
-/// events; task choices, explicit placements and work records use the main Store.
+/// Owns the live clock on this device. Task choices, planned times and work
+/// records are the main Store's.
 @Observable @MainActor
 final class CalendarCoordinator {
     let store: Store
     let externalCalendars: ExternalCalendarSource
     private(set) var preferences: CalendarPreferences
-    private(set) var plan: CalendarPlan = .empty
     private(set) var completedBlocks: [PlannedBlock] = []
     /// What the calendar draws. Only explicit planning puts a task there: its
     /// placements at their saved times, past ones included, the running work,
     /// paused work where it was, and completed occurrences that had a slot or
-    /// recorded work. The plan's flexible blocks only drive the Work panel's
-    /// suggestion; Start nudges and what gets reported as moved are drawn blocks.
+    /// recorded work.
     private(set) var visibleBlocks: [PlannedBlock] = []
     /// The block in `visibleBlocks` that paused work keeps, drawn as the work
     /// while it can resume.
@@ -59,7 +57,7 @@ final class CalendarCoordinator {
     @ObservationIgnored var onNudgesChanged: (() -> Void)?
     /// Runs each time the Mac reports you back: waking, the screen, unlocking.
     @ObservationIgnored var onMacReturn: (() -> Void)?
-    /// Runs when something a widget shows changes without a save: the plan,
+    /// Runs when something a widget shows changes without a save: the blocks,
     /// the running session, or the paused work that can resume.
     @ObservationIgnored var onWidgetStateChange: (() -> Void)?
     private var activeSessionID: UUID? {
@@ -124,7 +122,8 @@ final class CalendarCoordinator {
     private var isRefreshingCalendars = false
     private var pendingCalendarChange = false
     private var storeSchedulingSignature: Int?
-    private var missedPlacementIDs: Set<UUID> = []
+    /// The day `replan` last ran for, so a new one runs it again.
+    private var plannedDay: Date?
     private var calendar: Calendar { .current }
 
     init(store: Store, defaults: UserDefaults = ReviewSession.defaults, externalCalendars: ExternalCalendarSource? = nil,
@@ -232,12 +231,7 @@ final class CalendarCoordinator {
     }
 
     func trackedMinutes(for task: Block, now: Date = .now) -> Double {
-        trackedMinutes(for: task, in: store.workSessions(taskID: task.id), now: now)
-    }
-
-    /// `sessions` may hold other tasks' work too; only this occurrence's counts.
-    private func trackedMinutes(for task: Block, in sessions: [WorkSession], now: Date) -> Double {
-        sessions.filter { $0.taskID == task.id && $0.occurrenceID == task.occurrenceID }
+        store.workSessions(taskID: task.id).filter { $0.occurrenceID == task.occurrenceID }
             .reduce(0) { $0 + recordedMinutes(for: $1, now: now) }
     }
 
@@ -247,24 +241,18 @@ final class CalendarCoordinator {
     }
 
     func remainingMinutes(for task: Block, now: Date = .now) -> Double {
-        remainingMinutes(for: task, now: now, tracked: nil)
-    }
-
-    private func remainingMinutes(for task: Block, now: Date, tracked: Double?) -> Double {
         if let activeSession, activeSession.taskID == task.id, activeSession.occurrenceID == task.occurrenceID {
             return max(0, targetEnd(for: activeSession, task: task, now: now).timeIntervalSince(now) / 60)
         }
         // Finishing the estimate does not finish the task. Keep a small runway
         // until the user explicitly completes it or corrects the estimate.
-        let remaining = estimatedMinutes(for: task) - (tracked ?? trackedMinutes(for: task, now: now))
+        let remaining = estimatedMinutes(for: task) - trackedMinutes(for: task, now: now)
         return remaining > 0 ? remaining : 15
     }
 
     func updatePreferences(_ value: CalendarPreferences, now: Date = .now) {
         var value = value
         value.defaultEstimateMinutes = min(24 * 60, max(1, value.defaultEstimateMinutes.isFinite ? value.defaultEstimateMinutes : 30))
-        value.minimumSessionMinutes = min(240, max(1, value.minimumSessionMinutes))
-        value.horizonDays = 28
         guard let data = try? JSONEncoder().encode(value) else { return }
         preferences = value
         defaults.set(data, forKey: "calendar.preferences")
@@ -294,43 +282,20 @@ final class CalendarCoordinator {
         tick(now: now, checkClockGap: false, materialChange: true)
     }
 
+    /// Works out again where the running work ends and what the calendar draws.
     func replan(now: Date = .now) {
         refreshActiveEstimate(now: now)
-        missedPlacementIDs.subtract(store.placements().filter { $0.start > now }.map(\.id))
-        let lists = store.allLists(includeWaitingMeetings: true)
-        let categories = Dictionary(uniqueKeysWithValues: lists.map { ($0.id, AvailabilityCategory(rawValue: $0.availabilityCategoryRaw) ?? .work) })
-        // Resolved once per list rather than once per task: each lookup walks
-        // the list's merges and ancestors with fetches of its own.
-        var owners: [UUID: TaskList?] = [:]
-        func owner(_ id: UUID) -> TaskList? {
-            if let known = owners[id] { return known }
-            let list = store.list(id: id)
-            owners[id] = list
-            return list
+        plannedDay = calendar.startOfDay(for: now)
+        storeSchedulingSignature = schedulingSignature()
+        refreshVisibleBlocks(now: now)
+        if let nudge = overrunNudge, store.block(id: nudge.taskID)?.occurrenceID != nudge.occurrenceID || store.block(id: nudge.taskID)?.isCompleted != false {
+            overrunNudge = nil
         }
-        let tasks = ((try? store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil && $0.kindRaw == "task" && !$0.isCompleted }))) ?? [])
-            .filter { task in task.listID.flatMap { categories[owner($0)?.id ?? $0] } != nil }
-        let saved = store.placements()
-        // A missed pin isn't passed on, but it still keeps its task in the plan.
-        let pinned = Dictionary(grouping: saved.filter(\.isPinned), by: \.taskID)
-        let sessions = Dictionary(grouping: store.workSessions(), by: \.taskID)
-        let inputs = tasks.map { task in
-            scheduleInput(for: task, now: now, isPlaced: pinned[task.id]?.contains { $0.occurrenceID == task.occurrenceID } == true,
-                          owner: task.listID.map(owner), tracked: trackedMinutes(for: task, in: sessions[task.id] ?? [], now: now))
-        }
-        let placements = saved.filter { !missedPlacementIDs.contains($0.id) }.map { PlacementInput(id: $0.id, taskID: $0.taskID, occurrenceID: $0.occurrenceID,
-                                                                 start: $0.start, end: $0.end, isPinned: $0.isPinned) }
-        var active: ActiveScheduleInput?
-        if let session = activeSession, session.endedAt == nil, let task = store.block(id: session.taskID), !task.isCompleted,
-           session.occurrenceID == task.occurrenceID {
-            active = ActiveScheduleInput(taskID: task.id, occurrenceID: task.occurrenceID, start: session.startedAt,
-                                         end: min(targetEnd(for: session, task: task, now: now), activeBoundary ?? .distantFuture))
-        }
-        publish(AdaptiveScheduler.plan(tasks: inputs, preferences: preferences, busyTimes: externalCalendars.busyTimes,
-                                       placements: placements, active: active, now: now, calendar: calendar), now: now)
+        updateStartNudge(now: now)
+        onWidgetStateChange?()
     }
 
-    /// Starts recording `task` now, whatever the plan says: outside the list's
+    /// Starts recording `task` now, whatever is planned: outside the list's
     /// hours or during busy time too. Other running work is paused first, so
     /// switching needs no separate confirmation.
     @discardableResult
@@ -495,8 +460,8 @@ final class CalendarCoordinator {
         onMacReturn?()
     }
 
-    /// Timer ticks retain the last promised placements. Only a real task/calendar
-    /// change, an extension of running work, or one missed task changes the schedule.
+    /// Timer ticks retain the last promised placements. Only a real task or
+    /// calendar change, or an extension of running work, changes the schedule.
     func tick(now: Date = .now, checkClockGap: Bool = true, materialChange: Bool = false) {
         guard hasStarted, !isUpdating else { return }
         isUpdating = true
@@ -505,13 +470,12 @@ final class CalendarCoordinator {
         if now.timeIntervalSince(lastCalendarRefresh) >= 300 { refreshCalendars(now: now) }
         let materialChange = materialChange || pendingCalendarChange
         pendingCalendarChange = false
-        var needsPlan = materialChange || plan.start != calendar.startOfDay(for: now)
+        var needsPlan = materialChange || plannedDay != calendar.startOfDay(for: now)
         if materialChange {
             refreshActiveEstimate(now: now)
-            // The blocks saved around each extension no longer match the plan;
-            // Undo and Redo plan afresh instead.
-            for index in extensionSteps.indices { extensionSteps[index].saved = nil }
-            for index in undoneExtensionSteps.indices { undoneExtensionSteps[index].saved = nil }
+            // The message saved around each extension is out of date.
+            for index in extensionSteps.indices { extensionSteps[index].summaries = nil }
+            for index in undoneExtensionSteps.indices { undoneExtensionSteps[index].summaries = nil }
         }
         if activeSessionID != nil, activeSession == nil {
             clearActiveState()
@@ -554,7 +518,6 @@ final class CalendarCoordinator {
         }
         if needsPlan { replan(now: now) }
         else { updateStartNudge(now: now) }
-        moveMissedWork(now: now)
     }
 
     func dismissRescheduleSummary() { rescheduleSummary = nil }
@@ -582,7 +545,6 @@ final class CalendarCoordinator {
             }
             return
         }
-        let previousPlan = plan
         let previousGrant = workExtension
         let previousSummary = rescheduleSummary
         let slot = workingSlot(for: session, until: end)
@@ -606,10 +568,9 @@ final class CalendarCoordinator {
                                           minutes: earlier + Int((proposed.timeIntervalSince(end) / 60).rounded(.up)),
                                           movedTaskIDs: placed)
         workExtension = grant
-        let saved = WorkExtensionStep.SavedPlans(previous: previousPlan, next: plan,
-                                                 previousSummary: previousSummary, summary: rescheduleSummary)
         extensionSteps.append(WorkExtensionStep(sessionID: session.id, grant: grant, previousGrant: previousGrant,
-                                                previousEnd: approved, moves: moves, saved: saved))
+                                                previousEnd: approved, moves: moves,
+                                                summaries: (previousSummary, rescheduleSummary)))
         undoneExtensionSteps = []
     }
 
@@ -665,7 +626,7 @@ final class CalendarCoordinator {
         let placements = Dictionary(store.placements().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var complete = true
         let wasUpdating = isUpdating
-        // The save isn't another change for the plan to follow; the caller plans.
+        // The save isn't another change to follow; the caller replans.
         isUpdating = true
         for move in moves {
             let (from, to) = back ? (move.to, move.from) : (move.from, move.to)
@@ -711,14 +672,12 @@ final class CalendarCoordinator {
         workConflict = nil
         extensionsHeld = true
         // A placement moved again since stays where it is now.
-        let restored = move(step.moves, back: true)
-        if restored, let saved = step.saved, showsBlocks(of: saved.next) {
-            rescheduleSummary = saved.previousSummary
-            publish(saved.previous, now: now)
+        if move(step.moves, back: true), let summaries = step.summaries {
+            rescheduleSummary = summaries.previous
         } else {
-            undoneExtensionSteps[undoneExtensionSteps.count - 1].saved = nil
-            replan(now: now)
+            undoneExtensionSteps[undoneExtensionSteps.count - 1].summaries = nil
         }
+        replan(now: now)
         return true
     }
 
@@ -733,23 +692,13 @@ final class CalendarCoordinator {
         approvedWorkEnd = grant.end
         workExtension = grant
         extensionsHeld = false
-        let applied = move(step.moves)
-        if applied, let saved = step.saved, showsBlocks(of: saved.previous) {
-            rescheduleSummary = saved.summary
-            publish(saved.next, now: now)
+        if move(step.moves), let summaries = step.summaries {
+            rescheduleSummary = summaries.next
         } else {
-            extensionSteps[extensionSteps.count - 1].saved = nil
-            replan(now: now)
+            extensionSteps[extensionSteps.count - 1].summaries = nil
         }
+        replan(now: now)
         return true
-    }
-
-    /// Whether the plan still has exactly the blocks of `saved`: no move, pin
-    /// or missed start has changed them since.
-    private func showsBlocks(of saved: CalendarPlan) -> Bool {
-        plan.blocks.count == saved.blocks.count && zip(plan.blocks, saved.blocks).allSatisfy {
-            $0.id == $1.id && $0.start == $1.start && $0.end == $1.end
-        }
     }
 
     /// Undo of an extension whose work has stopped: the slot it grew and the
@@ -814,11 +763,11 @@ final class CalendarCoordinator {
     private func resetExtensions() {
         workExtension = nil
         workConflict = nil
-        // Only the placements are left to put back, not the plan around them.
+        // Only the placements are left to put back, not the message about them.
         func settled(_ steps: [WorkExtensionStep]) -> [WorkExtensionStep] {
             steps.filter { !$0.moves.isEmpty }.map { step in
                 var step = step
-                step.saved = nil
+                step.summaries = nil
                 return step
             }
         }
@@ -897,37 +846,6 @@ final class CalendarCoordinator {
         overrunNudge = nil
     }
 
-    /// `owner` and `tracked` let a whole replan pass in what it has already
-    /// looked up; left out, they are read for this task alone.
-    private func scheduleInput(for task: Block, now: Date, isPlaced: Bool,
-                               owner: TaskList?? = nil, tracked: Double? = nil) -> ScheduleTask {
-        let due = task.dueDate.map { due in task.includesTime ? due : calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: due))! }
-        let selected = task.selectedForDay.map { calendar.startOfDay(for: $0) <= calendar.startOfDay(for: now) } ?? false
-        let list = owner ?? store.list(id: task.listID)
-        let category = AvailabilityCategory(rawValue: list?.availabilityCategoryRaw ?? "work") ?? .work
-        return ScheduleTask(taskID: task.id, occurrenceID: task.occurrenceID, title: task.displayTitle,
-            category: category, remainingMinutes: remainingMinutes(for: task, now: now, tracked: tracked), dueDate: due,
-            selectedForToday: selected, isPlaced: isPlaced, earliestStart: task.deferredUntil,
-            priority: task.isFlagged ? 1 : 0, keepTogether: task.keepsSessionsTogether)
-    }
-
-    private func publish(_ next: CalendarPlan, now: Date) {
-        var next = next
-        let missed = Set(store.placements().filter { missedPlacementIDs.contains($0.id) }.map(\.occurrenceID))
-        for index in next.assessments.indices where missed.contains(next.assessments[index].occurrenceID) {
-            let conflict = AdaptiveScheduler.missedPlacementConflict
-            if !next.assessments[index].conflicts.contains(conflict) { next.assessments[index].conflicts.append(conflict) }
-        }
-        plan = next
-        storeSchedulingSignature = schedulingSignature()
-        refreshVisibleBlocks(now: now)
-        if let nudge = overrunNudge, store.block(id: nudge.taskID)?.occurrenceID != nudge.occurrenceID || store.block(id: nudge.taskID)?.isCompleted != false {
-            overrunNudge = nil
-        }
-        updateStartNudge(now: now)
-        onWidgetStateChange?()
-    }
-
     private func refreshVisibleBlocks(now: Date) {
         let records = store.completionRecords()
         completedBlocks = store.completedCalendarBlocks(records: records)
@@ -945,10 +863,9 @@ final class CalendarCoordinator {
                   task.occurrenceID == placement.occurrenceID, validWorkTask(WorkTaskReference(task)) != nil else { return nil }
             return PlannedBlock(id: "\(placement.occurrenceID.uuidString)-\(placement.id.uuidString)", taskID: task.id,
                                 occurrenceID: task.occurrenceID, start: placement.start, end: placement.end,
-                                isPinned: placement.isPinned, placementID: placement.id,
-                                conflicts: plan.blocks.first { $0.placementID == placement.id }?.conflicts ?? [])
+                                isPinned: placement.isPinned, placementID: placement.id)
         }
-        // A completion keeps the slots it was shown in, not the plan's flexible ones.
+        // A completion keeps the slots it was shown in.
         store.calendarPlannedBlocks = blocks
         if let working = workingBlock(placed: blocks, now: now) {
             blocks.removeAll { $0.id == working.id }
@@ -962,7 +879,7 @@ final class CalendarCoordinator {
                 paused = slot.id
             } else if span.end > span.start {
                 let block = PlannedBlock(id: "\(task.occurrenceID.uuidString)-active", taskID: task.id, occurrenceID: task.occurrenceID,
-                                         start: span.start, end: span.end, isPinned: false, placementID: nil, conflicts: [])
+                                         start: span.start, end: span.end, isPinned: false, placementID: nil)
                 blocks.append(block)
                 paused = block.id
             }
@@ -981,8 +898,8 @@ final class CalendarCoordinator {
     }
 
     /// The running work, from the start of the slot it's working through (or
-    /// from when it started, if that's earlier or it has none) to where the
-    /// plan lets it run. It takes that slot's place on the calendar. Past what
+    /// from when it started, if that's earlier or it has none) to where it can
+    /// run. It takes that slot's place on the calendar. Past what
     /// it has been given, the block holds its end, as the design's does at a
     /// meeting it runs into; only work outside its hours, with none to give,
     /// is drawn up to now.
@@ -990,14 +907,14 @@ final class CalendarCoordinator {
         guard let session = activeSession, session.endedAt == nil, let task = store.block(id: session.taskID),
               task.occurrenceID == session.occurrenceID, !task.isCompleted else { return nil }
         let target = targetEnd(for: session, task: task, now: now)
-        let end = plan.blocks.first { $0.isActive && $0.occurrenceID == session.occurrenceID }?.end
-            ?? activeBoundary.map { min(target, $0) } ?? max(now, target)
+        // Work started before its list's hours has no boundary until they begin.
+        let end = (activeBoundary ?? nextBoundary(for: task, at: now)).map { min(target, $0) } ?? max(now, target)
         let slot = placed.first { $0.occurrenceID == session.occurrenceID && $0.start < end && $0.end > session.startedAt }
         let start = min(slot?.start ?? session.startedAt, session.startedAt)
         guard end > start else { return nil }
         return PlannedBlock(id: slot?.id ?? "\(session.occurrenceID.uuidString)-active", taskID: task.id,
                             occurrenceID: session.occurrenceID, start: start, end: end, isPinned: slot?.isPinned ?? false,
-                            placementID: slot?.placementID, conflicts: [], isActive: true)
+                            placementID: slot?.placementID, isActive: true)
     }
 
     /// How paused work's block reads while it can resume, as it did when the
@@ -1025,9 +942,8 @@ final class CalendarCoordinator {
         return min(now, awayLimit ?? now)
     }
 
-    /// Offers Start for a slot the calendar draws while it runs, never for the
-    /// plan's flexible blocks, which have none. None comes while there's work
-    /// in hand, running or paused, as the design's "Planned now" hides then.
+    /// Offers Start for a slot the calendar draws while it runs. None comes
+    /// while there's work in hand, running or paused, as the design's "Planned now" hides then.
     private func updateStartNudge(now: Date) {
         guard activeSession == nil, resumableTask == nil else { startNudge = nil; return }
         let next = visibleBlocks.first { block in
@@ -1038,54 +954,6 @@ final class CalendarCoordinator {
                 store.block(id: block.taskID)?.isCompleted == false
         }
         startNudge = next.map { CalendarStartNudge(taskID: $0.taskID, occurrenceID: $0.occurrenceID) }
-    }
-
-    private func moveMissedWork(now: Date) {
-        // Read the established plan before moving anything. A fresh plan starting
-        // at `now` would hide missed starts forever and make the whole day drift.
-        let slotEnds = Dictionary(store.placements().map { ($0.id, $0.end) }, uniquingKeysWith: max)
-        // Blocks that running work has run over stay put until it stops.
-        let workingSince = activeSession?.startedAt ?? .distantFuture
-        let missed = plan.blocks.filter { block in
-            !block.isActive && block.occurrenceID != activeSession?.occurrenceID &&
-                block.start.addingTimeInterval(5 * 60) <= now && block.start < workingSince &&
-                // A placement keeps its whole saved slot, even when less work is
-                // left than it holds; it's missed only once that slot is over.
-                (block.placementID.map { (slotEnds[$0] ?? block.end) <= now } ?? true) &&
-                block.occurrenceID != overrunNudge?.occurrenceID
-        }
-        var handled = Set<UUID>()
-        for block in missed where handled.insert(block.occurrenceID).inserted {
-            guard let task = store.block(id: block.taskID), task.occurrenceID == block.occurrenceID, !task.isCompleted else { continue }
-            if block.isPinned, let placementID = block.placementID { missedPlacementIDs.insert(placementID) }
-            rescheduleOnly(task: task, now: now)
-        }
-        updateStartNudge(now: now)
-    }
-
-    private func rescheduleOnly(task: Block, now: Date) {
-        let anchors = plan.blocks.filter { $0.occurrenceID != task.occurrenceID }
-        let busy = externalCalendars.busyTimes + anchors.filter { $0.end > now }.map {
-            FixedBusyTime(id: "planned-" + $0.id, title: "other scheduled work", start: $0.start, end: $0.end)
-        }
-        // A missed preference is no longer a useful suggestion. Future pins stay
-        // fixed; a missed pin is retained as an assessment conflict, not tracking,
-        // and keeps the task in the plan, as its slot did.
-        let pins = store.placements(taskID: task.id).filter { $0.occurrenceID == task.occurrenceID && $0.isPinned }
-        let placements = pins.filter { $0.start > now }.map {
-            PlacementInput(id: $0.id, taskID: $0.taskID, occurrenceID: $0.occurrenceID, start: $0.start, end: $0.end, isPinned: true)
-        }
-        let input = scheduleInput(for: task, now: now, isPlaced: !pins.isEmpty)
-        var replacement = AdaptiveScheduler.plan(tasks: [input], preferences: preferences, busyTimes: busy,
-            placements: placements, now: now, calendar: calendar)
-        if pins.contains(where: { $0.start <= now }) {
-            for index in replacement.assessments.indices {
-                replacement.assessments[index].conflicts.append(AdaptiveScheduler.missedPlacementConflict)
-            }
-        }
-        let blocks = (anchors + replacement.blocks).sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
-        let assessments = plan.assessments.filter { $0.occurrenceID != task.occurrenceID } + replacement.assessments
-        publish(CalendarPlan(start: plan.start, end: plan.end, blocks: blocks, assessments: assessments), now: now)
     }
 
     /// Tells the Work panel how many tasks just moved, and why.
@@ -1114,7 +982,7 @@ final class CalendarCoordinator {
                 $0.combine("task"); $0.combine(task.id); $0.combine(task.occurrenceID); $0.combine(task.listID)
                 $0.combine(task.isCompleted); $0.combine(task.schedulingEstimateMinutes); $0.combine(task.dueDate)
                 $0.combine(task.includesTime); $0.combine(task.selectedForDay); $0.combine(task.deferredUntil)
-                $0.combine(task.isFlagged); $0.combine(task.keepsSessionsTogether); $0.combine(task.tracksAwayFromMac)
+                $0.combine(task.isFlagged); $0.combine(task.tracksAwayFromMac)
             }
         }
         for list in store.allLists(includeArchived: true, includeWaitingMeetings: true) {
@@ -1174,8 +1042,7 @@ final class CalendarCoordinator {
         onNudgesChanged?()
     }
 
-    /// The occurrence's next slot as the calendar draws it. Flexible work isn't
-    /// planned until it's placed, so it has none.
+    /// The occurrence's next slot as the calendar draws it, nil until it has one.
     func plannedWork(_ reference: WorkTaskReference, now: Date = .now) -> PlannedBlock? {
         visibleBlocks.first {
             $0.occurrenceID == reference.occurrenceID && $0.placementID != nil && !$0.isActive && !$0.isCompleted && $0.end > now
@@ -1319,14 +1186,7 @@ private struct WorkExtensionStep {
     var previousEnd: Date
     /// The slot it grew and the placements it moved.
     var moves: [PlacementMove]
-    /// The plan on either side of the extension, so Undo and Redo put exactly
-    /// those blocks back. Nil once another change has replaced them.
-    var saved: SavedPlans?
-
-    struct SavedPlans {
-        var previous: CalendarPlan
-        var next: CalendarPlan
-        var previousSummary: CalendarRescheduleSummary?
-        var summary: CalendarRescheduleSummary?
-    }
+    /// What was said about moved tasks before and after it, for Undo and Redo
+    /// to say again. Nil once another change has come since.
+    var summaries: (previous: CalendarRescheduleSummary?, next: CalendarRescheduleSummary?)?
 }

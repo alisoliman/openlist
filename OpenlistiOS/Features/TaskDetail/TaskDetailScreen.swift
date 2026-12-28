@@ -7,7 +7,6 @@ import SwiftUI
 import SwiftData
 import UIKit
 
-/// A task's page (`PhoneTask`).
 struct TaskDetailScreen: View {
     let taskID: UUID
     @Environment(PhoneEnvironment.self) private var env
@@ -159,7 +158,6 @@ struct TaskDetailPage: View {
 
     private var topBar: some View {
         OLPageBar {
-            // ‹, named for where it goes; in the iPad's column, × closes it.
             if inColumn {
                 // Marked as the page's way back, so the compact bar keeps × as
                 // the page scrolls.
@@ -176,14 +174,11 @@ struct TaskDetailPage: View {
             if focus == .title || focus == .note {
                 Button("Done") { focus = nil }
                     .buttonStyle(.olLink(strong: true))
-                    .accessibilityIdentifier("detail.doneEditing")
             }
             moreMenu
         }
     }
 
-    /// The ring and the title: the ring as the task's row draws it, 26 pt,
-    /// beside the 28 pt title that wraps under itself.
     private func header(done: Bool, closing: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             OLCheckbox(PhoneTaskRow.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar),
@@ -235,8 +230,6 @@ struct TaskDetailPage: View {
         }
     }
 
-    /// The note in the strong secondary ink, 16 pt with room between its
-    /// lines; the prompt for one in the secondary grey.
     private var noteField: some View {
         TextField("Note", text: $note.value, prompt: Text("Add a note").foregroundStyle(OL.muted), axis: .vertical)
             .font(.callout)
@@ -368,7 +361,6 @@ struct TaskDetailPage: View {
                 .foregroundStyle(OL.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 6)
-                .accessibilityIdentifier("detail.created")
             OLWellCircle(symbol: "trash", label: "Move to Trash", identifier: "detail.trash") {
                 env.haptics.play(.warning)
                 if env.actions.trash([task]) { env.navigator.closeTrashedPage(of: task.id) }
@@ -456,10 +448,8 @@ struct TaskDetailPage: View {
             Section {
                 if planned {
                     Button("Take off Today", systemImage: "sun.max") { TaskDetailContext.setPlanned(false, for: task, in: env) }
-                        .accessibilityIdentifier("detail.plan")
                 } else if plannable {
                     Button("Plan for today", systemImage: "sun.max") { TaskDetailContext.setPlanned(true, for: task, in: env) }
-                        .accessibilityIdentifier("detail.plan")
                 }
                 if !task.isCompleted {
                     Button(placed ? "Move to another slot" : "Find a slot", systemImage: "calendar.badge.plus") {
@@ -484,7 +474,6 @@ struct TaskDetailPage: View {
                     Button("Add a step", systemImage: "text.badge.plus", action: startStep)
                 }
                 Button("Task history", systemImage: "clock.arrow.circlepath") { env.navigator.open(.taskHistory(task.id)) }
-                    .accessibilityIdentifier("detail.history")
                 Button("Duplicate", systemImage: "plus.square.on.square", action: duplicate)
                 if let libraryID = env.libraryID {
                     Button("Copy link", systemImage: "link") {
@@ -515,17 +504,20 @@ struct TaskDetailPage: View {
     }
 
     private func commitTitle() {
-        guard let text = title.editedValue(normalize: { $0.replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespaces) }), !text.isEmpty else { return }
-        env.store.setText(text, for: task)
-        title.reset(to: text)
+        guard title.value != title.original else { return }
+        if let text = title.editedValue(normalize: { $0.replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespaces) }), !text.isEmpty { env.store.setText(text, for: task) }
+        // A title left blank, or a note with only spaces added, saves nothing.
+        // It still ends the draft, which would stop following the task.
+        title.reset(to: task.text)
     }
 
     private func commitNote() {
-        guard let text = note.editedValue(normalize: { $0.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) })
-        else { return }
-        env.store.setNote(text, for: task)
-        note.reset(to: text)
+        guard note.value != note.original else { return }
+        if let text = note.editedValue(normalize: { $0.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) }) {
+            env.store.setNote(text, for: task)
+        }
+        note.reset(to: task.note)
     }
 }
 

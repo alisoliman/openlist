@@ -128,7 +128,6 @@ On the Mac, turn on **Settings › Notifications › Notify me about planned wor
 A task's details have these under **⋯ › Planning**:
 
 - **Show in Calendar** goes to its planned time.
-- **Keep Sessions Together** asks the planner not to split the task's work.
 - **Defer Work…** pauses the work, takes its times off the calendar and picks the task for the day you choose. Its deadline stays the same. **Clear Deferral** ends the wait.
 - **Calendar History…** lists its work sessions and completions.
 
@@ -150,11 +149,11 @@ One device doesn't take over another's running timer. If you record on two at on
 
 `CalendarCoordinator` owns the clock and replanning, `Store+Calendar` the saved choices and history, and `ExternalCalendarSource` the calendars. `CalendarWeek` finds slots. `UpcomingTasks` builds Upcoming for both apps. The screens are `NextCalendar.swift`, `NextTodaySchedule.swift` and `NextFocus.swift`, with the phone's in `OpenlistiOS/Features`. The artboards are `MacCalendar`, `MacFocus`, `MacStates` and `PhoneCalendar`.
 
-`AdaptiveScheduler` also keeps a rolling 28-day plan with a 25-minute default minimum session. It considers deadlines at risk, then tasks picked for today, then other deadlines. It rates coverage as `scheduled`, `cannotFitBeforeDeadline` or `outsidePlanningHorizon`. No screen shows this plan or its rating.
+`AdaptiveScheduler` turns a list's hours, breaks and date overrides into the spans Plan can use.
 
 Keep these true:
 
-- The scheduler takes value types and returns the same plan for the same input. It has no storage, interface, EventKit or clock side effects. Local dates must survive daylight-saving changes.
+- `AdaptiveScheduler` and `CalendarWeek` take value types and give the same answer for the same input, with no storage, interface, EventKit or clock side effects. Local dates must survive daylight-saving changes.
 - Only a saved `SchedulePlacement` is drawn as planned work. Save one only when a person places a task. An overrun may move saved ones.
 - A planned block never starts the timer.
 - A completion is recorded before its occurrence advances or its placements are cleared. Duplicating, reopening, moving, archiving and deleting must preserve those identities.

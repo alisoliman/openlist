@@ -248,10 +248,6 @@ manager.redo()
 check(try snapshot().total == 5, "native Redo does not inflate recurring parent or child counts")
 store.onCompletionUndoAvailable = nil
 
-let backupBytes = try JSONEncoder().encode(BackupActivityEvent(finalChildEvent))
-let restoredEvent = try JSONDecoder().decode(BackupActivityEvent.self, from: backupBytes).model()
-check(restoredEvent.changeData == finalChildEvent.changeData && restoredEvent.change?.completionWasRecurring == true,
-      "existing backup roundtrip preserves optional heatmap payload bytes")
 var legacyObject = try JSONSerialization.jsonObject(with: finalChildEvent.changeData!) as! [String: Any]
 legacyObject.removeValue(forKey: "completedOccurrenceID")
 legacyObject.removeValue(forKey: "completionWasRecurring")

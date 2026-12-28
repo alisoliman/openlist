@@ -31,7 +31,6 @@ final class PhoneFocus {
     /// The phase the timer is set for, as last read.
     @ObservationIgnored private var reading: Pomodoro?
     @ObservationIgnored private var phaseEnd: Task<Void, Never>?
-    @ObservationIgnored private var watching = false
 
     static let savedKey = "focus.phone.task"
 
@@ -60,7 +59,6 @@ final class PhoneFocus {
             taskID = id
             defaults.set(id.uuidString, forKey: Self.savedKey)
         }
-        watch()
         sync(now: now)
     }
 
@@ -166,24 +164,6 @@ final class PhoneFocus {
                   current.phase == phase.phase, !current.isPaused else { return }
             self.phaseEnd = nil
             if phase.phase == .rest { self.breakEnded(phase, now: self.clock.now) } else { self.roundEnded(phase, now: self.clock.now) }
-        }
-    }
-
-    /// Reads the work again whenever the calendar's work changes, while
-    /// Focus is on.
-    private func watch() {
-        guard !watching else { return }
-        watching = true
-        _ = withObservationTracking {
-            (calendar.activeSession?.id, calendar.activeSession?.endedAt, calendar.resumableTask?.id)
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.watching = false
-                guard self.taskID != nil else { return }
-                self.watch()
-                self.sync()
-            }
         }
     }
 }

@@ -398,8 +398,6 @@ struct NXTaskDetails: View {
 
     // MARK: Header
 
-    /// The crumb to the task's list and heading, and Open in new window,
-    /// the task's menu and Close.
     private var header: some View {
         HStack(spacing: 2) {
             NXDetailsCrumb(task: task, place: place)
@@ -441,8 +439,6 @@ struct NXTaskDetails: View {
 
     // MARK: Title
 
-    /// The 24pt ring, which completes the task with the rows' tick, and the
-    /// 700 26/1.2 title, written in place.
     private var titleRow: some View {
         let workbench = workbench
         let closing = workbench.closing[task.id]
@@ -463,8 +459,6 @@ struct NXTaskDetails: View {
 
     // MARK: Note
 
-    /// The task's body: 400 15/1.6 in the strong secondary ink, written in
-    /// place, with "Add a note…" while there's none.
     private var noteBox: some View {
         NXTaskText(role: .note, text: $note.value, caretColor: env.settings.accent.editorColor, fields: fields,
                    onFocus: { focused(.note, $0) },
@@ -485,7 +479,6 @@ struct NXTaskDetails: View {
 
     // MARK: Footer
 
-    /// The keys the card answers, Move to Trash, and the ink Focus.
     private var footer: some View {
         let workbench = workbench
         let startable = !task.isCompleted && env.calendar.validWorkTask(WorkTaskReference(task)) != nil
@@ -588,7 +581,6 @@ struct NXDetailsCrumb: View {
             if let parent {
                 separator
                 part(parent.displayTitle) {
-                    // From a task's own window, its details open in the main window.
                     NXDetailsPlace.showMain(from: place, env: env)
                     env.workbench.inspect(parent.id)
                 }
@@ -636,8 +628,6 @@ struct NXDetailsCrumb: View {
     }
 }
 
-/// A crumb's words: the secondary ink, the ink under the pointer, and the
-/// shared press.
 private struct NXCrumbButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
 

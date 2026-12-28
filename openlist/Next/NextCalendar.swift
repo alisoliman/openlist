@@ -19,10 +19,9 @@ struct NextCalendarScreen: View {
     @Environment(\.nextLibrary) private var library
     /// The rail slides in from the trailing edge as the Calendar opens.
     @State private var railShown = false
-    @State private var showsPlanner = ReviewSession.identifier != nil
-        && ProcessInfo.processInfo.environment["OpenlistOpenRoute"] == "calendar:plan"
     @State private var drag = NXCalendarDrag()
     @State private var hidden = NXCalendarHidden()
+    @State private var showsPlanner = false
 
     var body: some View {
         let workbench = env.workbench
@@ -40,7 +39,6 @@ struct NextCalendarScreen: View {
                                  topMargin: NXShellMetrics.pageTop + NXShellMetrics.titleOffset,
                                  footerRoom: NXNewTaskHints.fadeHeight) {
                         VStack(alignment: .leading, spacing: 0) {
-                            Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                             NXCalendarHeader(dates: dates, now: now, layout: layout, showsPlanner: $showsPlanner)
                             if !layout.docked {
                                 NXNewTaskSlot(top: 14, card: NXNewTaskCard(compact: true))
@@ -118,7 +116,6 @@ struct NextCalendarScreen: View {
 
 /// The blocks each narrow day keeps in a "+N" pill.
 @Observable
-@MainActor
 final class NXCalendarHidden {
     var blocks: [Date: Set<String>] = [:]
     /// Each day's items past the columns that fit, in time order, which its
@@ -398,7 +395,6 @@ private struct NXCalendarWeek: View {
                 }
             }
             ZStack(alignment: .topLeading) {
-                // The hour lines run under every day.
                 ForEach(0..<(range.upperBound - range.lowerBound), id: \.self) { index in
                     NXHairline(NX.ink(0.06))
                         .offset(y: CGFloat(index) * hourHeight)
@@ -444,24 +440,6 @@ private struct NXCalendarWeek: View {
                 env.workbench.calendarHourHeight = Workbench.clampHourHeight(base * value.magnification)
             }
             .onEnded { _ in pinchBase = nil })
-        #if DEBUG
-        // A review script's drag: the task held over a day, as a drag holds it.
-        .onChange(of: env.workbench.reviewDrop) { _, held in
-            guard let held else { return drag.end() }
-            let minutes = env.store.block(id: held.taskID).map {
-                $0.schedulingEstimateMinutes > 0 ? $0.schedulingEstimateMinutes : env.workbench.defaultEstimate
-            } ?? 30
-            if drag.source?.taskID != held.taskID {
-                drag.begin(NXCalendarDrag.Source(taskID: held.taskID, block: nil, minutes: minutes, grab: 0))
-            }
-            drag.target = NXCalendarDrag.Target(day: calendar.startOfDay(for: held.start), start: held.start,
-                                                end: held.start.addingTimeInterval(TimeInterval(minutes * 60)), isOpen: true)
-        }
-        // Rows a review script holds over a day, as a drag from a list holds them.
-        .onChange(of: env.workbench.reviewLift?.day, initial: true) { _, day in
-            drag.dayTarget = day.map { calendar.startOfDay(for: $0) }
-        }
-        #endif
         .accessibilityElement(children: .contain)
         .accessibilityAction(named: "Zoom in") { env.workbench.zoomCalendar(by: 1) }
         .accessibilityAction(named: "Zoom out") { env.workbench.zoomCalendar(by: -1) }
@@ -749,7 +727,6 @@ private struct NXDayGhost: View {
             NXDropGhost(target: target)
                 .frame(width: max(0, width - 6), height: max(24, top(target.end) - top(target.start) - 4))
                 .offset(x: 3, y: top(target.start) + 2)
-                // It snaps from quarter to quarter as the pointer moves.
                 .animation(NXMotion.state(style), value: target)
         }
     }
@@ -940,7 +917,6 @@ private struct NXCalendarBlock: View {
         let lifted = drag.source?.block?.id == block.id && drag.target != nil
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         let foreground = working ? NX.onPrimary : done ? NX.textSecondary : NX.ink
-        // A short one is a single 11/600 line and no time, so a narrow day still names it.
         let short = block.end.timeIntervalSince(block.start) < NXCal.shortMinutes * 60
         VStack(alignment: .leading, spacing: 2) {
             Text(title)
@@ -948,11 +924,9 @@ private struct NXCalendarBlock: View {
                 .strikethrough(done)
                 .lineSpacing(short ? 0 : NXCal.titleLeading)
                 .padding(.vertical, short ? 0 : NXCal.titleLeading / 2)
-                // As many lines as its height holds, cut short at the last.
                 .lineLimit(short ? 1 : NXCal.wraps(title, in: width - (shared ? 8 : overlaps ? 12 : 16))
                            ? CalendarFreeTime.titleLines(height: height - 2 - (height >= 52 ? 16 : 0),
                                                          padding: height < 28 ? 3 : overlaps ? 5 : 6, line: NXCal.titleLine) : 1)
-            // The time where the block has room for it under the title.
             if height >= 52, !short {
                 // A narrow day drops only "working": the dark block says it.
                 Text(time + (working ? (paused ? " · paused" : width < 120 ? "" : " · working") : missed ? " · missed" : ""))
@@ -1233,7 +1207,6 @@ private struct NXCalendarRail: View {
 
     /// The open tasks due soon or picked for today with no block yet, the
     /// soonest due first.
-    @MainActor
     static func unplanned(library: NextLibrary, workbench: Workbench, now: Date, calendar: Calendar) -> [Block] {
         let placed = workbench.placedTaskIDs(now: now)
         return library.open.filter { task in
@@ -1249,7 +1222,7 @@ private struct NXCalendarRail: View {
     static func slot(for task: Block, minutes: Int, calendar: Calendar) -> PlannedBlock {
         let start = ReminderPicker.upcoming(nil, calendar: calendar)
         return PlannedBlock(id: "plan-\(task.id)", taskID: task.id, occurrenceID: task.occurrenceID, start: start,
-                            end: start.addingTimeInterval(TimeInterval(minutes * 60)), isPinned: true, conflicts: [])
+                            end: start.addingTimeInterval(TimeInterval(minutes * 60)), isPinned: true)
     }
 }
 

@@ -162,11 +162,9 @@ final class QuickCaptureHotKey {
                 return OSStatus(eventNotHandledErr)
             }
             DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    switch route {
-                    case .typed: QuickCaptureHotKey.shared.trigger()
-                    case .voice: QuickCaptureHotKey.voice.trigger()
-                    }
+                switch route {
+                case .typed: QuickCaptureHotKey.shared.trigger()
+                case .voice: QuickCaptureHotKey.voice.trigger()
                 }
             }
             return noErr

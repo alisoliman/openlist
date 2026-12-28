@@ -44,8 +44,17 @@ Without a signing team, the app can't share data with its widgets, because App
 Groups need one. To work on widgets with real data, use [your own identifiers](#forks)
 and run `./Tools/build-dev.sh --signed --open`.
 
+Local builds share compiled code between checkouts through
+`~/Library/Caches/openlist-build`, about 3 GB. `OPENLIST_BUILD_CACHE=off` turns that
+off; delete the folder only while nothing is building. To see source lines in LLDB, run
+`settings set target.source-map /^openlist <your checkout>`.
+
 `./Tools/build-release.sh 0.1.0 1` makes an unsigned Release build, which checks that
 it compiles and that its metadata is right.
+
+Builds leave a gigabyte or more in each checkout. `python3 Tools/clean-builds.py` shows
+how much, here and in the other worktrees. With `--delete` it removes `.build` and the
+scripts' `DerivedData` folders from this checkout, and keeps everything else in `build/`.
 
 ## Where things live
 
@@ -72,6 +81,7 @@ agree on what Today holds, how a title is read and how a row is worded.
 ## Checks
 
 ```sh
+./Tools/check-changed.sh                  # the suites your change needs
 ./Tools/check.sh                          # every Mac suite
 ./Tools/check.sh capture shared-logic     # the suites you name
 OPENLIST_CHECK_JOBS=2 ./Tools/check.sh    # two at a time
@@ -99,14 +109,18 @@ A few need more than the default setup:
 | `make-rich-text-fixtures.sh` | The iOS simulator. Rewrites the fixtures `rich-text-parity` reads |
 
 CI runs only what a change needs, as `Tools/ci-scope.py` decides from the files it
-touches. To see its choice, run
+touches. `check-changed.sh` runs the same suites for what you've changed since your
+branch left `origin/main`, committed or not. With `--list` it only shows them. It never
+runs the iOS tests or a release build, and says when your change needs them. To ask
+about other files, run
 `python3 Tools/ci-scope.py --files openlist/Services/DateParser.swift`. After a merge,
 CI can reuse passing jobs from the pull request when the merged files are identical.
 Run the CI workflow by hand with no inputs to request all suites. A build alone
 cannot count as a passing simulator run.
 
 Release scripts are tested against macOS's `/bin/bash` 3.2. Don't rely on `set -e` to
-catch a mismatch inside `[[ … ]]`; fail explicitly.
+catch a mismatch inside `[[ … ]]`; fail explicitly. The scripts CI relies on have tests
+that need no Mac: `python3 -B -m unittest discover -s Tools/PipelineTests`.
 
 ### Good tests to keep
 
@@ -242,8 +256,10 @@ SDK and SwiftNIO. Tools are defined in `openlist/Services/MCPTools.swift`.
 OPENLIST_DEV_CHECKS=1 ./Tools/run-mcp-checks.sh    # the Dev build's port and names
 ```
 
-Keep the versions and revisions in `Package.resolved` and the Xcode workspace's copy the
-same. After updating a dependency, refresh the bundled licences with
+Keep the versions and revisions in `Package.resolved` and the Xcode workspace's copy
+(`openlist.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`) the same.
+Dependabot updates only the first, and CI stops until you copy the pins. After updating
+a dependency, refresh the bundled licences with
 `./Tools/update-mcp-notices.sh .build/checkouts`.
 
 ## Review sessions
@@ -302,20 +318,8 @@ iPhone and iPad (pass them to `simctl launch` with the prefix `SIMCTL_CHILD_`):
 | `OpenlistLibraryFailure` | Shows the failure screen with this reason |
 | `OpenlistComponentGallery=1` | Opens the component gallery |
 
-Mac routes have more forms, such as `focus:<task>`, `voice:review` and
-`new-task:<text>`. `AppEnvironment.swift` lists them all where it reads
+The Mac's routes are listed in `AppEnvironment.swift`, where it reads
 `OpenlistOpenRoute`.
-
-### Record motion on the Mac
-
-`OpenlistReviewScript` plays steps into a review session without Accessibility access:
-
-```
-wait 5; key j; key d; key 3; key cmd+z
-```
-
-It can press keys, click, hover, type, drag rows, and drive capture, voice and the menu
-bar. `openlist/Services/ReviewScript.swift` documents every step.
 
 ## App icon
 

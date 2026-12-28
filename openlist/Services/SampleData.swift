@@ -18,11 +18,6 @@ import SwiftData
 /// that the Store dates at the moment it's written (completions, trash, work)
 /// is written through the Store and then moved back to when it happened.
 enum SampleData {
-    /// The phone mockups' moment: Wednesday 23 September 2026, 10:40, with
-    /// Draft Q3 OKRs 40 minutes into its 90. Tools/capture-screens.sh pins
-    /// the Mac's review session to it.
-    static let mockupNow = "2026-09-23T10:40:00"
-
     /// Completions per day over the 12 weeks before today, Monday first, as
     /// the phone's Activity heatmap has them. Today's two are the sample's
     /// own tasks; the rest are history of tasks since erased. Sums to 81
