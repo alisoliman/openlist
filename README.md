@@ -102,21 +102,24 @@ Read the [privacy policy](docs/PRIVACY.md) for every permission and what it's fo
 
 ## Hand off a task (beta)
 
-On Mac, open **Settings › Agents**. ChatGPT and coding agents each have
-their own switch. Both start off. Turn either on to use **Agents** at the
-foot of the sidebar. Click the heading for all requests, questions and
-results. On iPhone and iPad, use **ChatGPT handoff** in Settings and open
+On Mac, open **Settings › Agents**, enable the harnesses you want and
+choose a **Default harness**. All start off. Press **H** on a task to use
+your default or return to work in progress. Lists with a saved project
+keep their agent. Click **Agents** at the foot of the sidebar for requests,
+questions and results.
+
+On iPhone and iPad, turn on **ChatGPT handoff** in Settings. Open
 **Handoffs** to follow the work.
 
 ![Questions, progress and review in Agents on Mac](docs/images/mac-agents.png)
 
 **For research and drafts**
 
-1. Turn on **Use ChatGPT for handoffs** and choose **Continue with ChatGPT**.
+1. Turn on **ChatGPT** and choose **Continue with ChatGPT**.
 2. Open a task and choose **Hand off**. Pick what you want back or use
    **Suggest a handoff** to send just its title to ChatGPT. You can also opt
    into **Suggest handoffs on new tasks** to check titles as you add them.
-3. For “Find hotels in Auckland”, choose who's staying, dates and preferences.
+3. For “Find hotels in Auckland”, choose who's staying and when. Use **Add details** for preferences.
    Edit the request, choose who should handle it, then send. Your note stays
    private unless you choose **Include task note**. Keep Openlist running.
 4. Review sources, append a note or choose which steps or tasks to add.
@@ -124,16 +127,15 @@ results. On iPhone and iPad, use **ChatGPT handoff** in Settings and open
 
 [ChatGPT](docs/CHATGPT.md) uses your eligible plan or credits. You can
 [manage usage](https://chatgpt.com/settings/usage). Research can send
-queries to search providers. On Mac you can also choose Codex for a draft
-or [connect your dot](docs/CHATGPT.md#connect-a-dot-on-mac).
+queries to search providers. On Mac you can also enable **Codex draft** to
+use this account without project access, or [connect your dot](docs/CHATGPT.md#connect-a-dot-on-mac).
 
 **For project work on Mac**
 
-Turn on **Hand tasks to coding agents**. Press **⇧H** on a task to choose
-Claude Code, Codex or T3 Code and a project folder. **H** reuses the
-list's last choice or returns to an existing request. Follow progress at
-the foot of the sidebar. The task
-comes back to Today when the agent needs your input or finishes.
+Under **Projects**, enable **Claude Code**, **Codex project** or **T3 Code**.
+Press **⇧H** on a task to choose the agent and project folder. Follow
+progress at the foot of the sidebar. The task comes back to Today when the
+agent needs your input or finishes.
 
 [Set up a coding agent](docs/HANDOFFS.md) · [Read what each option shares](docs/PRIVACY.md#chatgpt-handoff-beta)
 

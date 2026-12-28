@@ -74,12 +74,12 @@ When you send work, the request includes the title, instructions, answers
 and, only if you include it, that task's note. OpenAI also receives the
 requested action and model for direct requests. Attachments, calendar events,
 labels and other tasks stay out of the request. Web research can send search
-queries to search providers. On Mac, choosing Codex passes the request and a
+queries to search providers. On Mac, choosing **Codex draft** passes the request and a
 temporary access token to OpenAI's signed local agent in an isolated session.
 [OpenAI's privacy policy](https://openai.com/policies/privacy-policy/) covers
 how OpenAI handles your data.
 
-On Mac, **Hand off to my dot** enables a separate private queue. Clients with
+On Mac, **My dot** enables a separate private queue. Clients with
 its local token can read assignments sent to **My dot**, ask questions and
 return drafts. The queue has no tools to browse or change your library.
 If you connect it to OpenAI through a private tunnel, OpenAI carries the
@@ -124,7 +124,9 @@ policy. The tasks it changes are listed on this Mac until you keep or undo them.
 ### Coding agents on Mac
 
 On the Mac, you can also [hand a task to Claude Code, Codex or T3 Code](HANDOFFS.md). That's
-in beta and off by default. The agent gets that task's title, note, subtasks, link and files,
+in beta and off by default. The default harness and enabled choices stay on
+this Mac. Opening the provider app for sign-in sends no task. The agent gets
+a handed-off task's title, note, subtasks, link and files,
 and for a subtask the title of the task it's part of. It gets nothing else from Openlist. What
 it does with them, including sending them to its own provider, is covered by its policy. If you
 turn on **Suggest project work**, the agent you choose reads titles, notes and subtasks

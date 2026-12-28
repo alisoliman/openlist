@@ -7,9 +7,25 @@ session. Eligibility, available models and usage limits belong to that account.
 See the [user instructions](../README.md#hand-off-a-task-beta) and
 [privacy policy](PRIVACY.md#chatgpt-handoff-beta).
 
+## Choose a harness on Mac
+
+In **Settings › Agents**, turn on **ChatGPT** and choose **Continue with ChatGPT**.
+Click your account to switch accounts, sign in again or sign out. You can
+enable **Codex draft** with the same account if the local runner is installed,
+or [connect your dot](#connect-a-dot-on-mac). **Codex project** has its
+own switch and uses the account in the Codex app.
+
+Pick a **Default harness** for new work. **Automatic** keeps the previous
+project choice when possible, then looks for an enabled project agent or
+uses ChatGPT. Turning off your default resets the menu to **Automatic**.
+A temporary connection loss keeps your choice. Press **H** to start.
+A task that already has questions or
+a result opens that request. Saved project lists keep their choice. A
+default never opts you into suggestions.
+
 ## From quick capture to a reviewed result
 
-Turn on **Suggest handoffs on new tasks** in the ChatGPT section to check
+Turn on **Suggest handoffs on new tasks** to check
 titles as you capture tasks on this device. It uses your allowance for each
 check, including tasks with no useful suggestion. Web captures, shared and
 imported tasks and tasks created by agents are skipped. Existing tasks stay local
@@ -26,13 +42,15 @@ handoff.
 
 For “Find hotels in Auckland”, Openlist can ask who's staying and when.
 Choose a check-in date and three nights to fill in the check-out date,
-or pick both dates to set the length of the stay. Open **Optional details**
+or pick both dates to set the length of the stay. Open **Add details**
 to add a budget, preferences or instructions. If the task has a note,
 it stays private unless you turn on **Include task note**.
 
-You can edit the request, close it while deciding, dismiss it or choose
-a different action. Openlist can skip questions you've already answered
-in the title. The examples below use fictional stays. Nothing is booked.
+Click the pencil to edit the request. Open **…** to change the action,
+dismiss the suggestion or check the model and plan usage. Select the
+destination beside **Send** to change it for this request. You can close
+the sheet and return to your answers. The examples below use fictional
+stays. Nothing is booked.
 
 <img src="images/mac-handoff.png" width="542" alt="An Auckland hotel search for a family, with linked dates and three nights">
 
@@ -41,7 +59,11 @@ iPad or use the paper plane on Today on iPhone. On Mac, a running request
 leaves Today until it needs you or there's a result. A suggestion alone
 leaves the task in place. Questions and results waiting for review come first.
 Suggestions you can already send stay in **Suggestions** without a badge.
-Open a running request to follow its progress or stop it.
+Open a running request to follow its progress or stop it. **Request
+details** shows what you sent. A dot waiting for manual pickup shows
+**How to start**. Closing this sheet leaves the handoff active.
+
+<img src="images/mac-handoff-waiting.png" width="542" alt="A private handoff waiting for a dot with pickup instructions folded away">
 
 If you turn on notifications, clicking one opens the relevant handoff.
 The Lock Screen hides the task title and contents. On Mac, **H** returns
@@ -75,7 +97,7 @@ the agent worked, Openlist asks you to review it again before adding anything.
 ### On iPhone
 
 Open **Handoffs** from Today to start a request or come back to a draft.
-Tap **Optional details** for preferences. You can leave them blank.
+Tap **Add details** for preferences. You can leave them blank.
 At larger text sizes, the actions scroll with the form so you can still
 reach every field.
 
@@ -86,7 +108,7 @@ reach every field.
 
 ## Connect a dot on Mac
 
-1. Under **Settings › Agents**, turn on **Hand off to my dot** while signed
+1. Under **Settings › Agents**, turn on **My dot** while signed
    in. The general Openlist MCP server can stay off. Keep the Mac awake and
    Openlist open while the dot works.
 2. Choose **Copy Configuration**. Add the separate **openlist-handoffs** entry
