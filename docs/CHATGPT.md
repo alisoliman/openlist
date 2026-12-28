@@ -11,26 +11,39 @@ See the [user instructions](../README.md#hand-off-a-task-beta) and
 
 Turn on **Suggest handoffs on new tasks** in the ChatGPT section to check
 titles as you capture tasks on this device. It uses your allowance for each
-check, including tasks with no useful suggestion. Existing tasks stay local
+check, including tasks with no useful suggestion. Web captures, shared and
+imported tasks and tasks created by agents are skipped. Existing tasks stay local
 until you choose **Hand off** and **Suggest a handoff**. You can always
 choose **Research**, **Make a list**, **Write a note** or **Draft code** yourself.
 Openlist waits for a choice before showing the send button.
 
+On Mac, [coding agents](HANDOFFS.md) have a separate opt-in. If **Suggest
+project work** is on, titles from linked project lists skip ChatGPT's automatic
+checks. **Draft code** returns a snippet. **Work in a project** lets you choose
+a coding agent and a folder to make changes. The two choices keep separate
+permissions. Questions and answers for a ChatGPT draft stay out of the project
+handoff.
+
 For “Find hotels in Auckland”, Openlist can ask who's staying, then link
-arrival, departure and nights. If you already gave enough detail, it can
-skip the questions. You can edit the request, close it while deciding,
+arrival, departure and nights. **Optional details** reveals extra choices
+such as a nightly budget or free cancellation. If you already gave enough
+detail, it can skip the questions. You can edit the request, close it while deciding,
 dismiss the suggestion or choose a different action. Notes stay private
 unless you turn on **Include task note**. Nothing is booked.
 
 ![Preparing a handoff in the Mac app](images/mac-handoff.png)
 
-Open **Handoffs** from the sidebar on Mac and iPad or the paper plane on
-Today on iPhone. Return to unanswered questions, check a running request,
+Click **Agents** at the foot of the sidebar on Mac, open **Handoffs** on
+iPad or use the paper plane on Today on iPhone. On Mac, a running request
+leaves Today until it needs you or there's a result. A suggestion alone
+leaves the task in place. Return to unanswered questions, check a running request,
 stop it or review a result. Optional system notifications open the relevant
-handoff without showing its title or contents on the Lock Screen. Edit the
+handoff without showing its title or contents on the Lock Screen. On Mac,
+**H** returns to the existing request. With only ChatGPT enabled, **H**
+on an unassigned task opens the draft and research choices. Edit the
 draft, uncheck anything you don't want, then add a note, steps or separate
 tasks. One Undo reverses the addition. Clear the recent list at any time.
-On Mac, the task inspector stays tucked away while you use Handoffs.
+On Mac, the task inspector stays tucked away while you use Agents.
 Choose **Open task** from a handoff’s menu to return to its list.
 
 If you asked for steps but wanted research, open the draft and choose
@@ -44,7 +57,19 @@ with labels and links to the sources cited for that option. Copy, Edit and
 Append use plain text with numbered references. If the task changed while
 the agent worked, Openlist asks you to review it again before adding anything.
 
-![Reviewing suggested steps before adding them to the task](images/mac-handoff-review.png)
+![Reviewing options with their sources before adding a note](images/mac-handoff-review.png)
+
+### On iPhone
+
+Open **Handoffs** from Today to start a request or come back to a draft.
+Tap **Optional details** for preferences. You can leave them blank.
+At larger text sizes, the actions scroll with the form so you can still
+reach every field.
+
+<p>
+  <img src="images/iphone-handoff-empty.png" width="250" alt="Starting a request in Handoffs on iPhone">
+  <img src="images/iphone-handoff-preferences.png" width="250" alt="Choosing stay preferences before sending a request">
+</p>
 
 ## Connect a dot on Mac
 

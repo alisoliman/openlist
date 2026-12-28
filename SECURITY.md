@@ -32,12 +32,30 @@ The server that lets AI clients use Openlist is off by default. When it's on:
 
 Don't expose the port through a proxy or tunnel.
 
-## Handing tasks to agents
+## ChatGPT and Dots
 
-[This](docs/HANDOFFS.md) is in beta and off by default. When it's on:
+[ChatGPT handoff](docs/CHATGPT.md) and automatic title checks have separate
+switches. Both start off. Openlist keeps the account credentials and local
+draft encryption key in Keychain. Sending a request shares the answers and
+instructions you see in the app. Including a task note is optional.
 
-- An agent can read only the task you handed it, with a random code in that task's prompt. It
-  can't read or change the rest of your library, and the MCP server doesn't have to be on.
+On Mac, a dot can use a separate queue with its own token. It can see work
+sent to **My dot**, ask questions and return drafts. It has no library
+tools. For automatic pickup, connect only this queue through a private
+tunnel. Keep the tunnel key and queue configuration private. Turning off
+the queue revokes its local token. Remove access to the tunnel and plugin
+separately in your OpenAI account. See [the setup guide](docs/CHATGPT.md#automatic-pickup).
+
+## Coding agents on Mac
+
+[Project handoffs](docs/HANDOFFS.md) start off. Each assignment gives
+the selected coding agent access to that task.
+
+- The plugin uses a random code in the prompt to read the assigned task and report progress.
+  That grant gives it no access to other tasks. The library MCP server can stay off.
+- **Suggest project work** is a separate opt-in. The chosen agent can read titles, notes and
+  subtasks of up to 20 eligible tasks a day in lists with a project folder. ChatGPT skips
+  those lists during automatic title checks.
 - Openlist's plugin for Claude Code and Codex runs a program inside Openlist.app at set moments
   in every chat. It checks each prompt for a code on this Mac, and keeps nothing from chats
   without one. It opens no port and uses no network.
@@ -53,7 +71,8 @@ Don't expose the port through a proxy or tunnel.
   macOS doesn't let Openlist check that. So while T3 Code is closed, a program that runs on your
   Mac and pretends to be it could get the sign-in. **Disconnect** in **Settings › Agents** ends
   it.
-- Openlist covers passwords and keys it recognises in the commands it shows, and leaves commands
-  out of notifications.
+- Openlist covers passwords and keys it recognises in the commands it shows. Optional handoff
+  alerts leave out task titles, commands, answers and agent output. Clicking one opens the
+  current assignment for review. It never approves a command.
 - An agent runs as you, with its own rules about what it may do. Openlist can't promise more
   than those do.

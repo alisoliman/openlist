@@ -3,8 +3,9 @@
 On the Mac, you can hand a task to Claude Code, Codex or T3 Code. The agent does the
 work, and the task comes back to you to check.
 
-This is in beta. Turn on **Hand tasks to agents** in **Settings › Agents**. While it's
-off, nothing about agents shows.
+Turn on **Hand tasks to coding agents** in **Settings › Agents**. This beta
+works independently of [ChatGPT and Dots](CHATGPT.md). Both start off and
+share one **Agents** view on Mac. The library MCP server can stay off.
 
 - [Hand off a task](#hand-off-a-task)
 - [See how it's going](#see-how-its-going)
@@ -16,7 +17,10 @@ off, nothing about agents shows.
 
 ## Hand off a task
 
-Press **H** on a task, or select several first. It goes the way that list's last one did.
+Press **H** on a task, or select several first. Openlist uses the list's last
+choice. On a single task with an existing handoff, **H** takes you back to
+that work. It also opens any questions ChatGPT has prepared for the task.
+Press **⇧H** to choose a project instead before sending.
 
 The first time, Openlist asks for the folder to work in. It remembers that for the list.
 Tasks in the Inbox are asked about every time.
@@ -29,7 +33,9 @@ Tasks in the Inbox are asked about every time.
 - **From a new task,** type `@claude`, `@codex` or `@t3`. This works only for words you
   type. In pasted text it stays a word.
 
-**Hand to…** is also in a task's details, its menu, the **Task** menu and **⌘K**.
+The **Task** menu and **⌘K** also have handoff commands. With ChatGPT connected,
+choose **Hand off › Work in a project** in a task's details to choose a coding agent
+and folder. **Draft code** returns text for review without editing project files.
 
 If a task came from a web page, the Share sheet, a meeting or an agent, Openlist shows you
 what the agent will read first, because someone else may have written it. If those words
@@ -38,12 +44,23 @@ change before the agent starts, you see them again.
 ## See how it's going
 
 A task an agent has leaves Today and waits under **Agents**, at the foot of the sidebar.
-In its list it stays where it is, in grey.
+In its list it stays where it is, in grey. Click the **Agents** heading to see all
+active work, questions, results and recent activity. Click a project row to see
+the task, its progress and any branch or pull request.
+
+![Coding and research side by side in the Mac sidebar](images/mac-agents-sidebar.png)
 
 | Its circle | Means |
 | --- | --- |
 | An arc going round | The agent is working. The line beside it says on what |
-| Black | It's your turn. The task is back on Today |
+| Open | Waiting for pickup |
+| Black | It's your turn to answer or review |
+
+For a private alert when you're in another app, turn on **Notify me about
+coding agents** in **Settings › Agents**. Questions come through right away.
+Results that arrive together share an alert. Click to open the task, or
+**Agents** for a group. Task titles, replies and commands stay inside Openlist.
+ChatGPT and dot alerts have their own switch.
 
 Openlist never ticks a task off for an agent, unless you chose **it completes the task**.
 Even then, a task that has changed since you handed it off comes back to you.
@@ -87,7 +104,7 @@ app, install the plugin with the `claude` command.
 ## Get suggestions
 
 An agent can read your tasks ahead of time and mark the ones it could do. Choose which
-agent under **Suggest tasks to hand off** in **Settings › Agents**. It needs T3 Code
+agent under **Suggest project work** in **Settings › Agents**. It needs T3 Code
 connected.
 
 - **A small arrow after a task's title** means an agent could do it. Click it to see the plan
@@ -97,11 +114,13 @@ connected.
   back keeps what you said, and the last question says where the task goes.
 - **Several tasks at once** go without questions. The agent is told which ones you haven't
   decided, and what it suggested.
-- **You always start it.** Nothing is handed off by itself, and suggestions never notify you.
+- **You always start it.** Openlist waits for your handoff. Project suggestions stay quiet.
 
-It reads open tasks in lists that have a folder, up to 20 a day, on that agent's plan. It can't
-change anything. It skips tasks that may be someone else's words. If T3 Code can't start the
-agent you chose, it reads nothing: another one never takes its place.
+It reads titles, notes and subtasks in lists with a folder, up to 20 open tasks a day,
+on that agent's plan. ChatGPT's automatic title checks skip those lists while this
+setting is on. You can still ask ChatGPT about an unassigned task yourself. A project
+suggestion can't change anything. It skips tasks that may be someone else's words. If T3 Code can't start the
+agent you chose, it skips the check.
 
 To drop a suggestion, choose **✕** beside the plan. That task isn't suggested again.
 

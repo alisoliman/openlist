@@ -63,7 +63,10 @@ which models are available to that account.
 Choosing **Suggest a handoff** sends that task's title to OpenAI. A separate
 setting, **Suggest handoffs on new tasks**, sends the title of each new task
 you add on that device to ChatGPT, even when it turns out there is nothing
-to suggest. It starts off. Turning it on doesn't scan your existing tasks.
+to suggest. Web captures, shared or imported tasks and tasks from agents
+are skipped. On Mac it skips lists with a project folder if **Suggest project
+work** is also on. Title checks start off. Turning them on doesn't scan
+your existing tasks.
 Both kinds of suggestion use your ChatGPT allowance. Turn it off to stop
 queued checks. Openlist waits for you to send any proposed work.
 
@@ -115,12 +118,17 @@ connected. It can change your library only if you allow that. What the client do
 what it reads, including sending it to its own provider, is covered by that client's
 policy. The tasks it changes are listed on this Mac until you keep or undo them.
 
+### Coding agents on Mac
+
 On the Mac, you can also [hand a task to Claude Code, Codex or T3 Code](HANDOFFS.md). That's
 in beta and off by default. The agent gets that task's title, note, subtasks, link and files,
 and for a subtask the title of the task it's part of. It gets nothing else from Openlist. What
 it does with them, including sending them to its own provider, is covered by its policy. If you
-turn on suggestions, the agent you choose, and no other, reads the open tasks in lists you've
-given a folder, without their files.
+turn on **Suggest project work**, the agent you choose reads titles, notes and subtasks
+from eligible open tasks in lists with a folder, up to 20 per day. Files stay out of that
+check. ChatGPT title checks and project suggestions have independent settings.
+Optional coding agent alerts include a general status, the agent's name or a
+count, and an opaque assignment ID. They leave out task text and agent replies.
 
 What an agent is doing, what it brings back, the folders you choose and T3 Code's sign-in stay
 on this Mac. Its steps are deleted when you're done with the task. So is the copy of the task

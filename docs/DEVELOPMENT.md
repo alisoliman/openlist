@@ -252,6 +252,17 @@ same. After updating a dependency, refresh the bundled licences with
 
 ## Handing tasks to agents
 
+The Mac shows a single queue for [ChatGPT and Dots](CHATGPT.md) and
+[coding agents](HANDOFFS.md). `NextAgents.swift` builds rows from both
+stores without copying tasks into a common database. A title check leaves
+the task in place. A sent job leaves Today until the result or a question
+comes back. `Store.connectHandoffs` checks eligibility at capture and before
+sending. Linked lists with project suggestions skip automatic title checks.
+
+`./Tools/check.sh chatgpt handoff` exercises these flows with local fixtures.
+The handoff suite uses the same compiled app as the other Workbench suites
+and has its own temporary library, helper and stand-in server.
+
 [The feature](HANDOFFS.md) is in beta, behind `AppSettings.handsOffTasks`. `HandoffCenter` holds
 who has which task. It's a file on the Mac beside `AgentChanges.json`, not in the library, because
 a record type can't be taken out of iCloud's schema again.
