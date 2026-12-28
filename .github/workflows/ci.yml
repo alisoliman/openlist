@@ -192,6 +192,10 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.scope.outputs.parts) }}
+    outputs:
+      # Set only by a part that builds for itself, which is then the only one: of several,
+      # the last to finish would replace what the others said.
+      simulator: ${{ steps.build.outputs.simulator }}
     # Leave room for slower iPhone simulators to finish retries and upload
     # their test results. A recent run exhausted 55 minutes in the test step.
     timeout-minutes: ${{ matrix.part == 4 && 55 || 70 }}
@@ -268,3 +272,42 @@ jobs:
             build/ios/Tests.xcresult
             build/ios/Restoration.xcresult
             build/ios/Startup.xcresult
+  done:
+    # The one check a merge waits for, once the repository's settings require it. GitHub counts
+    # a skipped job as passed, so this one always runs, in a cancelled run too.
+    needs: [scope, check, ios-build, ios]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # List what passes, not what fails: here a job that never got a Mac is "abandoned", which
+      # GitHub's documentation leaves out. The job's own page says cancelled.
+      - name: Every job this change needs has passed
+        run: |
+          results="scope $SCOPE, check $CHECK, ios-build $BUILD, ios $IOS"
+          if [[ $SCOPE == success ]] &&
+            [[ $CHECK == success || ($CHECK == skipped && $PLAN_CHECK == none) ]] &&
+            # A single part builds for itself.
+            [[ $BUILD == success || ($BUILD == skipped && ($PLAN_IOS == false || $PLAN_PARTS == \[?\])) ]] &&
+            # No part starts if the build said that this image can't run the simulator.
+            [[ $IOS == success || ($IOS == skipped && ($PLAN_IOS == false || $SIMULATOR == no)) ]]
+          then
+            echo "$results"
+          else
+            echo "::error title=CI did not pass::$results. Fix a job that failed. If one was cancelled, or abandoned because GitHub had no Mac for it, rerun the failed jobs."
+            exit 1
+          fi
+        env:
+          SCOPE: ${{ needs.scope.result }}
+          CHECK: ${{ needs.check.result }}
+          BUILD: ${{ needs.ios-build.result }}
+          IOS: ${{ needs.ios.result }}
+          PLAN_CHECK: ${{ needs.scope.outputs.check }}
+          PLAN_IOS: ${{ needs.scope.outputs.ios }}
+          PLAN_PARTS: ${{ needs.scope.outputs.parts }}
+          SIMULATOR: ${{ needs.ios-build.outputs.simulator }}
+      - name: Warn if iPhone or iPad tests did not run
+        if: needs.ios-build.outputs.simulator == 'no' || needs.ios.outputs.simulator == 'no'
+        run: |
+          echo "::warning title=Passed without the iPhone and iPad tests::GitHub's current Mac image can only build them. Run CI by hand with try_simulators, or ./Tools/run-ios-checks.sh on a Mac, for the iPad with OPENLIST_IOS_PART=ipad."
