@@ -69,6 +69,23 @@ struct ReviewFollowUpTests {
         #expect(phone.env.calendar.activeSession?.taskID == okrs.id, "An end a minute stale on wake isn't a break")
     }
 
+    /// A round's timer can run late, and the calendar's tick reads the work
+    /// again before it.
+    @Test func aRoundReadAgainAsItRunsOutStillGetsItsBreak() async throws {
+        nonisolated(unsafe) var now = TestClock.mockupNow
+        let phone = try TestPhone(seeded: true, clock: AppClock(isPinned: true) { now })
+        let okrs = try #require(phone.task("Draft Q3 OKRs"))
+        let end = try #require(phone.env.focus.pomodoro(for: okrs.id, at: now)).end
+        now = end.addingTimeInterval(-0.2)
+        phone.env.focus.open(okrs.id)
+        now = end.addingTimeInterval(1)
+        phone.env.calendar.onWidgetStateChange?()
+        #expect(phone.env.calendar.activeSession?.taskID == okrs.id)
+        try await waitUntil { phone.env.calendar.activeSession == nil }
+        #expect(lastPause(of: okrs, phone)?.pauseReason == Pomodoro.breakReason)
+        #expect(phone.env.focus.pomodoro(for: okrs.id, at: now)?.phase == .rest)
+    }
+
     @Test func aBreaksEndResumesOnlyTheWorkStillOnIt() throws {
         let (phone, okrs) = try focusOnOKRs()
         let now = phone.env.now
