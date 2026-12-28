@@ -173,6 +173,7 @@ ios_variant() {
     TEST_RUNNER_OPENLIST_CAPTURE_CONTENT_SIZE=$category TEST_RUNNER_OPENLIST_CAPTURE_DIR=$dir/shots \
         xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$udid" "${ONLY_TESTING[@]}" \
         -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
+        -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 600 \
         -collect-test-diagnostics never -resultBundlePath "$dir/run.xcresult" \
         test-without-building > "$dir/test.log" 2>&1 &
     wait $! || true
