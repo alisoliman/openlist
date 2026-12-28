@@ -56,7 +56,7 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     check(env.prefersDraft(reply) && NXCommandState(env: env, targets: [reply]).directHandoff == .start, "H and the Task menu use the selected draft harness")
     chat.dotAvailable = true
     settings.defaultHarness = .draft(.dot)
-    check(env.prefersDraft(reply) && env.defaultDraftAgent == .dot && env.harnesses.contains(.draft(.dot)),
+    check(env.prefersDraft(reply) && !env.opensProjectChooser(reply) && env.defaultDraftAgent == .dot && env.harnesses.contains(.draft(.dot)),
           "a new task offers the selected dot without sending or changing consent")
     check(!planner.automatic && chat.handoffs[reply.id] == nil, "choosing a default is never a send or title check")
     chat.dotAvailable = false
@@ -67,7 +67,7 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     check(HandoffHarness.draft(.codex).key != HandoffHarness.project(.codex).key &&
           env.harnesses.allSatisfy { HandoffHarness(key: $0.key) == $0 }, "project and draft harnesses persist independently")
     settings.defaultHarness = .project(.codex)
-    check(!env.prefersDraft(reply) && desk.proposal(for: [reply]).agent == .codex, "a fresh list uses the explicit project default")
+    check(!env.prefersDraft(reply) && env.opensProjectChooser(reply) && desk.proposal(for: [reply]).agent == .codex, "a fresh list uses the explicit project default")
     check(desk.proposal(for: [code]) == desk.choices(for: project.id), "the saved project agreement takes precedence")
     let opened = stage.outside.opened.count
     check(desk.openAccountApp(.codex) && stage.outside.opened.last == URL(fileURLWithPath: "/Applications/Stand-in.app"),
@@ -78,6 +78,21 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     desk.handOff([reply.id], to: .codex)
     check(!desk.openAccountApp(.codex) && stage.outside.opened.count == opened + 1 && desk.live[reply.id] == nil && desk.sheet == nil,
           "a typed mention cannot open a disabled project agent")
+    if let prior = desk.choices(for: project.id) {
+        if prior.agent != .codex {
+            desk.setEnabled(true, for: .codex)
+            desk.setEnabled(false, for: prior.agent)
+        }
+        desk.handOff([code.id])
+        check(desk.sheet?.needsClick == true && desk.sheet?.choices.agent != prior.agent && desk.agents.contains(desk.sheet?.choices.agent ?? prior.agent),
+              "a disabled list destination must be replaced explicitly with an enabled agent")
+        check(desk.sheet?.choices.opensPullRequest == false && desk.sheet?.choices.agentCompletes == false,
+              "a replacement never inherits another provider's work permissions")
+        desk.confirmSheet()
+        check(desk.live[code.id] == nil && desk.choices(for: project.id) == prior, "Return cannot silently transfer a saved grant")
+        desk.closeSheet()
+        desk.setEnabled(true, for: prior.agent)
+    }
     desk.setEnabled(true, for: .codex)
     check(!chat.codexDraftsEnabled && desk.agents.contains(.codex), "project Codex leaves the separate Codex draft switch alone")
     settings.defaultHarness = .draft(.dot)

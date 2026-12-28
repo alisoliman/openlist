@@ -20,9 +20,19 @@ struct NXAgentSettings: View {
     var body: some View {
         routing
         ChatGPTSettings(connection: env.chatGPT)
-            .help("Hand off tasks with your ChatGPT plan. The MCP server can stay off.")
         #if canImport(OpenlistMCP)
         if env.chatGPT.connected { NXDotSettings() }
+        #elseif DEBUG
+        if HandoffSample.current != nil, env.chatGPT.connected {
+            NXSettingsGroup(title: "OpenAI Dots") {
+                NXSettingToggle(label: "My dot", hint: "Sample queue on this Mac.",
+                                isOn: Binding(get: { env.chatGPT.dotAvailable }, set: { active in
+                                    env.chatGPT.dotAvailable = active
+                                    if !active, env.settings.defaultHarness == .draft(.dot) { env.settings.defaultHarness = .automatic }
+                                }))
+                    .accessibilityIdentifier("settings.harness.dot")
+            }
+        }
         #endif
         NXHandoffSettings()
         localServer
@@ -37,9 +47,9 @@ struct NXAgentSettings: View {
         } else if choices.count == 1 {
             "Enable a harness below to get started."
         } else if saved == .automatic {
-            "H uses the last project agent, or ChatGPT if no project agent is available."
+            env.handoffs.agents.isEmpty ? "Press H to use ChatGPT." : "H starts with \(env.handoffs.agent(for: nil).name)."
         } else {
-            "Press H to use \(saved.title). Lists with a saved project keep their agent."
+            "Press H to use \(saved.title). Saved list settings take priority."
         }
         return NXSettingsGroup(title: "Handoffs · Beta") {
             NXSettingMenu(label: "Default harness", hint: hint, value: saved.title,

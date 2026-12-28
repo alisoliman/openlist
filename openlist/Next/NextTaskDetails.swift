@@ -288,7 +288,7 @@ struct NXTaskDetails: View {
                 }
             }
             if let handoff = env.handoffs.item(of: task) {
-                NXHandoffFooter(task: task, handoff: handoff)
+                NXHandoffFooter(task: task, handoff: handoff).id(handoff.id)
                     .disabled(workbench.closing[task.id] != nil)
                     .opacity(workbench.closing[task.id] != nil ? 0.4 : 1)
                     .animation(NXMotion.fade, value: workbench.closing[task.id] != nil)
@@ -551,8 +551,12 @@ struct NXTaskDetails: View {
             .buttonStyle(NXIconButtonStyle(size: 36, radius: 12))
             .help("Move to Trash  ⌫")
             .accessibilityLabel("Move to Trash")
-            if draft { HandoffButton(open: openHandoff) }
-            else if coding { NXHandButton(task: task) }
+            if draft {
+                HandoffButton {
+                    if env.opensProjectChooser(task) { env.handoffs.choose([task.id], above: true) }
+                    else { openHandoff() }
+                }
+            } else if coding { NXHandButton(task: task) }
             Button { startFocus() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "play.fill").font(.system(size: NXGlyph.sparkle))

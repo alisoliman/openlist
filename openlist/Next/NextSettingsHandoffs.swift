@@ -81,22 +81,30 @@ struct NXHandoffSettings: View {
                     .help("Connect the Openlist plugin to follow progress")
                     .accessibilityIdentifier("settings.updates.\(agent.rawValue)")
             }
-            Toggle(title, isOn: Binding(get: { enabled }, set: { on in
-                if connecting == agent { connecting = nil }
-                handoffs.setEnabled(on, for: agent)
-            }))
-            .toggleStyle(NXSwitchStyle())
-            .labelsHidden()
-            .disabled(!enabled && !available || agent == .t3 && handoffs.t3State == .connecting)
-            .accessibilityLabel(title)
-            .accessibilityIdentifier("settings.harness.\(agent.rawValue)")
+            if available {
+                Toggle(title, isOn: Binding(get: { enabled }, set: { on in
+                    if connecting == agent { connecting = nil }
+                    handoffs.setEnabled(on, for: agent)
+                }))
+                .toggleStyle(NXSwitchStyle())
+                .labelsHidden()
+                .disabled(agent == .t3 && handoffs.t3State == .connecting)
+                .accessibilityLabel(title)
+                .accessibilityIdentifier("settings.harness.\(agent.rawValue)")
+            } else if enabled {
+                Button("Turn off") { handoffs.setEnabled(false, for: agent) }
+                    .accessibilityLabel("Turn off \(title)")
+                    .accessibilityIdentifier("settings.harness.\(agent.rawValue)")
+            } else {
+                NXSettingStatus(text: "Not installed")
+            }
         }
     }
 
     private func hint(_ agent: HandoffAgent, _ available: Bool, _ connected: Bool) -> String {
         let handoffs = env.handoffs
         if let failure = failure(agent) { return failure }
-        guard available else { return "Not installed on this Mac" }
+        guard available else { return handoffs.isEnabled(agent) ? "Unavailable on this Mac" : "" }
         if agent == .t3 {
             if connected, let credential = handoffs.t3.credential {
                 return "Connected until \(credential.expiresAt.formatted(.dateTime.day().month(.wide)))"
@@ -108,7 +116,7 @@ struct NXHandoffSettings: View {
         if connected {
             return agent == .codex && handoffs.hookHellos[.codex] == nil ? "Review hooks in Codex for live updates." : "Live updates connected"
         }
-        return handoffs.canStart(agent) ? "Background work via T3 Code" : "Sign in through \(agent.name)."
+        return handoffs.canStart(agent) ? "Background work via T3 Code" : ""
     }
 
     private func failure(_ agent: HandoffAgent) -> String? {

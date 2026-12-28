@@ -43,7 +43,7 @@ struct NXHandoffDetails: View {
                         .background(NX.well, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
                 if handoff.background, handoff.asksQuestion, !handoff.answers.isEmpty { NXHandoffAnswers(id: task.id, answers: handoff.answers) }
-                let chat = handoffs.canOpenChat(handoff) && (handoff.background || !handoff.isYours)
+                let chat = handoffs.canOpenChat(handoff) && !handoff.asksPermission && (handoff.background || !handoff.isYours)
                 if handoff.isYours && !handoff.links.isEmpty || handoff.thread?.branch != nil && handoff.isYours || chat {
                     NXFlow(spacing: 8, alignment: .center) {
                         if handoff.isYours {
@@ -56,7 +56,7 @@ struct NXHandoffDetails: View {
                                 env.workbench.showTray("Copied the branch’s name", icon: "doc.on.clipboard")
                             } }
                         }
-                        if chat { NXHandoffChip(symbol: "bubble.left", title: "Chat", help: "Open the chat with \(handoff.agent.name)") { handoffs.openChat(task.id) } }
+                        if chat { NXHandoffChip(symbol: "arrow.up.right", title: "Open chat", help: "Open the chat with \(handoff.agent.name)") { handoffs.openChat(task.id) } }
                     }
                 }
                 if handoff.state == .back, !handoff.followUps.isEmpty { NXHandoffSuggested(id: task.id, tasks: handoff.followUps) }
@@ -306,16 +306,20 @@ struct NXHandoffFooter: View {
                     Spacer(minLength: 0)
                     button("Complete Task", key: "⌘↵") { handoffs.complete(task.id) }
                 case .back:
-                    if canOpen { button("Open Chat") { handoffs.openChat(task.id) } } else { button("Take Back") { handoffs.takeBack(task.id) } }
+                    if canOpen { button("Open chat") { handoffs.openChat(task.id) } } else { button("Take Back") { handoffs.takeBack(task.id) } }
                     Spacer(minLength: 0)
                     button("Complete Task", ink: true, key: "⌘↵") { handoffs.complete(task.id) }
                 case .needsYou, .stopped:
                     button("Take Back") { handoffs.takeBack(task.id) }
                     Spacer(minLength: 0)
-                    if canOpen { button("Open Chat", ink: true) { handoffs.openChat(task.id) } }
+                    if canOpen { button("Open chat", ink: true) { handoffs.openChat(task.id) } }
                     else { button("Complete Task", key: "⌘↵") { handoffs.complete(task.id) } }
                 }
-            } else if handoff.waits {
+            } else if !handoffs.isEnabled(handoff.agent) || !handoffs.isEnabled(.t3) {
+                button("Take Back") { handoffs.takeBack(task.id) }
+                Spacer(minLength: 0)
+                button("Agent Settings…") { handoffs.openSettings() }
+            } else if handoff.waits || handoff.isWorking && handoff.thread == nil {
                 Spacer(minLength: 0)
                 button("Take Back") { handoffs.takeBack(task.id) }
             } else if handoff.asksPermission {
@@ -334,6 +338,7 @@ struct NXHandoffFooter: View {
                 button("Try Again", ink: true) { handoffs.tryAgain(task.id) }
             } else {
                 field(typed: typed)
+                    .disabled(handoffs.sendingReplies.contains(handoff.id) || handoff.thread == nil)
                 switch handoff.state {
                 case .opened, .working: button("Stop") { handoffs.takeBack(task.id) }.help("Stops it and gives the task back. Its work so far stays where it is")
                 case .back: button("Complete Task", ink: !typed, key: "⌘↵") { handoffs.complete(task.id) }
@@ -353,7 +358,7 @@ struct NXHandoffFooter: View {
 
     private var prompt: String {
         switch handoff.state {
-        case .opened, .working: "Tell \(handoff.agent.name) something…"
+        case .opened, .working: "Message \(handoff.agent.name)…"
         case .back: "Ask for a change…"
         case .needsYou: handoff.answers.isEmpty ? "Answer…" : "Or say something else…"
         case .stopped: "Tell it how to go on…"
@@ -367,9 +372,15 @@ struct NXHandoffFooter: View {
                 .font(.system(size: NXType.body))
                 .foregroundStyle(NX.ink)
                 .focused($writing)
+                .accessibilityIdentifier("handoff.message")
+                .help("Send a message to this agent in the same chat")
                 .onSubmit(send)
                 .onExitCommand { writing = false }
-            if typed {
+            if env.handoffs.sendingReplies.contains(handoff.id) {
+                NXHandoffRing(working: true, yours: false, size: 16).padding(.trailing, 5)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Sending message")
+            } else if typed {
                 Button(action: send) {
                     Image(systemName: "arrow.up").font(.system(size: NXGlyph.chip, weight: .bold))
                         .foregroundStyle(NX.onPrimary)
@@ -397,10 +408,11 @@ struct NXHandoffFooter: View {
     private func send() {
         let words = text
         guard !words.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        text = ""
-        env.handoffs.reply(task.id, words)
-        // The keys go back to the page, once Return is done with the field.
-        DispatchQueue.main.async { writing = false }
+        guard env.handoffs.item(of: task)?.id == handoff.id else { return }
+        env.handoffs.reply(task.id, words) {
+            if text == words { text = "" }
+            writing = false
+        }
     }
 
     private func button(_ title: String, ink: Bool = false, key: String? = nil, action: @escaping () -> Void) -> some View {

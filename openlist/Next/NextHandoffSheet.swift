@@ -278,7 +278,7 @@ private struct NXHandoffSentence: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 let ready = choices.knowsFolder
-                let goes = !ready || (background || sheet.ids.count == 1) && handoffs.agents.contains(choices.agent)
+                let goes = !ready || (background || sheet.ids.count == 1) && handoffs.canGo(choices)
                 NXHandoffButton(title: ready ? "Hand Off" : "Choose Folder…", ink: true, key: sheet.needsClick && ready ? nil : "↵", height: 34) {
                     handoffs.confirmSheet(byButton: true)
                 }
@@ -293,6 +293,7 @@ private struct NXHandoffSentence: View {
         let choices = sheet.choices
         if !env.handoffs.isEnabled(choices.agent) { return "\(choices.agent.name) is off. Choose another agent." }
         switch sheet.reason {
+        case .disabled(let agent): return "\(agent.name) is off. Confirm the new agent before sharing this task."
         case .folderGone(let name) where choices.place?.name == name: return "Can’t find \(name). Choose where it is now."
         case .cannotRun where !background && choices.background != false: return "\(choices.agent.name) can’t start in the background now. Open T3 Code, or use its own window."
         case .severalWindows where !background: return "Several at once go only in the background."

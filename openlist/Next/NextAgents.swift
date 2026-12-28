@@ -115,6 +115,13 @@ extension AppEnvironment {
         return false
     }
 
+    /// Clicking Hand off opens a chooser, even if H would start a saved
+    /// project directly. Automatic keeps the existing action picker.
+    func opensProjectChooser(_ task: Block) -> Bool {
+        guard handoffs.isOn, !handoffs.agents.isEmpty, handoffs.refusal(task) == nil else { return false }
+        return !offersDraft(task) || (settings.defaultHarness != .automatic && !prefersDraft(task))
+    }
+
     func handOffSelection(_ ids: [UUID], choosing: Bool = false) {
         if ids.count == 1, let task = store.block(id: ids[0]), prefersDraft(task),
            !choosing || !handoffs.isOn || handoffs.agents.isEmpty || chatGPT.handoffs[task.id] != nil {

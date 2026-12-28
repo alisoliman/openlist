@@ -17,6 +17,10 @@ import SwiftUI
 final class HandoffCenter {
     /// What it does outside Openlist, apart so checks can stand in for it.
     struct System {
+        #if DEBUG
+        /// For an isolated, offline review library with no T3 listener.
+        var previewReply: ((Handoff, String) -> Void)?
+        #endif
         var open: (URL) -> Bool = { NSWorkspace.shared.open($0) }
         var appFor: (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) }
         var bringForward: (String) -> Bool = { id in
@@ -97,6 +101,8 @@ final class HandoffCenter {
     var t3State = T3State.off
     var t3Providers: [T3Provider] = []
 
+    /// Key by assignment, since taking a task back can replace its thread.
+    var sendingReplies: Set<UUID> = []
     @ObservationIgnored var followers: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored var looking: Task<Void, Never>?
     @ObservationIgnored var looksAgainAt = Date.distantPast
@@ -210,8 +216,8 @@ final class HandoffCenter {
     /// A list's saved destination is specific to that list. A new list
     /// starts at the selected default, then the last usable project choice.
     func agent(for task: Block?) -> HandoffAgent {
-        if let task, let choice = choices(for: task.listID) { return choice.agent }
         let available = agents
+        if let task, let choice = choices(for: task.listID), available.contains(choice.agent) { return choice.agent }
         if case .project(let agent) = settings.defaultHarness, available.contains(agent) { return agent }
         if let last = lastChoices?.agent, available.contains(last) { return last }
         return available.first ?? .claude
@@ -436,7 +442,12 @@ final class HandoffCenter {
     /// anywhere, apart from the folder.
     func proposal(for tasks: [Block]) -> HandoffChoices {
         let lists = Set(tasks.map(\.listID))
-        if lists.count == 1, let known = choices(for: tasks[0].listID) { return known }
+        if lists.count == 1, let known = choices(for: tasks[0].listID) {
+            if isEnabled(known.agent) { return known }
+            // Never inherit a disabled agent's automatic completion or
+            // publishing agreement. A different provider needs a fresh click.
+            return HandoffChoices(agent: agent(for: tasks[0]), place: known.place, hasNoFolder: known.hasNoFolder)
+        }
         let selected = agent(for: lists.count == 1 ? tasks.first : nil)
         var fresh = lastChoices ?? HandoffChoices(agent: selected)
         if selected != fresh.agent { fresh = HandoffChoices(agent: selected) }
@@ -450,6 +461,8 @@ final class HandoffCenter {
         if !choices.knowsFolder { return .noFolder }
         if let place = choices.place, place.facts() == nil { return .folderGone(place.name) }
         if !canGo(choices) { return .cannotRun }
+        if let prior = tasks.first.flatMap({ self.choices(for: $0.listID)?.agent }),
+           choices.agent != prior, !isEnabled(prior) { return .disabled(prior) }
         if tasks.count > 1, !runsInBackground(choices) { return .severalWindows }
         return nil
     }
@@ -457,7 +470,7 @@ final class HandoffCenter {
     /// In the background whenever Openlist can start the agent itself, unless the person said otherwise.
     func runsInBackground(_ choices: HandoffChoices) -> Bool { choices.background != false && canStart(choices.agent) }
 
-    private func canGo(_ choices: HandoffChoices) -> Bool {
+    func canGo(_ choices: HandoffChoices) -> Bool {
         isEnabled(choices.agent) && (runsInBackground(choices) || choices.background != true && installedLocally(choices.agent))
     }
 
@@ -910,10 +923,11 @@ final class HandoffCenter {
     }
 
     /// The person's words to the agent: an answer, a change, or how to go on.
-    func reply(_ id: UUID, _ text: String) {
+    @discardableResult
+    func reply(_ id: UUID, _ text: String, onSent: @escaping @MainActor () -> Void = {}) -> Bool {
         let words = HandoffText.clean(text)
-        guard !words.isEmpty, let handoff = live[id], handoff.background else { return }
-        send(words, for: id, line: handoff.asksQuestion ? "Reading your answer" : "Reading your message")
+        guard !words.isEmpty, let handoff = live[id], handoff.background else { return false }
+        return send(words, for: id, line: handoff.asksQuestion ? "Answer sent" : "Message sent", onSent: onSent)
     }
 
     /// A number key on a question: one of the answers it offers.
@@ -921,8 +935,7 @@ final class HandoffCenter {
         guard isOn, let handoff = live[id], handoff.asksQuestion, handoff.background, handoff.answers.indices.contains(number - 1) else { return false }
         // By its own name there, which may be longer than what fits here.
         let values = handoff.thread?.values ?? handoff.answers
-        send(values.indices.contains(number - 1) ? values[number - 1] : handoff.answers[number - 1], for: id, line: "Reading your answer")
-        return true
+        return send(values.indices.contains(number - 1) ? values[number - 1] : handoff.answers[number - 1], for: id, line: "Answer sent")
     }
 
     func tryAgain(_ id: UUID) {
@@ -945,10 +958,12 @@ final class HandoffCenter {
     /// The task has changed since the agent got it, so it's told what it says now.
     func tellChange(_ id: UUID) {
         guard let task = store.block(id: id), let handoff = live[id], handoff.background else { return }
-        live[id]?.given = given(task)
+        let shared = given(task)
         send("The task has changed. It now says:\n\n" + HandoffPrompt(title: task.text, note: task.note, subtasks: subtasks(of: task).map {
             HandoffPrompt.Subtask(title: $0.block.text, isDone: $0.block.isCompleted, depth: $0.depth)
-        }).task, for: id, line: "Reading your changes")
+        }).task, for: id, line: "Changes sent") { [weak self] in
+            self?.live[id]?.given = shared
+        }
     }
 
     func hasChanged(_ task: Block) -> Bool { live[task.id]?.given.map { $0 != given(task) } ?? false }
@@ -1411,6 +1426,7 @@ struct HandoffSheet: Equatable {
         case noFolder
         case folderGone(String)
         case cannotRun
+        case disabled(HandoffAgent)
         case severalWindows
         /// Where the words came from: "This came from a web page".
         case outsideWords(String)
@@ -1428,5 +1444,10 @@ struct HandoffSheet: Equatable {
     /// What the agent would be told, when it may be someone else's words.
     var words: String?
 
-    var needsClick: Bool { if case .outsideWords = reason { true } else { false } }
+    var needsClick: Bool {
+        switch reason {
+        case .outsideWords, .disabled: true
+        default: false
+        }
+    }
 }

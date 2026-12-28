@@ -397,6 +397,7 @@ func runEndToEnd() throws {
     stage.press("h", then: 0.5); stage.press("h", then: 0.5); stage.press("h", then: 0.5)
     check([export, flicker, notes].allSatisfy { handoffs.live[$0.id]?.background == true && handoffs.live[$0.id]?.line(at: Date()) == "Starts in a moment" }
           && handoffs.away.count == 3 && handoffs.waiting.count == 3 && threads().isEmpty, "H, H, H hands off three, each with its own time for Undo, and none has started")
+    check(!handoffs.reply(export.id, "before start"), "a reply cannot disappear while the thread is starting")
     stage.picture("handed")
     workbench.undoLast(); stage.spin(0.5)
     check(handoffs.live[notes.id] == nil && handoffs.past.allSatisfy { $0.taskID != notes.id }, "Undo before it starts leaves no trace")
@@ -468,6 +469,32 @@ func runEndToEnd() throws {
     }
     check(commands(notes.id).contains(.handOff) && !commands(export.id).contains(.handOff), "⌘K offers it, but not for a task an agent has")
 
+    // Steer while it is running. A second Return must not send a duplicate.
+    let firstThread = handoffs.live[export.id]?.thread
+    check(firstThread?.runID != nil && handoffs.live[export.id]?.isWorking == true, "an active background conversation")
+    t3("set", ["rejectNextMessage": true])
+    var cleared = false
+    check(handoffs.reply(export.id, "Keep this draft") { cleared = true }, "an attempted message")
+    stage.wait("the refused message is no longer sending") { handoffs.sendingReplies.isEmpty }
+    check(!cleared && handoffs.live[export.id]?.isWorking == true, "a refusal keeps the draft and the active turn")
+    stage.letToastGo()
+    check(handoffs.reply(export.id, "keep the original column order") && !handoffs.reply(export.id, "duplicate"),
+          "a steering message goes through once")
+    stage.wait("the active thread received the instruction") {
+        (thread("Export search results as CSV")?["sent"] as? [String]) == ["keep the original column order"] && handoffs.sendingReplies.isEmpty
+    }
+    let lastSend = { thread("Export search results as CSV")?["lastSend"] as? [String: Any] }
+    check(handoffs.live[export.id]?.thread?.id == firstThread?.id && handoffs.live[export.id]?.thread?.runID == firstThread?.runID &&
+          lastSend()?["delivery"] as? String == "steered" && lastSend()?["requestedResult"] as? Bool == false && threads().count == 2,
+          "an instruction steers the same run without requesting another result")
+    t3("set", ["queueNextMessage": true])
+    check(handoffs.reply(export.id, "Include empty columns") { cleared = true }, "send a follow-up when the provider is busy")
+    stage.wait("the queue receipt reaches the task") {
+        cleared && handoffs.live[export.id]?.line(at: .now) == "Message queued for the next turn" && handoffs.sendingReplies.isEmpty
+    }
+    check(handoffs.live[export.id]?.thread?.id == firstThread?.id && handoffs.live[export.id]?.isWorking == true,
+          "queuing keeps this conversation open")
+
     // Its result, while the person is in the middle of something.
     workbench.navigator.closeTask()
     stage.press("n", then: 0.4)
@@ -484,7 +511,12 @@ func runEndToEnd() throws {
     stage.press("h", then: 0.5)
     check(workbench.inspectedTaskID == export.id && stage.window.firstResponder is NSText, "H on a task it brought back writes to the agent")
     stage.type("add a header row"); stage.press("return", then: 0.4)
-    stage.wait("the words reach it") { (thread("Export search results as CSV")?["sent"] as? [String]) == ["add a header row"] }
+    stage.wait("the words reach it") {
+        (thread("Export search results as CSV")?["sent"] as? [String]) == ["keep the original column order", "Include empty columns", "add a header row"]
+            && handoffs.sendingReplies.isEmpty
+    }
+    check(lastSend()?["delivery"] as? String == "started" && lastSend()?["requestedResult"] as? Bool == true,
+          "a change after review requests a fresh result")
     check(handoffs.live[export.id]?.isWorking == true, "and the task is the agent's again")
     check(!(stage.window.firstResponder is NSText), "and the keys are the page's again")
     t3("finish", ["title": "Export search results as CSV", "message": "Added a header row."])
@@ -706,8 +738,11 @@ func runOnlyTask() throws {
     store.setDueDate(Calendar.current.startOfDay(for: Date()), for: task)
     store.save()
     env.bootstrap()
-    env.settings.handsOffTasks = true
-    handoffs.activate()
+    handoffs.findInstalledApps()
+    check(!handoffs.isOn && handoffs.agents.isEmpty && handoffs.installedLocally(.codex), "discovery in Settings doesn't enable a harness")
+    handoffs.setEnabled(true, for: .claude)
+    check(handoffs.agents == [.claude] && !handoffs.isEnabled(.codex) && !handoffs.isEnabled(.t3),
+          "the first project switch enables only the provider that was chosen")
     handoffs.rememberForChecks(HandoffChoices(agent: .claude, background: false, hasNoFolder: true), for: list.id)
     env.workbench.go(.today)
     stage.show(model)
@@ -724,4 +759,10 @@ func runOnlyTask() throws {
     check(ring() == (0, 1), "and in the ring again")
     stage.wait("which doesn't call the day empty under it", 5) { !stage.hasInk(in: middle) }
     stage.picture("only-task")
+    handoffs.setEnabled(false, for: .claude)
+    check(!handoffs.isOn && handoffs.agents.isEmpty && !env.showsAgents,
+          "turning off the last harness restores the ordinary sidebar")
+    handoffs.setEnabled(true, for: .claude)
+    check(handoffs.item(of: task)?.agent == .claude && handoffs.agents == [.claude],
+          "turning a project harness on again preserves the original review")
 }

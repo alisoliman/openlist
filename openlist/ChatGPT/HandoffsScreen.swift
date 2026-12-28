@@ -369,7 +369,7 @@ private struct HandoffTaskPicker: View {
         #if os(macOS)
         // Follow an explicit default. Automatic keeps the draft picker’s
         // existing “Work in a project” choice when both paths are available.
-        if !env.offersDraft(task) || (env.settings.defaultHarness != .automatic && !env.prefersDraft(task)) {
+        if env.opensProjectChooser(task) {
             dismiss()
             env.handoffs.choose([task.id])
             return

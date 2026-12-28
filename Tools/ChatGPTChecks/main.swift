@@ -75,6 +75,12 @@ struct ChatGPTChecks {
         require(connection.models.map(\.id) == ["first", "selected-model"], "Model discovery included a hidden model")
         connection.chooseModel("selected-model")
         require(storage.value?.active?.model == "selected-model", "Failed to keep model choice per account")
+        require(!connection.codexDraftsEnabled && !connection.send(work(.code, agent: .codex)) && connection.handoffs.isEmpty,
+                "A disabled Codex draft route accepted an otherwise valid request")
+        connection.codexDraftsEnabled = true
+        require(ChatGPTConnection(defaults: defaults, api: api, storage: storage).codexDraftsEnabled,
+                "Codex draft preference didn't persist on this Mac")
+        connection.codexDraftsEnabled = false
         let request = work(.code)
         require(connection.send(request) && !connection.send(request), "Accepted overlapping requests")
         connection.discard(connection.handoffs[request.taskID]!)
