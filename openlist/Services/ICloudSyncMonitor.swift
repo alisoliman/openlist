@@ -23,9 +23,25 @@ final class ICloudSyncMonitor {
     @ObservationIgnored var offlineDelay: Duration = .milliseconds(1500)
     var pushRegistrationError: String?
     var startupWarning: String?
-    @ObservationIgnored var onRemoteChange: (() -> Void)? {
+    /// Told, after a pause, of a remote change, a finished import or the app
+    /// coming to the front, and whether there's news to read.
+    @ObservationIgnored var onRemoteChange: ((_ hasNews: Bool) -> Void)? {
         didSet { if needsRefresh { scheduleRemoteRefresh() } }
     }
+    /// Whether anything but this app has written to the library since this
+    /// was last asked (`OutsideWrites`), or a refresh has something to try
+    /// again. Nil counts as yes.
+    @ObservationIgnored var hasNews: (() -> Bool)?
+    /// The pause after the last remote change, in seconds.
+    nonisolated static let pause = 0.5
+    /// Whether coming to the front counts as news. iOS suspends the app in
+    /// the background, so it catches up as it comes back; the Mac's runs on,
+    /// and its timers, the day's change and waking reach it there.
+    #if os(macOS)
+    @ObservationIgnored var catchesUpInFront = false
+    #else
+    @ObservationIgnored var catchesUpInFront = true
+    #endif
     /// Told when an export that started at the date given has gone through:
     /// every edit saved before then is in iCloud (`SyncConflictLog`).
     @ObservationIgnored var onExported: ((Date) -> Void)?
@@ -44,12 +60,17 @@ final class ICloudSyncMonitor {
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
     @ObservationIgnored private var accountTask: Task<Void, Never>?
     private var needsRefresh = false
+    @ObservationIgnored private var cameToFront = false
     private var accountChangedAt: Date?
     private let logger = Logger(subsystem: "solimanali.openlist", category: "iCloud")
 
-    /// `watchesNetwork` false leaves the network path to the caller, as the
-    /// checks do.
+    private let watchesNetwork: Bool
+
+    /// `watchesNetwork` false leaves the network path and the account to the
+    /// caller, as the checks do: CloudKit ends an unsigned process that asks
+    /// for an account.
     init(unavailableReason: String?, watchesNetwork: Bool = true) {
+        self.watchesNetwork = watchesNetwork
         state = ICloudSyncState(unavailableReason: unavailableReason)
         observers.append(NotificationCenter.default.addObserver(
             forName: NSPersistentCloudKitContainer.eventChangedNotification, object: nil, queue: .main
@@ -73,6 +94,7 @@ final class ICloudSyncMonitor {
         }
         observe(Self.didBecomeActive) { monitor in
             monitor.checkAccount()
+            monitor.cameToFront = true
             monitor.scheduleRemoteRefresh()
         }
         if watchesNetwork { watchNetwork() }
@@ -157,7 +179,7 @@ final class ICloudSyncMonitor {
     }
 
     func checkAccount() {
-        guard state.isEnabled else { return }
+        guard state.isEnabled, watchesNetwork else { return }
         accountTask?.cancel()
         accountTask = Task { [weak self] in
             do {
@@ -231,10 +253,14 @@ final class ICloudSyncMonitor {
         guard onRemoteChange != nil else { return }
         refreshTask?.cancel()
         refreshTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(500))
+            try? await Task.sleep(for: .seconds(Self.pause))
             guard !Task.isCancelled, let self else { return }
             needsRefresh = false
-            onRemoteChange?()
+            let catchesUp = cameToFront && catchesUpInFront
+            cameToFront = false
+            // Asked even to catch up, so the next answer counts from here.
+            let isNews = hasNews?() ?? true
+            onRemoteChange?(isNews || catchesUp)
         }
     }
 }
