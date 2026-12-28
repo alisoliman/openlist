@@ -109,8 +109,13 @@ final class TaskDetailContextUITests: XCTestCase {
                      withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertTrue(back.isHittable)
         waitForTitle(parent, in: app)
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 2, dy: 0))
-        edge.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)),
+        // Start beside a swipeable step. Below the steps there is no
+        // competing gesture and a broken edge swipe can go unnoticed.
+        let step = app.descendants(matching: .any)["detail.steps"].buttons["Compare Gion vs Arashiyama"]
+        XCTAssertTrue(step.isHittable)
+        let top = app.coordinate(withNormalizedOffset: .zero)
+        let edge = top.withOffset(CGVector(dx: 2, dy: step.frame.midY - app.frame.minY))
+        edge.press(forDuration: 0.1, thenDragTo: edge.withOffset(CGVector(dx: app.frame.width - 12, dy: 0)),
                    withVelocity: XCUIGestureVelocity(rawValue: 1200), thenHoldForDuration: 0)
         let list = app.waitForScreen("screen.list")
         app.waitForScreenToClose("screen.taskDetail")
