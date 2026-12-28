@@ -78,13 +78,11 @@ struct TaskDetailPage: View {
                     .padding(.horizontal, 4)
                 TaskSuggestedSteps(task: task)
                 steps
-                    // Keep the step actions inside the page margins so a
-                    // back swipe can start at the edge beside any step.
-                    .swipeActionsContainer()
                     .padding(.top, 20)
                     .padding(.horizontal, 4)
             }
         }
+        .swipeActionsContainer()
         // A pushed task can always go back. In a column only an open
         // subtask has a parent to return to. Don't interrupt text selection.
         .gesture(HorizontalTaskPan(changed: swipeBack,

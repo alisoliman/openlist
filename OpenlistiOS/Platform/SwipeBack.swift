@@ -24,6 +24,15 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
         gestureRecognizer !== interactivePopGestureRecognizer
             || (viewControllers.count > 1 && transitionCoordinator == nil && SwipeBack.suspensions.isEmpty)
     }
+
+    // A step's system swipe actions can take even a rightward drag at the
+    // edge. Give the stack first refusal there, just like our task rows do.
+    public func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                                  shouldBeRequiredToFailBy otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+        gestureRecognizer === interactivePopGestureRecognizer
+            && otherGestureRecognizer is UIPanGestureRecognizer
+            && !(otherGestureRecognizer is UIScreenEdgePanGestureRecognizer)
+    }
 }
 
 /// Modes drawn over a pushed page (Select's), during which swiping back is
