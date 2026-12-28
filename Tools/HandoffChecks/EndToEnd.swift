@@ -61,6 +61,12 @@ final class Outside {
     }
 }
 
+/// Keeps its size where the screen is too short for it, as a CI Mac's can be,
+/// so a page is laid out the same on every Mac.
+private final class StageWindow: NSWindow {
+    override func constrainFrameRect(_ frame: NSRect, to screen: NSScreen?) -> NSRect { frame }
+}
+
 @MainActor
 final class Stage {
     let env: AppEnvironment
@@ -84,7 +90,7 @@ final class Stage {
             center.grace = 2
             return center
         })
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window = StageWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 860), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
     }
 
@@ -679,7 +685,8 @@ func runOnlyTask() throws {
     // Where the page for an empty day has its picture and button, clear of the row and the hints.
     let middle = NSRect(x: 300, y: 330, width: 940, height: 400)
     let ring = { NXTodayProgress.of(store.tasksInOutlineOrder(), workbench: env.workbench, now: Date()) }
-    stage.wait("the day has its one task") { env.workbench.visibleIDs == [task.id] && !stage.hasInk(in: middle) }
+    stage.wait("the day has its one task") { env.workbench.visibleIDs == [task.id] }
+    stage.wait("and nothing under it") { !stage.hasInk(in: middle) }
     handoffs.handOff([task.id]); stage.letToastGo()
     stage.wait("handed off, it leaves the day empty, and Today says so") { env.workbench.visibleIDs.isEmpty && stage.hasInk(in: middle) }
     check(ring() == (0, 0), "and the sidebar's ring doesn't count it")
