@@ -15,4 +15,4 @@ The Dock icon fills as you finish tasks, even if you hide the menu bar ring. Tur
 
 ## For contributors
 
-`NXMenuBarItem` refreshes on saves and every minute, or every second during a running Focus clock. Closing the panel releases its views and keeps `NXMenuBarDraft`.
+`NXMenuBarItem` refreshes on saves, at midnight, when the Mac's time zone or clock changes, and every second during a running Focus clock. Closing the panel releases its views and keeps `NXMenuBarDraft`.
