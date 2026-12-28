@@ -124,13 +124,19 @@ final class Stage {
 
     /// A real key, to the app's own window.
     func press(_ key: String, _ flags: NSEvent.ModifierFlags = [], then pause: Double = 0.15) {
+        post(key, flags)
+        spin(pause)
+    }
+
+    /// Keys typed in one burst can reach the window before a new field
+    /// draws. Post without giving the app a turn in between.
+    func post(_ key: String, _ flags: NSEvent.ModifierFlags = []) {
         let text = Self.characters[key] ?? (flags.contains(.shift) ? key.uppercased() : key)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                                          context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: Self.codes[key] ?? 0)!
             NSApp.postEvent(event, atStart: false)
         }
-        spin(pause)
     }
 
     func type(_ words: String) { for character in words { press(character == " " ? "space" : String(character), then: 0.01) }; spin(0.1) }
@@ -440,6 +446,9 @@ func runEndToEnd() throws {
     t3("permission", ["title": "Stop the widget flickering in dark mode", "text": "swift package resolve"])
     stage.wait("a permission is the person's too") { handoffs.live[flicker.id]?.asksPermission == true }
     check(handoffs.live[flicker.id]?.command == "swift package resolve", "with the command it asks for")
+    handoffs.press([flicker.id])
+    stage.spin()
+    check(handoffs.replyRequest == nil && !(stage.window.firstResponder is NSText), "a permission never opens a reply field")
     outside.opened = []; handoffs.openChat(flicker.id)
     check(outside.opened.first?.absoluteString.hasPrefix("t3code://threads/env-1/") == true, "which opens in T3 Code")
     t3("allowed", ["title": "Stop the widget flickering in dark mode"])
@@ -488,10 +497,19 @@ func runEndToEnd() throws {
           lastSend()?["delivery"] as? String == "steered" && lastSend()?["requestedResult"] as? Bool == false && threads().count == 2,
           "an instruction steers the same run without requesting another result")
     t3("set", ["queueNextMessage": true])
-    check(handoffs.reply(export.id, "Include empty columns") { cleared = true }, "send a follow-up when the provider is busy")
-    stage.wait("the queue receipt reaches the task") {
-        cleared && handoffs.live[export.id]?.line(at: .now) == "Message queued for the next turn" && handoffs.sendingReplies.isEmpty
+    stage.focus(export)
+    stage.press("h")
+    stage.wait("H focuses the message field while the agent is working") {
+        workbench.inspectedTaskID == export.id && stage.window.firstResponder is NSText
     }
+    stage.type("Include empty columns")
+    stage.picture("steering")
+    stage.press("return")
+    stage.wait("the queue receipt reaches the task") {
+        handoffs.live[export.id]?.line(at: .now) == "Message queued for the next turn" && handoffs.sendingReplies.isEmpty
+    }
+    check((thread("Export search results as CSV")?["sent"] as? [String]) == ["keep the original column order", "Include empty columns"],
+          "Return sends the typed instruction to the working agent")
     check(handoffs.live[export.id]?.thread?.id == firstThread?.id && handoffs.live[export.id]?.isWorking == true,
           "queuing keeps this conversation open")
 
@@ -508,9 +526,12 @@ func runEndToEnd() throws {
 
     // Asking for a change, typed under the result.
     stage.focus(export)
-    stage.press("h", then: 0.5)
+    stage.post("h")
+    for key in ["a", "d", "d"] { stage.post(key) }
+    stage.spin(0.5)
     check(workbench.inspectedTaskID == export.id && stage.window.firstResponder is NSText, "H on a task it brought back writes to the agent")
-    stage.type("add a header row"); stage.press("return", then: 0.4)
+    check((stage.window.firstResponder as? NSText)?.string == "add", "a fast reply goes to the agent field, never to page shortcuts")
+    stage.type(" a header row"); stage.press("return", then: 0.4)
     stage.wait("the words reach it") {
         (thread("Export search results as CSV")?["sent"] as? [String]) == ["keep the original column order", "Include empty columns", "add a header row"]
             && handoffs.sendingReplies.isEmpty

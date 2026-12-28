@@ -44,7 +44,7 @@ final class NextKeyHandler {
     private var monitor: Any?
     private var clickMonitor: Any?
     private var backgroundObservers: [NSObjectProtocol] = []
-    /// Keys pressed while the list document moves its caret, in order.
+    /// Keys pressed while a document, note or reply takes focus, in order.
     private var heldKeys: [NSEvent] = []
     /// Whether an action key with nothing to act on has said how to focus a row.
     private var hintedFocus = false
@@ -125,14 +125,11 @@ final class NextKeyHandler {
         let isComposing = (responder as? NSTextInputClient)?.hasMarkedText() == true
         let isEnter = key == Key.enter || key == Key.keypadEnter
 
-        // After Return, Backspace, Tab or a line turning into
-        // another kind, the list document's caret is on its way to a line,
-        // and after ⇧↩ or Edit Note the details' note is about to take the keyboard. Keys
-        // typed meanwhile wait for it, in order, rather than type into the
-        // line or text view it left or reach the single-key map.
+        // A line change, Edit Note, ⇧↩ or H can move the keyboard.
+        // Keep the first letters out of the old field and the single-key map.
         if !flags.contains(.command), !heldKeys.isEmpty || isAwaitingKeyboard(in: window) {
             heldKeys.append(event)
-            if heldKeys.count == 1 { releaseHeldKeys(in: window, since: .now) }
+            if heldKeys.count == 1 { releaseHeldKeys(in: window, since: .now, reply: pendingReply) }
             return true
         }
 
@@ -355,12 +352,16 @@ final class NextKeyHandler {
     private static let unrepeated: Set<UInt16> = [Key.delete, Key.forwardDelete, Key.enter, Key.keypadEnter,
                                                   Key.space, Key.tab, Key.escape]
 
-    /// Whether the list document is moving its caret, or the details' note
-    /// is about to take the keyboard, and keys should wait for where they're
-    /// going.
+    /// H can open the details and their message field in the same keystroke.
+    private var pendingReply: UUID? {
+        guard let request = env.handoffs.replyRequest, request.recent else { return nil }
+        return request.assignment
+    }
+
+    /// Whether an editor is about to take the keyboard.
     private func isAwaitingKeyboard(in window: NSWindow) -> Bool {
         let workbench = env.workbench
-        if workbench.document?.isMovingCaret == true { return true }
+        if pendingReply != nil || workbench.document?.isMovingCaret == true { return true }
         guard let requested = workbench.noteWritingRequestedAt, !Self.isWritingNote(in: window) else { return false }
         return Date.now.timeIntervalSince(requested) < 0.4
     }
@@ -399,23 +400,29 @@ final class NextKeyHandler {
         }
     }
 
-    /// Hands held keys on once the caret has landed, or the note has the
-    /// keyboard. If neither happens before the wait runs out, the document
-    /// lets the move go and the keys go too: typed for a line, they belong
-    /// in neither the single-key map nor the line the caret left.
-    private func releaseHeldKeys(in window: NSWindow, since start: Date) {
+    /// Deliver held keys only to the editor they were meant for. If it
+    /// never takes focus, let them go without running page shortcuts.
+    private func releaseHeldKeys(in window: NSWindow, since start: Date, reply: UUID?) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self, weak window] in
             guard let self else { return }
             guard let window else { self.heldKeys = []; return }
             let document = self.env.workbench.document
             let waiting = self.isAwaitingKeyboard(in: window)
+                || (reply != nil && self.env.handoffs.writingReply == reply && !(window.firstResponder is NSText))
             if waiting, Date.now.timeIntervalSince(start) < 0.4 {
-                self.releaseHeldKeys(in: window, since: start)
+                self.releaseHeldKeys(in: window, since: start, reply: reply)
                 return
             }
             if document?.isMovingCaret == true { document?.requestFocus(nil) }
             let keys = self.heldKeys
             self.heldKeys = []
+            if let reply {
+                guard !waiting, self.env.handoffs.writingReply == reply,
+                      let task = self.env.workbench.inspectedTaskID, self.env.handoffs.live[task]?.id == reply,
+                      let editor = window.firstResponder as? NSText else { return }
+                for key in keys where window.firstResponder === editor { window.sendEvent(key) }
+                return
+            }
             let landed = !waiting && (Self.isWritingNote(in: window)
                 || document.map { $0.focus.blockID != nil && !$0.isMovingCaret } == true)
             guard landed else { return }

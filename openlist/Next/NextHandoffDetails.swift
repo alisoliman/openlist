@@ -327,7 +327,7 @@ struct NXHandoffFooter: View {
                 button("Stop") { handoffs.takeBack(task.id) }
                 Spacer(minLength: 0)
                 button("Open T3 Code", ink: true) { handoffs.openChat(task.id) }
-            } else if handoff.state == .stopped, handoff.hasRoomAt != nil || handoff.need == "Its plan is used up" {
+            } else if handoff.planExhausted {
                 if let at = handoff.hasRoomAt { button("Wait Until \(HandoffWords.until(at, now: .now).capitalizedFirst)") { handoffs.wait(task.id) } }
                 else { button("Try Again") { handoffs.tryAgain(task.id) } }
                 Spacer(minLength: 0)
@@ -338,7 +338,7 @@ struct NXHandoffFooter: View {
                 button("Try Again", ink: true) { handoffs.tryAgain(task.id) }
             } else {
                 field(typed: typed)
-                    .disabled(handoffs.sendingReplies.contains(handoff.id) || handoff.thread == nil)
+                    .disabled(!handoffs.canReply(to: handoff))
                 switch handoff.state {
                 case .opened, .working: button("Stop") { handoffs.takeBack(task.id) }.help("Stops it and gives the task back. Its work so far stays where it is")
                 case .back: button("Complete Task", ink: !typed, key: "⌘↵") { handoffs.complete(task.id) }
@@ -349,11 +349,23 @@ struct NXHandoffFooter: View {
         }
         .padding(.top, 12)
         .overlay(alignment: .top) { NXHairline(NX.border) }
-        .onChange(of: handoffs.replyRequest, initial: true) { _, id in
-            guard id == task.id else { return }
-            handoffs.replyRequest = nil
-            DispatchQueue.main.async { writing = true }
+        .onChange(of: handoffs.replyRequest, initial: true) { _, request in
+            guard let request, request.assignment == handoff.id else { return }
+            DispatchQueue.main.async {
+                guard request.recent, handoffs.replyRequest == request, env.workbench.inspectedTaskID == task.id,
+                      handoffs.canReply(to: handoff) else { return }
+                writing = true
+            }
         }
+        .onChange(of: writing) { _, focused in replyFocus(focused) }
+        .onDisappear { replyFocus(false) }
+    }
+
+    private func replyFocus(_ focused: Bool) {
+        let handoffs = env.handoffs
+        if focused { handoffs.writingReply = handoff.id }
+        else if handoffs.writingReply == handoff.id { handoffs.writingReply = nil }
+        if handoffs.replyRequest?.assignment == handoff.id { handoffs.replyRequest = nil }
     }
 
     private var prompt: String {
@@ -402,7 +414,11 @@ struct NXHandoffFooter: View {
         .overlay { if writing { Capsule().strokeBorder(NX.ink(0.35), lineWidth: 1) } }
         .animation(NXMotion.state(style), value: typed)
         .contentShape(Capsule())
-        .onTapGesture { writing = true }
+        .onTapGesture {
+            guard !writing else { return }
+            env.handoffs.replyRequest = .init(assignment: handoff.id)
+            writing = true
+        }
     }
 
     private func send() {

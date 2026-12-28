@@ -83,8 +83,15 @@ final class HandoffCenter {
     var sheet: HandoffSheet?
     /// Where what the sheet hangs from is in the window.
     var sheetAnchor: CGRect = .zero
-    /// Asks a task's details to put the keyboard in its reply.
-    var replyRequest: UUID?
+    /// Match the field to the assignment. The same task can go to a
+    /// different agent while its details are opening.
+    struct ReplyRequest: Equatable {
+        let assignment: UUID
+        let requested = Date.now
+        var recent: Bool { Date.now.timeIntervalSince(requested) < 0.4 }
+    }
+    var replyRequest: ReplyRequest?
+    @ObservationIgnored var writingReply: UUID?
     /// What the toast up now offers beside Undo, by its log batch.
     private var offer: TrayOffer?
 
@@ -369,7 +376,8 @@ final class HandoffCenter {
         guard isOn else { return }
         if ids.count == 1, let handoff = live[ids[0]] {
             workbench?.inspect(ids[0])
-            if handoff.background { replyRequest = ids[0] } else { openChat(ids[0]) }
+            if !handoff.background { openChat(ids[0]) }
+            else if canReply(to: handoff) { replyRequest = ReplyRequest(assignment: handoff.id) }
             return
         }
         handOff(ids)
@@ -920,6 +928,12 @@ final class HandoffCenter {
             let next = back(among: order.compactMap { store.block(id: $0) }).first { $0.id != id && workbench.closing[$0.id] == nil }
             if let next { workbench.inspect(next.id) }
         }
+    }
+
+    func canReply(to handoff: Handoff) -> Bool {
+        handoff.background && handoff.thread != nil && !handoff.isOver && !handoff.waits && !handoff.asksPermission
+            && !handoff.planExhausted
+            && isEnabled(handoff.agent) && isEnabled(.t3) && !sendingReplies.contains(handoff.id)
     }
 
     /// The person's words to the agent: an answer, a change, or how to go on.
