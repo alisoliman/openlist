@@ -262,8 +262,9 @@ replaced version on this device and offers both. It compares the title, day, dea
 and note.
 
 **When sync refreshes.** Core Data announces this app's own saves as remote changes too.
-`OutsideWrites` reads in the history who wrote, and reminders, the calendar and widgets
-are read again only when it wasn't the `Store`, whose saves have already done that.
+`OutsideWrites` reads in the history who wrote. If it wasn't the `Store`, what's on screen
+reads again at once, as an edit saves the whole line, and reminders, the calendar and the
+widgets half a second later. The `Store`'s own saves have already done all that.
 
 The widgets never use iCloud. They read a snapshot the app writes to the App Group and
 queue commands for the app to run.

@@ -55,6 +55,7 @@ import SwiftData
             validateRemoteDrafts()
             validateConcurrentTreeChanges()
             validateState()
+            try await validateTypingSaves()
             try await validateOfflineDebounce()
             try await validateDiagnosticCheckpoints(in: url.deletingLastPathComponent())
             try await validateRemoteNotification(store: store)
@@ -375,18 +376,55 @@ import SwiftData
         try importer.fetch(FetchDescriptor<ActivityEvent>(predicate: #Predicate { $0.id == heldEntryID })).first!.detail = "Newer"
         try importer.save()
         check(kept.note.isEmpty && heldEntry.detail.isEmpty, "A row held here keeps its old values until something reads it")
-        // A page holds such rows too, and an edit there saves the whole row.
+        store.prepareForSync()
+        check(heldLate.note == "Newer" && heldLate.listID == inboxID, "A sync refresh reads the task it has to move")
+        check(kept.note.isEmpty && heldEntry.detail.isEmpty, "A sync refresh reads no unrelated task or history")
+        check(store.block(id: keptID)?.note == "Newer", "An unrelated task's change shows once something reads it")
+
+        // A page, an Undo or a field being typed in can hold a line from
+        // before an import, and an edit to it saves the whole line.
+        let erasing = arrive("Deleted there", in: homeID), erasingID = erasing.id
+        let words = Block(kind: .paragraph, text: "Written there", listID: homeID), wordsID = words.id
+        importer.insert(words)
+        try importer.save()
+        let heldTask = store.block(id: erasingID)!, heldLine = store.block(id: wordsID)!
+        erasing.trashID = erasingID
+        words.text = "Written there again"
+        try importer.save()
+        check(!heldTask.isTrashed && heldLine.text == "Written there", "The task and the line held here start without the change")
         let own = ObjectIdentifier(store.context)
         nonisolated(unsafe) var told = 0
         let watch = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: nil) { note in
             if let context = note.object as? ModelContext, ObjectIdentifier(context) != own { told += 1 }
         }
-        defer { NotificationCenter.default.removeObserver(watch) }
-        store.prepareForSync()
-        check(heldLate.note == "Newer" && heldLate.listID == inboxID, "A sync refresh reads the task it has to move")
-        check(kept.note.isEmpty && heldEntry.detail.isEmpty, "A sync refresh reads no unrelated task or history")
-        check(told == 1, "Instead it has every query on screen read again, as after another context's save")
-        check(store.block(id: keptID)?.note == "Newer", "An unrelated task's change shows once something reads it")
+        store.readAgain()
+        NotificationCenter.default.removeObserver(watch)
+        check(told == 1, "As something else writes, every query on screen reads again, as after another context's save")
+        store.setNote("Typed here", for: heldTask)
+        heldLine.isCollapsed = true
+        store.save()
+        saved = try places()
+        check(saved["Deleted there"] == [homeID, erasingID], "A task another device deleted stays in Trash when a page still saves a note to it")
+        check(saved["Written there again"] == [homeID, nil], "A line's new words stay when an edit here saves it")
+    }
+
+    /// Typing is saved at a pause, and before long without one: a crash would
+    /// lose the words, and `SyncConflicts` misses a change to the same line.
+    @MainActor static func validateTypingSaves() async throws {
+        let container = try ModelContainer(for: AppPersistence.schema, configurations: [
+            ModelConfiguration(schema: AppPersistence.schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        ])
+        let store = Store(context: container.mainContext)
+        store.bootstrap()
+        let line = store.appendBlock(kind: .paragraph, text: "", to: .init(listID: store.inboxList()!.id))
+        store.save()
+        let start = ContinuousClock.now
+        while store.hasUnsavedChanges || line.text.isEmpty, start.duration(to: .now) < .seconds(6) {
+            store.setPlainText(line, line.text + "a")
+            store.scheduleSave(after: .seconds(1))
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        check(!store.hasUnsavedChanges, "Typing without a pause is saved while it goes on")
     }
 
     @MainActor static func validateRemoteDrafts() {

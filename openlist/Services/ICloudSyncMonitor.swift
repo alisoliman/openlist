@@ -47,7 +47,8 @@ final class ICloudSyncMonitor {
     @ObservationIgnored var onExported: ((Date) -> Void)?
     /// Told at once of a remote change or a finished import, without
     /// `onRemoteChange`'s pause, so sync conflicts read history before an
-    /// export can follow.
+    /// export can follow, and what's on screen reads again before an edit
+    /// there can save over what came in.
     @ObservationIgnored var onImported: (() -> Void)?
     #if DEBUG
     /// A review session's Offline (`OpenlistReviewOffline=1`), whose
