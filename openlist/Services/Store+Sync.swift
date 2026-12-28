@@ -52,11 +52,14 @@ extension Store {
                 if inbox.mergedIntoID != target { inbox.mergedIntoID = target }
             }
             if !aliases.isEmpty {
-                for block in try context.fetch(FetchDescriptor<Block>()) {
-                    if let listID = block.listID, aliases.contains(listID) { block.listID = winner }
+                // Aliases stay for good, so every later sync comes here too:
+                // read only the rows still filed under one.
+                let merged: [UUID?] = Array(aliases)
+                for block in try context.fetch(FetchDescriptor<Block>(predicate: #Predicate { merged.contains($0.listID) })) {
+                    block.listID = winner
                 }
-                for event in try context.fetch(FetchDescriptor<ActivityEvent>()) {
-                    if let listID = event.listID, aliases.contains(listID) { event.listID = winner }
+                for event in try context.fetch(FetchDescriptor<ActivityEvent>(predicate: #Predicate { merged.contains($0.listID) })) {
+                    event.listID = winner
                 }
             }
         }
