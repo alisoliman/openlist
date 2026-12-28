@@ -16,8 +16,9 @@ overloading the Mac you work on, or the five Macs CI can use.
   when you stop testing. Wait for the rest, but don't stop what you didn't start. Scripts that use
   a simulator take turns by themselves: `Waiting for another simulator run to end`, every five
   minutes, is not a stall. After half an hour, ask, or leave the check to CI and say so.
-- **Run single UI tests** with `OPENLIST_IOS_TEST=Class/testMethod ./Tools/run-ios-checks.sh`. For
-  several, build once with `--build-for-testing`, then add `--test-without-building` until you edit.
+- **Run only the iOS tests you need**, all in one `./Tools/run-ios-checks.sh`, by naming them in
+  `OPENLIST_IOS_TEST="unit TaskSwipeUITests ShellUITests/testTabsCaptureAndSettings"`. `unit` is
+  the unit tests. To run others before you edit, add `--test-without-building`.
   Ten minutes after waiting and building, or thirty on a busy Mac, it should have printed
   `Booted the simulator`, unless you set `OPENLIST_IOS_UDID`. If not, stop it and the simulator
   `build/ios/boot.log` names. Retry once, with nothing else running and 15 GB of disk free. Once
