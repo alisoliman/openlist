@@ -134,9 +134,6 @@ nonisolated struct BackupTaskList: Codable, Equatable, Sendable {
         inboxWaitingSince = try container.decodeIfPresent(Date.self, forKey: .inboxWaitingSince)
         meetingData = try container.decodeIfPresent(Data.self, forKey: .meetingData)
     }
-
-    /// Whether any version 7 field holds a value, which an older backup can't.
-    var hasVersion7Fields: Bool { inboxWaitingSince != nil || meetingData != nil }
 }
 
 nonisolated struct BackupBlock: Codable, Equatable, Sendable {
@@ -321,9 +318,6 @@ nonisolated extension BackupBlock {
         mediaHeight = try container.decode(Double.self, forKey: .mediaHeight)
         mediaCaption = try container.decode(String.self, forKey: .mediaCaption)
     }
-
-    /// Whether any version 6 field holds a value, which an older backup can't.
-    var hasVersion6Fields: Bool { deadline != nil || somedayChosen || eveningChosen || sourceData != nil }
 }
 
 nonisolated struct BackupSidebarSection: Codable, Equatable, Sendable {
@@ -344,18 +338,6 @@ nonisolated struct BackupSidebarSection: Codable, Equatable, Sendable {
         mergedIntoID = value.mergedIntoID
         createdAt = value.createdAt
     }
-
-    @MainActor func model() -> SidebarSection {
-        let value = SidebarSection(title: "")
-        value.id = id
-        value.title = title
-        value.sortIndex = sortIndex
-        value.isCollapsed = isCollapsed
-        value.isDefault = isDefault
-        value.mergedIntoID = mergedIntoID
-        value.createdAt = createdAt
-        return value
-    }
 }
 
 nonisolated struct BackupTaskLabel: Codable, Equatable, Sendable {
@@ -371,16 +353,6 @@ nonisolated struct BackupTaskLabel: Codable, Equatable, Sendable {
         accentRaw = value.accentRaw
         sortIndex = value.sortIndex
         createdAt = value.createdAt
-    }
-
-    @MainActor func model() -> TaskLabel {
-        let value = TaskLabel(name: "")
-        value.id = id
-        value.name = name
-        value.accentRaw = accentRaw
-        value.sortIndex = sortIndex
-        value.createdAt = createdAt
-        return value
     }
 }
 
@@ -405,20 +377,6 @@ nonisolated struct BackupAttachment: Codable, Equatable, Sendable {
         byteCount = value.byteCount
         sortIndex = value.sortIndex
         createdAt = value.createdAt
-    }
-
-    @MainActor func model() -> Attachment {
-        let value = Attachment(blockID: UUID(), filename: "", displayName: "", contentType: "", byteCount: 0)
-        value.id = id
-        value.blockID = blockID
-        value.filename = filename
-        value.contentData = contentData
-        value.displayName = displayName
-        value.contentType = contentType
-        value.byteCount = byteCount
-        value.sortIndex = sortIndex
-        value.createdAt = createdAt
-        return value
     }
 }
 
@@ -445,21 +403,6 @@ nonisolated struct BackupActivityEvent: Codable, Equatable, Sendable {
         listTitle = value.listTitle
         listIcon = value.listIcon
         changeData = value.changeData
-    }
-
-    @MainActor func model() -> ActivityEvent {
-        let value = ActivityEvent(kind: .created, title: "")
-        value.id = id
-        value.kindRaw = kindRaw
-        value.timestamp = timestamp
-        value.title = title
-        value.detail = detail
-        value.blockID = blockID
-        value.listID = listID
-        value.listTitle = listTitle
-        value.listIcon = listIcon
-        value.changeData = changeData
-        return value
     }
 }
 
@@ -491,23 +434,6 @@ nonisolated struct BackupWorkSession: Codable, Equatable, Sendable {
         pauseReason = value.pauseReason
         plannedIntervalsData = value.plannedIntervalsData
     }
-
-    @MainActor func model() -> WorkSession {
-        let value = WorkSession(task: Block(), deviceID: "")
-        value.id = id
-        value.taskID = taskID
-        value.occurrenceID = occurrenceID
-        value.listID = listID
-        value.title = title
-        value.startedAt = startedAt
-        value.endedAt = endedAt
-        value.lastHeartbeatAt = lastHeartbeatAt
-        value.deviceID = deviceID
-        value.correctedMinutes = correctedMinutes
-        value.pauseReason = pauseReason
-        value.plannedIntervalsData = plannedIntervalsData
-        return value
-    }
 }
 
 nonisolated struct BackupCompletionRecord: Codable, Equatable, Sendable {
@@ -534,21 +460,6 @@ nonisolated struct BackupCompletionRecord: Codable, Equatable, Sendable {
         wasRecurring = value.wasRecurring
         plannedIntervalsData = value.plannedIntervalsData
     }
-
-    @MainActor func model() -> CompletionRecord {
-        let value = CompletionRecord(task: Block())
-        value.id = id
-        value.taskID = taskID
-        value.occurrenceID = occurrenceID
-        value.listID = listID
-        value.title = title
-        value.completedAt = completedAt
-        value.dueDate = dueDate
-        value.estimateMinutes = estimateMinutes
-        value.wasRecurring = wasRecurring
-        value.plannedIntervalsData = plannedIntervalsData
-        return value
-    }
 }
 
 nonisolated struct BackupSchedulePlacement: Codable, Equatable, Sendable {
@@ -566,16 +477,5 @@ nonisolated struct BackupSchedulePlacement: Codable, Equatable, Sendable {
         start = value.start
         end = value.end
         isPinned = value.isPinned
-    }
-
-    @MainActor func model() -> SchedulePlacement {
-        let value = SchedulePlacement(task: Block(), start: .now, end: .now)
-        value.id = id
-        value.taskID = taskID
-        value.occurrenceID = occurrenceID
-        value.start = start
-        value.end = end
-        value.isPinned = isPinned
-        return value
     }
 }

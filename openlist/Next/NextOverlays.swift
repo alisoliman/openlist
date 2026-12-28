@@ -106,17 +106,6 @@ struct NextOverlays: View {
     }
 }
 
-extension View {
-    /// The overlay card's surface: the design's 14pt card with its hairline and
-    /// `0 30px 70px` drop, in the window's overlays and the Quick Add panel alike.
-    func nxOverlayCard() -> some View {
-        background(NX.card)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(NXHairlineBorder(RoundedRectangle(cornerRadius: 14, style: .continuous), NX.overlayEdge))
-            .shadow(color: NX.overlayShadow, radius: 35, y: 30)
-    }
-}
-
 /// Puts the caret in an overlay's field once it is on screen.
 private struct NXAutofocus: ViewModifier {
     @FocusState private var focused: Bool
@@ -225,10 +214,6 @@ struct NXFieldScroll: NSViewRepresentable {
 }
 
 // MARK: - Capture
-
-// The draft a capture card types into (`NXCaptureDraft`) and what saving it
-// makes of it are UI-free and shared with the phone (CaptureDraft.swift).
-
 
 /// The design's capture card, in the Quick Add panel.
 /// Its host handles Return, Tab and Escape; `add` is what Return and ⇧↩ do,

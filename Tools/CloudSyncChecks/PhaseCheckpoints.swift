@@ -1,6 +1,5 @@
 import Foundation
 
-@MainActor
 final class CloudSyncCheckpoints {
     private let url: URL
     private var completed: Set<String>

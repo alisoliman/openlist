@@ -8,7 +8,6 @@ struct NXVoiceShortcutSetting: View {
 
     var body: some View {
         @Bindable var settings = env.settings
-        // Voice capture's key cap: on or off, and a new shortcut recorded.
         NXSettingRow(label: "Voice capture shortcut", hint: shortcutHint, hintColor: NX.redText) {
             Menu {
                 Toggle("On", isOn: $settings.voiceCaptureHotKeyEnabled)
@@ -36,13 +35,9 @@ struct NXVoiceShortcutSetting: View {
         .help(QuickCaptureHotKey.voice.allowsRegistration
               ? "Press once to speak and again to stop." : "Global shortcuts stay off in review sessions.")
         .onChange(of: settings.voiceCaptureHotKeyEnabled) { finishRecording() }
-        .onChange(of: settings.voiceCaptureShortcut) {
-            if !isRecording { QuickCaptureHotKey.refresh(settings: settings) }
-        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
             if isRecording { finishRecording() }
         }
-        .onDisappear { if isRecording { finishRecording() } }
         if isRecording {
             HStack(spacing: 12) {
                 Text(recordingError ?? "Hold at least two modifiers and press a key. Escape cancels.")

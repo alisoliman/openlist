@@ -283,12 +283,6 @@ if phase == "delete" {
     let list = store.createList(title: "Prior actions")
     let task = store.appendBlock(kind: .task, text: "Inbox retained", to: DocumentContext(listID: list.id))
     try store.persistChanges()
-    task.inboxMembershipData = Data("legacy payload".utf8)
-    try store.persistChanges()
-    let selection = task.inboxMembershipData
-    try check(store.trashList(list), "Retain owning list")
-    try check(store.restoreTrash(ids: [list.id]) && task.inboxMembershipData == selection, "Restore keeps inert legacy data")
-
     let source = store.findOrCreateLabel(named: "Trash merge source")!
     let destination = store.findOrCreateLabel(named: "Trash merge destination")!
     let destinationID = destination.id

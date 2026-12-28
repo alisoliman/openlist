@@ -113,28 +113,6 @@ final class Workbench {
     let ask = NXAsk()
     /// List ▸ Icon & Colour… or Add Description, for the list page on show.
     var listPageRequest: NXListPageRequest?
-    #if DEBUG
-    /// The row a review script's pointer rests on, which Today's rows take
-    /// as hovered (Services/ReviewScript.swift), as a locked screen has no pointer.
-    var reviewHoverID: UUID?
-    /// Where a review script holds a task over the Calendar, which it draws
-    /// as a drag in progress ("Drop · 11:00").
-    struct ReviewDrop: Equatable {
-        let taskID: UUID
-        let start: Date
-    }
-    var reviewDrop: ReviewDrop?
-    /// Rows a review script holds up as a drag lifts them (MacDragSelect):
-    /// the card at a point in the window, over a list in the sidebar or a
-    /// Calendar day, which draw themselves as the drop target.
-    struct ReviewLift: Equatable {
-        var ids: [UUID]
-        var point: CGPoint
-        var listID: UUID?
-        var day: Date?
-    }
-    var reviewLift: ReviewLift?
-    #endif
 
     // MARK: Row feedback
 
@@ -235,7 +213,6 @@ final class Workbench {
     }
     /// The Completed groups' shared fold; nil until the user folds one.
     var completedFold: NXCompletedFold?
-    /// The Calendar always shows seven days, as the design's does.
     let calendarDays = 7
     /// A day the Calendar shows its range from instead of today: stepped to,
     /// or where Plan put a task. Nil follows today, as does one set on an
@@ -243,12 +220,9 @@ final class Workbench {
     var calendarAnchor: Date? {
         didSet { calendarAnchorSetAt = .now }
     }
-    /// When `calendarAnchor` was last set.
     @ObservationIgnored private(set) var calendarAnchorSetAt = Date.now
     /// The hours a list's menu asked to edit, which Settings opens in view.
     var settingsHours: AvailabilityCategory?
-    /// A pane asked of the Settings window, which it opens on.
-    var settingsPane: NXSettingsTab?
     var searchQuery = "" {
         didSet { if searchQuery != oldValue { searchChoice = nil } }
     }
@@ -301,12 +275,8 @@ final class Workbench {
     /// A section just made, whose name field the sidebar opens.
     var namingSectionID: UUID?
     @ObservationIgnored private let defaults: UserDefaults?
-    /// Where an older build kept the notes shown under their tasks.
-    private static let retiredOpenNotesKey = "nextOpenNotes"
     private static let sidebarHiddenKey = "nextSidebarHidden"
     private static let sidebarFoldsKey = "nextSidebarFolds"
-    /// Where an older build kept the width the details were dragged to.
-    private static let retiredDetailsWidthKey = "nextDetailsWidth"
     private static func isSidebarGroup(_ key: String) -> Bool { key.hasPrefix("sec-") }
 
     /// ⇧↩, Edit Note or Add Note: the task's details card opens beside the
@@ -442,10 +412,6 @@ final class Workbench {
         self.defaults = defaults
         hints = NXKeyHints(defaults: defaults)
         undoManager = sharedUndo
-        // Notes no longer show under their tasks.
-        defaults?.removeObject(forKey: Self.retiredOpenNotesKey)
-        // The details card has the design's width.
-        defaults?.removeObject(forKey: Self.retiredDetailsWidthKey)
         // The sidebar as this Mac left it, hidden or with its groups folded.
         if restoresSidebar {
             isSidebarHidden = defaults?.bool(forKey: Self.sidebarHiddenKey) ?? false
@@ -1122,7 +1088,6 @@ final class Workbench {
         }
     }
 
-    /// Cancels what `after(_:key:_:)` set for `key`.
     func cancelAfter(key: String) {
         flashTasks[key]?.cancel()
         flashTasks[key] = nil
@@ -1146,9 +1111,7 @@ final class Workbench {
         guard let listID else { return }
         pulseListID = listID
         pulseRevision += 1
-        let revision = pulseRevision
         after(1100, key: "pulseList") { workbench in
-            guard workbench.pulseRevision == revision else { return }
             workbench.pulseListID = nil
         }
     }

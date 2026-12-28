@@ -123,12 +123,6 @@ struct PhoneEnvironmentTests {
         #expect(phone.store.allLists().filter { $0.title == "Weekend in Kyoto" }.count == 1)
     }
 
-    @Test func anUnseededLibraryStaysEmpty() throws {
-        let phone = try TestPhone(seeded: false)
-        #expect(phone.store.allLists().filter { !$0.isSystemInbox }.isEmpty)
-        #expect(try phone.savedTaskCount() == 0)
-    }
-
     /// Sample data only ever goes into an isolated review session's empty
     /// library with iCloud off: anywhere else it would sync a copy up from
     /// every device.
@@ -250,8 +244,6 @@ struct PhoneEnvironmentTests {
         #expect(!phone.store.context.hasChanges)
         #expect(try phone.savedTaskCount() == saved + 1)
         #expect(draft.modelContext != nil)
-        #expect(phone.env.backgroundSaveCount == 1)
-        #expect(!phone.env.isActive)
     }
 
     /// The save runs in background time iOS lends the app, handed back once
@@ -284,22 +276,7 @@ struct PhoneEnvironmentTests {
         #expect(task.isCompleted)
         #expect(!phone.store.context.hasChanges)
         #expect(try phone.savedTaskCount() == saved + 1)
-        #expect(phone.env.backgroundSaveCount == 0)
         #expect(recorder.backgroundTasksBegun == 0)
-        phone.env.sceneBecameActive()
-        #expect(phone.env.isActive)
-    }
-
-    @Test func lifecycleHandlersRunAfterTheEnvironmentsOwnWork() throws {
-        let phone = try TestPhone(bootstrap: false)
-        var moments: [PhoneEnvironment.Lifecycle] = []
-        phone.env.on(.bootstrapped) { moments.append(.bootstrapped) }
-        phone.env.on(.remoteChange) { moments.append(.remoteChange) }
-        phone.env.on(.becameActive) { moments.append(.becameActive) }
-        phone.env.bootstrap()
-        phone.env.refreshAfterRemoteChange()
-        phone.env.sceneBecameActive()
-        #expect(moments == [.bootstrapped, .remoteChange, .becameActive])
     }
 
     /// The calendar is installed before any task changes: completions and

@@ -48,7 +48,6 @@ struct PhonePlatform {
 
 /// One stretch of background time, ended once whichever comes first, the
 /// save finishing or the time running out.
-@MainActor
 private final class BackgroundTask {
     var identifier = UIBackgroundTaskIdentifier.invalid
 

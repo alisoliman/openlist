@@ -76,7 +76,6 @@ private struct NXDocumentLines: View {
         let card = Self.card(rows: rows, open: workbench.expandedTaskID)
         let context = NXLineContext(
             editor: editor,
-            listID: list.id,
             focus: editor.focus,
             slashBlockID: editor.slash?.blockID,
             sections: BlockTree.sections(in: everything),
@@ -302,7 +301,6 @@ private enum NXDocumentItem: Identifiable {
 /// What every line reads from its document in one pass.
 private struct NXLineContext {
     let editor: OutlineEditor
-    let listID: UUID
     let focus: EditorFocus
     let slashBlockID: UUID?
     let sections: [UUID: ArraySlice<BlockRow>]
@@ -325,7 +323,6 @@ private struct NXLineContext {
 
 /// Decoded line content, kept until its block changes, so a render doesn't
 /// decode every line's rich text again.
-@MainActor
 private final class NXContentCache {
     private struct Key: Equatable {
         let updatedAt: Date
@@ -541,8 +538,6 @@ private struct NXLineGrip: View {
         } else if !row.block.kind.isVoid {
             context.editor.edit(row.id)
         } else {
-            // A divider or image takes no caret: as a click on the line, it
-            // leaves whatever holds the keys.
             NXDocumentEditing.leaveFields(env.workbench)
         }
     }
@@ -748,8 +743,6 @@ private struct NXDocumentBlock: View {
         .contentShape(Rectangle())
         .onTapGesture {
             guard !block.kind.isVoid else {
-                // A divider or image takes no caret: the click leaves whatever
-                // holds the keys, as one on the page does.
                 NXDocumentEditing.leaveFields(env.workbench)
                 return
             }
@@ -822,7 +815,6 @@ private struct NXDocumentBlock: View {
                 .padding(.horizontal, 10)
                 .background(NX.ink(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         case .quote:
-            // A 2.5pt grey rail down the quote's side.
             NXLineText(row: row, context: context, editing: editing)
                 .padding(.leading, 13.5)
                 .overlay(alignment: .leading) {
@@ -967,7 +959,6 @@ private struct NXDocumentImage: View {
                 .animation(.easeOut(duration: 0.12), value: shown)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    // A line being written is left first, as a click away leaves it.
                     NXDocumentEditing.end()
                     editing = true
                 }
@@ -1138,7 +1129,6 @@ private struct NXLineMenu: View {
 
 /// Ends the writing of any document line, as a click away from it does.
 enum NXDocumentEditing {
-    @MainActor
     static func end() {
         guard let window = NSApp.keyWindow, window.firstResponder is BlockNSTextView else { return }
         window.makeFirstResponder(nil)
@@ -1148,7 +1138,6 @@ enum NXDocumentEditing {
     /// the page, it leaves any field holding the keys, a caption being
     /// written or the Tasks bar's query too, and the task focus, but it
     /// keeps the details card open.
-    @MainActor
     static func leaveFields(_ workbench: Workbench) {
         workbench.focusID = nil
         NSApp.keyWindow?.makeFirstResponder(nil)
@@ -1229,7 +1218,6 @@ private struct NXSlashCard: View {
             .foregroundStyle(NX.ink)
             .frame(height: 36)
             .padding(.horizontal, 10)
-            // The highlight, the ink at 10%, as MacList draws it.
             .background(selected ? NX.ink(0.1) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .animation(NXMotion.hover, value: selected)
             .contentShape(Rectangle())
@@ -1257,7 +1245,6 @@ private struct NXPopIn: ViewModifier {
 
     func body(content: Content) -> some View {
         let settled = shown || !style.slides
-        // It grows from the caret's corner on a spring; with Reduce Motion it only fades.
         content
             .scaleEffect(settled ? 1 : 0.86, anchor: fromBelow ? .bottomLeading : .topLeading)
             .opacity(shown ? 1 : 0)

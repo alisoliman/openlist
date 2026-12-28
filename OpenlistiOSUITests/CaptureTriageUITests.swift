@@ -32,10 +32,6 @@ final class CaptureTriageUITests: XCTestCase {
         let paste = app.menuItems["Paste"]
         XCTAssertTrue(paste.waitForExistence(timeout: 5), "The field offers Paste")
         paste.tap()
-        // A system prompt can ask once before an app reads what another copied.
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow Paste"]
-        if allow.waitForExistence(timeout: 2) { allow.tap() }
-        else if app.alerts.buttons["Allow Paste"].exists { app.alerts.buttons["Allow Paste"].tap() }
         let heard = app.screen("capture.heard")
         XCTAssertTrue(heard.waitForExistence(timeout: 5), "Pasted lines wait as rows")
         XCTAssertTrue(app.staticTexts["Pack the adapter"].exists)

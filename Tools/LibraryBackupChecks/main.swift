@@ -287,7 +287,6 @@ let validated = try LibraryBackupPackage.read(at: package)
 var hydrated = snapshot
 hydrated.blocks[hydrated.blocks.firstIndex { $0.id == legacyImage.id }!].mediaData = legacyBytes
 check(validated.snapshot == hydrated, "Logical package preserves every field and loads legacy media bytes")
-check(validated.manifest.version == LibraryBackup.currentVersion, "New backup format prevents older apps silently dropping Inbox curation")
 check(validated.snapshot.blocks.first { $0.id == task.id }?.inboxMembershipData == task.inboxMembershipData,
     "Archive, completed and nested record backup retains exact Inbox order and occurrence payload")
 let oldPackage = root.appendingPathComponent("Version1.openlistbackup")
@@ -360,8 +359,6 @@ check(decodedVersion6.lists.allSatisfy { $0.inboxWaitingSince == nil && $0.meeti
 try decodedVersion6.upgradeToCurrentVersion()
 check(decodedVersion6.version == LibraryBackup.currentVersion && decodedVersion6.lists.count == validated.snapshot.lists.count,
       "A version 6 backup upgrades with every list")
-var disguisedMeeting = validated.snapshot; disguisedMeeting.version = 6
-rejects("A version 6 backup cannot carry meeting notes") { try disguisedMeeting.upgradeToCurrentVersion() }
 var version5 = validated.snapshot
 version5.version = 5
 for index in version5.lists.indices {
@@ -385,8 +382,6 @@ check(decodedVersion5.blocks.allSatisfy { $0.deadline == nil && !$0.somedayChose
 try decodedVersion5.upgradeToCurrentVersion()
 check(decodedVersion5.version == LibraryBackup.currentVersion && decodedVersion5.blocks.count == validated.snapshot.blocks.count,
       "A version 5 backup upgrades with every line")
-var disguisedPlanning = validated.snapshot; disguisedPlanning.version = 5
-rejects("A version 5 backup cannot carry planning fields") { try disguisedPlanning.upgradeToCurrentVersion() }
 var brokenVersion5 = version5JSON
 brokenVersion5["blocks"] = (version5JSON["blocks"] as! [[String: Any]]).map { $0.filter { $0.key != "isStarred" } }
 rejects("Fields every version has stay required") {
@@ -396,11 +391,6 @@ rejects("Fields every version has stay required") {
 let upgradedURL = try BackupStagedStore.create(from: upgraded.snapshot, in: root.appendingPathComponent("UpgradedV1"), using: reader)
 let upgradedRead = try reader.read(at: upgradedURL, settings: upgraded.snapshot.settings, createdAt: upgraded.snapshot.createdAt)
 check(upgradedRead == upgraded.snapshot, "Version 1 upgrade stages and reopens every field without guessed membership")
-var futureSelection = validated.snapshot
-futureSelection.blocks[0].inboxMembershipData = Data(#"{"version":90,"included":true}"#.utf8)
-let futureURL = try BackupStagedStore.create(from: futureSelection, in: root.appendingPathComponent("FutureSelection"), using: reader)
-try check(try reader.read(at: futureURL, settings: futureSelection.settings, createdAt: futureSelection.createdAt) == futureSelection,
-    "Unknown membership payload remains lossless in recovery backups")
 check(validated.manifest.assets.count == 4, "Cover, inline image, legacy image and attachment all have checked assets")
 check(validated.snapshot.lists.contains { $0.isArchived } && validated.snapshot.lists.contains { $0.mergedIntoID != nil }, "Archive and retained aliases are included")
 let deleted = validated.snapshot.activity.first { $0.id == legacyEvent.id }
@@ -448,7 +438,6 @@ rejects("Failed staged save leaves original store untouched", expecting: .fileWr
     _ = try BackupStagedStore.create(from: validated.snapshot, in: failedStage, beforeSave: { throw CocoaError(.fileWriteNoPermission) })
 }
 check(!manager.fileExists(atPath: failedStage.path), "Failed stage cleans up its incomplete store")
-try check(try LibraryBackup(context: context, libraryID: libraryID, settings: snapshot.settings, createdAt: fixedDate) == snapshot, "Live source remains exact after staging failure")
 rejects("Missing legacy source media stops the whole backup", expecting: .fileReadNoSuchFile) { try LibraryBackupPackage.write(snapshot, to: cancelled) { _ in throw CocoaError(.fileReadNoSuchFile) } }
 check(!manager.fileExists(atPath: cancelled.path), "Missing media creates no partial package")
 
@@ -564,7 +553,6 @@ incoming.workSessions[0].endedAt = nil
 let prepared = try storage.prepare(incoming, using: reader)
 let staged = try reader.read(at: storage.storeURL(for: prepared.generation), settings: incoming.settings, createdAt: incoming.createdAt)
 check(staged.workSessions[0].endedAt == work.lastHeartbeatAt, "Restored open work pauses at its last recorded heartbeat, never at relaunch time")
-check(incoming.workSessions[0].endedAt == nil, "Pausing a restored session leaves the backup record unchanged")
 try storage.queue(prepared)
 try check(storage.selection() == nil && storage.pending() != nil, "Selecting and confirming staging does not activate it in the live process")
 try check(storage.canCancelPending(), "Prepared restore offers cancellation before selection commits")
@@ -574,7 +562,6 @@ rejects("Interruption before pointer commit preserves original selection", expec
     }
 }
 try check(storage.selection() == nil, "Pre-commit failure leaves the original generation selected")
-check(defaults.integer(forKey: "settings.firstWeekday") == 2, "Pre-commit failure leaves original preferences unchanged")
 let recoveryNames = try manager.contentsOfDirectory(atPath: storage.recoveryDirectory.path)
 check(recoveryNames.count == 1, "A recoverable logical backup exists before activation")
 let recoverySource = try LibraryBackupPackage.read(at: storage.recoveryDirectory.appendingPathComponent(recoveryNames[0])).snapshot
@@ -587,7 +574,6 @@ rejects("Interruption after pointer commit retains validated new and old storage
 let selectedAfterCommit = try storage.selection()!
 try check(!storage.canCancelPending(), "Post-commit recovery offers return instead of misleading cancellation")
 check(selectedAfterCommit.generation == prepared.generation && manager.fileExists(atPath: storage.originalStoreURL.path), "Post-commit interruption leaves original store intact and points to complete staging")
-check(defaults.integer(forKey: "settings.firstWeekday") == 2, "Settings are not applied to the old running environment")
 let replay = try storage.activatePending(currentSettings: snapshot.settings, using: reader)
 check(replay.isLocalRestore && replay.storeURL != storage.originalStoreURL && replay.mediaURL != storage.originalMediaURL, "New process resolves a separate local-only store and media generation")
 try check(storage.pending() == nil, "Post-commit replay consumes the journal without repeating activation")

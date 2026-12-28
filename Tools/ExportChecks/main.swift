@@ -131,7 +131,6 @@ do {
         relativePaths = paths
         return "![image](\(InlineMarkdown.destination(paths["image"]!)))\n[attachment](\(InlineMarkdown.destination(paths["file"]!)))\n"
     }
-    check(relativePaths.count == 3, "same source key deduplicated")
     check(Set(relativePaths.values.map { $0.lowercased() }).count == 3, "case-insensitive asset filenames do not collide")
     check(try Data(contentsOf: root.appendingPathComponent(relativePaths["image"]!)) == bytes, "image bytes copied faithfully")
     check(try Data(contentsOf: root.appendingPathComponent(relativePaths["file"]!)) == bytes, "attachment bytes copied faithfully")

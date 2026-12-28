@@ -158,13 +158,6 @@ extension NextLibrary {
             .sorted { $0.createdAt < $1.createdAt }
     }
 
-    /// Open Inbox tasks set aside for later, oldest first; snoozed ones are
-    /// `snoozedInbox`'s.
-    func keptInbox(kept: Set<UUID>, now: Date = .now) -> [Block] {
-        tasks.filter { isInbox($0) && !$0.isCompleted && kept.contains($0.id) && !InboxPolicy.isSnoozed($0, now: now) }
-            .sorted { $0.createdAt < $1.createdAt }
-    }
-
     /// Inbox tasks snoozed past `now`'s day, the soonest back first. A
     /// subtask goes with the open task above it, as in the queue.
     func snoozedInbox(now: Date = .now) -> [Block] {

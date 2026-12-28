@@ -267,12 +267,10 @@ struct FilingScreen: View {
         let plans = queue.compactMap { task in
             library.inboxSuggestion(for: task, now: env.now, calendar: calendar).map { (task.id, $0) }
         }
-        guard !plans.isEmpty else { return }
         filingAll = true
         exit = .file
         let env = env
         let style = style
-        filingAllTask?.cancel()
         filingAllTask = Task { @MainActor in
             let changes = PhoneActions.partsUndoManager()
             let result = await Self.file(plans, env: env, changes: changes, animation: style.fading(OLStyle.smooth)) {
@@ -396,7 +394,6 @@ struct FilingDashes: View {
                             .frame(width: showsCurrent && index == done ? 14 : 5, height: 5)
                     }
                 }
-                .accessibilityHidden(true)
             }
             Text("\(position) of \(total)")
                 .font(OLFont.meta.weight(.semibold).monospacedDigit())

@@ -114,7 +114,6 @@ struct NXMicOffCard: View {
         .accessibilityLabel(StateWords.micOffTitle)
     }
 
-    /// System Settings at Privacy & Security › Microphone.
     static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone")
 }
 
@@ -153,7 +152,6 @@ struct NXCalendarAllow: View {
         .accessibilityHidden(true)
     }
 
-    /// The card: small blocks, the words, and Allow calendar, in a well.
     private var card: some View {
         HStack(alignment: .top, spacing: 14) {
             blocks(scale: 0.34)
@@ -261,7 +259,6 @@ struct NXOfflineLine: View {
             }
         }
         .animation(NXMotion.state(style), value: offline)
-        // Coming and going, it's said, as a status is.
         .onChange(of: offline) { _, offline in
             AccessibilityNotification.Announcement(offline ? ICloudSyncState.offlineLine : "Back online").post()
         }
@@ -375,7 +372,6 @@ struct NXConflictCard: View {
 /// The conflict card's keys, which the window's key monitor hands it while
 /// it's up: ↑ and ↓ pick a version, ↵ keeps it, esc leaves it for later;
 /// the rows' keys wait behind it.
-@MainActor
 enum NXConflictKeys {
     static func handle(_ key: UInt16, env: AppEnvironment) -> Bool {
         let log = env.syncConflicts

@@ -21,18 +21,6 @@ import UserNotifications
 @Observable
 @MainActor
 final class PhoneEnvironment {
-    /// Moments in the app's life a feature can follow (see `on(_:_:)`).
-    enum Lifecycle: Hashable {
-        /// The library is open and reconciled, the calendar running.
-        case bootstrapped
-        /// The scene came to the front.
-        case becameActive
-        /// The scene is about to leave the front; drafts are committed after this.
-        case willResignActive
-        /// Another device's changes were merged in.
-        case remoteChange
-    }
-
     let store: Store
     let settings: AppSettings
     let taskSwipes: TaskSwipePreferences
@@ -61,8 +49,6 @@ final class PhoneEnvironment {
     var now: Date { clock.now }
 
     private(set) var hasBootstrapped = false
-    /// Whether the scene is in front.
-    private(set) var isActive = false
     /// Whether the window has shown, its saved place put back: links wait
     /// for it, so one that launched the app lands on top of that place.
     private(set) var hasShownWindow = false
@@ -70,8 +56,6 @@ final class PhoneEnvironment {
     private(set) var showsWelcome = false
     /// How many remote changes have been merged in, for diagnostics and tests.
     private(set) var remoteChangeCount = 0
-    /// How many times the app has saved on its way to the background.
-    private(set) var backgroundSaveCount = 0
 
     @ObservationIgnored private let platform: PhonePlatform
     @ObservationIgnored private let widgetPublisher: WidgetSnapshotPublisher
@@ -81,7 +65,6 @@ final class PhoneEnvironment {
     @ObservationIgnored private let presence: WorkPresenceHook
     @ObservationIgnored private let seedsReviewFixture: Bool
     @ObservationIgnored private let restoresPlacesOverride: Bool?
-    @ObservationIgnored private var handlers: [Lifecycle: [() -> Void]] = [:]
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     /// The work Live Activity, for the app's own environment only.
     @ObservationIgnored private var liveActivity: PhoneLiveActivity?
@@ -170,15 +153,6 @@ final class PhoneEnvironment {
         case "links": return ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: PhoneFixture.meetings(now: now, links: true))
         default: return ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: PhoneFixture.meetings(now: now))
         }
-    }
-
-    /// Runs `handler` at each `moment`, after the environment's own work.
-    func on(_ moment: Lifecycle, _ handler: @escaping () -> Void) {
-        handlers[moment, default: []].append(handler)
-    }
-
-    private func notify(_ moment: Lifecycle) {
-        for handler in handlers[moment] ?? [] { handler() }
     }
 
     // MARK: Wiring
@@ -362,7 +336,6 @@ final class PhoneEnvironment {
         #if DEBUG
         openLaunchRoute()
         #endif
-        notify(.bootstrapped)
     }
 
     /// First launch (`PhoneWelcome`) once, on a library that's new: nothing
@@ -512,7 +485,6 @@ final class PhoneEnvironment {
         if navigator.visibleRoute != shown, let gone = removedPage(shown) {
             tray.show("The \(gone) you had open was removed on another device.", icon: "icloud", tone: .neutral, seconds: 5)
         }
-        notify(.remoteChange)
     }
 
     /// What `route` showed, if that's gone from the library: "task" or "list".
@@ -538,7 +510,6 @@ final class PhoneEnvironment {
     /// widget taps made while suspended applied, and the snapshot refreshed.
     /// (The sync monitor checks the account and imports on its own.)
     func sceneBecameActive() {
-        isActive = true
         if hasShownWindow { links.windowReady(true) }
         guard hasBootstrapped else { return }
         store.refreshAllReminders()
@@ -549,7 +520,6 @@ final class PhoneEnvironment {
         liveActivity?.sync()
         // A phase that ended while the app was away is only read again.
         focus.sync()
-        notify(.becameActive)
     }
 
     /// What the Share sheet's Add to Openlist (`PhoneShare`) left while the
@@ -617,8 +587,6 @@ final class PhoneEnvironment {
     /// background time to finish reminders. Going to the background also
     /// writes the widget snapshot at once.
     func sceneWillResignActive(toBackground: Bool) {
-        isActive = false
-        notify(.willResignActive)
         commitDrafts()
         actions.settleAll()
         guard hasBootstrapped else { return }
@@ -627,7 +595,6 @@ final class PhoneEnvironment {
         // showing Listening, whatever was left behind.
         if toBackground { SayTasksState.set(listening: false) }
         if toBackground {
-            backgroundSaveCount += 1
             saveWithBackgroundTime()
             widgetPublisher.refreshNow(now: clock.now)
         } else if store.context.hasChanges {

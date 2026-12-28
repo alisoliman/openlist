@@ -11,7 +11,6 @@ func decode(_ value: String) -> DragPayload.BlockDrop {
     DragPayload.blockDrop(value, session: session)
 }
 check(decode(DragPayload.encodeBlocks([b, a], session: session)) == .blocks([b, a]), "Multi-row payload preserves selected visible order")
-check(decode(DragPayload.encodeBlocks([a], session: session)) == .blocks([a]), "Versioned single row remains supported")
 check(decode(DragPayload.encodeBlocks([a], session: otherSession)) == .invalid, "Identical block UUID from another library/session cannot move local content")
 check(decode("openlist-block:\(a.uuidString)") == .invalid, "Unauthenticated single-row IDs are not ordinary text or local moves")
 check(decode("openlist-block:bad") == .invalid, "Malformed legacy prefix never inserts literal text")

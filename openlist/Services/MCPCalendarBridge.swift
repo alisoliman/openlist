@@ -7,7 +7,6 @@ import Foundation
 
 /// The running calendar as the MCP calendar tools read it: the Mac's
 /// calendars' busy times, and free slots found as Plan finds them.
-@MainActor
 final class MCPCalendarBridge: MCPCalendarAccess {
     private weak var calendar: CalendarCoordinator?
     private let settings: AppSettings

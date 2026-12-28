@@ -4,7 +4,6 @@ import OpenlistMCP
 import SwiftData
 
 /// All MCP reads and edits stay on the context used by SwiftUI's queries.
-@MainActor
 final class MCPStoreAdapter {
     let store: Store
     var calendar: (any MCPCalendarAccess)?
@@ -497,7 +496,6 @@ private struct TaskPatch {
     let plannedForToday: Bool?
     let changesDeferral: Bool
     let deferredUntil: Date?
-    let keepTogether: Bool?
     let trackAway: Bool?
 
     /// Picks the task for a day, which a completed task can't be.
@@ -558,7 +556,6 @@ private struct TaskPatch {
         if plannedForToday != nil, changesDeferral {
             throw MCPToolFailure.invalid("Use planned_for_today or deferred_until, not both.")
         }
-        keepTogether = args.bool("keep_together")
         trackAway = args.bool("track_away")
     }
 
@@ -621,7 +618,6 @@ private struct TaskPatch {
         if changesDuration, (duration ?? 0) != task.schedulingEstimateMinutes { store.setTaskEstimate(duration ?? 0, for: task) }
         // After the due date, which a rule repeats from.
         if changesRepeat, repeatRule?.anchored(to: task.dueDate) != task.recurrence { store.setRecurrence(repeatRule, for: task) }
-        if let keepTogether, keepTogether != task.keepsSessionsTogether { store.setKeepTogether(keepTogether, for: task) }
         if let trackAway, trackAway != task.tracksAwayFromMac { store.setTracksAway(trackAway, for: task) }
         if let plannedForToday, plannedForToday != task.isPlannedForToday || plannedForToday && task.deferredUntil != nil {
             if plannedForToday { store.selectForToday(task) } else { store.deselectForToday(task) }
@@ -827,7 +823,6 @@ private struct Snapshot {
                 "duration_minutes": .int(durationMinutes(of: block)),
                 "duration_is_default": .bool(block.schedulingEstimateMinutes == 0),
                 "deferred_until": block.deferredUntil.map { .string(MCPDates.day($0)) } ?? .null,
-                "keep_together": .bool(block.keepsSessionsTogether),
                 "track_away": .bool(block.tracksAwayFromMac),
                 "calendar_slots": .array(((try? placements(of: block)) ?? []).map { slotValue($0) }),
             ]

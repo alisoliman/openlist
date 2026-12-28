@@ -255,7 +255,6 @@ struct NXTodayView: View {
                                                     foldOpen: workbench.todayShowsDone, allDone: allDone),
                              footerRoom: NXNewTaskHints.fadeHeight, fillHeight: room.size.height) {
                     VStack(alignment: .leading, spacing: 0) {
-                        Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                         // The + (⌘N) on the title's line at the right (MacNewTask).
                         HStack(alignment: .top, spacing: 12) {
                             NXTodayTitle()
@@ -1028,14 +1027,6 @@ struct NXTodayRow: View {
     static let ring: CGFloat = 18
     static let radius: CGFloat = 11
 
-    /// Under the pointer, or a review script's.
-    private var isHovered: Bool {
-        #if DEBUG
-        if env.workbench.reviewHoverID == task.id { return true }
-        #endif
-        return hovering
-    }
-
     var body: some View {
         // A row's own update can come after its task is deleted.
         if task.modelContext != nil, !task.isDeleted { row }
@@ -1056,7 +1047,7 @@ struct NXTodayRow: View {
         let entering = fresh && !entered
         let restored = workbench.restored.contains(id)
         let done = task.isCompleted
-        let hovered = isHovered
+        let hovered = hovering
         let outlined = opened && !selected && !open
         let tools = (hovered || (focused && workbench.selection.isEmpty && !opened)) && !open
         HStack(alignment: .top, spacing: 12) {

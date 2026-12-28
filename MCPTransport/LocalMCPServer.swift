@@ -154,15 +154,12 @@ public actor LocalMCPServer {
 
 public enum LocalMCPServerError: Error, Sendable, Equatable, LocalizedError {
     case invalidToken
-    case invalidToolCatalog
     case unavailablePort
 
     public var errorDescription: String? {
         switch self {
         case .invalidToken:
             return "A nonempty, header-safe bearer token is required."
-        case .invalidToolCatalog:
-            return "The MCP catalog must contain unique, valid tool names."
         case .unavailablePort:
             return "The MCP listener did not acquire a loopback port."
         }
@@ -187,17 +184,6 @@ struct ServerConfiguration: Sendable {
             tokenBytes.allSatisfy({ bearerCharacters.contains($0) })
         else {
             throw LocalMCPServerError.invalidToken
-        }
-        let nameCharacters = Set(
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-.".utf8
-        )
-        guard Set(tools.map(\.name)).count == tools.count,
-            tools.allSatisfy({
-                !$0.name.isEmpty && $0.name.utf8.count <= 128
-                    && $0.name.utf8.allSatisfy { nameCharacters.contains($0) }
-            })
-        else {
-            throw LocalMCPServerError.invalidToolCatalog
         }
     }
 }

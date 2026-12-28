@@ -45,7 +45,6 @@ struct TaskPropertyChips: View {
                 }
                 .buttonStyle(OLPressStyle())
                 .accessibilityLabel("Repeat, \(rule.displayText)")
-                .accessibilityIdentifier("detail.repeat")
             }
             if let reminder = task.reminderAt {
                 Button { open(.repeats(.remind)) } label: {
@@ -54,7 +53,6 @@ struct TaskPropertyChips: View {
                 }
                 .buttonStyle(OLPressStyle())
                 .accessibilityLabel("Reminder, \(CompactText.captureWhen(reminder, includesTime: true, now: now, calendar: env.settings.calendar))")
-                .accessibilityIdentifier("detail.reminder")
             }
             if task.schedulingEstimateMinutes > 0 { estimateChip }
             addMenu(hasLabels: !labels.isEmpty)
@@ -165,12 +163,10 @@ struct TaskPropertyChips: View {
                 .accessibilityLabel("From \(source.label)")
                 .accessibilityHint("Opens where it came from")
                 .accessibilityAddTraits(.isLink)
-                .accessibilityIdentifier("detail.source")
         } else {
             chip
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("From \(source.label)")
-                .accessibilityIdentifier("detail.source")
         }
     }
 

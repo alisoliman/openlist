@@ -1,8 +1,7 @@
 import Foundation
 import SwiftData
 
-/// A preferred or pinned placement belongs to one task occurrence. Generated
-/// flexible plans remain derived, so separate Macs do not sync planner churn.
+/// A time someone planned for one task occurrence.
 @Model
 final class SchedulePlacement {
     var id: UUID = UUID()

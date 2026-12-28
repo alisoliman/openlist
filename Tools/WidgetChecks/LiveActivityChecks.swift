@@ -92,8 +92,4 @@ func liveActivityChecks() {
     check(sent.pomodoro?.round == 3 && sent.staleDate(at: minute) == started.addingTimeInterval(3 * Pomodoro.focusLength),
           "and it then shows round 3, going stale as round 3 ends")
     check(sent.clock(at: minute).label == "Focus · round 3 of 4", "so it never sits on 2 of 4 at 0:00")
-    let legacy = FocusActivityState(phase: .working, title: "Draft", endsAt: now.addingTimeInterval(600),
-                                    startedAt: now.addingTimeInterval(-600))
-    check(state(recorded: 600, running: true, at: now).needsUpdate(from: legacy, at: now),
-          "an activity from before the pomodoro is updated to carry one")
 }

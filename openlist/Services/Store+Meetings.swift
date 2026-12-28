@@ -2,10 +2,6 @@
 //  Store+Meetings.swift
 //  openlist
 //
-//  A recorded meeting's notes as a document (MacMeeting): the summary, the
-//  action items as tasks from the meeting with their days, a place for your
-//  notes, and the transcript folded away, waiting in the Inbox until filed.
-//
 
 import Foundation
 import SwiftData
@@ -20,7 +16,6 @@ extension Store {
     /// the meeting, its summary as the document's summary, each action item
     /// a task from the meeting on the day said for it, an empty "Your notes",
     /// and the transcript under a folded "Transcript". One save.
-    @discardableResult
     func createMeeting(from notes: MeetingNotes, deviceID: String?, yourNotes: String = "", now: Date = .now) -> TaskList? {
         do { try persistChanges() } catch { persistenceError = error.localizedDescription; return nil }
         let list = TaskList(title: notes.title, icon: "🎙️", accent: .graphite)
@@ -82,7 +77,6 @@ extension Store {
 
     /// Files a meeting's notes: under `parent`, as a page of that list, or,
     /// with none, as a list of its own in the sidebar. They leave the Inbox.
-    @discardableResult
     func fileMeeting(_ list: TaskList, under parent: TaskList?) -> Bool {
         guard list.waitsInInbox else { return false }
         if let parent {
