@@ -98,7 +98,7 @@ never open your library. Some guard rules rather than behaviour: `type-scale` re
 literal font sizes on the Mac, and `ios-core` type-checks the iPhone app without a
 simulator.
 
-Run related suites in one invocation to share compilation. The four Workbench
+Run related suites in one invocation to share compilation. The five Workbench
 suites compile the app once, and the migration suites share a reader. Each suite
 still runs in a separate process with its own fixtures. The shared test binaries are
 private to that invocation. With `--build`, the unsigned build can run alongside

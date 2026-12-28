@@ -822,7 +822,7 @@ private struct NXTodayRuns: View {
                     EmptyPage(scene: .search, title: "No flagged tasks for today",
                               action: .init(title: "Show All Tasks") { workbench.todayFlaggedOnly = false }, compact: true)
                         .padding(.top, 14)
-                } else {
+                } else if model.back.isEmpty {
                     EmptyPage.today(first: library.tasks.isEmpty) { workbench.newTask() }
                         .modifier(NXWaitForFirstImport())
                         .padding(.top, 18)

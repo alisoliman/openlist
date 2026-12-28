@@ -49,5 +49,6 @@ if isLive {
 }
 runRules()
 try runEndToEnd()
+try runOnlyTask()
 print("Handoff checks passed (\(checks))")
 exit(0)
