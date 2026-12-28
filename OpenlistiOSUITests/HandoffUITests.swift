@@ -137,8 +137,10 @@ final class HandoffUITests: XCTestCase {
         XCTAssertTrue(instructions.waitForExistence(timeout: 10))
         let preference = app.buttons["Free cancellation"]
         reveal(preference, in: app)
+        let chipWidth = preference.frame.width
         preference.tap()
         XCTAssertTrue(preference.isSelected)
+        XCTAssertEqual(preference.frame.width, chipWidth, accuracy: 1, "Picking a preference should not reflow its neighbors")
         snapshot("handoff-preferences")
         app.buttons["handoff.close"].tap()
         let suggestion = app.buttons["detail.suggestion"]
@@ -249,11 +251,17 @@ final class HandoffUITests: XCTestCase {
         XCTAssertTrue(choose.waitForExistence(timeout: 10))
         XCTAssertFalse(send.exists)
         XCTAssertFalse(app.switches["handoff.note"].exists)
+        let close = app.buttons["handoff.close"]
+        XCTAssertTrue(close.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        // Both the task and the choice should fit on an ordinary phone.
+        XCTAssertGreaterThan(close.frame.minY, app.frame.height * 0.18, "Short choices leave the task in view")
         snapshot("handoff-outcomes")
         choose.tap()
         XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         XCTAssertEqual(app.switches["handoff.note"].value as? String, "0")
         XCTAssertFalse(app.descendants(matching: .any)["handoff.sharedNote"].exists)
+        XCTAssertGreaterThan(close.frame.minY, app.frame.height * 0.12, "A short request fits over its task")
+        XCTAssertTrue(send.isHittable)
         snapshot("handoff-compose")
         send.tap()
         let status = app.buttons["detail.handoffStatus"]
@@ -368,6 +376,9 @@ final class HandoffUITests: XCTestCase {
         reveal(send, in: app)
         XCTAssertLessThanOrEqual(send.frame.maxX, app.frame.maxX)
         XCTAssertGreaterThanOrEqual(send.frame.minX, app.frame.minX)
+        if send.frame.maxY > app.frame.maxY - 30 { app.swipeUp() }
+        XCTAssertTrue(send.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertLessThanOrEqual(send.frame.maxY, app.frame.maxY)
         snapshot("handoff-large")
         send.tap()
         let status = app.buttons["detail.handoffStatus"]

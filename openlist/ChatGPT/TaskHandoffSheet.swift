@@ -44,6 +44,7 @@ struct TaskHandoffSheet: View {
     private var canSwitch: Bool { !replying && (env.draftAgents.count > 1 || !agentAvailable) }
     #else
     @Environment(\.verticalSizeClass) private var vertical
+    @State private var footerHeight: CGFloat = 96
     private let agent: TaskHandoff.Agent = .chatGPT
     private var agentAvailable: Bool { connection.connected }
     private var canSwitch: Bool { false }
@@ -52,6 +53,17 @@ struct TaskHandoffSheet: View {
     // cover the editor, especially in landscape or with larger type.
     private var inlineActions: Bool {
         field != nil || vertical == .compact || type.isAccessibilitySize
+    }
+
+    /// A short picker, request or status belongs over its task. A result,
+    /// an editor with the keyboard, or larger type can use the whole sheet.
+    private var fitsTask: Bool {
+        !inlineActions && (shown == nil || shown?.inProgress == true || replying)
+    }
+
+    private var handoffHeight: PresentationDetent {
+        guard fitsTask else { return .large }
+        return .height(ceil(contentHeight) + (showsFooter ? ceil(footerHeight) : 0) + 72)
     }
     #endif
 
@@ -198,7 +210,9 @@ struct TaskHandoffSheet: View {
             scroll
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if !inlineActions && showsFooter { footer }
+                    if !inlineActions && showsFooter {
+                        footer.onGeometryChange(for: CGFloat.self, of: \.size.height) { footerHeight = $0 }
+                    }
                 }
                 .background(HandoffStyle.paper.ignoresSafeArea())
                 .navigationTitle(title)
@@ -219,9 +233,7 @@ struct TaskHandoffSheet: View {
                     }
                 }
         }
-        // A short update fits above the task it came from. Give an answer
-        // or result the whole sheet as soon as it arrives.
-        .presentationDetents(shown?.inProgress == true ? [.height(contentHeight + 72)] : [.large])
+        .presentationDetents([handoffHeight])
         .presentationDragIndicator(.visible)
         #endif
     }
@@ -323,9 +335,6 @@ struct TaskHandoffSheet: View {
             .padding(.top, 10)
             .padding(.bottom, 20)
             .onGeometryChange(for: CGFloat.self, of: \.size.height) { height in
-                #if os(iOS)
-                guard shown?.inProgress == true else { return }
-                #endif
                 contentHeight = height
             }
             #if os(iOS)

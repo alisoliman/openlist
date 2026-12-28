@@ -10,6 +10,7 @@ struct ChatGPTSettings: View {
     @State private var pending: AccountChange?
     #if os(macOS)
     @Environment(AppEnvironment.self) private var env
+    @State private var waitingForKeychain = false
     #endif
     @Environment(\.dynamicTypeSize) private var type
 
@@ -159,7 +160,17 @@ struct ChatGPTSettings: View {
                 }
             }
             if connection.opening {
+                #if os(macOS)
+                ProgressView(waitingForKeychain ? "Check for a Keychain prompt on this Mac." : "Opening your account…")
+                    .controlSize(.small)
+                    .task {
+                        waitingForKeychain = false
+                        try? await Task.sleep(for: .seconds(4))
+                        if !Task.isCancelled { waitingForKeychain = true }
+                    }
+                #else
                 ProgressView("Opening your account…").controlSize(.small)
+                #endif
             } else if connection.signingOut {
                 ProgressView("Signing out…").controlSize(.small)
             } else if connection.signingIn {

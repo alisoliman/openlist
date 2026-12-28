@@ -107,6 +107,7 @@ private struct HandoffQuestion: View {
     let field: FocusState<HandoffField?>.Binding
     @Environment(\.dynamicTypeSize) private var type
     @State private var choosingGuests = false
+    @ScaledMetric(relativeTo: .caption) private var markWidth: CGFloat = 18
     private var answered: Bool { answer.reply(to: question) != nil }
 
     var body: some View {
@@ -298,14 +299,21 @@ private struct HandoffQuestion: View {
     }
 
     private func chip(_ title: String, selected: Bool, choose: @escaping () -> Void) -> some View {
-        Button(action: choose) {
-            HStack(spacing: 5) {
-                if selected { Image(systemName: "checkmark").font(HandoffStyle.meta.weight(.bold)) }
+        // A selection must not push the next preference onto a different row.
+        // Distribute the checkmark's width on both sides until it is selected.
+        let inset: CGFloat = selected || question.kind == .guests ? 12 : 12 + markWidth / 2
+        return Button(action: choose) {
+            HStack(spacing: 0) {
+                if selected {
+                    Image(systemName: "checkmark")
+                        .font(HandoffStyle.meta.weight(.bold))
+                        .frame(width: markWidth, alignment: .leading)
+                }
                 Text(verbatim: title).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
             }
             .font(HandoffStyle.body.weight(.medium))
             .foregroundStyle(selected ? HandoffStyle.inverse : HandoffStyle.ink)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, inset)
             .padding(.vertical, 5)
             .frame(minHeight: HandoffStyle.hit)
             #if os(macOS)
