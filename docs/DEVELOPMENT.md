@@ -168,8 +168,12 @@ The **OpenlistiOS** scheme is for the tests and for signed builds with iCloud.
 ./Tools/run-ios-core-checks.sh              # type-check both targets, no simulator
 ./Tools/run-ios-checks.sh                   # build, unit and UI tests on an iPhone
 OPENLIST_IOS_PART=ipad ./Tools/run-ios-checks.sh
-OPENLIST_IOS_TEST=IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay ./Tools/run-ios-checks.sh
+OPENLIST_IOS_TEST="unit TaskSwipeUITests ShellUITests/testTabsCaptureAndSettings" ./Tools/run-ios-checks.sh
 ```
+
+`OPENLIST_IOS_TEST` runs only the tests you name, on the device they need: UI test
+classes, `Class/testMethod`, and `unit` for the unit tests. When tests fail, in a full run
+too, the script prints the command that repeats only those.
 
 `run-ios-checks.sh` makes a simulator, deletes it afterwards and leaves its logs and
 `Tests.xcresult` in `build/ios`. Set `OPENLIST_IOS_DEVICE_TYPE` to pick another model.

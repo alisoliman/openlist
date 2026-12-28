@@ -11,7 +11,8 @@
 #   OPENLIST_IOS_UDID          existing simulator to test on (default: a throwaway one)
 #   OPENLIST_IOS_RUNTIME       simulator runtime id (default iOS 27.0; e.g. ...SimRuntime.iOS-27-2)
 #   OPENLIST_IOS_PART          test partition: 1/3, 2/3, 3/3 or ipad (default: all iPhone tests)
-#   OPENLIST_IOS_TEST          diagnostic run of one UI test, ClassName/testMethodName
+#   OPENLIST_IOS_TEST          run only these, with spaces between them: UI test classes, ClassName/testMethodName
+#                              and unit, for the unit tests. On GitHub one ClassName/testMethodName, in a manual run
 #   OPENLIST_IOS_START_LIMIT   seconds in which a test must start (default 900; 1200 on CI or with a UDID)
 # Tools/ios-simulator.sh has two more, for a nearly full disk and for other simulators.
 set -euo pipefail
@@ -33,13 +34,16 @@ PART4=(IPadShellUITests)
 # test would fail the check below, so no part runs them.
 CAPTURE=(CaptureGalleryUITests MotionFramesUITests NotificationCaptureUITests)
 FOCUS=${OPENLIST_IOS_TEST:-}
+FIRST=''  # What runs by itself before the rest: units, restoration or both. Each step says why.
 if [[ -n "$FOCUS" ]]; then
     if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" != workflow_dispatch ]]; then
         echo "Focused iOS tests are only available on a manual run" >&2
         exit 1
     fi
-    device_part=$(python3 Tools/ios-test-focus.py "$FOCUS")
-    if [[ "$device_part" == 4 ]]; then OPENLIST_IOS_PART=ipad; else OPENLIST_IOS_PART=1/3; fi
+    # GitHub runs one test, your own Mac a list.
+    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then python3 Tools/ios-test-focus.py "$FOCUS" > /dev/null; fi
+    CHOSEN=$(python3 Tools/ios-test-focus.py --list "$FOCUS")
+    read -r OPENLIST_IOS_PART FIRST <<< "$CHOSEN"
     echo "Diagnostic run of $FOCUS only"
 fi
 SELECT=()
@@ -47,6 +51,7 @@ BUNDLES="OpenlistiOSTests OpenlistiOSUITests"
 DEFAULT_DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
 case "${OPENLIST_IOS_PART:-}" in
     "")
+        FIRST="units restoration"
         for class in "${PART4[@]}" "${CAPTURE[@]}"; do SELECT+=("-skip-testing:OpenlistiOSUITests/$class"); done ;;
     1/3)
         SELECT=(-only-testing:OpenlistiOSTests)
@@ -55,6 +60,7 @@ case "${OPENLIST_IOS_PART:-}" in
         BUNDLES=OpenlistiOSUITests
         for class in "${PART2[@]}"; do SELECT+=("-only-testing:OpenlistiOSUITests/$class"); done ;;
     3/3)
+        FIRST=restoration
         BUNDLES=OpenlistiOSUITests
         SELECT=(-only-testing:OpenlistiOSUITests)
         for class in "${PART1[@]}" "${PART2[@]}" "${PART4[@]}" "${CAPTURE[@]}"; do SELECT+=("-skip-testing:OpenlistiOSUITests/$class"); done ;;
@@ -65,8 +71,7 @@ case "${OPENLIST_IOS_PART:-}" in
     *) echo "OPENLIST_IOS_PART must be 1/3, 2/3, 3/3 or ipad" >&2; exit 1 ;;
 esac
 if [[ -n "$FOCUS" ]]; then
-    BUNDLES=OpenlistiOSUITests
-    SELECT=("-only-testing:OpenlistiOSUITests/$FOCUS")
+    { read -r _; read -r -a SELECT; read -r BUNDLES; } <<< "$CHOSEN"
 fi
 RUNTIME=${OPENLIST_IOS_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-27-0}
 DEVICE_TYPE=${OPENLIST_IOS_DEVICE_TYPE:-$DEFAULT_DEVICE_TYPE}
@@ -219,10 +224,10 @@ run_tests() {
 }
 
 : > "$OUT/test.log"
-# A full run starts with the unit tests: after a UI test the app can open
-# without them, and they never start. Then the app goes, as the restoration test
-# needs a phone it hasn't been on, unless the simulator is the caller's.
-if [[ -z "${OPENLIST_IOS_PART:-}" ]]; then
+# A full run, or a list with both kinds, starts with the unit tests: after a UI test
+# the app can open without them, and they never start. Then the app goes, as the
+# restoration test needs a phone it hasn't been on, unless the simulator is the caller's.
+if [[ "$FIRST" == *units* ]]; then
     echo "Running the unit tests first. The UI tests follow only if they pass."
     run_tests Units -only-testing:OpenlistiOSTests
     xcrun xcresulttool get test-results tests --path "$OUT/Units.xcresult" --compact > "$OUT/units.json"
@@ -230,8 +235,8 @@ if [[ -z "${OPENLIST_IOS_PART:-}" ]]; then
     SELECT+=(-skip-testing:OpenlistiOSTests)
 fi
 RESTORATION=OpenlistiOSUITests/NavigationUITests/testThePlaceComesBackAfterTheSystemEndsTheApp
-case "${OPENLIST_IOS_PART:-}" in
-    ""|3/3)
+case "$FIRST" in
+    *restoration*)
         run_tests Restoration "-only-testing:$RESTORATION"
         xcrun xcresulttool get test-results tests --path "$OUT/Restoration.xcresult" --compact > "$OUT/restoration.json"
         SELECT+=("-skip-testing:$RESTORATION")
@@ -240,12 +245,14 @@ esac
 run_tests Tests "${SELECT[@]}"
 echo "Ran ${FOCUS:-the tests${OPENLIST_IOS_PART:+ of part $OPENLIST_IOS_PART}} in $((SECONDS / 60)) min $((SECONDS % 60)) s"
 xcrun xcresulttool get test-results tests --path "$OUT/Tests.xcresult" --compact > "$OUT/tests.json"
-python3 - "$OUT/tests.json" "$BUNDLES" "${OPENLIST_IOS_PART:-}" "$FOCUS" <<'PY'
+RESULTS=()
+for step in $FIRST tests; do RESULTS+=("$OUT/$step.json"); done
+python3 - "$OUT/tests.json" "$BUNDLES" "$FIRST" "$FOCUS" <<'PY' || { python3 Tools/ios-test-focus.py --failed "${RESULTS[@]}"; exit 1; }
 import json, sys
 from pathlib import Path
 results = json.loads(Path(sys.argv[1]).read_text())
-if not sys.argv[3]:
-    # A full run has its unit tests in a result of their own.
+if 'units' in sys.argv[3]:
+    # They have a result of their own.
     results['testNodes'] += json.loads(Path(sys.argv[1]).with_name('units.json').read_text())['testNodes']
 def require(ok, message):
     if not ok:
@@ -266,18 +273,28 @@ def succeeded(case):
         return (case.get('nodeIdentifier') or '').split('(')[0] == 'WidgetsUITests/testSayTasksControl'
     return result(case) == 'Passed'
 
-checked = []
-if sys.argv[3] in ('', '3/3'):
+checked, isolated = [], []
+if 'restoration' in sys.argv[3]:
     restoration = json.loads(Path(sys.argv[1]).with_name('restoration.json').read_text())
     isolated = [case for plan in restoration['testNodes'] for case in cases(plan)]
     require(len(isolated) == 1 and isolated[0]['name'].split('(')[0] == 'testThePlaceComesBackAfterTheSystemEndsTheApp'
             and result(isolated[0]) == 'Passed', 'the isolated scene restoration test must pass')
     checked.extend(isolated)
+names = sys.argv[4].split()
+if names:
+    # Every name needs a test that ran, and every test that ran its name or its class's.
+    # The restoration test doesn't count for its class, whose other tests run later.
+    last = cases(bundles.get('OpenlistiOSUITests', {}))
+    classes = {case['nodeIdentifier'].split('/')[0] for case in last}
+    tests = {case['nodeIdentifier'].split('(')[0] for case in isolated + last}
+    tests |= {'unit'} if 'OpenlistiOSTests' in bundles else set()
+    missing = ' '.join(name for name in names if name not in tests | classes)
+    require(not missing, f'no test ran for {missing}. To build again and run only that: '
+            f'OPENLIST_IOS_TEST="{missing}" ./Tools/run-ios-checks.sh')
+    require(all(test in names or test.split('/')[0] in names for test in tests),
+            f'expected only {sys.argv[4]} in the diagnostic result')
 for name in sys.argv[2].split():
     ran = cases(bundles[name]) if name in bundles else []
-    if sys.argv[4]:
-        require([case.get('nodeIdentifier', '').split('(')[0] for case in ran] == [sys.argv[4]],
-                f'expected only {sys.argv[4]} in the diagnostic result')
     require(ran and all(succeeded(case) for case in ran), f'{name} ran no tests or did not pass')
     checked.extend(ran)
 
@@ -291,4 +308,6 @@ for case in checked:
         retried += 1
         print(f'Passed only on its second run: {identifier}')
 print(f"{len(checked)} iOS tests completed. {retried} passed on retry, {expected} expected failure{'s' if expected != 1 else ''}.")
+if names:
+    print(f'Partial run: only these tests ran ({len(checked)}): {sys.argv[4]}')
 PY
