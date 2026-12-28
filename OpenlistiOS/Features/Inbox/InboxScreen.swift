@@ -55,7 +55,10 @@ private struct InboxPage: View {
                         OLLoadingState("Getting your lists from iCloud…")
                             .padding(.top, 64)
                     } else {
-                        InboxEmptyState { env.navigator.open(.capture(CaptureRequest())) }
+                        EmptyPage.inbox(compact: contents.undated > 0) {
+                            env.navigator.open(.capture(CaptureRequest()))
+                        }
+                        .accessibilityIdentifier("inbox.empty")
                     }
                 }
                 ForEach(contents.sections) { section in

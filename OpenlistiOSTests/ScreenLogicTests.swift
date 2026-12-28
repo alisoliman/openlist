@@ -25,6 +25,45 @@ struct ScreenLogicTests {
         try phone.container.mainContext.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil }))
     }
 
+    @Test func onlyADeliberateDownwardCardPullCanTrash() {
+        let down = CGPoint(x: 6, y: 170)
+        #expect(FilingCardDrag.direction(velocity: down, canPullDown: false) == nil)
+        #expect(FilingCardDrag.direction(velocity: down, canPullDown: true) == .down)
+        #expect(FilingCardDrag.direction(velocity: CGPoint(x: 0, y: -170), canPullDown: true) == nil)
+        #expect(FilingCardDrag.direction(velocity: CGPoint(x: 120, y: 120), canPullDown: true) == nil)
+        #expect(FilingCardDrag(direction: .down, translation: down).decision == .trash)
+        #expect(FilingCardDrag(direction: .down, translation: CGPoint(x: 0, y: 90)).decision == nil)
+        #expect(FilingCardDrag(direction: .down, translation: CGPoint(x: 140, y: 160)).decision == nil)
+        #expect(FilingCardDrag(direction: .down, translation: CGPoint(x: 0, y: -200)).decision == nil)
+        #expect(FilingCardDrag(direction: .across, translation: down).decision == nil)
+        #expect(FilingCardDrag(direction: .across, translation: CGPoint(x: 140, y: 5)).decision == .file)
+        #expect(FilingCardDrag(direction: .across, translation: CGPoint(x: -140, y: 5)).decision == .snooze)
+    }
+
+    @Test func taskDetailExpandsNestedStepsInOrderWithLocalProgress() throws {
+        let phone = try TestPhone(seeded: true)
+        let parent = try #require(phone.task("Book the ryokan"))
+        let listID = try #require(parent.listID)
+        let child = try #require(phone.task("Pay the ryokan deposit"))
+        let first = phone.store.insertChild(text: "Find the invoice", of: child, at: .last)
+        let second = phone.store.insertChild(text: "Send the transfer", of: child, at: .last)
+        let nested = phone.store.insertChild(text: "Save the receipt", of: second, at: .last)
+        first.isCompleted = true
+        phone.store.save()
+        let outline = PhoneTaskOutline(library: try library(phone), listIDs: [listID])
+        let roots = try #require(outline.children[parent.id])
+        let folded = outline.rows(for: roots, expanded: [second.id], closing: [])
+        #expect(folded.map(\.id) == roots.map(\.id))
+        let rows = outline.rows(for: roots, expanded: [child.id, second.id], closing: [nested.id])
+        let branch = Array(rows.drop(while: { $0.id != child.id }).prefix(4))
+        #expect(branch.map(\.id) == [child.id, first.id, second.id, nested.id])
+        #expect(branch.map(\.depth) == [0, 1, 1, 2])
+        #expect(branch.first?.progress?.done == 1 && branch.first?.progress?.total == 2)
+        #expect(branch.first { $0.id == second.id }?.progress?.done == 1)
+        #expect(branch.last?.progress == nil)
+        #expect(Set(rows.map(\.id)).count == rows.count)
+    }
+
     // MARK: Adding and triaging
 
     /// A row's ring is red for late and nothing else: a priority shows as

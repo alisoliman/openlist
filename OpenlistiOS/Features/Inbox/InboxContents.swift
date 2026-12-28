@@ -18,7 +18,7 @@ struct InboxContents {
 
     struct Section: Identifiable {
         let id: Group
-        let rows: [InboxTaskOutline.Row]
+        let rows: [PhoneTaskOutline.Row]
     }
 
     let sections: [Section]
@@ -27,7 +27,7 @@ struct InboxContents {
     let undated: Int
     let restartUndated: Bool
 
-    var rows: [InboxTaskOutline.Row] { sections.flatMap(\.rows) }
+    var rows: [PhoneTaskOutline.Row] { sections.flatMap(\.rows) }
 
     init(library: NextLibrary, triage: TriageSession, undatedTriage: TriageSession,
          closing: Set<UUID>, expanded: Set<UUID>, now: Date, calendar: Calendar) {
@@ -35,7 +35,7 @@ struct InboxContents {
         let captures = Self.captures(in: library, closing: closing, now: now)
         let snoozed = library.snoozedInbox(now: now)
         let rootIDs = Set((captures + snoozed).map(\.id))
-        let outline = InboxTaskOutline(library: library)
+        let outline = PhoneTaskOutline(library: library, listIDs: library.inboxIDs)
         let start = calendar.startOfDay(for: now)
         var groups = Dictionary(grouping: captures) { task -> Group in
             if kept.contains(task.id) { return .reviewed }
@@ -44,8 +44,12 @@ struct InboxContents {
         groups[.snoozed] = snoozed
         sections = Group.allCases.compactMap { group in
             guard let tasks = groups[group], !tasks.isEmpty else { return nil }
-            return Section(id: group, rows: outline.rows(for: tasks, rootIDs: rootIDs, expanded: expanded,
-                                                         closing: closing, now: now, includesSnoozed: group == .snoozed))
+            // A child promoted to a capture during completion dwell must not
+            // also appear in its original branch. Undo restores the fold.
+            let rows = outline.rows(for: tasks, expanded: expanded, closing: closing) {
+                !rootIDs.contains($0.id) && (group == .snoozed || !InboxPolicy.isSnoozed($0, now: now))
+            }
+            return Section(id: group, rows: rows)
         }
         // Rows being ticked stay in place with Undo, outside the filing count.
         toFile = captures.count { !kept.contains($0.id) && !closing.contains($0.id) && !$0.isCompleted }
