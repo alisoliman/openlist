@@ -9,10 +9,10 @@ import threading
 import time
 
 
-# The four whole-app harnesses have their own containers and preferences.
+# The five whole-app harnesses have their own containers and preferences.
 # Keep their shared Swift compilation, SwiftPM's nested
 # builds and the unsigned Xcode release build on the same worker.
-LARGE = {'widget-workbench', 'today', 'next-pages', 'mac-workflow', 'mcp'}
+LARGE = {'widget-workbench', 'today', 'next-pages', 'mac-workflow', 'handoff', 'mcp'}
 
 # Either worker can take pure computations and suites with private fixtures
 # once its own queue is empty. This also balances partially covered releases.

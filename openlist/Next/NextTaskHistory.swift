@@ -15,6 +15,8 @@ struct NXHistoryLine: Identifiable, Equatable {
     let id: String
     let text: String
     let at: Date
+    /// More, shown under the pointer.
+    var detail: String?
 }
 
 enum NXTaskHistory {
@@ -26,11 +28,13 @@ enum NXTaskHistory {
     /// its saved history, and last how it came to be ("Created from
     /// Linear"), from its creation's record or, for a task older than its
     /// history, its own creation date. A saved change the agent's line
-    /// already says isn't said twice.
+    /// already says isn't said twice. `handoffs` are lines from outside the
+    /// library, which say who the task was handed to.
     static func lines(source: TaskSource?, createdAt: Date, events: [ActivityEvent], agentChange: AgentChange?,
+                      handoffs: [NXHistoryLine] = [],
                       listTitle: (UUID?) -> String? = { _ in nil }, now: Date = .now,
                       calendar: Calendar = .current) -> [NXHistoryLine] {
-        var lines: [NXHistoryLine] = []
+        var lines = handoffs
         if let change = agentChange, let text = text(for: change, listTitle: listTitle, now: now, calendar: calendar) {
             lines.append(NXHistoryLine(id: "agent-\(change.id)", text: text, at: change.at))
         }

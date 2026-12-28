@@ -54,6 +54,9 @@ struct NXSelectionBar: View {
             .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.selectBar))
             barButton("Move", icon: "folder", key: "L") { workbench.pickListToMove() }
             barButton(flagged ? "Unflag" : "Flag", icon: flagged ? "flag.fill" : "flag", key: "!") { workbench.star(ids) }
+            if env.handoffs.isOn, !env.handoffs.agents.isEmpty {
+                barButton("Hand off", icon: "arrowshape.turn.up.right", key: "H") { env.handoffs.handOff(ids) }
+            }
             barButton("Delete", icon: "trash", key: "⌫") { workbench.trash(ids) }
             if compact {
                 barButton("Clear selection", icon: "xmark", key: "esc") { workbench.clearSelection() }
@@ -140,6 +143,15 @@ struct NXTray: View {
                 .buttonStyle(NXHoverButtonStyle(hover: .white.opacity(0.22), rest: .white.opacity(0.14), radius: 18,
                                                 padding: EdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 12),
                                                 foreground: .white))
+            }
+            // Who has a task and how, before anything starts.
+            if undoes, let offer = env.handoffs.trayOffer {
+                Button(offer.title) { offer.act() }
+                    .font(.system(size: NXType.body, weight: .semibold))
+                    .buttonStyle(NXHoverButtonStyle(hover: .white.opacity(0.22), rest: .white.opacity(0.14), radius: 18,
+                                                    padding: EdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 12),
+                                                    foreground: .white))
+                    .padding(.trailing, -6)
             }
             if undoes {
                 Button { workbench.undoLast() } label: {

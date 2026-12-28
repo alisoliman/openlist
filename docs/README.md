@@ -11,6 +11,7 @@
 - [Selecting and dragging](BLOCK_SELECTION.md): change several tasks at once
 - [Lists inside lists](NESTED_LISTS.md) and [links to tasks](LOCAL_LINKS.md)
 - [Task history](TASK_ACTIVITY.md) and [the activity heatmap](ACTIVITY_HEATMAP.md)
+- [Hand tasks to agents](HANDOFFS.md): Claude Code, Codex or T3 Code does it, and you check (beta)
 - [Backups](LIBRARY_BACKUP.md)
 
 ## Help and privacy
