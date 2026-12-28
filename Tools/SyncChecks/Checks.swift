@@ -55,6 +55,7 @@ import SwiftData
             validateRemoteDrafts()
             validateConcurrentTreeChanges()
             validateState()
+            try await validateTypingSaves()
             try await validateOfflineDebounce()
             try await validateDiagnosticCheckpoints(in: url.deletingLastPathComponent())
             try await validateRemoteNotification(store: store)
@@ -405,6 +406,25 @@ import SwiftData
         saved = try places()
         check(saved["Deleted there"] == [homeID, erasingID], "A task another device deleted stays in Trash when a page still saves a note to it")
         check(saved["Written there again"] == [homeID, nil], "A line's new words stay when an edit here saves it")
+    }
+
+    /// With iCloud on, typing is saved before long without a pause too.
+    @MainActor static func validateTypingSaves() async throws {
+        let container = try ModelContainer(for: AppPersistence.schema, configurations: [
+            ModelConfiguration(schema: AppPersistence.schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        ])
+        let store = Store(context: container.mainContext)
+        store.savesWhileTyping = true
+        store.bootstrap()
+        let line = store.appendBlock(kind: .paragraph, text: "", to: .init(listID: store.inboxList()!.id))
+        store.save()
+        let start = ContinuousClock.now
+        while store.hasUnsavedChanges || line.text.isEmpty, start.duration(to: .now) < .seconds(6) {
+            store.setPlainText(line, line.text + "a")
+            store.scheduleSave(after: .seconds(1))
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        check(!store.hasUnsavedChanges, "Typing without a pause is saved while it goes on")
     }
 
     @MainActor static func validateRemoteDrafts() {

@@ -101,6 +101,7 @@ final class PhoneEnvironment {
         store.willCommit = { [weak conflicts] in conflicts?.willCommit($0) }
         store.didCommit = { [weak conflicts] in conflicts?.didCommit($0) }
         store.stampEdit = { [weak conflicts] in conflicts?.stamp($0) }
+        store.savesWhileTyping = sync.state.isEnabled
         sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0, container: container) }
         let unread = OutsideWrites(apartFrom: context, pause: 0)
         sync.onImported = { [weak conflicts, weak store] in
