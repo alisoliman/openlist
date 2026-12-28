@@ -19,10 +19,10 @@ overloading the Mac you work on, or the five Macs CI can use.
 - **Run single UI tests** with `OPENLIST_IOS_TEST=Class/testMethod ./Tools/run-ios-checks.sh`. For
   several, build once with `--build-for-testing`, then add `--test-without-building` until you edit.
   Ten minutes after waiting and building, or thirty on a busy Mac, it should have printed
-  `Booted the simulator` and logged `Test Case` or `Test run started` in `build/ios/test.log`. If
-  not, stop it, any `xcodebuild` it left in your checkout and the simulator `build/ios/boot.log`
-  names. Retry once, with nothing else running and 15 GB of disk free. If that stalls too, say the
-  test didn't run.
+  `Booted the simulator`, unless you set `OPENLIST_IOS_UDID`. If not, stop it and the simulator
+  `build/ios/boot.log` names. Retry once, with nothing else running and 15 GB of disk free. Once
+  booted, leave it alone: it ends by itself if no test starts or one hangs, which can take an hour.
+  If the retry stalls too, or a run says `These tests did not run`, report that and stop there.
 - **Don't edit sources while a check compiles them.** It fails, or passes on a mix of old and new.
 - **Merge only after the pull request's CI has passed**, within a day, so `main` and releases can
   reuse its results. Wait with one `gh run watch <run-id> --exit-status --interval 60`, and rerun
