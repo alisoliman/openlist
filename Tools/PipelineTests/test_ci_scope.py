@@ -20,7 +20,7 @@ class ScopeTests(unittest.TestCase):
         for files, plan in {
             ('README.md', '.github/dependabot.yml', '.github/ISSUE_TEMPLATE/config.yml', '.github/workflows/retry.yml'): ('none', '', 'false', []),
             ('Tools/ci-scope.py', 'Tools/ci_reuse.py', 'docs/DEVELOPMENT.md'): ('none', '', 'false', []),
-            ('Tools/prepare-ios-release.py',): ('none', '', 'false', []),
+            ('Tools/prepare-ios-release.py', 'Tools/clean-builds.py'): ('none', '', 'false', []),
             ('Tools/ci-scope.py', 'openlist/Next/NextShell.swift'): ('full', '', 'true', [1, 2, 3, 4]),
             ('Tools/check.sh', 'Tools/run-check-suites.py'): ('full', '', 'true', []),
             ('Tools/check-changed.sh',): ('none', '', 'false', []),
