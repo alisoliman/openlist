@@ -128,6 +128,7 @@ extension HandoffCenter {
         let given = given(task)
         do {
             let project = try await project(facts)
+            guard !Task.isCancelled, suggestingAgent == agent else { throw CancellationError() }
             var words = HandoffPrompt(title: task.text, note: task.note)
             words.subtasks = subtasks(of: task).map { HandoffPrompt.Subtask(title: $0.block.text, isDone: $0.block.isCompleted, depth: $0.depth) }
             let arguments: [String: Any] = [

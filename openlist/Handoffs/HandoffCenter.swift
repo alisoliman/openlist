@@ -207,15 +207,58 @@ final class HandoffCenter {
         return names.count == 1 ? "\(first) is still on one task." : "\(first) is still on \(names.count) tasks."
     }
 
-    /// The agent H hands a task to: its list's, or the last one used, or the first on this Mac.
+    /// A list's saved destination is specific to that list. A new list
+    /// starts at the selected default, then the last usable project choice.
     func agent(for task: Block?) -> HandoffAgent {
-        let known = task.flatMap { choices(for: $0.listID) }?.agent ?? lastChoices?.agent
-        return known.flatMap { agents.contains($0) ? $0 : nil } ?? agents.first ?? .claude
+        if let task, let choice = choices(for: task.listID) { return choice.agent }
+        let available = agents
+        if case .project(let agent) = settings.defaultHarness, available.contains(agent) { return agent }
+        if let last = lastChoices?.agent, available.contains(last) { return last }
+        return available.first ?? .claude
     }
 
-    /// The agents that can be handed something on this Mac.
+    func isEnabled(_ agent: HandoffAgent) -> Bool {
+        isOn && !settings.disabledProjectAgents.contains(agent.rawValue)
+    }
+
+    /// The first switch opts into just that harness. An older all-on setup
+    /// has no exclusions until the person turns off a particular harness.
+    func setEnabled(_ enabled: Bool, for agent: HandoffAgent) {
+        guard isEnabled(agent) != enabled else { return }
+        if enabled {
+            if !isOn {
+                settings.disabledProjectAgents = Set(HandoffAgent.allCases.filter { $0 != agent }.map(\.rawValue))
+                settings.handsOffTasks = true
+                activate()
+            } else {
+                settings.disabledProjectAgents.remove(agent.rawValue)
+                if agent == .t3 { Task { await refreshT3() } }
+                lookSoon()
+            }
+        } else {
+            settings.disabledProjectAgents.insert(agent.rawValue)
+            if settings.defaultHarness == .project(agent) { settings.defaultHarness = .automatic }
+            if agent == .t3 || settings.suggestingAgent == agent { stopLooking() }
+            if sheet?.choices.agent == agent { closeSheet() }
+            if !HandoffAgent.allCases.contains(where: isEnabled) {
+                settings.handsOffTasks = false
+                deactivate()
+            }
+        }
+    }
+
+    func installedLocally(_ agent: HandoffAgent) -> Bool {
+        HandoffLink.targets(for: agent).contains(where: installed.contains)
+    }
+
+    /// T3 can provide a harness even when its own app isn't installed.
+    func isAvailable(_ agent: HandoffAgent) -> Bool {
+        installedLocally(agent) || (isEnabled(.t3) && providedByT3(agent))
+    }
+
     var agents: [HandoffAgent] {
-        HandoffAgent.allCases.filter { agent in canStart(agent) || HandoffLink.targets(for: agent).contains(where: installed.contains) }
+        guard isOn else { return [] }
+        return HandoffAgent.allCases.filter { isEnabled($0) && isAvailable($0) }
     }
 
     /// Why a task can't be handed off, said in the toast. Nil when it can.
@@ -337,7 +380,8 @@ final class HandoffCenter {
             }
         }
         guard isOn, let tasks = handable(ids) else { return }
-        guard !agents.isEmpty else { return say("Install Claude Code, Codex or T3 Code first", ids: []) }
+        if let agent, !isEnabled(agent) { return say("Turn on \(agent.name) in Settings › Agents", ids: []) }
+        guard !agents.isEmpty else { return say("Enable a coding agent in Settings › Agents", ids: []) }
         var choices = proposal(for: tasks)
         if let agent {
             // Another agent than last time goes its own best way.
@@ -369,7 +413,7 @@ final class HandoffCenter {
     /// ⇧H, or the toast's Change: the sentence, to say how.
     func choose(_ ids: [UUID], above: Bool = false) {
         guard isOn, let tasks = handable(ids) else { return }
-        guard !agents.isEmpty else { return say("Install Claude Code, Codex or T3 Code first", ids: []) }
+        guard !agents.isEmpty else { return say("Enable a coding agent in Settings › Agents", ids: []) }
         let choices = proposal(for: tasks)
         present(tasks, choices, reason: reason(tasks, choices), wantsSentence: true, above: above)
     }
@@ -393,8 +437,9 @@ final class HandoffCenter {
     func proposal(for tasks: [Block]) -> HandoffChoices {
         let lists = Set(tasks.map(\.listID))
         if lists.count == 1, let known = choices(for: tasks[0].listID) { return known }
-        var fresh = lastChoices ?? HandoffChoices(agent: agent(for: tasks.first))
-        if !agents.contains(fresh.agent) { (fresh.agent, fresh.background) = (agents.first ?? .claude, nil) }
+        let selected = agent(for: lists.count == 1 ? tasks.first : nil)
+        var fresh = lastChoices ?? HandoffChoices(agent: selected)
+        if selected != fresh.agent { fresh = HandoffChoices(agent: selected) }
         (fresh.place, fresh.hasNoFolder, fresh.background) = (nil, false, fresh.background == false ? false : nil)
         return fresh
     }
@@ -413,7 +458,7 @@ final class HandoffCenter {
     func runsInBackground(_ choices: HandoffChoices) -> Bool { choices.background != false && canStart(choices.agent) }
 
     private func canGo(_ choices: HandoffChoices) -> Bool {
-        runsInBackground(choices) || choices.background != true && HandoffLink.targets(for: choices.agent).contains(where: installed.contains)
+        isEnabled(choices.agent) && (runsInBackground(choices) || choices.background != true && installedLocally(choices.agent))
     }
 
     /// Where it's about to go, beside the button that sends it: "Codex works
@@ -507,8 +552,8 @@ final class HandoffCenter {
     // MARK: Going
 
     private func begin(_ tasks: [Block], _ choices: HandoffChoices) {
-        // An Undo or Redo can outlive the setting.
-        guard isOn else { return }
+        // An Undo, Redo or question can outlive a harness switch.
+        guard canGo(choices) else { return }
         // A draft can have started while a folder picker or Undo was open.
         guard tasks.allSatisfy({ draftOwner($0) == nil }) else { return }
         for task in tasks { direct?.planner.dismiss(task.id) }
@@ -678,6 +723,10 @@ final class HandoffCenter {
             standDown(id, handoff)
             return false
         }
+        guard isEnabled(handoff.agent), !handoff.background || isEnabled(.t3) else {
+            fail(id, "The selected harness is off")
+            return false
+        }
         guard draftOwner(task) == nil else {
             fail(id, "Finish the other handoff first")
             return false
@@ -711,7 +760,7 @@ final class HandoffCenter {
 
     /// The agent's own window, with the prompt ready for the person to send.
     private func openWindow(_ id: UUID) {
-        guard var handoff = live[id], let task = store.block(id: id) else { return }
+        guard var handoff = live[id], let task = store.block(id: id), mayGo(id, handoff) else { return }
         guard let target = HandoffLink.targets(for: handoff.agent).first(where: installed.contains) else { return fail(id, "Can’t find \(handoff.agent.name)") }
         let facts = handoff.choices.place?.facts()
         let prompt = prompt(for: task, handoff)
@@ -906,7 +955,7 @@ final class HandoffCenter {
 
     /// Another agent takes over, in the background or its own window.
     func pass(_ id: UUID, to agent: HandoffAgent) {
-        guard live[id] != nil, let task = store.block(id: id) else { return }
+        guard agents.contains(agent), live[id] != nil, let task = store.block(id: id) else { return }
         takeBack([id], quietly: true)
         var choices = proposal(for: [task])
         (choices.agent, choices.background) = (agent, nil)
@@ -1142,9 +1191,22 @@ final class HandoffCenter {
 
     // MARK: Agents on this Mac
 
+    /// Safe in Settings before opting in. No Keychain or plugin reads.
+    func findInstalledApps() {
+        installed = Set(HandoffLink.Target.allCases.filter { system.appFor($0.probe) != nil })
+    }
+
+    /// Open the provider itself for account sign-in, without a project,
+    /// task, prompt or plugin installation URL.
+    func openAccountApp(_ agent: HandoffAgent) -> Bool {
+        guard isEnabled(agent), let url = HandoffLink.targets(for: agent).reversed()
+            .compactMap({ system.appFor($0.probe) }).first else { return false }
+        return system.open(url)
+    }
+
     /// Which agents are here, and which have said hello through Openlist's plugin.
     func lookForAgents() {
-        installed = Set(HandoffLink.Target.allCases.filter { system.appFor($0.probe) != nil })
+        findInstalledApps()
         for agent in [HandoffAgent.claude, .codex] {
             hellos[agent] = shared.hello(agent.rawValue, hooks: false)
             hookHellos[agent] = shared.hello(agent.rawValue, hooks: true)

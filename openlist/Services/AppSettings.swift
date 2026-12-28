@@ -103,6 +103,14 @@ final class AppSettings {
     var handsOffTasks: Bool {
         didSet { defaults.set(handsOffTasks, forKey: Key.handsOffTasks) }
     }
+    /// Local routing only. Selecting a default never enables a provider or title sharing.
+    var defaultHarnessRaw: String {
+        didSet { defaults.set(defaultHarnessRaw, forKey: Key.defaultHarness) }
+    }
+    /// An empty exclusion list preserves the choices of people who enabled project handoffs before this setting.
+    var disabledProjectAgents: Set<String> {
+        didSet { defaults.set(disabledProjectAgents.sorted(), forKey: Key.disabledProjectAgents) }
+    }
     /// An agent reads tasks ahead of time and suggests which it could do.
     var suggestsHandoffs: Bool {
         didSet { defaults.set(suggestsHandoffs, forKey: Key.suggestsHandoffs) }
@@ -197,6 +205,8 @@ final class AppSettings {
         mcpAllowsWrites = defaults.bool(forKey: Key.mcpAllowsWrites)
         mcpPort = defaults.integer(forKey: Key.mcpPort)
         handsOffTasks = defaults.bool(forKey: Key.handsOffTasks)
+        defaultHarnessRaw = defaults.string(forKey: Key.defaultHarness) ?? ""
+        disabledProjectAgents = Set(defaults.stringArray(forKey: Key.disabledProjectAgents) ?? [])
         suggestsHandoffs = defaults.bool(forKey: Key.suggestsHandoffs)
         suggestingAgentRaw = defaults.string(forKey: Key.suggestingAgent) ?? ""
         notifiesHandoffs = defaults.bool(forKey: Key.notifiesHandoffs)
@@ -267,6 +277,8 @@ final class AppSettings {
         static let mcpAllowsWrites = "settings.mcpAllowsWrites"
         static let mcpPort = "settings.mcpPort"
         static let handsOffTasks = "settings.handoffs"
+        static let defaultHarness = "settings.defaultHarness"
+        static let disabledProjectAgents = "settings.disabledProjectAgents"
         static let suggestsHandoffs = "settings.handoffSuggestions"
         static let suggestingAgent = "settings.handoffSuggestionsAgent"
         static let notifiesHandoffs = "settings.handoffNotifications"

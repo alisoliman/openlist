@@ -14,9 +14,9 @@ struct NXDotSettings: View {
     private var service: DotMCPService { env.dotHandoffs }
 
     var body: some View {
-        NXSettingsGroup(title: "OpenAI Dots · Beta") {
-            NXSettingToggle(label: "Hand off to my dot",
-                            hint: "Create a private queue on this Mac. Your dot can only pick up tasks you send to it.",
+        NXSettingsGroup(title: "OpenAI Dots") {
+            NXSettingToggle(label: "My dot",
+                            hint: "A private queue on this Mac for tasks you send to your dot.",
                             isOn: Binding(get: { service.enabled }, set: { value in
                                 if !value && service.hasAssignments { stopping = true }
                                 else { service.setEnabled(value) }
@@ -31,7 +31,7 @@ struct NXDotSettings: View {
                     NXSettingRow(label: "Couldn’t open the queue", hint: "Check that another copy of Openlist isn’t using this port.",
                                  hintColor: NX.redText) { Button("Try Again") { service.retry() } }
                 case .running:
-                    NXSettingRow(label: "Local connection", hint: "Use this in Openlist Dot Setup or your Mac’s MCP client. It contains a private token.") {
+                    NXSettingRow(label: "Local connection", hint: "Includes a private token for the MCP client on this Mac.") {
                         Button("Copy Configuration") { copy() }
                             .accessibilityIdentifier("settings.dotConfig")
                     }
@@ -44,7 +44,7 @@ struct NXDotSettings: View {
                             }
                         }
                     } else {
-                        NXSettingRow(label: "On demand", hint: "Ask your dot to check Openlist Handoffs. To wake it automatically, use Openlist Dot Setup to connect a private plugin.") {
+                        NXSettingRow(label: "On demand", hint: "Ask your dot to check Openlist Handoffs, or set up automatic pickup.") {
                             Button("Setup guide") { showingSetup = true }
                                 .accessibilityIdentifier("settings.dotGuide")
                                 .popover(isPresented: $showingSetup, arrowEdge: .trailing) { setupGuide }

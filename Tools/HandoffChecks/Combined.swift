@@ -49,7 +49,38 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     let reply = try store.saveCapture(.init(title: "Plan the team welcome"), destinationID: home.id)
     let request = TaskHandoff(taskID: reply.id, listID: home.id, title: reply.text, note: nil,
                               instructions: "Prepare a checklist.", action: .checklist, agent: .dot, model: "")
+    let settings = env.settings
+    check(settings.defaultHarness == .automatic && !chat.codexDraftsEnabled, "a fresh library never opts into the Codex draft runner")
+    check(!env.harnesses.contains(.draft(.dot)) && !env.harnesses.contains(.draft(.codex)), "unconnected or disabled harnesses stay out of the menu")
+    settings.defaultHarness = .draft(.chatGPT)
+    check(env.prefersDraft(reply) && NXCommandState(env: env, targets: [reply]).directHandoff == .start, "H and the Task menu use the selected draft harness")
     chat.dotAvailable = true
+    settings.defaultHarness = .draft(.dot)
+    check(env.prefersDraft(reply) && env.defaultDraftAgent == .dot && env.harnesses.contains(.draft(.dot)),
+          "a new task offers the selected dot without sending or changing consent")
+    check(!planner.automatic && chat.handoffs[reply.id] == nil, "choosing a default is never a send or title check")
+    chat.dotAvailable = false
+    check(env.defaultDraftAgent == .chatGPT && !env.harnesses.contains(.draft(.dot)) && settings.defaultHarness == .draft(.dot),
+          "an offline destination isn't offered and reconnecting keeps its preference")
+    chat.dotAvailable = true
+    check(AppSettings().defaultHarness == .draft(.dot), "routing survives relaunch")
+    check(HandoffHarness.draft(.codex).key != HandoffHarness.project(.codex).key &&
+          env.harnesses.allSatisfy { HandoffHarness(key: $0.key) == $0 }, "project and draft harnesses persist independently")
+    settings.defaultHarness = .project(.codex)
+    check(!env.prefersDraft(reply) && desk.proposal(for: [reply]).agent == .codex, "a fresh list uses the explicit project default")
+    check(desk.proposal(for: [code]) == desk.choices(for: project.id), "the saved project agreement takes precedence")
+    let opened = stage.outside.opened.count
+    check(desk.openAccountApp(.codex) && stage.outside.opened.last == URL(fileURLWithPath: "/Applications/Stand-in.app"),
+          "account entry opens the app itself without sending a task")
+    desk.setEnabled(false, for: .codex)
+    check(!desk.agents.contains(.codex) && settings.defaultHarness == .automatic && AppSettings().disabledProjectAgents.contains("codex"),
+          "disabling a default persists and removes it from new choices")
+    desk.handOff([reply.id], to: .codex)
+    check(!desk.openAccountApp(.codex) && stage.outside.opened.count == opened + 1 && desk.live[reply.id] == nil && desk.sheet == nil,
+          "a typed mention cannot open a disabled project agent")
+    desk.setEnabled(true, for: .codex)
+    check(!chat.codexDraftsEnabled && desk.agents.contains(.codex), "project Codex leaves the separate Codex draft switch alone")
+    settings.defaultHarness = .draft(.dot)
     check(chat.send(request), "place an invented request in the fake queue")
     guard let job = chat.handoffs[reply.id] else { return }
     check(desk.refusal(reply) != nil && !desk.offers(reply), "a coding shortcut cannot reassign a running dot")
@@ -63,6 +94,9 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     workbench.go(.today)
     stage.spin(0.45)
     stage.picture("mixed-sidebar")
+    settings.defaultHarness = .project(.codex)
+    check(env.prefersDraft(reply) && chat.handoffs[reply.id]?.request.agent == .dot, "changing the default never changes a current assignment")
+    settings.defaultHarness = .automatic
     check(NXCommandState(env: env, targets: [reply]).directHandoff == .resume, "the Task menu and command palette know a dot is assigned")
     check(env.prefersDraft(reply) && env.prefersDraft(hotel) && !env.prefersDraft(assigned), "H follows current assignments and proposals")
     env.handOffSelection([reply.id])

@@ -19,31 +19,63 @@ struct HandoffBriefEditor<AdditionalFields: View>: View {
     @State private var showExtras = false
 
     private var optional: [Int] {
-        let questions = brief.plan.questions
-        guard !replying, questions.contains(where: \.required) else { return [] }
-        return questions.indices.filter { !questions[$0].required }
+        guard !replying else { return [] }
+        return brief.plan.questions.indices.filter { !brief.plan.questions[$0].required }
     }
 
-    private func optionalLabel(_ extras: [Int]) -> some View {
+    private var request: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if editingAsk {
+                TextField("What should the result include?", text: $brief.ask, axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...8)
+                    .focused(field, equals: .ask)
+                    .accessibilityIdentifier("handoff.ask")
+            } else {
+                Text(verbatim: brief.ask.isEmpty ? "Add a request to continue" : brief.ask)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .foregroundStyle(HandoffStyle.ink)
+                    .accessibilityIdentifier("handoff.proposal")
+            }
+            Spacer(minLength: 0)
+            Button {
+                editingAsk.toggle()
+                field.wrappedValue = editingAsk ? .ask : nil
+            } label: {
+                Image(systemName: editingAsk ? "checkmark" : "pencil")
+                    .font(HandoffStyle.label)
+                    .foregroundStyle(HandoffStyle.muted)
+                    .frame(minWidth: HandoffStyle.hit, minHeight: HandoffStyle.hit)
+                    .contentShape(.rect)
+            }
+            .handoffPress()
+            .accessibilityLabel(editingAsk ? "Finish editing request" : "Edit request")
+            .accessibilityIdentifier("handoff.editAsk")
+        }
+        .padding(.vertical, editingAsk ? 8 : 0)
+        .padding(.leading, editingAsk ? 12 : 0)
+        .background(editingAsk ? HandoffStyle.well : .clear, in: .rect(cornerRadius: 12))
+    }
+
+    private func details(_ extras: [Int]) -> some View {
         let labels = extras.map { brief.plan.questions[$0].label }
             + [taskHasNote ? "Instructions and task note" : "Instructions"]
-        let title = Label("Optional details", systemImage: "plus.circle").font(HandoffStyle.label)
-        let summary = Text(verbatim: labels.joined(separator: " · "))
-            .font(HandoffStyle.meta)
-            .foregroundStyle(HandoffStyle.muted)
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 9) {
-                title
-                summary
-            }.fixedSize()
-            VStack(alignment: .leading, spacing: 5) {
-                title
-                summary.fixedSize(horizontal: false, vertical: true)
-            }
+        return Button {
+            field.wrappedValue = nil
+            showExtras.toggle()
+            if showExtras, let first = extras.first { reveal?(first) }
+        } label: {
+            Label(showExtras ? "Fewer details" : "Add details", systemImage: showExtras ? "minus.circle" : "plus.circle")
+                .font(HandoffStyle.label)
+                .foregroundStyle(HandoffStyle.muted)
+                .handoffTarget()
         }
-        .multilineTextAlignment(.leading)
-        .frame(maxWidth: .infinity, minHeight: HandoffStyle.hit, alignment: .leading)
-        .contentShape(.rect)
+        .handoffPress()
+        .accessibilityHint(labels.joined(separator: ", "))
+        .accessibilityIdentifier(showExtras ? "handoff.less" : "handoff.extras")
+        #if os(macOS)
+        .help(labels.joined(separator: ", "))
+        #endif
     }
 
     @ViewBuilder private func question(_ index: Int) -> some View {
@@ -52,63 +84,14 @@ struct HandoffBriefEditor<AdditionalFields: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    let action = brief.plan.intent.action
-                    Label(replying ? "Reply to my dot" : action?.name ?? "Request",
-                          systemImage: replying ? "bubble.left.and.bubble.right" : action?.symbol ?? "paperplane")
-                        .font(HandoffStyle.meta.weight(.semibold))
-                        .foregroundStyle(HandoffStyle.muted)
-                    Spacer(minLength: 0)
-                    Button {
-                        editingAsk.toggle()
-                        field.wrappedValue = editingAsk ? .ask : nil
-                    } label: {
-                        Text(editingAsk ? "Done" : "Edit").font(HandoffStyle.meta.weight(.semibold)).handoffTarget()
-                    }
-                    .handoffPress()
-                    .accessibilityLabel(editingAsk ? "Finish editing request" : "Edit request")
-                    .accessibilityIdentifier("handoff.editAsk")
-                }
-                if editingAsk {
-                    TextField("What should the result include?", text: $brief.ask, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .lineLimit(2...8)
-                        .focused(field, equals: .ask)
-                        .accessibilityIdentifier("handoff.ask")
-                } else {
-                    Text(verbatim: brief.ask.isEmpty ? "Add a request to continue" : brief.ask)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("handoff.proposal")
-                }
-                if brief.plan.intent == .research {
-                    Text("Search providers may receive queries about this task.")
-                        .font(HandoffStyle.meta)
-                        .foregroundStyle(HandoffStyle.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("handoff.searchNotice")
-                }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(HandoffStyle.well, in: .rect(cornerRadius: 14))
+        VStack(alignment: .leading, spacing: 16) {
+            request
             let extras = optional
             ForEach(brief.plan.questions.indices.filter { !extras.contains($0) }, id: \.self) { question($0) }
-            // Keep optional answers in sight once the person starts. This also
-            // makes a half-entered date range or budget reachable on reopening.
-            if let first = extras.first, !showExtras, brief.extra.isEmpty, !sharingNote,
-               extras.allSatisfy({ brief.answers[$0] == HandoffFieldValue() }) {
-                Button {
-                    field.wrappedValue = nil
-                    showExtras = true
-                    reveal?(first)
-                } label: {
-                    optionalLabel(extras)
-                }
-                .handoffPress()
-                .accessibilityIdentifier("handoff.extras")
-            } else {
+            // Never fold away information that will be sent or needs finishing.
+            let started = !brief.extra.isEmpty || sharingNote || extras.contains { brief.answers[$0] != HandoffFieldValue() }
+            if !started { details(extras) }
+            if started || showExtras {
                 ForEach(extras, id: \.self) { question($0) }
                 additionalFields()
             }
@@ -123,21 +106,42 @@ private struct HandoffQuestion: View {
     let index: Int
     let field: FocusState<HandoffField?>.Binding
     @Environment(\.dynamicTypeSize) private var type
+    @State private var choosingGuests = false
     private var answered: Bool { answer.reply(to: question) != nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
+            HStack(alignment: .center, spacing: 8) {
                 Text(verbatim: question.label)
                     .font(HandoffStyle.label)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
-                if !question.required && !answered && !answer.incomplete(for: question) {
+                if question.kind == .stay && !type.isAccessibilitySize {
+                    StayLength(answer: $answer)
+                } else if question.kind == .guests, let party = answer.party, !choosingGuests {
+                    Button { choosingGuests = true } label: {
+                        HStack(spacing: 6) {
+                            Text(party.rawValue)
+                            Image(systemName: "chevron.down").font(HandoffStyle.meta)
+                        }
+                        .font(HandoffStyle.label)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: HandoffStyle.hit)
+                        .background(HandoffStyle.well, in: .capsule)
+                    }
+                    .handoffPress()
+                    .accessibilityLabel(party.rawValue)
+                    .accessibilityHint("Change guests")
+                    .accessibilityAddTraits(.isSelected)
+                } else if !question.required && !answered && !answer.incomplete(for: question) {
                     Text("Optional").font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
-                } else if answer != HandoffFieldValue() {
+                }
+                if answer != HandoffFieldValue() && (!question.required || question.kind != .guests && question.kind != .stay) {
                     Button { answer = HandoffFieldValue() } label: {
-                        Text("Clear").font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted).handoffTarget()
+                        Image(systemName: "xmark.circle")
+                            .font(HandoffStyle.body).foregroundStyle(HandoffStyle.muted)
+                            .frame(minWidth: HandoffStyle.hit, minHeight: HandoffStyle.hit).contentShape(.rect)
                     }
                     .handoffPress()
                     .accessibilityLabel("Clear answer for \(question.label)")
@@ -152,9 +156,14 @@ private struct HandoffQuestion: View {
     @ViewBuilder private var controls: some View {
         switch question.kind {
         case .guests:
-            chips {
-                ForEach(HandoffFieldValue.Party.allCases, id: \.self) { party in
-                    chip(party.rawValue, selected: answer.party == party) { answer.choose(party) }
+            if answer.party == nil || choosingGuests {
+                chips {
+                    ForEach(HandoffFieldValue.Party.allCases, id: \.self) { party in
+                        chip(party.rawValue, selected: answer.party == party) {
+                            if party != answer.party { answer.choose(party) }
+                            choosingGuests = false
+                        }
+                    }
                 }
             }
             if let party = answer.party, ![.solo, .pair].contains(party) {
@@ -167,6 +176,7 @@ private struct HandoffQuestion: View {
                 }
             }
         case .stay:
+            if type.isAccessibilitySize { StayLength(answer: $answer) }
             StayDates(answer: $answer)
         case .date:
             HandoffDayButton(label: "Date", value: answer.localDay(answer.start)) { answer.arrive($0) }

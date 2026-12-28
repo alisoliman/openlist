@@ -366,6 +366,14 @@ func runEndToEnd() throws {
     t3("set", ["level": "auto"]); handoffs.connectT3()
     stage.wait("approved, it's connected") { handoffs.t3State == .on && handoffs.canStart(.claude) && handoffs.canStart(.codex) }
     check(memory.credential != nil && !handoffs.canStart(.claude) == false, "and the sign-in is kept")
+    handoffs.setEnabled(false, for: .claude)
+    check(!handoffs.canStart(.claude) && !handoffs.suggestingAgents.contains(.claude) && handoffs.canStart(.codex),
+          "a provider hidden in Settings cannot start or read titles via T3")
+    handoffs.setEnabled(true, for: .claude)
+    handoffs.setEnabled(false, for: .t3)
+    check(!handoffs.canStart(.claude) && !handoffs.canStart(.codex) && handoffs.suggestingAgents.isEmpty && handoffs.agents == [.claude, .codex],
+          "turning off T3 leaves local windows available without background starts")
+    handoffs.setEnabled(true, for: .t3)
     env.workbench.document?.commitLine()
     stage.focus(export)
     stage.press("h", then: 0.5); stage.press("h", then: 0.5); stage.press("h", then: 0.5)

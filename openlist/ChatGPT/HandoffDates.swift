@@ -20,49 +20,26 @@ struct StayDates: View {
         let layout = type >= .xxLarge
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(spacing: 8))
-        VStack(alignment: .leading, spacing: 8) {
-            layout {
-                HandoffDayButton(label: "Check in", value: answer.localDay(answer.start, in: calendar), lower: calendar.startOfDay(for: .now)) {
-                    answer.arrive($0, calendar: calendar)
-                }
-                HandoffDayButton(label: "Check out", value: answer.localDay(answer.end, in: calendar), lower: earliestEnd, upper: latestEnd) {
-                    answer.leave($0, calendar: calendar)
-                }
-                .disabled(answer.start == nil)
-                .opacity(answer.start == nil ? 0.62 : 1)
+        layout {
+            HandoffDayButton(label: "Check in", value: answer.localDay(answer.start, in: calendar), lower: calendar.startOfDay(for: .now)) {
+                answer.arrive($0, calendar: calendar)
             }
-            ViewThatFits(in: .horizontal) {
-                duration([1, 2, 3, 7])
-                duration([1, 2, 3])
-                nights
+            HandoffDayButton(label: "Check out", value: answer.localDay(answer.end, in: calendar), lower: earliestEnd, upper: latestEnd) {
+                answer.leave($0, calendar: calendar)
             }
+            .disabled(answer.start == nil)
+            .opacity(answer.start == nil ? 0.62 : 1)
         }
     }
+}
 
-    private func duration(_ choices: [Int]) -> some View {
-        HStack(spacing: 6) {
-            ForEach(choices, id: \.self) { count in
-                let selected = answer.nights == count
-                Button { answer.setNights(count, calendar: calendar) } label: {
-                    Text("\(count)")
-                        .font(HandoffStyle.label)
-                        .monospacedDigit()
-                        .foregroundStyle(selected ? HandoffStyle.inverse : HandoffStyle.ink)
-                        .frame(minWidth: HandoffStyle.hit, minHeight: HandoffStyle.hit)
-                        .background(selected ? HandoffStyle.ink : HandoffStyle.well, in: .circle)
-                        .contentShape(.circle)
-                }
-                .handoffPress()
-                .accessibilityLabel(count == 1 ? "1 night" : "\(count) nights")
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("handoff.nights.\(count)")
-            }
-            Spacer(minLength: 4)
-            nights.fixedSize()
-        }
-    }
+/// A single control works in either direction. Set a length first, or
+/// pick two dates and the length reflects the interval in calendar days.
+struct StayLength: View {
+    @Binding var answer: HandoffFieldValue
+    @Environment(\.calendar) private var calendar
 
-    private var nights: some View {
+    var body: some View {
         let count = answer.nights ?? 0
         return HandoffCounter(label: "Number of nights", value: Binding(get: { answer.nights ?? 0 }, set: { value in
             if value > 0 { answer.setNights(value, calendar: calendar) }
@@ -86,11 +63,11 @@ struct HandoffDayButton: View {
             HStack(spacing: 10) {
                 Image(systemName: "calendar").font(HandoffStyle.body).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(label).font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
                     if let value {
+                        Text(label).font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
                         Text(value, format: .dateTime.day().month(.abbreviated).year()).font(HandoffStyle.label)
                     } else {
-                        Text("Choose date").font(HandoffStyle.label)
+                        Text(label).font(HandoffStyle.label)
                     }
                 }
                 .multilineTextAlignment(.leading)

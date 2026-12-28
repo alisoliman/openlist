@@ -40,7 +40,7 @@ extension HandoffCenter {
 
     /// Opens T3 Code's page, where the person approves Openlist.
     func connectT3() {
-        guard t3State != .connecting else { return }
+        guard isEnabled(.t3), t3State != .connecting else { return }
         t3State = .connecting
         Task {
             do {
@@ -67,6 +67,7 @@ extension HandoffCenter {
 
     /// Which agents T3 Code can start, and how far Openlist's approval goes.
     func refreshT3() async {
+        guard isEnabled(.t3) else { return }
         guard t3.isConnected(at: system.now()) else {
             if t3.credential != nil { t3State = .failed(T3Failure.signedOut.message) }
             t3Providers = []
@@ -95,6 +96,10 @@ extension HandoffCenter {
 
     /// Whether Openlist can start the agent by itself, in the background.
     func canStart(_ agent: HandoffAgent) -> Bool {
+        isEnabled(agent) && isEnabled(.t3) && providedByT3(agent)
+    }
+
+    func providedByT3(_ agent: HandoffAgent) -> Bool {
         guard t3.isConnected(at: system.now()), t3.credential?.canStart == true else { return false }
         return agent == .t3 || t3Providers.contains { $0.agent == agent }
     }
@@ -217,16 +222,16 @@ extension HandoffCenter {
     /// An unsent chat in the right project, opened with the prompt in it, for
     /// someone who'd rather press Return themselves.
     func openThread(_ id: UUID, prompt: String, facts: HandoffPlace.Facts?) async {
-        guard let handoff = live[id], let task = store.block(id: id) else { return }
+        guard let handoff = live[id], let task = store.block(id: id), mayGo(id, handoff) else { return }
         do {
             // Without a mode it would get the project's own, which can be full access.
             var arguments: [String: Any] = ["title": HandoffText.oneLine(task.text, 120), "runtimeMode": "auto", "clientRequestId": "openlist-\(handoff.id.uuidString)"]
             if let facts { arguments["projectId"] = try await project(facts).id } else { arguments["scratch"] = true }
-            guard isWanted(id, handoff) else { return }
+            guard mayGo(id, handoff) else { return }
             let made = try await t3.call("t3_thread_launch", arguments)
             guard let threadID = made["threadId"] as? String, let link = made["link"] as? String else { throw T3Failure(message: "T3 Code didn’t open.") }
             // Undone or given to another agent meanwhile: nobody needs this chat.
-            guard isWanted(id, handoff) else { return await putAway(threadID) }
+            guard mayGo(id, handoff) else { return await putAway(threadID) }
             guard let url = HandoffLink.thread(link, prompt: prompt), system.open(url) else { throw T3Failure(message: "T3 Code didn’t open.") }
             live[id]?.thread = Handoff.Thread(id: threadID, link: link)
             save()
@@ -420,6 +425,10 @@ extension HandoffCenter {
     /// comes back with why if they couldn't be sent.
     func send(_ words: String, for id: UUID, line: String) {
         guard let handoff = live[id], let thread = handoff.thread else { return }
+        guard isEnabled(handoff.agent), isEnabled(.t3) else {
+            workbench?.showTray("Enable this harness and T3 Code in Settings › Agents", icon: "power")
+            return
+        }
         withdrawNews(handoff)
         withAnimation(NXMotion.snappy) { live[id]?.carryOn(line, at: system.now()) }
         save()

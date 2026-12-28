@@ -9,6 +9,12 @@ import Observation
 @MainActor @Observable
 final class ChatGPTConnection {
     static let setting = "chatgpt.handoff.enabled"
+    #if os(macOS)
+    private static let codexDraftSetting = "chatgpt.handoff.codexDrafts"
+    var codexDraftsEnabled: Bool {
+        didSet { defaults.set(codexDraftsEnabled, forKey: Self.codexDraftSetting) }
+    }
+    #endif
     private static let pendingSignOut = "chatgpt.handoff.signOutPending"
     private let defaults: UserDefaults
     let storage: (any ChatGPTAccountStorage)?
@@ -65,6 +71,9 @@ final class ChatGPTConnection {
     init(defaults: UserDefaults = ReviewSession.defaults, api: ChatGPTAPI = ChatGPTAPI(),
          journal: HandoffJournal? = nil, storage: (any ChatGPTAccountStorage)? = ReviewSession.identifier == nil ? ChatGPTKeychain() : nil) {
         self.defaults = defaults
+        #if os(macOS)
+        codexDraftsEnabled = defaults.bool(forKey: Self.codexDraftSetting)
+        #endif
         self.api = api
         self.journal = journal
         #if DEBUG
@@ -420,6 +429,11 @@ final class ChatGPTConnection {
 
     @discardableResult
     func send(_ work: TaskHandoff, replacing previous: UUID? = nil, brief: HandoffProposal? = nil) -> Bool {
+        #if os(macOS)
+        guard work.agent != .codex || codexDraftsEnabled && CodexTaskAgent.installed else { return false }
+        #else
+        guard work.agent != .codex else { return false }
+        #endif
         let taskID = work.taskID
         guard connected, !busy, let client = active?.id, runs[taskID] == nil,
               handoffs[taskID]?.id == previous, work.canSend,

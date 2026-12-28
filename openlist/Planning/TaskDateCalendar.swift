@@ -86,6 +86,13 @@ struct TaskDateCalendar: View {
         .foregroundStyle(ink)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Calendar")
+        #if os(macOS)
+        .onAppear {
+            if !isTaskDate, let selection {
+                focusedDay = calendar.startOfDay(for: selection)
+            }
+        }
+        #endif
         .onChange(of: highlight) { _, day in if day != nil { choosingMonth = false } }
     }
 
@@ -237,10 +244,16 @@ struct TaskDateCalendar: View {
     private func dayButton(_ day: Date) -> some View {
         let offset = TaskWhen.dayOffset(from: now, to: day, calendar: calendar)
         let chosen = selection.map { calendar.isDate($0, inSameDayAs: day) } == true
-        let focused = highlight.map { calendar.isDate($0, inSameDayAs: day) } == true
+        #if os(macOS)
+        let cursor = highlight ?? (isTaskDate ? nil : focusedDay)
+        #else
+        let cursor = highlight
+        #endif
+        let focused = cursor.map { calendar.isDate($0, inSameDayAs: day) } == true
         let isDue = deadline.map { calendar.isDate($0, inSameDayAs: day) } == true
         let inMonth = calendar.isDate(day, equalTo: start, toGranularity: .month)
         let unavailable = !CalendarMonthGrid.allows(day, earliest: earliest, latest: latest, calendar: calendar)
+        let adjacent = earliest != nil || latest != nil ? muted : faint
         let count = busy[day] ?? 0
         let date = day.formatted(dateStyle.weekday(.wide).day().month(.wide).year())
         let info = count == 0 ? "" : ", \(count) \(count == 1 ? "item" : "items") planned"
@@ -267,7 +280,7 @@ struct TaskDateCalendar: View {
                 .accessibilityHidden(true)
             }
             .padding(.top, 3)
-            .foregroundStyle(chosen ? paper : isDue ? due : inMonth || offset == 0 ? ink : faint)
+            .foregroundStyle(chosen ? paper : isDue ? due : inMonth || offset == 0 ? ink : adjacent)
             .frame(maxWidth: .infinity, minHeight: cellHeight)
             .background {
                 let shape = RoundedRectangle(cornerRadius: large ? 16 : cellHeight / 2)

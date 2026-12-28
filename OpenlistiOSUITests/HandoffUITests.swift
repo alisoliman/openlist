@@ -82,9 +82,17 @@ final class HandoffUITests: XCTestCase {
         XCTAssertFalse(app.buttons["handoff.send"].isEnabled)
         XCTAssertTrue(app.staticTexts["handoff.searchNotice"].exists)
         guests.tap()
-        let nights = app.buttons["handoff.nights.3"]
-        reveal(nights, in: app)
-        nights.tap()
+        XCTAssertTrue(guests.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.buttons["Family"].exists, "The chosen party folds into the question")
+        guests.tap()
+        XCTAssertTrue(app.buttons["Family"].waitForExistence(timeout: 5))
+        guests.tap()
+        XCTAssertFalse(app.buttons["Family"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["handoff.nextQuestion"].exists)
+        XCTAssertTrue(app.buttons["handoff.options"].exists)
+        let nights = app.descendants(matching: .any)["handoff.nights"]
+        XCTAssertTrue(nights.exists)
+        snapshot("handoff-essentials")
         XCTAssertFalse(app.buttons["handoff.send"].isEnabled)
         let checkIn = app.buttons["handoff.date.Check in"]
         if !checkIn.isHittable { app.swipeDown() }
@@ -100,17 +108,24 @@ final class HandoffUITests: XCTestCase {
         useDate.tap()
         let checkOut = app.buttons["handoff.date.Check out"]
         XCTAssertTrue(checkOut.wait(for: \.isHittable, toEqual: true, timeout: 5))
-        let originalEnd = checkOut.value as? String
+        XCTAssertFalse(app.buttons["handoff.send"].isEnabled, "An arrival alone is not a stay")
         checkOut.tap()
         let end = app.buttons["dateSheet.day.4"]
         XCTAssertTrue(end.waitForExistence(timeout: 5))
-        XCTAssertTrue(end.isSelected, "Three nights from tomorrow")
         XCTAssertFalse(tomorrow.isEnabled, "Check-out must be after check-in")
+        end.tap()
+        useDate.tap()
+        XCTAssertTrue(checkOut.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(nights.value as? String, "3")
+        let originalEnd = checkOut.value as? String
+        checkOut.tap()
+        XCTAssertTrue(end.waitForExistence(timeout: 5))
+        XCTAssertTrue(end.isSelected, "Three nights from tomorrow")
         app.buttons["dateSheet.day.3"].tap()
         app.buttons["handoff.date.cancel"].tap()
         XCTAssertTrue(checkOut.wait(for: \.isHittable, toEqual: true, timeout: 5))
         XCTAssertEqual(checkOut.value as? String, originalEnd, "Cancel keeps the original departure")
-        XCTAssertTrue(nights.isSelected)
+        XCTAssertEqual(nights.value as? String, "3")
         let send = app.buttons["handoff.send"]
         XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         snapshot("handoff-stay")
@@ -132,7 +147,7 @@ final class HandoffUITests: XCTestCase {
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         XCTAssertTrue(send.isEnabled)
         XCTAssertTrue(guests.isSelected)
-        XCTAssertTrue(nights.isSelected)
+        XCTAssertEqual(nights.value as? String, "3")
         XCTAssertFalse(extras.exists)
         XCTAssertTrue(instructions.exists)
         reveal(preference, in: app)
@@ -321,13 +336,13 @@ final class HandoffUITests: XCTestCase {
         let details = active.buttons["handoff.details"]
         XCTAssertTrue(details.exists)
         XCTAssertTrue(active.staticTexts["handoff.working"].exists)
-        let request = active.staticTexts["handoff.sentAction"]
-        XCTAssertFalse(request.exists)
+        XCTAssertEqual(details.value as? String, "Collapsed")
         snapshot("handoff-running")
         details.tap()
-        XCTAssertTrue(request.waitForExistence(timeout: 5))
+        XCTAssertEqual(details.value as? String, "Expanded")
+        XCTAssertTrue(stop.isHittable)
         details.tap()
-        XCTAssertTrue(request.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(details.value as? String, "Collapsed")
         active.buttons["handoff.close"].tap()
         XCTAssertTrue(progress.waitForExistence(timeout: 5), "Closing leaves work active")
         progress.tap()

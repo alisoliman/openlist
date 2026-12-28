@@ -18,6 +18,7 @@ struct NXAgentSettings: View {
     @State private var confirmsTokenReset = false
 
     var body: some View {
+        routing
         ChatGPTSettings(connection: env.chatGPT)
             .help("Hand off tasks with your ChatGPT plan. The MCP server can stay off.")
         #if canImport(OpenlistMCP)
@@ -25,6 +26,29 @@ struct NXAgentSettings: View {
         #endif
         NXHandoffSettings()
         localServer
+    }
+
+    private var routing: some View {
+        let choices = env.harnesses
+        let saved = env.settings.defaultHarness
+        let available = choices.contains(saved)
+        let hint = if !available {
+            "\(saved.title) is unavailable. Reconnect it or choose another harness."
+        } else if choices.count == 1 {
+            "Enable a harness below to get started."
+        } else if saved == .automatic {
+            "H uses the last project agent, or ChatGPT if no project agent is available."
+        } else {
+            "Press H to use \(saved.title). Lists with a saved project keep their agent."
+        }
+        return NXSettingsGroup(title: "Handoffs · Beta") {
+            NXSettingMenu(label: "Default harness", hint: hint, value: saved.title,
+                          entries: nxChoices(choices, selection: Binding(get: { saved }, set: { new in
+                              if env.harnesses.contains(new) { env.settings.defaultHarness = new }
+                          }), title: \.title))
+                .disabled(available && choices.count == 1)
+                .accessibilityIdentifier("settings.defaultHarness")
+        }
     }
 
     @ViewBuilder private var localServer: some View {

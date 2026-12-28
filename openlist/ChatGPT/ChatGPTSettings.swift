@@ -8,6 +8,9 @@ import SwiftUI
 struct ChatGPTSettings: View {
     @Bindable var connection: ChatGPTConnection
     @State private var pending: AccountChange?
+    #if os(macOS)
+    @Environment(AppEnvironment.self) private var env
+    #endif
     @Environment(\.dynamicTypeSize) private var type
 
     private enum AccountChange: Equatable {
@@ -29,7 +32,7 @@ struct ChatGPTSettings: View {
 
     private var hint: String {
         connection.connected
-        ? "Send a task for help. Follow the work and review results in \(ChatGPTConnection.destinationTitle)."
+        ? "Research, checklists and drafts with your ChatGPT plan."
         : "Research a question, make a list or draft a note with your ChatGPT plan."
     }
 
@@ -45,12 +48,12 @@ struct ChatGPTSettings: View {
 
     private var automaticHint: String {
         #if os(macOS)
-        "Checks new titles with ChatGPT using your plan. Notes stay private. Skips lists with project suggestions on. You decide what to send next."
+        "Shares new task titles with ChatGPT. Skips notes and lists with project suggestions."
         #else
         "Sends the title of each task you add here to ChatGPT using your plan. Notes stay private. You decide what to send next."
         #endif
     }
-    private let alertsHint = "Get a private alert when a result or question needs you. Task details stay off the Lock Screen."
+    private let alertsHint = "Private alerts for questions and results."
 
     var body: some View {
         section
@@ -91,17 +94,27 @@ struct ChatGPTSettings: View {
 
     @ViewBuilder private var section: some View {
         #if os(macOS)
-        NXSettingsGroup(title: "ChatGPT · Beta") {
-            NXSettingToggle(label: "Use ChatGPT for handoffs", hint: hint, isOn: enabled)
+        NXSettingsGroup(title: "Drafts") {
+            NXSettingToggle(label: "ChatGPT", hint: hint, isOn: enabled)
                 .accessibilityIdentifier("settings.chatgpt")
                 .disabled(connection.signingOut)
             if connection.enabled || connection.notice != nil || connection.signingOut {
                 NXSettingLine { account }
             }
             if connection.connected {
+                if CodexTaskAgent.installed || connection.codexDraftsEnabled {
+                    NXSettingToggle(label: "Codex draft",
+                                    hint: CodexTaskAgent.installed ? "Uses this ChatGPT account without access to your project." : "Install Codex or ChatGPT on this Mac.",
+                                    isOn: Binding(get: { connection.codexDraftsEnabled }, set: { on in
+                                        connection.codexDraftsEnabled = on
+                                        if !on && env.settings.defaultHarness == .draft(.codex) { env.settings.defaultHarness = .automatic }
+                                    }))
+                        .disabled(!CodexTaskAgent.installed && !connection.codexDraftsEnabled)
+                        .accessibilityIdentifier("settings.codexDrafts")
+                }
                 NXSettingToggle(label: "Suggest handoffs on new tasks", hint: automaticHint, isOn: automatic)
                     .accessibilityIdentifier("settings.handoffSuggestions")
-                NXSettingToggle(label: "ChatGPT and dot notifications", hint: alertsHint, isOn: alerts)
+                NXSettingToggle(label: "ChatGPT and dot alerts", hint: alertsHint, isOn: alerts)
                     .accessibilityIdentifier("settings.handoffAlerts")
             }
         }

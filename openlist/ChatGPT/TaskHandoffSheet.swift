@@ -38,10 +38,15 @@ struct TaskHandoffSheet: View {
     @State private var contentHeight: CGFloat = 390
     @FocusState private var field: HandoffField?
     #if os(macOS)
-    @State private var agent: TaskHandoff.Agent = .chatGPT
+    @State private var chosenAgent: TaskHandoff.Agent?
+    private var agent: TaskHandoff.Agent { replying ? .dot : chosenAgent ?? env.defaultDraftAgent }
+    private var agentAvailable: Bool { env.draftAgents.contains(agent) }
+    private var canSwitch: Bool { !replying && (env.draftAgents.count > 1 || !agentAvailable) }
     #else
     @Environment(\.verticalSizeClass) private var vertical
     private let agent: TaskHandoff.Agent = .chatGPT
+    private var agentAvailable: Bool { connection.connected }
+    private var canSwitch: Bool { false }
 
     // Let the actions scroll with the content when a fixed footer would
     // cover the editor, especially in landscape or with larger type.
@@ -88,13 +93,13 @@ struct TaskHandoffSheet: View {
     private var title: String {
         switch shown?.state {
         case .running: shown?.request.agent.rawValue ?? "ChatGPT"
-        case .questions: "A question from my dot"
+        case .questions: "My dot"
         case .result: "Review · \(shown?.request.agent.rawValue ?? "ChatGPT")"
         case .failed(.limit): "ChatGPT usage limit"
         case .failed: "Handoff stopped"
         case nil:
             if revising != nil { "New request" }
-            else if let brief { brief.canSend ? "Ready to send" : "A few details" }
+            else if let brief { brief.plan.intent.action?.name ?? "Request" }
             else { "Hand off" }
         }
     }
@@ -136,10 +141,6 @@ struct TaskHandoffSheet: View {
             }
             .onChange(of: brief?.id, initial: true) {
                 guard brief != nil else { return }
-                #if os(macOS)
-                if replying { agent = .dot }
-                else if revising == nil { agent = .chatGPT }
-                #endif
                 action = nil
                 field = nil
             }
@@ -147,8 +148,10 @@ struct TaskHandoffSheet: View {
             .onChange(of: connection.active?.id) { dismiss() }
             .onChange(of: connection.enabled) { dismiss() }
             #if os(macOS)
-            .onChange(of: connection.dotAvailable) {
-                if !connection.dotAvailable && agent == .dot && !replying { agent = .chatGPT }
+            .onAppear {
+                // Keep an open request addressed to the same harness, even
+                // if it goes offline or Settings changes in another window.
+                if chosenAgent == nil { chosenAgent = env.defaultDraftAgent }
             }
             #endif
             .onChange(of: task?.note) { shareNote = false }
@@ -168,10 +171,11 @@ struct TaskHandoffSheet: View {
                 if let job = shown, job.inProgress {
                     HandoffRunningStatus(job: job)
                 } else {
-                    Image(systemName: shown?.request.action.symbol ?? "paperplane")
+                    Image(systemName: replying ? "bubble.left" : shown?.request.action.symbol ?? brief?.plan.intent.action?.symbol ?? "paperplane")
                     Text(title)
                     Spacer()
                 }
+                if hasRequestOptions { requestOptions }
                 Button { dismiss() } label: { Image(systemName: "xmark") }
                     .buttonStyle(NXIconButtonStyle())
                     .keyboardShortcut(.cancelAction)
@@ -210,6 +214,8 @@ struct TaskHandoffSheet: View {
                             Button("Done") { field = nil }
                                 .accessibilityIdentifier("handoff.doneTyping")
                         }
+                    } else if hasRequestOptions {
+                        ToolbarItem(placement: .primaryAction) { requestOptions }
                     }
                 }
         }
@@ -250,7 +256,7 @@ struct TaskHandoffSheet: View {
                         running(job)
                     case .questions(let draft):
                         if let task, store.canHandOff(task), connection.currentTask?(job.request) != false {
-                            HandoffBriefEditor(brief: draft, field: $field, replying: true) {
+                            HandoffBriefEditor(brief: draft, field: $field, replying: true, taskHasNote: !task.note.isEmpty, sharingNote: shareNote) {
                                 prompt(task)
                             }
                         } else {
@@ -281,7 +287,6 @@ struct TaskHandoffSheet: View {
                                            sharingNote: shareNote, reveal: { showExtra = $0 }) {
                             prompt(task)
                         }
-                        proposalActions
                     } else if let action {
                         selectedAction(action)
                         prompt(task)
@@ -344,26 +349,54 @@ struct TaskHandoffSheet: View {
             #endif
     }
 
-    private var proposalActions: some View {
-        HStack(spacing: 16) {
-            Button {
-                field = nil
-                manual = true
-                action = nil
-                shareNote = false
-            } label: { Text("Choose another action").handoffTarget() }
-            Spacer(minLength: 0)
-            if revising == nil {
-                Button {
-                    connection.planner.dismiss(taskID)
-                    dismiss()
-                } label: { Text("Dismiss suggestion").handoffTarget() }
-                .accessibilityIdentifier("handoff.dismissSuggestion")
+    private var hasRequestOptions: Bool { shown == nil && chosenAction != nil && (brief != nil || agent != .dot) }
+
+    private var requestOptions: some View {
+        Menu {
+            if brief != nil {
+                Button("Choose another action", systemImage: "arrow.triangle.2.circlepath") {
+                    field = nil
+                    manual = true
+                    action = nil
+                    shareNote = false
+                    modelFailure = nil
+                    failure = nil
+                }
+                .accessibilityIdentifier("handoff.changeAction")
+                if revising == nil {
+                    Button("Dismiss suggestion", systemImage: "xmark.circle") {
+                        connection.planner.dismiss(taskID)
+                        dismiss()
+                    }
+                    .accessibilityIdentifier("handoff.dismissSuggestion")
+                }
             }
+            if agent != .dot {
+                if brief != nil { Divider() }
+                if let account = connection.active { Text(connection.accounts.label(account)) }
+                if let model = connection.selectedModel {
+                    Menu("Model · \(model.display_name)") {
+                        Picker("Model", selection: Binding(get: { model.id }, set: connection.chooseModel)) {
+                            ForEach(connection.models) { Text(verbatim: $0.display_name).tag($0.id) }
+                        }
+                        .pickerStyle(.inline)
+                    }
+                    .accessibilityIdentifier("handoff.model")
+                }
+                manageUsage
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .frame(minWidth: HandoffStyle.hit, minHeight: HandoffStyle.hit)
+                .contentShape(.rect)
         }
-        .font(HandoffStyle.meta)
-        .foregroundStyle(HandoffStyle.muted)
+        #if os(macOS)
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
         .handoffPress()
+        #endif
+        .accessibilityLabel("Request options")
+        .accessibilityIdentifier("handoff.options")
     }
 
     @ViewBuilder private func suggestion(_ task: Block) -> some View {
@@ -411,7 +444,7 @@ struct TaskHandoffSheet: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(again ? "Try another suggestion" : "Suggest a handoff").font(HandoffStyle.label)
-                    Text("ChatGPT checks only the title and asks for any missing details. Uses your plan.")
+                    Text("Checks the title with your ChatGPT plan.")
                         .font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
                 }
                 .multilineTextAlignment(.leading)
@@ -448,15 +481,12 @@ struct TaskHandoffSheet: View {
                         VStack(alignment: .leading, spacing: 6) {
                             Label(choice.name, systemImage: choice.symbol)
                                 .font(HandoffStyle.label)
-                            Text(choice.outcome)
-                                .font(HandoffStyle.meta)
-                                .foregroundStyle(HandoffStyle.muted)
                         }
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, minHeight: 76, maxHeight: .infinity, alignment: .leading)
+                        .frame(maxWidth: .infinity, minHeight: HandoffStyle.hit + 14, maxHeight: .infinity, alignment: .leading)
                         .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(HandoffStyle.edge) }
                         .contentShape(.rect(cornerRadius: 14))
                     }
@@ -479,7 +509,7 @@ struct TaskHandoffSheet: View {
                 Image(systemName: "terminal").font(.title3).frame(width: 26)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Work in a project").font(HandoffStyle.label)
-                    Text("Choose a coding agent and folder. Review access before it starts.")
+                    Text("Choose an agent and folder.")
                         .font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -652,9 +682,7 @@ struct TaskHandoffSheet: View {
                     case .questions:
                         if let task, store.canHandOff(task), connection.currentTask?(job.request) != false {
                             sendActions(task)
-                        }
-                        Button { connection.discard(job); dismiss() } label: { Text("Stop handoff").handoffTarget() }
-                            .handoffPress()
+                        } else { stopReply(job) }
                     case .failed(let reason):
                         actions {
                             Button { connection.discard(job); dismiss() } label: { Text("Dismiss").handoffTarget() }
@@ -716,129 +744,116 @@ struct TaskHandoffSheet: View {
                             model: agent == .dot ? "" : connection.selectedModel?.id ?? "")
             }
         }
-        return VStack(alignment: .leading, spacing: 9) {
-            #if os(macOS)
-            if !replying && (CodexTaskAgent.installed || connection.dotAvailable) {
-                let agents: [TaskHandoff.Agent] = [.chatGPT] + (CodexTaskAgent.installed ? [.codex] : [])
-                    + (connection.dotAvailable ? [.dot] : [])
-                NXSegmented(options: agents.map { ($0, $0.rawValue) }, selection: agent, unselected: NX.textSecondary) { agent = $0 }
-                    .accessibilityElement(children: .contain)
-                    .accessibilityLabel("Send to")
-                    .accessibilityIdentifier("handoff.destination")
+        return VStack(alignment: .leading, spacing: 8) {
+            if brief?.plan.intent == .research {
+                Text("Search providers may receive queries about this task.")
+                    .font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("handoff.searchNotice")
             }
-            #endif
-            Group {
-                if work?.canSend == false {
-                    Text("Shorten the instructions or leave out the note to send this task.")
-                } else if let brief, !brief.canSend {
-                    if let index = brief.missing.first {
-                        Button { focusQuestion = UUID() } label: {
-                            HStack(spacing: 7) {
-                                Image(systemName: "arrow.up.circle").accessibilityHidden(true)
-                                Text(brief.missing.count == 1 ? "One answer left" : "\(brief.missing.count) answers left")
-                                    .fontWeight(.semibold)
-                                Text(verbatim: brief.plan.questions[index].label).lineLimit(1)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: HandoffStyle.hit, alignment: .leading)
-                            .contentShape(.rect)
-                        }
-                        .handoffPress()
-                        .accessibilityHint("Shows the next unanswered question")
-                        .accessibilityIdentifier("handoff.nextQuestion")
-                    } else { Text("Add a request before sending.") }
-                } else if agent == .dot {
-                    Text(shareNote ? "Share this title, request and note with your dot." : "Share this title and request with your dot.")
-                } else if brief != nil {
-                    Text(shareNote ? "OpenAI receives the title, request, answers and note." : "OpenAI receives the title, request and answers.")
-                } else {
-                    Text(shareNote && !task.note.isEmpty
-                         ? "OpenAI receives the title, instructions and note."
-                         : "OpenAI receives only the title and instructions.")
-                }
-            }
-            .font(HandoffStyle.meta)
-            .foregroundStyle(HandoffStyle.muted)
-            .fixedSize(horizontal: false, vertical: true)
             #if os(macOS)
-            HStack(alignment: .center, spacing: 10) {
-                if agent == .dot {
-                    dotStatus
-                } else if let modelFailure {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(modelFailure.localizedDescription).font(HandoffStyle.meta)
-                        Button("Try again") { modelLoad = UUID() }
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: 4) {
-                        modelMenu
-                        usage
-                    }
+            HStack(alignment: .center, spacing: 12) {
+                if replying, let job = shown { stopReply(job) }
+                VStack(alignment: .leading, spacing: 3) {
+                    if canSwitch { destinations }
+                    sharing(work)
                 }
                 Spacer(minLength: 0)
                 send(work)
             }
             #else
-            ViewThatFits(in: .horizontal) {
-                HStack { modelMenu.fixedSize(); Spacer(); usage.fixedSize() }
-                VStack(alignment: .leading, spacing: 4) { modelMenu; usage }
-            }
+            sharing(work)
             send(work)
             #endif
         }
     }
 
-    private var dotStatus: some View {
+    private func stopReply(_ job: ChatGPTConnection.Handoff) -> some View {
+        Button { connection.discard(job); dismiss() } label: { Text("Stop").handoffTarget() }
+            .handoffPress()
+            .accessibilityLabel("Stop handoff")
+            .accessibilityIdentifier("handoff.stop")
+    }
+
+    #if os(macOS)
+    private var destinations: some View {
+        Menu {
+            Picker("Send to", selection: Binding(get: { agent }, set: { next in
+                guard env.draftAgents.contains(next) else { return }
+                chosenAgent = next
+                failure = nil
+                modelFailure = nil
+            })) {
+                ForEach(env.draftAgents, id: \.self) { option in
+                    Text(HandoffHarness.draft(option).title).tag(option)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 6) {
+                Text(HandoffHarness.draft(agent).title)
+                Image(systemName: "chevron.down").font(HandoffStyle.meta)
+            }
+            .font(HandoffStyle.label)
+            .frame(minHeight: 26)
+            .contentShape(.rect)
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .handoffPress()
+        .accessibilityLabel("Send to")
+        .accessibilityValue(HandoffHarness.draft(agent).title)
+        .accessibilityIdentifier("handoff.destination")
+    }
+    #endif
+
+    private func sharing(_ work: TaskHandoff?) -> some View {
         Group {
-            if !connection.dotAvailable { Text("Reconnect your dot in Settings to reply.") }
-            else if connection.dotSubscribed { Label("Your dot will be notified", systemImage: "bell") }
-            else { Label("Ask your dot to check the queue on this Mac.", systemImage: "tray") }
+            if !agentAvailable {
+                Text("Reconnect in Settings to continue.")
+            } else if let modelFailure, agent != .dot {
+                Text(modelFailure.localizedDescription).accessibilityIdentifier("handoff.error")
+                if modelFailure == .limit { manageUsage }
+                else { Button("Try again") { modelLoad = UUID() } }
+            } else if work?.canSend == false {
+                Text("Shorten the instructions or leave out the note.")
+            } else if let brief, !brief.canSend {
+                if brief.missing.isEmpty {
+                    Text("Add a request before sending.")
+                } else if brief.plan.questions.filter(\.required).count > 2 || contentHeight > 512 {
+                    Button { focusQuestion = UUID() } label: {
+                        Label(brief.missing.count == 1 ? "1 answer left" : "\(brief.missing.count) answers left",
+                              systemImage: "arrow.up.circle").handoffTarget()
+                    }
+                    .handoffPress()
+                    .accessibilityHint("Shows the next unanswered question")
+                    .accessibilityIdentifier("handoff.nextQuestion")
+                }
+            } else if agent == .dot {
+                Text(disclosure)
+                if !connection.dotSubscribed { Text("Ask your dot to pick it up on this Mac.") }
+            } else if connection.selectedModel == nil {
+                Text("Loading models…")
+            } else {
+                Text(disclosure)
+            }
         }
         .font(HandoffStyle.meta)
         .foregroundStyle(HandoffStyle.muted)
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var disclosure: String {
+        let recipient = agent == .dot ? "Your dot" : "OpenAI"
+        if brief?.plan.questions.isEmpty == false {
+            return shareNote ? "\(recipient) receives the title, request, answers and note." : "\(recipient) receives the title, request and answers."
+        }
+        return shareNote ? "\(recipient) receives the title, request and note." : "\(recipient) receives the title and request."
+    }
+
     private var manageUsage: some View {
         Link("Manage usage", destination: ChatGPTAPI.usage)
             .accessibilityIdentifier("handoff.manageUsage")
-    }
-
-    private var usage: some View {
-        Link(destination: ChatGPTAPI.usage) {
-            Text("Using ChatGPT plan · \(Text("Manage usage").underline())")
-                .font(HandoffStyle.meta)
-                .foregroundStyle(HandoffStyle.muted)
-                .handoffTarget()
-        }
-        .handoffPress()
-    }
-
-    @ViewBuilder private var modelMenu: some View {
-        if let model = connection.selectedModel {
-            Menu {
-                if let account = connection.active { Text(connection.accounts.label(account)) }
-                Picker("Model", selection: Binding(get: { model.id }, set: connection.chooseModel)) {
-                    ForEach(connection.models) { Text(verbatim: $0.display_name).tag($0.id) }
-                }
-                .pickerStyle(.inline)
-            } label: {
-                HStack(spacing: 5) {
-                    Text(verbatim: model.display_name)
-                        .lineLimit(2)
-                    Image(systemName: "chevron.down").font(HandoffStyle.meta)
-                }
-                .font(HandoffStyle.label)
-                .handoffTarget()
-            }
-            #if os(macOS)
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            #endif
-            .handoffPress()
-            .accessibilityIdentifier("handoff.model")
-        } else if failure == nil {
-            Text("Loading models…").font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
-        }
     }
 
     private func send(_ work: TaskHandoff?) -> some View {
@@ -851,14 +866,15 @@ struct TaskHandoffSheet: View {
             dismiss()
         } label: {
             HStack(spacing: 8) {
-                Text(replying ? "Reply to my dot" : "Send to \(agent.rawValue)")
+                Text(replying ? "Reply" : canSwitch ? "Send" : "Send to \(agent.rawValue)")
                 Image(systemName: "arrow.up.right")
             }
         }
         .buttonStyle(HandoffPrimary())
         .keyboardShortcut(.return, modifiers: .command)
-        .disabled(work?.canSend != true || brief?.canSend == false || connection.busy ||
-                  (agent == .dot ? !connection.dotAvailable : connection.selectedModel == nil))
+        .disabled(!agentAvailable || work?.canSend != true || brief?.canSend == false || connection.busy ||
+                  agent != .dot && connection.selectedModel == nil)
+        .accessibilityLabel(replying ? "Reply to my dot" : "Send to \(agent.rawValue)")
         .accessibilityIdentifier("handoff.send")
     }
 
@@ -926,7 +942,7 @@ struct TaskHandoffSheet: View {
         action = startFresh || revision != nil ? nil : job.request.action
         instructions = action == nil ? "" : job.request.instructions
         #if os(macOS)
-        agent = startFresh || (job.request.agent == .dot && !connection.dotAvailable) ? .chatGPT : job.request.agent
+        chosenAgent = startFresh ? env.defaultDraftAgent : job.request.agent
         #endif
         failure = nil
         revising = job.id

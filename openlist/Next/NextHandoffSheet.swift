@@ -236,7 +236,7 @@ private struct NXHandoffSentence: View {
             NXFlow(spacing: 5, alignment: .center) {
                 word(choices.agent.name) {
                     ForEach(handoffs.agents) { agent in
-                        Toggle(agent.name, isOn: Binding(get: { choices.agent == agent }, set: { _ in change { $0.agent = agent } }))
+                        Toggle(agent.name, isOn: Binding(get: { choices.agent == agent }, set: { _ in change { ($0.agent, $0.background) = (agent, nil) } }))
                     }
                     if handoffs.canStart(choices.agent) {
                         Divider()
@@ -270,7 +270,7 @@ private struct NXHandoffSentence: View {
                 }
             }
             if case .outsideWords(let source) = sheet.reason { outside(source) }
-            else if !handoffs.isConnected(choices.agent), !background { NXConnectOffer(agent: choices.agent) }
+            else if handoffs.installedLocally(choices.agent), handoffs.isEnabled(choices.agent), !handoffs.isConnected(choices.agent), !background { NXConnectOffer(agent: choices.agent) }
             HStack(alignment: .center, spacing: 12) {
                 Text(note(background))
                     .font(.system(size: NXType.callout))
@@ -291,9 +291,10 @@ private struct NXHandoffSentence: View {
     /// One line at most: why it's asking, or what someone would want to know before it goes.
     private func note(_ background: Bool) -> String {
         let choices = sheet.choices
+        if !env.handoffs.isEnabled(choices.agent) { return "\(choices.agent.name) is off. Choose another agent." }
         switch sheet.reason {
         case .folderGone(let name) where choices.place?.name == name: return "Can’t find \(name). Choose where it is now."
-        case .cannotRun: return "\(choices.agent.name) can’t start in the background now. Open T3 Code, or use its own window."
+        case .cannotRun where !background && choices.background != false: return "\(choices.agent.name) can’t start in the background now. Open T3 Code, or use its own window."
         case .severalWindows where !background: return "Several at once go only in the background."
         default: break
         }

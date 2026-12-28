@@ -8,7 +8,68 @@
 
 import SwiftUI
 
+/// A preference selects the first destination offered for a new task. It
+/// conveys no access. Drafts and project work have separate consent paths.
+nonisolated enum HandoffHarness: Equatable, Hashable {
+    case automatic
+    case draft(TaskHandoff.Agent)
+    case project(HandoffAgent)
+
+    init(key: String) {
+        switch key {
+        case "chatgpt": self = .draft(.chatGPT)
+        case "dot": self = .draft(.dot)
+        case "codex-draft": self = .draft(.codex)
+        default: self = HandoffAgent(rawValue: key).map(Self.project) ?? .automatic
+        }
+    }
+
+    var key: String {
+        switch self {
+        case .automatic: ""
+        case .draft(.chatGPT): "chatgpt"
+        case .draft(.dot): "dot"
+        case .draft(.codex): "codex-draft"
+        case .project(let agent): agent.rawValue
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .automatic: "Automatic"
+        case .draft(.codex): "Codex draft"
+        case .draft(let agent): agent.rawValue
+        case .project(.codex): "Codex project"
+        case .project(let agent): agent.name
+        }
+    }
+}
+
+extension AppSettings {
+    var defaultHarness: HandoffHarness {
+        get { HandoffHarness(key: defaultHarnessRaw) }
+        set { defaultHarnessRaw = newValue.key }
+    }
+}
+
 extension AppEnvironment {
+    var draftAgents: [TaskHandoff.Agent] {
+        guard chatGPT.connected else { return [] }
+        var agents: [TaskHandoff.Agent] = [.chatGPT]
+        if chatGPT.dotAvailable { agents.append(.dot) }
+        if chatGPT.codexDraftsEnabled && CodexTaskAgent.installed { agents.append(.codex) }
+        return agents
+    }
+
+    var defaultDraftAgent: TaskHandoff.Agent {
+        if case .draft(let agent) = settings.defaultHarness, draftAgents.contains(agent) { return agent }
+        return .chatGPT
+    }
+
+    var harnesses: [HandoffHarness] {
+        [.automatic] + draftAgents.map(HandoffHarness.draft) + handoffs.agents.map(HandoffHarness.project)
+    }
+
     var showsAgents: Bool { chatGPT.showsHandoffs || handoffs.isOn }
     var agentAttentionCount: Int { handoffs.yours + chatGPT.planner.needsInputCount }
 
@@ -48,7 +109,10 @@ extension AppEnvironment {
     /// assignment. Shift-H still chooses a project when one is available.
     func prefersDraft(_ task: Block) -> Bool {
         guard offersDraft(task) else { return false }
-        return !handoffs.isOn || handoffs.agents.isEmpty || handoffs.hasDraft(task.id)
+        if handoffs.hasDraft(task.id) || handoffs.agents.isEmpty { return true }
+        if handoffs.choices(for: task.listID) != nil || handoffs.brief(for: task) != nil { return false }
+        if case .draft = settings.defaultHarness { return true }
+        return false
     }
 
     func handOffSelection(_ ids: [UUID], choosing: Bool = false) {
