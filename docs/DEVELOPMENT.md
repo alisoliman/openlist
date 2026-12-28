@@ -168,14 +168,22 @@ The **OpenlistiOS** scheme is for the tests and for signed builds with iCloud.
 ./Tools/run-ios-core-checks.sh              # type-check both targets, no simulator
 ./Tools/run-ios-checks.sh                   # build, unit and UI tests on an iPhone
 OPENLIST_IOS_PART=ipad ./Tools/run-ios-checks.sh
-OPENLIST_IOS_TEST=IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay ./Tools/run-ios-checks.sh
+OPENLIST_IOS_TEST="unit TaskSwipeUITests ShellUITests/testTabsCaptureAndSettings" ./Tools/run-ios-checks.sh
 ```
+
+`OPENLIST_IOS_TEST` runs only the tests you name, on the device they need: UI test
+classes, `Class/testMethod`, and `unit` for the unit tests. When tests fail, in a full run
+too, the script prints the command that repeats only those.
 
 `run-ios-checks.sh` makes a simulator, deletes it afterwards and leaves its logs and
 `Tests.xcresult` in `build/ios`. Set `OPENLIST_IOS_DEVICE_TYPE` to pick another model.
 If the simulator loses its connection before any suite starts, the script can
 try one fresh device using the same build. It preserves any startup result in
 `Startup.xcresult` and leaves a caller's `OPENLIST_IOS_UDID` alone.
+It does the same if no test starts within 15 minutes, or 20 on CI
+(`OPENLIST_IOS_START_LIMIT` changes that, in seconds). A test that takes ten minutes
+is stopped and fails the run, without a second try. Without a part, the unit tests run
+first, into `Units.xcresult`, and the UI tests only if they pass.
 To repeat tests on the same revision, run the script with `--build-for-testing`
 once, then use `--test-without-building` with each `OPENLIST_IOS_PART`
 (`1/3`, `2/3`, `3/3` or `ipad`). Rebuild after changing source or tests.

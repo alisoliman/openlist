@@ -1,4 +1,5 @@
-"""Focused dispatch must select a real test, never shrink normal CI coverage."""
+"""Focused dispatch must select a real test, never shrink normal CI coverage. On your own Mac a list must run in full,
+and never pass for a full run."""
 import json
 import os
 import shutil
@@ -7,10 +8,56 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 IPAD = 'IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay'
 IPHONE = 'NavigationUITests/testThePlaceComesBackAfterTheSystemEndsTheApp'
+LAUNCH, PAGE, TABS, HISTORY = ('LaunchTests/testLaunchesIntoToday', 'ShellUITests/testListPageAndTaskDetail',
+                               'ShellUITests/testTabsCaptureAndSettings', 'NavigationUITests/testTaskHistoryIsAPage')
+# What the stand-ins below have built, and how each test ends.
+BUILT = {'OpenlistiOSTests/DayTests/adds': 'Passed', 'OpenlistiOSTests/DayTests/reads': 'Passed',
+         **{f'OpenlistiOSUITests/{test}': 'Passed' for test in (IPAD, LAUNCH, HISTORY, IPHONE, PAGE, TABS)}}
+XCRUN = '''#!/bin/bash
+case "$2" in
+    list) echo com.apple.CoreSimulator.SimRuntime.iOS-27-0 ;;
+    create) echo "${4##*.}" >> calls; echo phone ;;
+    uninstall) echo uninstall >> calls ;;
+    get) cat "$6/results.json" ;;
+esac
+'''
+XCODEBUILD = '''#!/usr/bin/env python3
+import json, sys
+from pathlib import Path
+
+def note(*words):
+    with open('calls', 'a') as calls:
+        print(*words, file=calls)
+
+arguments = sys.argv[1:]
+if arguments[0] != '-xctestrun':
+    note('build')
+    products = Path('build/ios/DerivedData/Build/Products')
+    products.mkdir(parents=True)
+    (products / 'test.xctestrun').touch()
+    sys.exit()
+
+only, skip = ({argument.split(':')[1] + '/' for argument in arguments if argument.startswith(kind)} for kind in ('-only-testing', '-skip-testing'))
+if only & skip:
+    sys.exit('Its manual does not say what it does with a test that is in both')
+ran, bundles = [], {}
+for test, result in json.loads(Path('built').read_text()).items():
+    if (test + '/').startswith(tuple(only or ['Openlist'])) and not (test + '/').startswith(tuple(skip)):
+        bundle, name = test.split('/', 1)
+        ran.append(name)
+        bundles.setdefault(bundle, []).append(dict(nodeType='Test Case', name=name.split('/')[1] + '()', nodeIdentifier=name + '()', result=result))
+folder = Path(arguments[arguments.index('-resultBundlePath') + 1])
+folder.mkdir()
+(folder / 'results.json').write_text(json.dumps({'testNodes': [{'children': [
+    dict(nodeType='UI test bundle', name=name, children=cases) for name, cases in bundles.items()]}]}))
+note(folder.stem, *ran)
+sys.exit(65 if 'Failed' in str(bundles) else 0)
+'''
 
 
 def focus(*args):
@@ -44,7 +91,7 @@ class FocusedIOSTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         (root / 'Tools').mkdir()
-        for name in ('run-ios-checks.sh', 'ios-test-focus.py', 'local-build.sh', 'ios-simulator.sh'):
+        for name in ('run-ios-checks.sh', 'ios-test-focus.py', 'local-build.sh', 'ios-simulator.sh', 'ios-test-run.py'):
             shutil.copy(TOOLS / name, root / 'Tools')
         (root / 'OpenlistiOSUITests').symlink_to(TOOLS.parent / 'OpenlistiOSUITests')
         (root / 'xcrun').write_text('''#!/bin/bash
@@ -80,11 +127,11 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
             'import sys\nfrom pathlib import Path\nPath("verified").write_text(sys.argv[1])\n')
         return root
 
-    def results(self, root, ui_test, *, unit=False, ui_result='Passed'):
-        def bundle(name, test, result='Passed'):
+    def results(self, root, *ui_tests, unit=False, ui_result='Passed'):
+        def bundle(name, *tests, result='Passed'):
             return dict(nodeType='UI test bundle' if 'UI' in name else 'Unit test bundle', name=name, children=[
-                dict(nodeType='Test Case', nodeIdentifier=test, result=result)])
-        bundles = [bundle('OpenlistiOSUITests', ui_test, ui_result)]
+                dict(nodeType='Test Case', nodeIdentifier=test, result=result) for test in tests])
+        bundles = [bundle('OpenlistiOSUITests', *ui_tests, result=ui_result)]
         if unit:
             bundles.append(bundle('OpenlistiOSTests', 'Unit/testExample'))
         (root / 'results.json').write_text(json.dumps({'testNodes': [dict(children=bundles)]}))
@@ -111,6 +158,12 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
             self.assertEqual([arg for arg in call if arg.startswith(('-only-testing:', '-skip-testing:'))],
                              ['-only-testing:OpenlistiOSUITests/' + expected])
             (root / 'invocation').unlink()
+        # The last one again, with the unit tests or another UI test in its results too.
+        for ui_tests, unit in [([IPHONE], True), ([IPHONE, HISTORY], False)]:
+            self.results(root, *ui_tests, unit=unit)
+            result = self.run_checks(root, OPENLIST_IOS_TEST=IPHONE)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(f'expected only {IPHONE} in the diagnostic result', result.stderr)
 
     def test_replace_a_lost_simulator_only_before_testing(self):
         lost = 'The test runner hung before establishing connection.'
@@ -200,13 +253,122 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
 
     def test_failed_result_produces_a_runnable_selector(self):
         test = {'nodeType': 'Test Case', 'result': 'Failed', 'nodeIdentifier': IPAD + '()'}
-        passed = dict(test, nodeIdentifier='Another/test()', result='Passed')
-        ui = {'name': 'OpenlistiOSUITests', 'children': [{'children': [test, passed]}]}
+        passed = dict(test, nodeIdentifier='Another/test()', result='Passed', children=[
+            dict(nodeType='Repetition', result=result) for result in ('Failed', 'Passed')])
+        expected = dict(test, nodeIdentifier='WidgetsUITests/testSayTasksControl()', result='Expected Failure')
+        ui = {'name': 'OpenlistiOSUITests', 'children': [{'children': [test, passed, expected]}]}
         unit = {'name': 'OpenlistiOSTests', 'children': [dict(test, nodeIdentifier='Unit/test()')]}
-        with tempfile.TemporaryDirectory() as temp:
-            path = Path(temp) / 'tests.json'
-            path.write_text(json.dumps({'testNodes': [{'children': [unit, ui]}]}))
-            result = focus('--failed', path)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.split('ios_test=')[-1].strip(), IPAD)
-        self.assertEqual(len(result.stdout.splitlines()), 1)
+        # Xcode adds this when none of the tests it was asked for is in the build.
+        gone = {'name': 'Missing Items', 'children': [dict(test, result='Skipped')]}
+        for github, printed in [('true', f'Rerun this UI test with workflow_dispatch input ios_test={IPAD}\n'),
+                                ('', f'To repeat only what failed: OPENLIST_IOS_TEST="unit {IPAD}" ./Tools/run-ios-checks.sh\n')]:
+            with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ, GITHUB_ACTIONS=github):
+                path = Path(temp) / 'tests.json'
+                path.write_text(json.dumps({'testNodes': [{'children': [unit, ui, gone]}]}))
+                result = focus('--failed', path)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, printed)
+
+    def run_lists(self, *runs):
+        """Has run-ios-checks.sh do these at once, as on your own Mac: the names, how the tests end that don't just pass
+        (with None, one isn't in the build) and more settings. For each, what it printed, whether it passed and what it did."""
+        processes = []
+        for names, ends, settings in runs:
+            root = self.fake_xcode()
+            built = {test: result for test, result in {**BUILT, **ends}.items() if result}
+            for name, text in {'xcrun': XCRUN, 'xcodebuild': XCODEBUILD, 'built': json.dumps(built), 'calls': '',
+                               'Tools/ios-simulator.sh': 'take_simulator_turn() { :; }\n'}.items():
+                (root / name).write_text(text)
+            env = {name: value for name, value in os.environ.items() if not name.startswith(('OPENLIST_', 'GITHUB_'))}
+            env.update(OPENLIST_IOS_TEST=names, PATH=f'{root}:' + os.environ['PATH'], **settings)
+            processes.append((root, subprocess.Popen(['/bin/bash', 'Tools/run-ios-checks.sh'], cwd=root, env=env, text=True,
+                                                     stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)))
+        return [(process.communicate()[0].splitlines(), process.returncode == 0, (root / 'calls').read_text().splitlines())
+                for root, process in processes]
+
+    def test_a_list_runs_in_the_order_of_a_full_run(self):
+        units, place = 'Units DayTests/adds DayTests/reads', f'Restoration {IPHONE}'
+        table = [
+            ('unit', 2, ['Tests DayTests/adds DayTests/reads']),
+            (f'{TABS} LaunchTests', 2, [f'Tests {LAUNCH} {TABS}']),
+            (f'ShellUITests {TABS}', 2, [f'Tests {PAGE} {TABS}']),
+            (f'{TABS} unit', 3, [units, 'uninstall', f'Tests {TABS}']),
+            ('unit LaunchTests unit', 3, [units, 'uninstall', f'Tests {LAUNCH}']),
+            # The restoration test goes first only if there are others to run after it.
+            (IPHONE, 1, [f'Tests {IPHONE}']),
+            (f'unit {IPHONE}', 3, [units, 'uninstall', f'Tests {IPHONE}']),
+            (f'{TABS} {IPHONE}', 2, [place, f'Tests {TABS}']),
+            ('NavigationUITests', 2, [place, f'Tests {HISTORY}']),
+            ('LaunchTests NavigationUITests unit', 5, [units, 'uninstall', place, f'Tests {LAUNCH} {HISTORY}']),
+            ('IPadShellUITests', 1, [f'Tests {IPAD}']),
+            (f'unit {IPAD}', 3, [units, 'uninstall', f'Tests {IPAD}']),
+        ]
+        # The names decide on the device, whatever part is set.
+        runs = self.run_lists(*[(names, {}, dict(OPENLIST_IOS_PART='1/3' if 'IPad' in names else 'ipad')) for names, _, _ in table])
+        for (names, count, steps), (printed, passed, calls) in zip(table, runs):
+            with self.subTest(names):
+                self.assertTrue(passed, printed)
+                self.assertEqual(calls, ['iPad-Pro-11-inch-M5-12GB' if 'IPad' in names else 'iPhone-18-Pro', 'build', *steps])
+                self.assertEqual(printed[-1], f'Partial run: only these tests ran ({count}): {names}')
+
+    def test_a_wrong_list_is_refused_before_anything_is_built(self):
+        table = {f'IPadShellUITests {iphone}': f'iPad and iPhone tests need a run each: one for IPadShellUITests, another for {iphone}.'
+                 for iphone in ('LaunchTests', f'{LAUNCH} unit')}
+        for names, wrong in [('unit ShellUITest LaunchTests/testLaunch', 'ShellUITest LaunchTests/testLaunch'),
+                             ('CaptureGalleryUITests MotionFramesUITests/testMicrophoneOffRises', None), ('unit,LaunchTests', None),
+                             ('unit/adds', None), ('../LaunchTests', None), ('LaunchTests/', None), ('Support', None), (' ', 'none named')]:
+            table[names] = (f'Unknown or capture-only UI tests: {wrong or names}. OPENLIST_IOS_TEST takes UI test classes, '
+                            'ClassName/testMethodName and unit, for the unit tests, with spaces between them. The file of a '
+                            'capture-only class says how to run it.')
+        github = dict(GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='workflow_dispatch')
+        single = {names: f'Unknown or capture-only UI test: {names}. Specify one as ClassName/testMethodName'
+                  for names in ('unit', 'LaunchTests', f'{LAUNCH} {TABS}')}
+        runs = self.run_lists(*[(names, {}, {}) for names in table], *[(names, {}, github) for names in single])
+        for (names, message), (printed, passed, calls) in zip([*table.items(), *single.items()], runs):
+            with self.subTest(names):
+                self.assertEqual((printed, passed, calls), ([message], False, []))
+
+    def test_every_name_needs_a_test_and_every_test_has_to_pass(self):
+        unit, ui = 'OpenlistiOSTests/DayTests/', 'OpenlistiOSUITests/'
+        missing = 'iOS checks failed: no test ran for {0}. To build again and run only that: OPENLIST_IOS_TEST="{0}" ./Tools/run-ios-checks.sh'
+        repeat = 'To repeat only what failed: OPENLIST_IOS_TEST="{}" ./Tools/run-ios-checks.sh'
+        table = [
+            (f'unit LaunchTests {TABS} {PAGE}', {ui + LAUNCH: None, ui + TABS: None}, [missing.format(f'LaunchTests {TABS}')]),
+            ('unit LaunchTests', {unit + 'adds': None, unit + 'reads': None}, [missing.format('unit')]),
+            # The restoration test alone doesn't stand for the rest of its class.
+            ('NavigationUITests', {ui + HISTORY: None}, [missing.format('NavigationUITests')]),
+            ('LaunchTests NavigationUITests', {ui + HISTORY: None}, [missing.format('NavigationUITests')]),
+            ('unit ShellUITests', {ui + PAGE: 'Skipped'},
+             ['iOS checks failed: OpenlistiOSUITests ran no tests or did not pass', repeat.format(PAGE)]),
+            ('NavigationUITests', {ui + IPHONE: 'Skipped'},
+             ['iOS checks failed: the isolated scene restoration test must pass', repeat.format(IPHONE)]),
+            ('unit LaunchTests', {unit + 'adds': 'Skipped'},
+             ['iOS checks failed: OpenlistiOSTests ran no tests or did not pass', repeat.format('unit')]),
+        ]
+        for (names, ends, last), (printed, passed, _) in zip(table, self.run_lists(*[(names, ends, {}) for names, ends, _ in table])):
+            with self.subTest(names, ends=ends):
+                self.assertFalse(passed)
+                self.assertEqual(printed[-len(last):], last)
+
+    def test_a_failed_run_says_how_to_repeat_only_what_failed(self):
+        def fail(*tests):
+            return {test: 'Failed' for test in BUILT if test.endswith(tests)}
+
+        table = [
+            ('unit LaunchTests', fail('/adds', LAUNCH), {}, 'unit'),
+            (f'LaunchTests {PAGE} {TABS}', fail(LAUNCH, TABS), {}, f'{LAUNCH} {TABS}'),
+            ('NavigationUITests', fail(IPHONE), {}, IPHONE),
+            ('', fail('/adds', '/reads', LAUNCH), {}, 'unit'),
+            ('', fail(LAUNCH, TABS), {}, f'{LAUNCH} {TABS}'),
+            ('', fail('/adds', LAUNCH), dict(OPENLIST_IOS_PART='1/3'), f'unit {LAUNCH}'),
+        ]
+        for (names, _, settings, failed), (printed, passed, _) in zip(table, self.run_lists(*[row[:3] for row in table])):
+            with self.subTest(names, settings=settings, failed=failed):
+                self.assertFalse(passed)
+                self.assertEqual(printed[-1], f'To repeat only what failed: OPENLIST_IOS_TEST="{failed}" ./Tools/run-ios-checks.sh')
+        github = dict(GITHUB_ACTIONS='true', OPENLIST_IOS_PART='1/3')
+        (full, passed, _), (failed, _, _) = self.run_lists(('', {}, {}), ('', fail('/adds', LAUNCH), github))
+        self.assertTrue(passed, full)
+        self.assertEqual(full[-1], '7 iOS tests completed. 0 passed on retry, 0 expected failures.')
+        self.assertEqual(failed[-1], f'Rerun this UI test with workflow_dispatch input ios_test={LAUNCH}')
+        self.assertNotIn('To repeat only what failed', ' '.join(failed))

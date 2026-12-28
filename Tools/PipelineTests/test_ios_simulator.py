@@ -84,7 +84,7 @@ class SimulatorTurnTests(unittest.TestCase):
         checkout = self.root / name
         if not checkout.exists():
             (checkout / 'Tools').mkdir(parents=True)
-            scripts = ['run-ios-checks.sh', 'ios-test-focus.py', 'capture-screens.sh', 'make-rich-text-fixtures.sh']
+            scripts = ['run-ios-checks.sh', 'ios-test-run.py', 'ios-test-focus.py', 'capture-screens.sh', 'make-rich-text-fixtures.sh']
             for script in scripts:
                 shutil.copy(TOOLS / script, checkout / 'Tools')
                 # What it sources comes along.

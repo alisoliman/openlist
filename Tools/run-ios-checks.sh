@@ -11,7 +11,9 @@
 #   OPENLIST_IOS_UDID          existing simulator to test on (default: a throwaway one)
 #   OPENLIST_IOS_RUNTIME       simulator runtime id (default iOS 27.0; e.g. ...SimRuntime.iOS-27-2)
 #   OPENLIST_IOS_PART          test partition: 1/3, 2/3, 3/3 or ipad (default: all iPhone tests)
-#   OPENLIST_IOS_TEST          diagnostic run of one UI test, ClassName/testMethodName
+#   OPENLIST_IOS_TEST          run only these, with spaces between them: UI test classes, ClassName/testMethodName
+#                              and unit, for the unit tests. On GitHub one ClassName/testMethodName, in a manual run
+#   OPENLIST_IOS_START_LIMIT   seconds in which a test must start (default 900; 1200 on CI or with a UDID)
 # Tools/ios-simulator.sh has two more, for a nearly full disk and for other simulators.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -32,13 +34,16 @@ PART4=(IPadShellUITests)
 # test would fail the check below, so no part runs them.
 CAPTURE=(CaptureGalleryUITests MotionFramesUITests NotificationCaptureUITests)
 FOCUS=${OPENLIST_IOS_TEST:-}
+FIRST=''  # What runs by itself before the rest: units, restoration or both. Each step says why.
 if [[ -n "$FOCUS" ]]; then
     if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_EVENT_NAME:-}" != workflow_dispatch ]]; then
         echo "Focused iOS tests are only available on a manual run" >&2
         exit 1
     fi
-    device_part=$(python3 Tools/ios-test-focus.py "$FOCUS")
-    if [[ "$device_part" == 4 ]]; then OPENLIST_IOS_PART=ipad; else OPENLIST_IOS_PART=1/3; fi
+    # GitHub runs one test, your own Mac a list.
+    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then python3 Tools/ios-test-focus.py "$FOCUS" > /dev/null; fi
+    CHOSEN=$(python3 Tools/ios-test-focus.py --list "$FOCUS")
+    read -r OPENLIST_IOS_PART FIRST <<< "$CHOSEN"
     echo "Diagnostic run of $FOCUS only"
 fi
 SELECT=()
@@ -46,6 +51,7 @@ BUNDLES="OpenlistiOSTests OpenlistiOSUITests"
 DEFAULT_DEVICE_TYPE=com.apple.CoreSimulator.SimDeviceType.iPhone-18-Pro
 case "${OPENLIST_IOS_PART:-}" in
     "")
+        FIRST="units restoration"
         for class in "${PART4[@]}" "${CAPTURE[@]}"; do SELECT+=("-skip-testing:OpenlistiOSUITests/$class"); done ;;
     1/3)
         SELECT=(-only-testing:OpenlistiOSTests)
@@ -54,6 +60,7 @@ case "${OPENLIST_IOS_PART:-}" in
         BUNDLES=OpenlistiOSUITests
         for class in "${PART2[@]}"; do SELECT+=("-only-testing:OpenlistiOSUITests/$class"); done ;;
     3/3)
+        FIRST=restoration
         BUNDLES=OpenlistiOSUITests
         SELECT=(-only-testing:OpenlistiOSUITests)
         for class in "${PART1[@]}" "${PART2[@]}" "${PART4[@]}" "${CAPTURE[@]}"; do SELECT+=("-skip-testing:OpenlistiOSUITests/$class"); done ;;
@@ -64,8 +71,7 @@ case "${OPENLIST_IOS_PART:-}" in
     *) echo "OPENLIST_IOS_PART must be 1/3, 2/3, 3/3 or ipad" >&2; exit 1 ;;
 esac
 if [[ -n "$FOCUS" ]]; then
-    BUNDLES=OpenlistiOSUITests
-    SELECT=("-only-testing:OpenlistiOSUITests/$FOCUS")
+    { read -r _; read -r -a SELECT; read -r BUNDLES; } <<< "$CHOSEN"
 fi
 RUNTIME=${OPENLIST_IOS_RUNTIME:-com.apple.CoreSimulator.SimRuntime.iOS-27-0}
 DEVICE_TYPE=${OPENLIST_IOS_DEVICE_TYPE:-$DEFAULT_DEVICE_TYPE}
@@ -110,7 +116,7 @@ grep -Fq "$RUNTIME" <<< "$(xcrun simctl list runtimes)" || {
 # has ended above, as it uses no simulator.
 source Tools/ios-simulator.sh
 take_simulator_turn "$OUT/test.log"
-rm -rf "$OUT/Tests.xcresult" "$OUT/Restoration.xcresult" "$OUT/Startup.xcresult"
+rm -rf "$OUT/Units.xcresult" "$OUT/Tests.xcresult" "$OUT/Restoration.xcresult" "$OUT/Startup.xcresult"
 create_simulator() {
     UDID=$(xcrun simctl create "Openlist iOS Checks $$" "$DEVICE_TYPE" "$RUNTIME")
 }
@@ -149,14 +155,18 @@ fi
 # A test that fails is run once more, as a loaded runner can time out
 # driving the simulator; one that fails twice fails the check. The result
 # bundle has what a failure needs, so no sysdiagnose (ten minutes a failure).
+# A test that runs for ten minutes hangs. xcodebuild ends the process that would
+# have run it again and goes on with the next one, so the check fails.
 SECONDS=0
 # A failed connection can leave a booted simulator unusable. Only replace
-# our own device, once, before the first suite in either invocation starts.
+# our own device, once, before the first suite of the whole run starts, or when
+# ios-test-run.py ended an invocation (124) before any of its tests started.
 # A crash in app or test code is never a reason to run the suite again. Nor is
 # a nearly full disk, for which take_simulator_turn stops the tests.
 replaced=0
 lost_simulator() {
     [[ -z "${OPENLIST_IOS_UDID:-}" && $replaced == 0 ]] || return 1
+    if (( $1 == 124 )); then return 0; fi
     if grep -Eq -e '^[[:space:]]*Test (Case|Suite) |Test run started|◇ (Test|Suite) |: error: -\[' \
         -e 'Stopped the tests when the disk' "$OUT/test.log"; then
         return 1
@@ -168,7 +178,7 @@ lost_simulator() {
 }
 # Foreground terminations after typing can discard the simulator's saved
 # scene. Exercise SpringBoard restoration first on the fresh CI phone, before
-# the normal fixture relaunches. Both invocations reuse the same build.
+# the normal fixture relaunches. All invocations reuse the same build.
 run_tests() {
     local bundle=$1
     shift
@@ -179,14 +189,16 @@ run_tests() {
     # Say tasks control has a matching expected crash. Skip review screenshots
     # unless an explicit export folder was provided. Keep failure diagnostics.
     TEST_RUNNER_OPENLIST_SKIP_REVIEW_SHOTS=1 TEST_RUNNER_OPENLIST_UNSIGNED_WIDGETS=1 \
-        xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$UDID" "$@" \
+        python3 Tools/ios-test-run.py xcodebuild -xctestrun "$XCTESTRUN" -destination "id=$UDID" "$@" \
         -parallel-testing-enabled NO -retry-tests-on-failure -test-iterations 2 \
+        -test-timeouts-enabled YES -default-test-execution-time-allowance 600 -maximum-test-execution-time-allowance 600 \
         -collect-test-diagnostics never \
         -resultBundlePath "$OUT/$bundle.xcresult" test-without-building 2>&1 | tee -a "$OUT/test.log" \
-        | { grep --line-buffered -E "^Test Case .*(passed|failed) \(|: error: -\[" || true; } \
+        | { grep --line-buffered -E "^Test Case .*(passed|failed) \(|exceeded execution time|Time limit was exceeded|: error: -\[|, so xcodebuild was stopped" || true; } \
         | sed "$buffer" -E "s/^Test Case '-\[[A-Za-z]+\.([A-Za-z]+) ([A-Za-z0-9_]+)\]' /\1.\2 /" \
         || {
-            if lost_simulator; then
+            local status=$?
+            if lost_simulator "$status"; then
                 replaced=1
                 echo "::warning::Simulator lost before testing. Trying one fresh device with the same build."
                 if [[ -d "$OUT/$bundle.xcresult" ]]; then mv "$OUT/$bundle.xcresult" "$OUT/Startup.xcresult"; fi
@@ -197,6 +209,10 @@ run_tests() {
                 return
             fi
             tail -100 "$OUT/test.log"
+            if (( status == 124 )); then
+                echo "These tests did not run: try again when the Mac is less busy, allow more seconds with OPENLIST_IOS_START_LIMIT, or check whether the app hangs as it opens.${OPENLIST_IOS_UDID:+ It can also help to remove the app from that simulator, or to leave out OPENLIST_IOS_UDID and test on a new one.}"
+                return 1
+            fi
             echo "Test run failed after $SECONDS seconds"
             # Show selectors even when the tail contains only passing cases.
             # On an infrastructure failure there may be no readable bundle.
@@ -208,9 +224,19 @@ run_tests() {
 }
 
 : > "$OUT/test.log"
+# A full run, or a list with both kinds, starts with the unit tests: after a UI test
+# the app can open without them, and they never start. Then the app goes, as the
+# restoration test needs a phone it hasn't been on, unless the simulator is the caller's.
+if [[ "$FIRST" == *units* ]]; then
+    echo "Running the unit tests first. The UI tests follow only if they pass."
+    run_tests Units -only-testing:OpenlistiOSTests
+    xcrun xcresulttool get test-results tests --path "$OUT/Units.xcresult" --compact > "$OUT/units.json"
+    if [[ -z "${OPENLIST_IOS_UDID:-}" ]]; then xcrun simctl uninstall "$UDID" solimanali.openlist.ios; fi
+    SELECT+=(-skip-testing:OpenlistiOSTests)
+fi
 RESTORATION=OpenlistiOSUITests/NavigationUITests/testThePlaceComesBackAfterTheSystemEndsTheApp
-case "${OPENLIST_IOS_PART:-}" in
-    ""|3/3)
+case "$FIRST" in
+    *restoration*)
         run_tests Restoration "-only-testing:$RESTORATION"
         xcrun xcresulttool get test-results tests --path "$OUT/Restoration.xcresult" --compact > "$OUT/restoration.json"
         SELECT+=("-skip-testing:$RESTORATION")
@@ -219,10 +245,15 @@ esac
 run_tests Tests "${SELECT[@]}"
 echo "Ran ${FOCUS:-the tests${OPENLIST_IOS_PART:+ of part $OPENLIST_IOS_PART}} in $((SECONDS / 60)) min $((SECONDS % 60)) s"
 xcrun xcresulttool get test-results tests --path "$OUT/Tests.xcresult" --compact > "$OUT/tests.json"
-python3 - "$OUT/tests.json" "$BUNDLES" "${OPENLIST_IOS_PART:-}" "$FOCUS" <<'PY'
+RESULTS=()
+for step in $FIRST tests; do RESULTS+=("$OUT/$step.json"); done
+python3 - "$OUT/tests.json" "$BUNDLES" "$FIRST" "$FOCUS" <<'PY' || { python3 Tools/ios-test-focus.py --failed "${RESULTS[@]}"; exit 1; }
 import json, sys
 from pathlib import Path
 results = json.loads(Path(sys.argv[1]).read_text())
+if 'units' in sys.argv[3]:
+    # They have a result of their own.
+    results['testNodes'] += json.loads(Path(sys.argv[1]).with_name('units.json').read_text())['testNodes']
 def require(ok, message):
     if not ok:
         raise SystemExit('iOS checks failed: ' + message)
@@ -242,18 +273,28 @@ def succeeded(case):
         return (case.get('nodeIdentifier') or '').split('(')[0] == 'WidgetsUITests/testSayTasksControl'
     return result(case) == 'Passed'
 
-checked = []
-if sys.argv[3] in ('', '3/3'):
+checked, isolated = [], []
+if 'restoration' in sys.argv[3]:
     restoration = json.loads(Path(sys.argv[1]).with_name('restoration.json').read_text())
     isolated = [case for plan in restoration['testNodes'] for case in cases(plan)]
     require(len(isolated) == 1 and isolated[0]['name'].split('(')[0] == 'testThePlaceComesBackAfterTheSystemEndsTheApp'
             and result(isolated[0]) == 'Passed', 'the isolated scene restoration test must pass')
     checked.extend(isolated)
+names = sys.argv[4].split()
+if names:
+    # Every name needs a test that ran, and every test that ran its name or its class's.
+    # The restoration test doesn't count for its class, whose other tests run later.
+    last = cases(bundles.get('OpenlistiOSUITests', {}))
+    classes = {case['nodeIdentifier'].split('/')[0] for case in last}
+    tests = {case['nodeIdentifier'].split('(')[0] for case in isolated + last}
+    tests |= {'unit'} if 'OpenlistiOSTests' in bundles else set()
+    missing = ' '.join(name for name in names if name not in tests | classes)
+    require(not missing, f'no test ran for {missing}. To build again and run only that: '
+            f'OPENLIST_IOS_TEST="{missing}" ./Tools/run-ios-checks.sh')
+    require(all(test in names or test.split('/')[0] in names for test in tests),
+            f'expected only {sys.argv[4]} in the diagnostic result')
 for name in sys.argv[2].split():
     ran = cases(bundles[name]) if name in bundles else []
-    if sys.argv[4]:
-        require([case.get('nodeIdentifier', '').split('(')[0] for case in ran] == [sys.argv[4]],
-                f'expected only {sys.argv[4]} in the diagnostic result')
     require(ran and all(succeeded(case) for case in ran), f'{name} ran no tests or did not pass')
     checked.extend(ran)
 
@@ -267,4 +308,6 @@ for case in checked:
         retried += 1
         print(f'Passed only on its second run: {identifier}')
 print(f"{len(checked)} iOS tests completed. {retried} passed on retry, {expected} expected failure{'s' if expected != 1 else ''}.")
+if names:
+    print(f'Partial run: only these tests ran ({len(checked)}): {sys.argv[4]}')
 PY
