@@ -14,12 +14,14 @@ import SwiftData
 /// The general library and the private Dots queue have separate catalogs,
 /// credentials and subscriptions. Only the verified webhook transport is shared.
 enum MCPTaskTopic: String, Codable, CaseIterable {
+    case changed = "task.changed"
     case created = "task.created"
     case completed = "task.completed"
     case overdue = "task.overdue"
 
     private var summary: String {
         switch self {
+        case .changed: "A task changed in this list, including additions, edits, moves, completion and removal. Recheck it by ID."
         case .created: "A task was created in Openlist."
         case .completed: "A task or one occurrence of a repeating task was completed."
         case .overdue: "An open task became overdue."
@@ -53,7 +55,7 @@ struct MCPTaskFilter: Codable, Hashable {
     }
 
     var scope: String { list.map { #"{"list_id":"\#($0.uuidString)"}"# } ?? "{}" }
-    func accepts(_ id: UUID) -> Bool { list == nil || list == id }
+    func accepts(_ id: UUID, previous: UUID? = nil) -> Bool { list == nil || list == id || list == previous }
 }
 
 @MainActor
@@ -284,16 +286,35 @@ final class MCPTaskEvents {
     }
 
     private func committed(_ events: [ActivityEvent]) {
-        guard interested(in: .created) || interested(in: .completed) else { return }
+        let changes = interested(in: .changed)
+        guard changes || interested(in: .created) || interested(in: .completed) else { return }
         let lists = Set(store.allLists().map(\.id))
+        var sent = Set<UUID>()
         for event in events {
+            guard let id = event.blockID else { continue }
+            // One save can rename, move and schedule the same task. Send one
+            // invalidation to each affected list and one to a library watcher.
+            // Removing a task only needs its previously visible identity.
+            if changes, !sent.contains(id) {
+                let change = event.change
+                let before = change?.before?.listID.flatMap { lists.contains($0) ? $0 : nil }
+                let after = event.listID.flatMap { lists.contains($0) ? $0 : nil }
+                let wasVisible = before != nil && change?.before?.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                let isVisible = after != nil && (change?.after?.title ?? event.title).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                if let list = after ?? before, wasVisible || isVisible,
+                   change?.before != nil || change?.after != nil || store.block(id: id)?.isTask == true {
+                    sent.insert(id)
+                    publish(.changed, list: list, previous: before,
+                            event: Occurrence(id: "evt_change_" + event.id.uuidString, task: id, at: event.timestamp))
+                }
+            }
             let topic: MCPTaskTopic
             switch event.kind {
             case .created: topic = .created
             case .completed: topic = .completed
             default: continue
             }
-            guard let id = event.blockID, let list = event.listID, lists.contains(list),
+            guard let list = event.listID, lists.contains(list),
                   let block = store.block(id: id), block.isTask, !block.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
             publish(topic, list: list, event: Occurrence(id: "evt_" + event.id.uuidString, task: id, at: event.timestamp))
         }
@@ -344,12 +365,12 @@ final class MCPTaskEvents {
         }
     }
 
-    private func publish(_ topic: MCPTaskTopic, list: UUID, event: Occurrence) {
-        for item in listeners.values where item.filter.topic == topic && item.filter.accepts(list) {
+    private func publish(_ topic: MCPTaskTopic, list: UUID, previous: UUID? = nil, event: Occurrence) {
+        for item in listeners.values where item.filter.topic == topic && item.filter.accepts(list, previous: previous) {
             guard topic != .overdue || event.at > item.since else { continue }
             item.stream.send(id: event.id, name: topic.rawValue, timestamp: event.at, data: ["task_id": .string(event.task.uuidString)])
         }
-        for (id, item) in receivers where item.filter.topic == topic && item.filter.accepts(list) && item.webhook.expires > now() {
+        for (id, item) in receivers where item.filter.topic == topic && item.filter.accepts(list, previous: previous) && item.webhook.expires > now() {
             guard topic != .overdue || event.at > item.since else { continue }
             // At most one in-flight POST per receiver, with a bounded backlog.
             if (queues[id]?.count ?? 0) >= 512 { queues[id]?.removeFirst() }

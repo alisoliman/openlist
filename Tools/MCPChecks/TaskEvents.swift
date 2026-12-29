@@ -106,7 +106,7 @@ func checkTaskEvents(port: UInt16, schema: Schema) async throws {
     check(enabled && !settings.mcpAllowsWrites, "event subscriptions do not require write permission")
     let list = try await rpc("events/list")["result"] as! [String: Any]
     let entries = list["events"] as! [[String: Any]]
-    check(entries.compactMap { $0["name"] as? String }.sorted() == ["task.completed", "task.created", "task.overdue"],
+    check(entries.compactMap { $0["name"] as? String }.sorted() == ["task.changed", "task.completed", "task.created", "task.overdue"],
           "library catalog is separate from Dots")
     var stream = URLRequest(url: URL(string: mcp.url)!, timeoutInterval: 5)
     stream.httpMethod = "POST"
@@ -211,13 +211,33 @@ func checkTaskEvents(port: UInt16, schema: Schema) async throws {
     try await Task.sleep(for: .milliseconds(400))
     check(mcp.subscriptionCount == 0, "a subscription expires without renewal or polling")
     receiver.delayed = true
-    let pending = Task { try await rpc("events/subscribe", created) }
+    let pending = Task { @MainActor in try await rpc("events/subscribe", created)["error"] != nil }
     for _ in 0..<60 where receiver.verifications < 6 { try await Task.sleep(for: .milliseconds(10)) }
     _ = try await rpc("events/unsubscribe", created)
-    let stale = try await pending.value
-    check(stale["error"] != nil && mcp.subscriptionCount == 0, "a delayed verification cannot undo unsubscribe")
+    let rejected = try await pending.value
+    check(rejected && mcp.subscriptionCount == 0, "a delayed verification cannot undo unsubscribe")
     receiver.delayed = false
-    _ = try await rpc("events/subscribe", created)
+    _ = try await rpc("events/subscribe", arguments("task.changed"))
+    let baseline = receiver.deliveries.count
+    let editing = store.appendBlock(text: "Check the meeting room", to: document)
+    try store.persistChanges()
+    try await receiver.expect(baseline + 1, "task.changed", editing.id)
+    editing.text = "Check the spare meeting room"
+    editing.dueDate = clock.addingTimeInterval(3600)
+    try store.persistChanges()
+    try await receiver.expect(baseline + 2, "task.changed", editing.id)
+    editing.listID = inbox.id
+    try store.persistChanges()
+    try await receiver.expect(baseline + 3, "task.changed", editing.id)
+    editing.text = "Outside the filter"
+    try store.persistChanges()
+    editing.listID = project.id
+    try store.persistChanges()
+    try await receiver.expect(baseline + 4, "task.changed", editing.id)
+    check(store.trashBlocks([editing]), "remove the watched task")
+    try await receiver.expect(baseline + 5, "task.changed", editing.id)
+    try await Task.sleep(for: .milliseconds(300))
+    check(receiver.deliveries.count == baseline + 5, "one change per commit, including moves in and out of the list")
     mcp.setTaskEventsEnabled(false)
     await mcp.waitForTransition()
     let after = try await advertised()

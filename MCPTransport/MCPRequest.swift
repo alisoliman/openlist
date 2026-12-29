@@ -39,6 +39,13 @@ actor MCPRequest {
         }
         if let events = configuration.events, let body = request.body,
            let call = MCPEventRequest(body) {
+            // A heartbeat is a client hint. Grant a fixed 30 s interval on
+            // this server, never a caller-controlled high-frequency timer.
+            if call.method == "events/stream", let hint = call.params["heartbeatMs"] {
+                guard case .int(let milliseconds) = hint, milliseconds >= 0 else {
+                    return .http(call.response(.invalidParams))
+                }
+            }
             let task = Task {
                 guard !Task.isCancelled, !cancelled, !registry.isStopping else { return MCPEventReply.cancelled }
                 return await events(call.method, call.params)

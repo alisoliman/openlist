@@ -129,7 +129,7 @@ what it reads, including sending it to its own provider, is covered by that clie
 policy. The tasks it changes are listed on this Mac until you keep or undo them.
 
 **Share task events** starts off. If you enable it, a client with your library
-token can subscribe to task creation, completion or overdue dates. Subscribers
+token can subscribe to changes in task history, task creation, completion or overdue dates. Subscribers
 receive a task ID, event type, time and delivery identifiers. A local stream stays
 on this Mac. Webhooks go to verified HTTPS callbacks on ChatGPT or OpenAI domains.
 Openlist encrypts callback addresses and signing keys on this Mac using a key

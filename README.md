@@ -152,7 +152,7 @@ copy, so keep that file private. Your client may send what it reads to its own m
 provider.
 
 To receive changes as they happen, enable **Share task events**. An MCP client
-can listen for new, completed or overdue tasks in one list or across the library.
+can follow changes in one list or across the library, or just listen for new, completed or overdue tasks.
 The event contains a task ID. The client can use its existing read access for
 details. [Event setup and examples](docs/MCP-EVENTS.md)
 

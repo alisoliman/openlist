@@ -88,7 +88,7 @@ struct NXAgentSettings: View {
                                 hint: mcp.subscriptionCount == 0 ? "Task IDs only, with local clients or verified OpenAI subscribers."
                                 : (mcp.subscriptionCount == 1 ? "1 subscription · Task IDs only" : "\(mcp.subscriptionCount) subscriptions · Task IDs only"),
                                 isOn: Binding(get: { mcp.taskEventsEnabled }, set: { mcp.setTaskEventsEnabled($0) }))
-                    .help("Notify subscribers when tasks are created, completed or overdue. Turning this off removes all subscriptions. Private handoffs keep working.")
+                    .help("Notify subscribers when tasks change or become overdue. Turning this off removes all subscriptions. Private handoffs keep working.")
             }
             #endif
             if case .failed(let error) = mcp.status {

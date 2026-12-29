@@ -23,6 +23,8 @@ struct LocalMCPServerTests {
         }) { fixture in
             #expect(try await fixture.send(body, removing: ["authorization"]).status == 401)
             #expect(try await fixture.send(#"{"jsonrpc":"2.0","method":"events/stream"}"#).status == 400)
+            let malformed = #"{"jsonrpc":"2.0","id":8,"method":"events/stream","params":{"name":"task.completed","heartbeatMs":-1}}"#
+            #expect(try await fixture.send(malformed).errorCode() == -32602)
             var request = URLRequest(url: URL(string: "http://127.0.0.1:\(fixture.port)/mcp")!, timeoutInterval: 4)
             request.httpMethod = "POST"
             request.httpBody = Data(body.utf8)

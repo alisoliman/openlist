@@ -7,13 +7,19 @@ and the private [My dot queue](CHATGPT.md).
 
 | Event | When Openlist sends it |
 | --- | --- |
+| `task.changed` | A save on this Mac adds, edits, moves, completes, reopens, restores or removes a task in the list's history |
 | `task.created` | A new task is saved on this Mac |
 | `task.completed` | A task or a repeating occurrence is completed on this Mac |
 | `task.overdue` | A scheduled task is still open when its time passes, or at the next local midnight for a date without a time |
 
 An optional `list_id` UUID restricts a subscription to one list. Omit it for
-all active lists. Archived lists and Trash are excluded. Edits, failed saves,
-restores and incoming sync changes do not count as new captures. Changing a
+all active lists. To keep a list up to date, use `task.changed`. It fires once
+per affected task per save even when several fields change. Moving a task
+in or out of a list counts. Recheck the task by ID and drop it from your view
+if it no longer belongs there. A removal shares only the previously visible ID.
+Changes inside archived lists and Trash are excluded.
+
+Edits, failed saves, restores and incoming sync changes do not count as new captures. Changing a
 schedule or completing a task updates the next deadline.
 
 ## Listen locally
