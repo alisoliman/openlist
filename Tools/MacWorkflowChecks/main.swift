@@ -1499,12 +1499,21 @@ var savesOnOpening = 0
 paletteEnv.store.onDidSave = { savesOnOpening += 1 }
 paletteEnv.workbench.namingListID = home.id
 let listWindow = offscreenWindow()
+listWindow.setContentSize(NSSize(width: 800, height: 640))
 listWindow.contentView = NSHostingView(rootView: NextListScreen(list: home).environment(paletteEnv)
     .environment(\.nextLibrary, paletteLibrary).modelContainer(container))
 check(eventually({
     listWindow.contentView?.layoutSubtreeIfNeeded()
     return paletteEnv.workbench.namingListID == nil
 }()), "a list just made opens ready to be named")
+// An offscreen window has no display pass to deliver the outline's row
+// preferences. Exercise the same open page on both sides of the import.
+@MainActor
+func listShows(_ id: UUID) -> Bool {
+    listWindow.contentView?.layoutSubtreeIfNeeded()
+    return paletteEnv.workbench.visibleIDs.contains(id)
+}
+check(eventually(listShows(cleaning.id)), "the open page shows its existing tasks before the import")
 spin(0.5)
 check(savesOnOpening == 0 && !store.hasUnsavedChanges, "and opening a list saves nothing")
 
@@ -1522,7 +1531,8 @@ heldLine.predicate = NSPredicate(format: "id == %@", openLine.id as CVarArg)
 try importer.fetch(heldLine).first!.setValue("Bring the red folder", forKey: "text")
 try importer.save()
 paletteEnv.sync.onImported?()
-check(eventually(paletteEnv.workbench.visibleIDs.contains(importedID)), "a list open since the last save shows a task iCloud brings in")
+check(eventually(listShows(importedID)), "a list open since the last save shows a task iCloud brings in")
+check(listShows(cleaning.id), "the import kept the existing row in the open list")
 check(openLine.text == "Bring the red folder", "and a line's new words, which an edit here would otherwise save over")
 listWindow.contentView = nil
 paletteEnv.store.onDidSave = afterSave
