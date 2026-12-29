@@ -95,6 +95,9 @@ final class ICloudSyncMonitor {
         }
         observe(Self.didBecomeActive) { monitor in
             monitor.checkAccount()
+            // A write while suspended may have arrived without a notification.
+            // Read it before the user can edit a stale line.
+            monitor.onImported?()
             monitor.cameToFront = true
             monitor.scheduleRemoteRefresh()
         }

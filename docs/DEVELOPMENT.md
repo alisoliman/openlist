@@ -264,6 +264,12 @@ this device hadn't sent yet, `SyncConflicts` finds it in the store's history, ke
 replaced version on this device and offers both. It compares the title, day, deadline
 and note.
 
+With iCloud enabled, continuous typing saves at least every two seconds while
+the app is responsive. When you edit a title, the store compares the task
+with its state at the first keystroke and applies the local changes to the
+latest saved row. This keeps an incoming note, due date, completion or move
+to Trash. Two edits to the same field can still conflict.
+
 **When sync refreshes.** Core Data announces this app's own saves as remote changes too.
 `OutsideWrites` reads in the history who wrote. If it wasn't the `Store`, what's on screen
 reads again at once, as an edit saves the whole line, and reminders, the calendar and the

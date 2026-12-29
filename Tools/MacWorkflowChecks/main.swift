@@ -1515,6 +1515,24 @@ check(openLine.text == "Bring the red folder", "and a line's new words, which an
 listWindow.contentView = nil
 paletteEnv.store.onDidSave = afterSave
 
+// Saving a flag can also save a pending title and pick up a deadline
+// imported in the meantime. The flag's Undo owns only the flag.
+let pendingTitle = task("Call")
+let pendingID = pendingTitle.id
+let importedDeadline = at(2027, 3, 5)
+store.savesWhileTyping = true
+store.setText("Call the plumber", for: pendingTitle)
+let deadlineWriter = ModelContext(container)
+try deadlineWriter.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == pendingID })).first!.deadline = importedDeadline
+try deadlineWriter.save()
+workbench.separateUndoStep()
+workbench.star([pendingID])
+check(pendingTitle.isFlagged && pendingTitle.deadline == importedDeadline, "a flag saves the title with the imported deadline")
+undoManager.undo()
+check(!pendingTitle.isFlagged && pendingTitle.deadline == importedDeadline && pendingTitle.text == "Call the plumber",
+      "undoing the flag keeps the imported deadline and the title")
+store.savesWhileTyping = false
+
 // MARK: - A task's notification (MacNotify)
 
 coordinator.stopWorking()

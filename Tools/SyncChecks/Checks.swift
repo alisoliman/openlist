@@ -56,6 +56,7 @@ import SwiftData
             validateConcurrentTreeChanges()
             validateState()
             try await validateTypingSaves()
+            try validateImportWhileTyping(in: url.deletingLastPathComponent())
             try await validateOfflineDebounce()
             try await validateDiagnosticCheckpoints(in: url.deletingLastPathComponent())
             try await validateRemoteNotification(store: store)
@@ -425,6 +426,97 @@ import SwiftData
             try await Task.sleep(for: .milliseconds(100))
         }
         check(!store.hasUnsavedChanges, "Typing without a pause is saved while it goes on")
+    }
+
+    /// A title still being typed hasn't been saved, so an ordinary fetch
+    /// can't refresh the other fields when the same task changes elsewhere.
+    @MainActor static func validateImportWhileTyping(in folder: URL) throws {
+        let url = folder.appendingPathComponent("Typing.store")
+        let container = try AppPersistence.open(at: url, iCloudUnavailableReason: "Offline fixture").container
+        let store = Store(context: container.mainContext)
+        store.savesWhileTyping = true
+        store.bootstrap()
+        let document = DocumentContext(listID: store.inboxList()!.id)
+        let day = Date(timeIntervalSince1970: 2_100_000_000)
+        for change in ["note", "date", "done", "trash"] {
+            let task = store.appendBlock(kind: .task, text: "Call", to: document)
+            store.save()
+            let id = task.id
+            let request = FetchDescriptor<Block>(predicate: #Predicate { $0.id == id })
+            store.setContent(task, attributed: NSAttributedString(string: "Call the"))
+            store.scheduleSave(after: .seconds(1))
+            let writer = ModelContext(container)
+            writer.author = "NSCloudKitMirroringDelegate.import"
+            let other = try writer.fetch(request).first!
+            switch change {
+            case "note": other.note = "Monday"
+            case "date": other.dueDate = day; other.includesTime = true
+            case "done": other.isCompleted = true; other.completedAt = day
+            default: other.trashID = id; other.trashMetadataData = Data([1, 2])
+            }
+            try writer.save()
+            store.readAgain()
+            store.setContent(task, attributed: NSAttributedString(string: "Call the plumber"))
+            try store.persistChanges()
+            let reader = ModelContext(container)
+            let saved = try reader.fetch(request).first!
+            check(saved.text == "Call the plumber", "The title typed here survives an imported \(change)")
+            switch change {
+            case "note": check(saved.note == "Monday", "The imported note survives typing")
+            case "date": check(saved.dueDate == day && saved.includesTime, "The imported time survives typing")
+            case "done": check(saved.isCompleted && saved.completedAt == day, "The imported completion survives typing")
+            default: check(saved.trashID == id && saved.trashMetadataData == Data([1, 2]), "Typing leaves the task in Trash")
+            }
+        }
+        // The editor can move on to a second title before either is saved.
+        let first = store.appendBlock(kind: .task, text: "First", to: document)
+        let task = store.appendBlock(kind: .task, text: "Before", to: document)
+        store.save()
+        let id = task.id
+        let firstID = first.id
+        store.setText("First edit", for: first)
+        store.setText("After", for: task)
+        let writer = ModelContext(container)
+        let other = try writer.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == id })).first!
+        other.note = "Imported"
+        let otherFirst = try writer.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == firstID })).first!
+        otherFirst.deadline = day
+        try writer.save()
+        store.readAgain()
+        task.isFlagged = true
+        first.note = "Also changed here"
+        try store.persistChanges()
+        let reader = ModelContext(container)
+        let saved = try reader.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == id })).first!
+        let savedFirst = try reader.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == firstID })).first!
+        check(savedFirst.text == "First edit" && savedFirst.note == "Also changed here" && savedFirst.deadline == day,
+              "A pending title and note on the first task keep an imported deadline")
+        check(saved.text == "After" && saved.isFlagged && saved.note == "Imported",
+              "A pending title and flag on the second task keep an imported note")
+
+        // A failed save may have brought an imported note into the live
+        // model. On retry it still belongs to the other writer.
+        var failOnce = true
+        let retry = Store(context: ModelContext(container)) { context in
+            if failOnce { failOnce = false; throw CocoaError(.fileWriteUnknown) }
+            try context.save()
+        }
+        retry.savesWhileTyping = true
+        let request = FetchDescriptor<Block>(predicate: #Predicate { $0.id == id })
+        let pending = try retry.context.fetch(request).first!
+        retry.setPlainText(pending, "Retry")
+        let remote = ModelContext(container)
+        let imported = try remote.fetch(request).first!
+        imported.note = "First import"
+        try remote.save()
+        retry.save()
+        check(retry.persistenceError != nil && pending.note == "First import", "The failed save has seen the first import")
+        imported.note = "Newer import"
+        try remote.save()
+        try retry.persistChanges()
+        let readback = ModelContext(container)
+        let retried = try readback.fetch(request).first!
+        check(retried.text == "Retry" && retried.note == "Newer import", "Retry keeps the newest import and the typed title")
     }
 
     @MainActor static func validateRemoteDrafts() {
@@ -800,6 +892,20 @@ import SwiftData
         check(imported == true, "It announces an import, and sync has news")
         let front = try await hears { comeToTheFront() }
         check(front == false, "Coming to the front with nothing new is no news on the Mac")
+        let held = store.appendBlock(kind: .paragraph, text: "Before", to: DocumentContext(listID: inbox.id))
+        store.save()
+        let unread = OutsideWrites(apartFrom: store.context, pause: 0)
+        _ = unread.arrived()
+        monitor.onImported = { if unread.arrived() { store.readAgain() } }
+        let id = held.id
+        let writer = ModelContext(container)
+        let line = try writer.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == id })).first!
+        line.text = "Away"
+        try writer.save()
+        // Come back on the same turn, before any queued notification.
+        check(held.text == "Before", "The writer has changed a line still held here")
+        comeToTheFront()
+        check(held.text == "Away", "Coming back reads a held line even without a remote-change notification")
         monitor.catchesUpInFront = true
         let suspended = try await hears { comeToTheFront() }
         check(suspended == true, "On iPhone and iPad, whose app was suspended meanwhile, it is")
