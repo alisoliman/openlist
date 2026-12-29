@@ -414,10 +414,20 @@ func runEndToEnd() throws {
           "turning off T3 leaves local windows available without background starts")
     handoffs.setEnabled(true, for: .t3)
     env.workbench.document?.commitLine()
+    let consecutive = [export.id, flicker.id, notes.id]
+    stage.wait("the three rows are together on Today after completing the first task") {
+        workbench.visibleIDs.drop(while: { $0 != export.id }).prefix(3).elementsEqual(consecutive)
+    }
     stage.focus(export)
-    stage.press("h", then: 0.5); stage.press("h", then: 0.5); stage.press("h", then: 0.5)
-    check([export, flicker, notes].allSatisfy { handoffs.live[$0.id]?.background == true && handoffs.live[$0.id]?.line(at: Date()) == "Starts in a moment" }
-          && handoffs.away.count == 3 && handoffs.waiting.count == 3 && threads().isEmpty, "H, H, H hands off three, each with its own time for Undo, and none has started")
+    // Send the whole burst before the next layout. Three half-second pauses
+    // used most of the fixture's two seconds for Undo before checking it.
+    for _ in consecutive { stage.post("h") }
+    stage.wait("H, H, H hands off each successive row") { consecutive.allSatisfy { handoffs.live[$0] != nil } }
+    check(handoffs.waiting == Set(consecutive) && threads().isEmpty,
+          "all three have time for Undo before any start, \(handoffs.waiting.count) still waiting")
+    check(consecutive.allSatisfy { handoffs.live[$0]?.background == true && handoffs.live[$0]?.line(at: Date()) == "Starts in a moment" },
+          "each row shows its pending background handoff")
+    stage.wait("all three reach the sidebar") { handoffs.away.count == 3 && Set(handoffs.away) == Set(consecutive) }
     check(!handoffs.reply(export.id, "before start"), "a reply cannot disappear while the thread is starting")
     stage.picture("handed")
     workbench.undoLast(); stage.spin(0.5)
