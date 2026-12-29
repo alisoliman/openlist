@@ -6,9 +6,6 @@
 import SwiftUI
 import UIKit
 
-// The task row every screen's `PhoneTaskRow` draws. The Inbox and Select
-// still draw `OLTaskRow`.
-
 // MARK: - Metadata chips
 
 /// Where a task comes from, as a row's metadata: its list's glyph and name

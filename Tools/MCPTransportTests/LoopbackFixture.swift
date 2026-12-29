@@ -56,11 +56,11 @@ actor ToolProbe {
             throw FixtureError.privateAdapterFailure
         }
         if text == "expected-tool-error" {
-            return .init(content: [.text(text: "Expected fixture failure", annotations: nil, _meta: nil)],
+            return .init(content: [.text("Expected fixture failure")],
                          isError: true)
         }
         return .init(
-            content: [.text(text: text, annotations: nil, _meta: nil)],
+            content: [.text(text)],
             structuredContent: .object(["echo": .string(text)]),
             isError: false
         )
@@ -167,9 +167,9 @@ func initializeBody(client: String = "fixture", version: String = "2025-11-25") 
 
 func callBody(text: String, delay: Int = 0) throws -> String {
     let data = try JSONEncoder().encode(CallTool.request(
-        id: .number(1), .init(name: "echo", arguments: [
+        .init(name: "echo", arguments: [
             "text": .string(text), "delay": .int(delay),
-        ])
+        ]), id: .number(1)
     ))
     return String(decoding: data, as: UTF8.self)
 }

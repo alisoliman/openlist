@@ -35,7 +35,7 @@ struct NXDetailsChips: View {
     var body: some View {
         let now = Date.now
         let labels = library.labels.filter { task.labelIDs.contains($0.id) }
-        let chips = Self.chips(for: task, labels: labels)
+        let chips = Self.chips(for: task, labels: labels, now: now)
         NXFlow(spacing: 8, alignment: .center) {
             ForEach(chips, id: \.self) { chip in
                 view(for: chip, labels: labels, now: now)
@@ -53,7 +53,7 @@ struct NXDetailsChips: View {
     /// The chips a task shows: its date while it has one or is open, then
     /// what's set, and the + while anything isn't.
     @MainActor
-    static func chips(for task: Block, labels: [TaskLabel]) -> [Chip] {
+    static func chips(for task: Block, labels: [TaskLabel], now: Date = .now) -> [Chip] {
         var chips: [Chip] = []
         if !task.isCompleted || task.when.hasDay || task.when.isSomeday { chips.append(.date) }
         if !task.isCompleted, task.deadline != nil { chips.append(.deadline) }
@@ -63,7 +63,7 @@ struct NXDetailsChips: View {
         if task.recurrence != nil { chips.append(.repeatRule) }
         if reminderText(for: task) != nil { chips.append(.reminder) }
         if task.schedulingEstimateMinutes > 0 { chips.append(.estimate) }
-        if task.deferredUntil != nil { chips.append(.deferred) }
+        if InboxPolicy.isSnoozed(task, now: now) { chips.append(.deferred) }
         if !addable(for: task, hasLabels: !labels.isEmpty).isEmpty { chips.append(.add) }
         return chips
     }
@@ -1020,7 +1020,7 @@ struct NXDetailsPlanningItems: View {
             if !task.isCompleted {
                 Button("Defer Work…") { DispatchQueue.main.async { deferring = true } }
             }
-            if task.deferredUntil != nil {
+            if InboxPolicy.isSnoozed(task, now: .now) {
                 Button(task.selectedForDay == nil ? "Stop Snoozing" : "Clear Deferral") { workbench.clearDeferral(task.id) }
             }
             Button("Calendar History…") { showsHistory = true }

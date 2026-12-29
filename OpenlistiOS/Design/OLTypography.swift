@@ -45,8 +45,6 @@ enum OLFont {
     static let timelineBlock = Font.caption.weight(.semibold)
     /// 11/14 semibold: a week strip's weekday.
     static let weekday = Font.caption2.weight(.semibold)
-    /// 17/22 semibold: a week strip's date.
-    static let weekDate = Font.body.weight(.semibold)
 
     // MARK: Figures
 

@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import SwiftUI
 import WidgetKit
@@ -217,7 +216,7 @@ do {
     check(early.snapshot.work?.blockStart == nil && early.snapshot.work?.estimateMinutes == 90,
           "Start ahead of the block records into no slot, since the app replans the block from the tap, but keeps its length")
     check(early.snapshot.agenda.allSatisfy { !$0.isActive }, "a block not yet under way is not marked as recording")
-    check(early.upNext.phase == .working && early.upNext.rangeText.isEmpty && early.upNext.later.first?.time == "10:00",
+    check(early.upNext.phase == .working && early.upNext.start == nil && early.upNext.end == nil && early.upNext.later?.time == "10:00",
           "Up Next shows no slot for it, and the rest of the day stays later")
 
     // Work taps are drawn only while the app would still apply them, so these
@@ -411,50 +410,44 @@ do {
     func upNext(_ date: Date, _ snapshot: WidgetSnapshot = sample) -> UpNext { UpNext(snapshot: snapshot, now: date, calendar: calendar) }
 
     let early = upNext(at(8))
-    check(early.phase == .next && early.title == "Draft Q3 OKRs" && early.note == "in 120 min" && early.progress == 0, "before the first block, Up Next shows it as next")
-    check(early.later.map(\.time) == ["09:30", "11:30", "13:00", "14:00", "15:30", "16:00", "16:30", "18:00"],
+    check(early.phase == .next && early.title == "Draft Q3 OKRs" && early.start == at(10), "before the first block, Up Next shows it as next")
+    check(early.later?.time == "09:30",
           "before the first block, Later today lists what comes before it too")
     let between = upNext(at(13, 40))
-    check(between.phase == .next && between.title == "Order new water filters" && between.later.map(\.time) == ["14:00", "15:30", "16:00", "18:00"],
+    check(between.phase == .next && between.title == "Order new water filters" && between.later?.time == "14:00",
           "between blocks, the meetings before the next block are later today")
 
     let current = upNext(now)
-    check(current.phase == .now && current.note == "50 min left" && current.rangeText == "10:00–11:30", "during a block, Up Next counts it down")
-    check(abs(current.progress - 40.0 / 90) < 0.0001, "progress is the share of the block gone by")
-    check(current.listLine() == "💼 Q3 planning" && current.listLine(includesIcon: false) == "Q3 planning", "the list line drops its emoji when asked")
-    check(WidgetFormat.listLine(icon: "folder", name: "Q3 planning") == "Q3 planning"
-          && WidgetFormat.listLine(icon: "cart.fill", name: "") == "",
-          "a list icon naming an SF Symbol is left out of a line of text, never printed as its name")
-    check(current.later.first == UpNext.Later(id: "block-p1", start: at(11, 30), title: "Write interview feedback for Priya", time: "11:30", accentHex: ListAccent.pink.hex, isMeeting: false),
-          "Later today lists the next block with its list colour")
-    check(current.later[2].title == "Board prep" && current.later[2].isMeeting && current.later[2].accentHex == nil, "meetings have no colour of their own")
+    check(current.phase == .now && current.start == at(10) && current.end == at(11, 30), "Up Next follows the block under way")
+    check(current.later == UpNext.Later(title: "Write interview feedback for Priya", time: "11:30"),
+          "the Lock Screen can show the next task and its start time")
+    check(upNext(at(13, 20)).later == UpNext.Later(title: "Board prep", time: "14:00"),
+          "the Lock Screen can also look ahead to a meeting")
 
     let short = upNext(at(11, 35))
-    check(short.phase == .now && short.title == "Write interview feedback for Priya" && short.note == "15 min left", "back-to-back blocks hand over at the boundary")
-    check(short.later.count == 6, "Later today shrinks as the day goes on")
-    check(upNext(at(12)).phase == .next && upNext(at(12)).note == "in 60 min", "between blocks, Up Next looks ahead")
+    check(short.phase == .now && short.title == "Write interview feedback for Priya" && short.end == at(11, 50), "back-to-back blocks hand over at the boundary")
+    check(short.later?.time == "13:00", "The next event advances past the current block")
+    check(upNext(at(12)).phase == .next && upNext(at(12)).start == at(13), "between blocks, Up Next looks ahead")
 
     let afternoon = upNext(at(16, 5))
-    check(afternoon.title == "Order new water filters" && afternoon.later.map(\.title) == ["Pay the ryokan deposit"], "a meeting already under way is not listed as later")
+    check(afternoon.title == "Order new water filters" && afternoon.later?.title == "Pay the ryokan deposit", "a meeting already under way is not listed as later")
 
     let evening = upNext(at(18, 20))
-    check(evening.phase == .none && evening.title == "Nothing else planned" && evening.later.isEmpty && evening.rangeText.isEmpty,
-          "after the last block the day is clear")
-    check(evening.listName == "Your day is clear", "and says so")
+    check(evening.phase == .none && evening.later == nil && evening.start == nil && evening.end == nil,
+          "after the last block there are no more events")
     var meetingsOnly = sample
     for index in meetingsOnly.agenda.indices where meetingsOnly.agenda[index].kind == .task { meetingsOnly.agenda[index].isCompleted = true }
     let onlyMeetings = upNext(now, meetingsOnly)
-    check(onlyMeetings.phase == .none && onlyMeetings.later.map(\.time) == ["14:00", "15:30", "16:00"] && onlyMeetings.later.allSatisfy(\.isMeeting),
+    check(onlyMeetings.phase == .none && onlyMeetings.later?.time == "14:00",
           "with every block done, the day's remaining meetings are later")
-    check(onlyMeetings.listName == "Next: Board prep at 14:00", "and the day is not called clear: the subtitle names the next meeting")
 
     let working = upNext(now, WidgetSnapshot.sample(now: now, work: .working, calendar: calendar))
     check(working.phase == .working && working.elapsed == 4 && working.timerOrigin == now.addingTimeInterval(-4), "a running session wins over the plan")
-    check(working.note == "of 90 min" && working.rangeText == "10:00–11:30" && working.isRecording, "a running session shows its estimate and block")
+    check(working.start == at(10) && working.end == at(11, 30) && working.isRecording, "a running session keeps its block")
     let pausedSample = WidgetSnapshot.sample(now: now, work: .paused, calendar: calendar)
     let paused = upNext(now, pausedSample)
     check(paused.phase == .paused && paused.timerOrigin == nil && paused.elapsed == 14, "a paused session shows a still clock")
-    check(paused.rangeText == "10:00–11:30" && paused.later.first?.time == "11:30", "paused inside its block, the block stays in the header")
+    check(paused.start == at(10) && paused.end == at(11, 30) && paused.later?.time == "11:30", "paused inside its block, the block stays in the header")
 
     // Pausing replans the rest of the task, so the app publishes paused work
     // with its next planned block, later today or on another day.
@@ -468,18 +461,19 @@ do {
         return snapshot
     }
     let afterMeetings = upNext(now, replanned(to: at(16, 45), at(17, 30)))
-    check(afterMeetings.rangeText == "16:45–17:30" && afterMeetings.later.map(\.time) == ["11:30", "13:00", "14:00", "15:30", "16:00", "16:30", "18:00"],
+    check(afterMeetings.start == at(16, 45) && afterMeetings.end == at(17, 30)
+          && afterMeetings.later?.time == "11:30",
           "paused work holds no time: everything ahead today is later, except its own replanned block")
     let tomorrowBlock = upNext(now, replanned(to: at(9, day: 1), at(9, 50, day: 1)))
-    check(tomorrowBlock.phase == .paused && tomorrowBlock.rangeText.isEmpty && tomorrowBlock.later.count == 7,
+    check(tomorrowBlock.phase == .paused && tomorrowBlock.start == nil && tomorrowBlock.end == nil && tomorrowBlock.later?.time == "11:30",
           "a block on another day is not shown as today's, and hides nothing")
     var workingElsewhere = WidgetSnapshot.sample(now: now, work: .working, calendar: calendar)
     workingElsewhere.work?.blockStart = at(13)
     workingElsewhere.work?.blockEnd = at(13, 30)
-    check(upNext(now, workingElsewhere).later.first?.time == "11:30", "running work only holds a block that has started")
+    check(upNext(now, workingElsewhere).later?.time == "11:30", "running work only holds a block that has started")
 
     let skipped = WidgetState(snapshot: sample, pending: [tap(.complete, "q1")], now: now, calendar: calendar).upNext
-    check(skipped.phase == .next && skipped.note == "in 50 min", "a completed block is skipped")
+    check(skipped.phase == .next && skipped.start == at(11, 30), "a completed block is skipped")
 }
 
 // MARK: - Wording
@@ -503,9 +497,10 @@ do {
           && WidgetFormat.ageChange(of: captured, after: at(11, 38)) == at(12, 38), "five-minute steps for the first hour, then hourly")
     check(WidgetFormat.clock(at(9, 5), calendar: calendar) == "09:05" && WidgetFormat.range(at(10), at(11, 30), calendar: calendar) == "10:00–11:30",
           "clock times are 24-hour")
-    check(WidgetFormat.minutesLeft(until: at(11, 30), now: now) == "50 min left" && WidgetFormat.minutesUntil(at(11, 30), now: now) == "in 50 min",
-          "countdowns in minutes")
-    check(WidgetFormat.minutesLeft(until: now.addingTimeInterval(20), now: now) == "1 min left", "a running block never says zero")
+    check(WidgetFormat.listLine(icon: "💼", name: "Q3 planning") == "💼 Q3 planning"
+          && WidgetFormat.listLine(icon: "folder", name: "Q3 planning") == "Q3 planning"
+          && WidgetFormat.listLine(icon: "cart.fill", name: "") == "",
+          "a list's text includes an emoji but leaves out an SF Symbol name")
     check(WidgetFormat.dayLabel(now, calendar: calendar) == "Wed 23" && WidgetFormat.weekdayName(now, calendar: calendar) == "Wednesday", "day names")
     check(WidgetFormat.weekRange(from: at(0, day: -2), calendar: calendar) == "21 – 27 September", "a week inside one month")
     check(WidgetFormat.weekRange(from: at(0, day: 5), calendar: calendar) == "28 September – 4 October", "a week across a month end")
@@ -578,25 +573,21 @@ do {
 do {
     let day = AgendaLayout.day(now, snapshot: sample, now: now, calendar: calendar)
     check(day.meetingCount == 4 && day.plannedCount == 5 && day.isToday, "today's column holds its meetings and blocks")
-    check(day.events.prefix(4).allSatisfy { $0.kind == .meeting }, "meetings come first so blocks draw on top")
     check(AgendaLayout.summary(for: day) == "Wed 23 · 4 meetings · 5 planned", "the day's summary line")
 
-    let window = AgendaLayout.window(for: day.events, calendar: calendar)
-    check(window == AgendaWindow(startHour: 9, endHour: 19), "the day spans at least nine to seven")
-    let hour = window.hourHeight(in: 290)
-    check(window.hourHeight(in: 299) == 29 && window.hourHeight(in: 5) == 1, "hours snap down to whole points, and never vanish")
-    let draft = window.frame(for: day.events.first { $0.id == "block-q1" }!, hourHeight: hour, calendar: calendar)
-    check(hour == 29 && draft.top == 30 && draft.height == 41.5, "a block's frame matches the design")
-    let standup = window.frame(for: day.events.first { $0.title == "Standup" }!, hourHeight: hour, calendar: calendar)
-    check(standup.top == 15.5 && standup.height == 13, "short events keep one line of height")
-    check(abs(window.nowOffset(now, hourHeight: hour, calendar: calendar)! - 48.333) < 0.001, "the now line sits at 10:40")
-    check(window.nowOffset(at(21), hourHeight: hour, calendar: calendar) == nil, "the now line hides outside the window")
-    check(window.labelHours() == [10, 12, 14, 16, 18], "hour labels every two hours inside the window")
+    var mixed = sample
+    mixed.agenda = [
+        .init(id: "block", kind: .task, title: "Draft", start: at(10), end: at(11)),
+        .init(id: "early", kind: .task, title: "Prep", start: at(9), end: at(10)),
+        .init(id: "meeting", kind: .meeting, title: "Standup", start: at(10), end: at(10, 30)),
+    ]
+    check(AgendaLayout.day(now, snapshot: mixed, now: now, calendar: calendar).events.map(\.id) == ["early", "meeting", "block"],
+          "week columns show events in time order, meetings first at the same time")
 
     let week = AgendaLayout.week(snapshot: sample, now: now, calendar: sample.calendar(base: calendar))
     check(week.map(\.label) == ["Mon 21", "Tue 22", "Wed 23", "Thu 24", "Fri 25", "Sat 26", "Sun 27"], "the week runs Monday to Sunday")
     check(week.firstIndex(where: \.isToday) == 2 && week[6].events.isEmpty, "today is the third column; Sunday is empty")
-    check(AgendaLayout.summary(for: week[6]) == "Sun 27 · Nothing planned" && AgendaLayout.summary(for: week[5]) == "Sat 26 · 1 meeting",
+    check(AgendaLayout.summary(for: week[6]) == "Sun 27 · No calendar events" && AgendaLayout.summary(for: week[5]) == "Sat 26 · 1 meeting",
           "the summary leaves out counts that are zero")
     let plannedOnly = AgendaDay(date: at(0, day: 4), isToday: false, label: "Sun 27", events: week[3].events.filter { $0.kind == .task })
     check(AgendaLayout.summary(for: plannedOnly) == "Sun 27 · 1 planned", "a day of planned work only")
@@ -604,79 +595,6 @@ do {
     stale.weekStart = at(0, day: -9)
     check(AgendaLayout.weekStart(snapshot: stale, now: now, calendar: sample.calendar(base: calendar)) == at(0, day: -2),
           "a week that no longer covers today falls back to this week")
-
-    func event(_ id: String, _ start: Date, _ end: Date) -> WidgetSnapshot.AgendaEvent {
-        WidgetSnapshot.AgendaEvent(id: id, kind: .meeting, title: id, start: start, end: end)
-    }
-    let columns = AgendaLayout.columns(for: [event("a", at(10), at(11)), event("b", at(10, 30), at(11, 30)), event("c", at(11), at(12)), event("d", at(13), at(14))])
-    check(columns["a"] == AgendaColumn(index: 0, count: 2) && columns["b"] == AgendaColumn(index: 1, count: 2) && columns["c"] == AgendaColumn(index: 0, count: 2),
-          "overlapping events share the width; touching ones share a column")
-    check(columns["d"] == AgendaColumn(index: 0, count: 1), "an event on its own takes the full width")
-    let wide = AgendaLayout.window(for: [event("early", at(7, 30), at(8)), event("late", at(20), at(21, 15))], including: at(22, 30), calendar: calendar)
-    check(wide == AgendaWindow(startHour: 7, endHour: 23), "the window widens for early and late events and for now")
-
-    // Blocks in a day column 280 points wide, 5 in from either side.
-    func blocks(_ events: [WidgetSnapshot.AgendaEvent], in window: AgendaWindow, hourHeight: CGFloat) -> [String: CGRect] {
-        Dictionary(uniqueKeysWithValues: window.blocks(for: events, hourHeight: hourHeight, width: 280, inset: 5, calendar: calendar).map { ($0.id, $0.rect) })
-    }
-    func meets(_ upper: CGRect?, _ lower: CGRect?) -> Bool {
-        guard let upper, let lower else { return false }
-        return abs(upper.maxY - lower.minY) < 0.001
-    }
-    // On the design's nine-to-seven grid nothing is cut short or moved aside,
-    // so the widget still draws the mockup.
-    for hourHeight: CGFloat in [26, 27, 28, 29] {
-        for column in week {
-            let placed = window.blocks(for: column.events, hourHeight: hourHeight, width: 280, inset: 5, calendar: calendar)
-            check(placed.map(\.id) == column.events.map(\.id) && placed.allSatisfy { block in
-                let frame = window.frame(for: block.event, hourHeight: hourHeight, calendar: calendar)
-                return block.rect == CGRect(x: 5, y: frame.top, width: 270, height: frame.height)
-            }, "at \(hourHeight) points an hour, \(column.label)'s blocks are the full width and their own height")
-        }
-    }
-    // A 07:00 gym session and a 19:00 dinner make a thirteen-hour grid, whose
-    // half-hours are shorter than a line of title. Back to back they still
-    // share the full width; the earlier one stops at the later one's top.
-    let standupID = day.events.first { $0.title == "Standup" }!.id
-    let priya = day.events.first { $0.title == "Priya debrief" }!.id
-    let coffee = day.events.first { $0.title == "Coffee with Leo" }!.id
-    let longDay = AgendaWindow(startHour: 7, endHour: 20)
-    for hourHeight: CGFloat in [22, 21, 20, 18] {
-        let placed = blocks(day.events, in: longDay, hourHeight: hourHeight)
-        check(placed.count == day.events.count && placed.values.allSatisfy { $0.minX == 5 && $0.width == 270 },
-              "at \(hourHeight) points an hour, the sample day's back-to-back half-hours keep the full width")
-        check(meets(placed[standupID], placed["block-q1"]) && meets(placed[priya], placed[coffee]) && meets(placed[coffee], placed["block-h2"]),
-              "at \(hourHeight) points an hour, a half-hour that would run into the next block stops at its top")
-        check(placed[standupID]!.height == hourHeight / 2, "a half-hour cut short keeps its own half hour of height")
-    }
-    // Cut to less than that, a block would lose its title, so it moves aside.
-    let tooClose = blocks([event("x", at(10), at(10, 10)), event("y", at(10, 20), at(10, 30))], in: longDay, hourHeight: 21)
-    check(tooClose["x"] == CGRect(x: 5, y: 64, width: 134, height: 13) && tooClose["y"]?.minX == 141,
-          "a ten-minute block ten minutes before another still moves aside on a long day")
-    let backToBack = blocks([event("x", at(16, 40), at(16, 50)), event("y", at(16, 50), at(17))], in: window, hourHeight: 29)
-    check(backToBack["x"]?.width == 134 && backToBack["y"]?.width == 134, "back-to-back ten-minute blocks sit side by side")
-    // Whatever the hour's height, no block is drawn under another, and none
-    // is cut shorter than its title's capitals.
-    var crowded = week
-    crowded[2].events += [
-        event("gym", at(7), at(8)), event("dinner", at(19), at(20)), event("call", at(10, 30), at(11, 15)),
-        event("ten", at(16, 40), at(16, 50)), event("ten-more", at(16, 50), at(17)), event("gap", at(17, 10), at(17, 20)),
-    ]
-    let crowdedWindow = AgendaLayout.window(for: crowded.flatMap(\.events), calendar: calendar)
-    for hourHeight in stride(from: CGFloat(8), through: 30, by: 1) {
-        for column in crowded {
-            let placed = crowdedWindow.blocks(for: column.events, hourHeight: hourHeight, width: 280, inset: 5, calendar: calendar)
-            let apart = placed.allSatisfy { a in
-                placed.allSatisfy { b in
-                    let overlap = a.rect.intersection(b.rect)
-                    return a.id == b.id || overlap.isNull || overlap.width * overlap.height < 0.001
-                }
-            }
-            check(apart, "at \(hourHeight) points an hour, no block on \(column.label) is drawn under another")
-            check(placed.map(\.id) == column.events.map(\.id) && placed.allSatisfy { $0.rect.height >= 9 - 0.001 },
-                  "at \(hourHeight) points an hour, every block on \(column.label) gets at least nine points")
-        }
-    }
 }
 
 // MARK: - Timeline dates

@@ -273,7 +273,7 @@ struct MCPToolFailure: Error {
 
     var result: MCPToolResult {
         .init(
-            content: [.text(text: message, annotations: nil, _meta: nil)],
+            content: [.text(message)],
             structuredContent: .object(["error": .object(["code": .string(code), "message": .string(message)])]),
             isError: true
         )

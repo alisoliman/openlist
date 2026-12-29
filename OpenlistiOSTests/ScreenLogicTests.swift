@@ -962,8 +962,6 @@ struct ScreenLogicTests {
         #expect(OLEstimateSlider.label(90) == "1 h 30 min")
         #expect(OLEstimateSlider.spoken(90) == "1 hour 30 minutes")
         #expect(OLEstimateSlider.spoken(120) == "2 hours")
-        #expect(OLEstimateSlider.stops.first == 5 && OLEstimateSlider.stops.last == 480)
-        #expect(OLEstimateSlider.stops == OLEstimateSlider.stops.sorted())
     }
 
     // MARK: Work

@@ -18,6 +18,8 @@ Openlist removes highlighted details from the saved title. Include a task name t
 | `!` on its own | A flag. `!high`, `!med`, `!medium`, `!low` and `!1` through `!3` all set the same flag. |
 | `~15m`, `~2h` | An estimate, up to 28 days |
 
+“Tonight at 8” means 20:00 today. “In 30 minutes” keeps the exact time, even across midnight. Try “every other Monday” for a fortnightly task or “every Mon, Wed, and Fri” for three days a week.
+
 Openlist uses the first matching `@` and the longest complete list name. Unknown names and email addresses stay in the title. On Mac, if there's no matching `@`, a word like `#side-projects` can name the list **Side projects** when no label has that name. Use `@` for consistent routing across devices and pasted batches.
 
 **Quick capture** on Mac and the mobile sheet suggest up to six lists or labels as you type. Tap a suggestion, or on Mac use ↑ and ↓ and press Tab or Return. Esc hides suggestions until the text changes. A full match hides them too. Choosing another list removes the typed list name.

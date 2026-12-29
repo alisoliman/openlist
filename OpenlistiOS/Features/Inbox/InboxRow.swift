@@ -32,7 +32,7 @@ struct InboxRow: View {
                           },
                           openHint: selecting ? (selectable ? "Selects the task" : "") : "Opens the task",
                           dueControl: selecting ? nil : PhoneTaskRow.dueControl(for: task, trailing: details.trailing,
-                                                                               closing: closing, style: .chip),
+                                                                               closing: closing),
                           isOpen: openTaskID == task.id,
                           dwell: closing ? env.actions.dwells[task.id] : nil,
                           selectionMark: selectable ? picked : nil)
@@ -59,7 +59,7 @@ struct InboxRow: View {
         guard type.isAccessibilitySize else { return 0 }
         let density = OLRowDensity.list
         let ringTop = OLTaskChipRow<PhoneDueButton>.labelPadding + density.ringInset(at: type)
-        return max(0, ringTop + (density.ring(at: type) - OLIconButton.Size.regular.rawValue) / 2)
+        return max(0, ringTop + (density.ring(at: type) - OLIconButton.size) / 2)
     }
 
     private func metadata(closing: Bool) -> (subtitle: String?, trailing: OLTrailing?) {
