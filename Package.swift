@@ -10,7 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/modelcontextprotocol/swift-sdk.git", exact: "1.0.0"),
-        .package(url: "https://github.com/apple/swift-nio.git", exact: "2.105.2"),
+        .package(url: "https://github.com/apple/swift-nio.git", exact: "2.106.1"),
     ],
     targets: [
         // Nothing here is declared `package`. Leaving that out keeps the checkout's
