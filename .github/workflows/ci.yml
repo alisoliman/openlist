@@ -3,6 +3,7 @@ name: CI
 # merge. Record the actual checkout so main can verify its parents and tree.
 run-name: >-
   ${{ github.event_name == 'pull_request' && format('PR #{0} · {1}', github.event.number, github.sha)
+      || github.event_name == 'push' && format('main · {0}', github.event.before)
       || (inputs.ios_test && format('Diagnose {0}', inputs.ios_test)) || format('CI · {0}', github.ref_name) }}
 on:
   push:
@@ -37,7 +38,9 @@ jobs:
     # that compile iOS files, a test change only its iOS part, and check only
     # the suites that name a changed file. Manual diagnostics run separately.
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # On an early merge, allow up to 15 minutes for the matching PR to
+    # finish instead of immediately queuing a second set of Mac jobs.
+    timeout-minutes: 20
     outputs:
       check: ${{ steps.scope.outputs.check }}
       suites: ${{ steps.scope.outputs.suites }}
@@ -50,7 +53,9 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Test pipeline helpers
-        run: python3 -B -m unittest discover -s Tools/PipelineTests
+        run: |
+          python3 -B -m unittest discover -s Tools/PipelineTests
+          ./Tools/run-signing-checks.sh
       - id: scope
         run: |
           if [[ -n "$IOS_TEST" ]]; then
@@ -233,6 +238,7 @@ jobs:
         id: build
         run: ./Tools/run-ios-checks.sh --build-for-testing
         env:
+          OPENLIST_IOS_PART: ${{ matrix.part == 4 && 'ipad' || format('{0}/3', matrix.part) }}
           OPENLIST_IOS_TEST: ${{ inputs.ios_test }}
           OPENLIST_TRY_SIMULATORS: ${{ inputs.try_simulators }}
       - name: Download this run's test products

@@ -64,7 +64,7 @@ UNNAMED = {
     'mcp': ['MCPTransport/', 'Tools/MCPTransportTests/', 'Package.swift', 'Package.resolved', XCODE_PINS,
             'openlist/ThirdPartyNotices.txt', 'Tools/update-mcp-notices.sh'],
     'mcp-helper': ['Tools/verify-release.sh', 'Package.resolved', XCODE_PINS],
-    'signing': ['Tools/prepare-release-signing.py'],
+    'signing': ['Tools/prepare-release-signing.py', 'Tools/package-release.sh', 'Tools/notarize-release.py'],
     'local-links': ['Config/Openlist-Info.plist', 'Config/OpenlistDev-Info.plist'],
 }
 
@@ -263,7 +263,10 @@ def main(argv):
     outputs, reasons = scope(files)
     if mode:
         from ci_reuse import reusable
-        verified = reusable(argv[0], argv[1], outputs['release'] == 'true') if comparable else set()
+        # Coalesce an early merge with its still-running PR on the Linux
+        # scope job only. A tag never holds a Mac waiting for another job.
+        verified = reusable(argv[0], argv[1], outputs['release'] == 'true',
+                            release=mode == '--release', wait=900 if mode == '--main' else 0) if comparable else set()
         outputs = remaining(outputs, verified, mode == '--release')
     for key, value in outputs.items():
         print(f'{key}={value}')

@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
+SCHEME = Path('openlist.xcodeproj/xcshareddata/xcschemes/OpenlistiOS.xcscheme')
 IPAD = 'IPadShellUITests/testDraggingARowOntoTodayAndACalendarDay'
 IPHONE = 'NavigationUITests/testThePlaceComesBackAfterTheSystemEndsTheApp'
 LAUNCH, PAGE, TABS, HISTORY = ('LaunchTests/testLaunchesIntoToday', 'ShellUITests/testListPageAndTaskDetail',
@@ -94,13 +95,19 @@ class FocusedIOSTests(unittest.TestCase):
         for name in ('run-ios-checks.sh', 'ios-test-focus.py', 'local-build.sh', 'ios-simulator.sh', 'ios-test-run.py'):
             shutil.copy(TOOLS / name, root / 'Tools')
         (root / 'OpenlistiOSUITests').symlink_to(TOOLS.parent / 'OpenlistiOSUITests')
+        (root / SCHEME).parent.mkdir(parents=True)
+        shutil.copy(TOOLS.parent / SCHEME, root / SCHEME)
         (root / 'xcrun').write_text('''#!/bin/bash
 case "$1" in
     simctl)
         echo "$*" >> devices
         case "$2" in
             list) echo com.apple.CoreSimulator.SimRuntime.iOS-27-0 ;;
-            create) echo "device-$(grep -c '^simctl create ' devices)" ;;
+            create)
+                device="device-$(grep -c '^simctl create ' devices)"
+                if [[ -f "create-$device" ]]; then exit 124; fi
+                echo "$device" ;;
+            bootstatus) if [[ -f "boot-$3" ]]; then exit 124; fi ;;
         esac ;;
     xcresulttool)
         if [[ "$*" == *Restoration.xcresult* ]]; then cat scene.json; else cat results.json; fi ;;
@@ -117,11 +124,17 @@ if [[ "$1" == -xctestrun ]]; then
     fi
     exit 0
 fi
-echo "$*" > build-args
+echo "$*" >> build-args
+if [[ "$4" != OpenlistiOS ]]; then
+    cp openlist.xcodeproj/xcuserdata/*/xcschemes/"$4.xcscheme" generated.xcscheme || exit 1
+fi
+if [[ -f fail-build ]]; then exit 65; fi
 mkdir -p build/ios/DerivedData/Build/Products
 touch build/ios/DerivedData/Build/Products/test.xctestrun
 ''')
-        for name in ('xcrun', 'xcodebuild'):
+        # Xcode runners can lack GNU timeout.
+        (root / 'timeout').write_text('#!/bin/sh\nexit 127\n')
+        for name in ('xcrun', 'xcodebuild', 'timeout'):
             (root / name).chmod(0o755)
         (root / 'Tools/verify-ios-build.py').write_text(
             'import sys\nfrom pathlib import Path\nPath("verified").write_text(sys.argv[1])\n')
@@ -141,7 +154,7 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
         env = dict(GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='workflow_dispatch',
                    OPENLIST_IOS_UDID=device, PATH=f'{root}:' + os.environ['PATH'], **settings)
         return subprocess.run(['bash', 'Tools/run-ios-checks.sh', *args], cwd=root, env=env,
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, timeout=60)
 
     def test_runner_passes_only_the_requested_selector_to_xcode(self):
         root = self.fake_xcode()
@@ -157,6 +170,7 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
             call = (root / 'invocation').read_text().split()
             self.assertEqual([arg for arg in call if arg.startswith(('-only-testing:', '-skip-testing:'))],
                              ['-only-testing:OpenlistiOSUITests/' + expected])
+            self.assertEqual(set((root / 'devices').read_text().splitlines()), {'simctl list runtimes'})
             (root / 'invocation').unlink()
         # The last one again, with the unit tests or another UI test in its results too.
         for ui_tests, unit in [([IPHONE], True), ([IPHONE, HISTORY], False)]:
@@ -165,6 +179,61 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(f'expected only {IPHONE} in the diagnostic result', result.stderr)
 
+    def test_only_independent_ui_builds_omit_the_hosted_unit_bundle(self):
+        for part, selector, ui_only, fail in [
+                ('', '', False, False), ('1/3', '', False, False), ('2/3', '', True, False),
+                ('3/3', '', True, False), ('ipad', '', True, False), ('1/3', IPHONE, True, False),
+                ('ipad', '', True, True)]:
+            with self.subTest(part=part, selector=selector, fail=fail):
+                root = self.fake_xcode()
+                if fail:
+                    (root / 'fail-build').touch()
+                result = self.run_checks(root, '--build-for-testing', OPENLIST_IOS_PART=part, OPENLIST_IOS_TEST=selector)
+                self.assertEqual(result.returncode == 0, not fail, result.stderr + result.stdout)
+                self.assertEqual((root / SCHEME).read_bytes(), (TOOLS.parent / SCHEME).read_bytes())
+                self.assertEqual(list((root / 'openlist.xcodeproj/xcuserdata').rglob('*.xcscheme')), [])
+                generated = root / 'generated.xcscheme'
+                self.assertEqual(generated.exists(), ui_only)
+                if ui_only:
+                    scheme = generated.read_text()
+                    self.assertIn('BlueprintName="OpenlistiOSUITests"', scheme)
+                    self.assertNotIn('BlueprintName="OpenlistiOSTests"', scheme)
+                    self.assertIn('OpenlistReviewSession', scheme)
+                if part == 'ipad' and not fail:
+                    self.results(root, IPAD)
+                    result = self.run_checks(root, '--test-without-building', OPENLIST_IOS_PART=part)
+                    self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                    self.assertEqual(len((root / 'build-args').read_text().splitlines()), 1)
+
+    def test_create_boot_and_launch_share_one_replacement(self):
+        for faults, passes, builds, launches, deleted in [
+                (['create-device-1'], True, 1, 1, [2]),
+                (['boot-device-1'], True, 1, 1, [1, 2]),
+                (['create-device-1', 'create-device-2'], False, 0, 0, []),
+                (['create-device-1', 'boot-device-2'], False, 1, 0, [2]),
+                (['boot-device-1', 'boot-device-2'], False, 1, 0, [1, 2]),
+                (['boot-device-1', 'launch-error'], False, 1, 1, [1, 2]),
+                (['launch-error', 'boot-device-2'], False, 1, 1, [1, 2])]:
+            with self.subTest(faults=faults):
+                root = self.fake_xcode()
+                self.results(root, IPAD)
+                for fault in faults:
+                    (root / fault).touch()
+                if 'launch-error' in faults:
+                    (root / 'launch-error').write_text('xcodebuild: error: Unable to find a destination matching\n')
+                    (root / 'fail-again').touch()
+                result = self.run_checks(root, device='', OPENLIST_IOS_PART='ipad')
+                self.assertEqual(result.returncode == 0, passes, result.stderr + result.stdout)
+                devices = (root / 'devices').read_text().splitlines()
+                self.assertEqual(sum(call.startswith('simctl create ') for call in devices), 2)
+                self.assertEqual([call for call in devices if call.startswith('simctl delete ')],
+                                 [f'simctl delete device-{i}' for i in deleted])
+                for name, count in [('build-args', builds), ('invocation', launches)]:
+                    path = root / name
+                    self.assertEqual(len(path.read_text().splitlines()) if path.exists() else 0, count)
+                if passes:
+                    self.assertIn('id=device-2', (root / 'invocation').read_text())
+
     def test_replace_a_lost_simulator_only_before_testing(self):
         lost = 'The test runner hung before establishing connection.'
         # This process log precedes the first XCTest suite, sometimes by minutes.
@@ -172,6 +241,7 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
                    'OpenlistiOSUITests-Runner at -[XCTWaiter(StallHandling) handleStalledWait:]')
         for log, device, persistent, launches, passes in [
                 (lost, '', False, 2, True), (stalled, '', False, 2, True),
+                ('xcodebuild: error: Unable to find a destination matching', '', False, 2, True),
                 (lost, '', True, 2, False), (lost, 'mine', False, 1, False),
                 ('Test Suite MyTests started\n' + lost, '', False, 1, False),
                 ('◇ Test run started.\n' + stalled, '', False, 1, False),
@@ -186,6 +256,7 @@ touch build/ios/DerivedData/Build/Products/test.xctestrun
                 self.assertEqual(result.returncode == 0, passes, result.stdout + result.stderr)
                 calls = (root / 'invocation').read_text().splitlines()
                 self.assertEqual(len(calls), launches)
+                self.assertEqual(len((root / 'build-args').read_text().splitlines()), 1)
                 simctl = (root / 'devices').read_text().splitlines()
                 self.assertEqual([line for line in simctl if line.startswith('simctl delete ')],
                                  [] if device else [f'simctl delete device-{n+1}' for n in range(launches)])
