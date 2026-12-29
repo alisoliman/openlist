@@ -21,6 +21,15 @@ extension ChatGPTChecks {
         let config = try service.configuration()
         require(config.contains(address) && config.contains(token) && config.contains("openlist-handoffs"), "Wrong dot configuration")
         let unusual = URL(fileURLWithPath: "/Applications/Team \u{22}Notes\u{22}.app")
+        let name = try service.configuration(format: .name)
+        let command = try service.configuration(bundle: unusual, format: .command)
+        let urlKey = try service.configuration(format: .urlKey)
+        let tokenKey = try service.configuration(format: .tokenKey)
+        let url = try service.configuration(format: .url)
+        let credential = try service.configuration(format: .token)
+        require(name == "openlist-handoffs" && command == unusual.appendingPathComponent("Contents/MacOS/openlist-mcp").path
+                && urlKey == "OPENLIST_MCP_URL" && tokenKey == "OPENLIST_MCP_TOKEN"
+                && url == address && credential == token, "Guided setup must use exactly the private queue")
         let local = try service.configuration(bundle: unusual, format: .codex)
         require(local.contains("[mcp_servers.openlist-handoffs.env]") &&
                 local.contains("command = \"/Applications/Team \\\"Notes\\\".app/Contents/MacOS/openlist-mcp\"") &&
@@ -59,6 +68,7 @@ extension ChatGPTChecks {
         invalid.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let (_, auth) = try await http.data(for: invalid)
         require((auth as? HTTPURLResponse)?.statusCode == 401, "Untrusted client could read the queue")
+        require(service.lastCatalogRead == nil, "Copying, setup checks and bad credentials must not confirm a client")
         let request = work(.checklist, agent: .dot)
         require(connection.send(request), "Failed to make a pending assignment")
         let id = connection.handoffs[request.taskID]!.id.uuidString
@@ -78,6 +88,7 @@ extension ChatGPTChecks {
         ]
         let replies = try await stdio(helper: helper, url: address, token: token, messages: messages)
         require(replies.count == 9, "Helper lost a request or answered a notification")
+        require(service.lastCatalogRead != nil, "An initialized client must confirm setup without polling")
         let features = (replies[0]["result"] as? [String: Any])?["capabilities"] as? [String: Any]
         require(features?["events"] != nil && features?["tools"] != nil, "Missing event and tool capability")
         let tools = (replies[1]["result"] as? [String: Any])?["tools"] as? [[String: Any]]
@@ -153,6 +164,7 @@ extension ChatGPTChecks {
               saved.result == changed.result else { fatalError("Disconnect discarded local review") }
         await service.waitForTransition()
         require(service.endpoint == nil && !connection.dotAvailable && connection.active?.dotToken == nil, "Disconnect didn't revoke")
+        require(service.lastCatalogRead == nil, "Disconnect kept the previous client's status")
         #if HANDOFF_TRANSPORT_CHECKS
         for _ in 0..<100 where !log.ended { try await Task.sleep(for: .milliseconds(20)) }
         require(log.ended, "Disconnect did not close the activity stream")

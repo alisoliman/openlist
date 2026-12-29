@@ -69,10 +69,12 @@ actor MCPRequest {
     private func ordinaryResponse(to request: HTTPRequest, initializingClient: String?) async -> HTTPResponse {
         let tools = configuration.tools
         clientName = configuration.sessions.name(for: request.headers["mcp-session-id"])
+        let onCatalogRead = clientName == nil ? nil : configuration.onCatalogRead
         await server.setHandler(for: ListTools.self) { parameters, _ in
             guard parameters.cursor == nil else {
                 throw MCPError.invalidParams("The tool catalog does not use pagination")
             }
+            await onCatalogRead?()
             return .init(tools: tools)
         }
         await server.setHandler(for: CallTool.self) { [weak self] parameters, _ in

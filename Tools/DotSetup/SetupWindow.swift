@@ -51,7 +51,7 @@ private struct SetupWindow: View {
 
             step(1, "Private queue on this Mac", done: tunnel.queue != nil) {
                 if tunnel.queue == nil {
-                    Text("In Openlist → Settings → Agents, turn on My dot. Choose Copy configuration → Dot Setup / Other clients · JSON.")
+                    Text("In Openlist → Settings → Agents, turn on My dot. Under On this Mac, choose … → Dot Setup / Other clients · JSON.")
                 } else {
                     Text("Openlist Handoffs · Four tools verified on this Mac")
                 }

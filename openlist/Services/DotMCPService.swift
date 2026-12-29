@@ -26,6 +26,8 @@ final class DotMCPService {
     private let events: DotEvents
     private(set) var status = Status.off
     private(set) var endpoint: String?
+    /// A successful client handshake in this session, never a dot subscription.
+    private(set) var lastCatalogRead: Date?
     @ObservationIgnored private var server: LocalMCPServer?
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var token: String?
@@ -91,12 +93,20 @@ final class DotMCPService {
 
     func waitForTransition() async { await lifecycle?.value }
 
-    enum Configuration { case json, codex }
+    enum Configuration { case json, codex, name, command, urlKey, url, tokenKey, token }
 
     func configuration(bundle: URL = Bundle.main.bundleURL, format: Configuration = .json) throws -> String {
         guard status == .running, let endpoint, let token, authorized(generation) else { throw ChatGPTError.unavailable }
         let command = bundle.appendingPathComponent("Contents/MacOS/openlist-mcp").path
-        if format == .codex {
+        switch format {
+        case .name: return "openlist-handoffs"
+        case .command: return command
+        case .urlKey: return "OPENLIST_MCP_URL"
+        case .url: return endpoint
+        case .tokenKey: return "OPENLIST_MCP_TOKEN"
+        case .token: return token
+        case .json: break
+        case .codex:
             // Quote paths as basic TOML strings, including quotes and backslashes.
             func quote(_ value: String) throws -> String {
                 let encoder = JSONEncoder()
@@ -126,6 +136,11 @@ final class DotMCPService {
         expected == generation && enabled && token == connection.active?.dotToken && connection.dotAvailable
     }
 
+    private func catalogRead(_ current: UUID) {
+        guard authorized(current) else { return }
+        lastCatalogRead = .now
+    }
+
     private func refresh(restart: Bool = false) {
         let next = enabled && ReviewSession.identifier == nil ? connection.active?.dotToken : nil
         if next == token && !restart {
@@ -146,6 +161,7 @@ final class DotMCPService {
         token = next
         server = nil
         endpoint = nil
+        lastCatalogRead = nil
         status = next == nil ? .off : .starting
         lifecycle = Task { [weak self] in
             await prior?.value
@@ -157,7 +173,9 @@ final class DotMCPService {
                             annotations: .init(readOnlyHint: tool == .list, destructiveHint: false,
                                                idempotentHint: true, openWorldHint: false))
                 }
-                let candidate = LocalMCPServer(port: port, token: next, tools: tools, version: "1.0", events: { [weak self] method, fields in
+                let candidate = LocalMCPServer(port: port, token: next, tools: tools, version: "1.0", onCatalogRead: { [weak self] in
+                    await self?.catalogRead(current)
+                }, events: { [weak self] method, fields in
                     guard let self else { return .unavailable }
                     return await self.event(method, fields, current)
                 }) { [weak self] name, fields in

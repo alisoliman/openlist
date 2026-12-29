@@ -43,17 +43,20 @@ public actor LocalMCPServer {
     /// mutations, and do not detach work that should end when the endpoint is disabled.
     /// `callTool` can read `MCPClient.name`, the name the calling client gave
     /// when it initialized (see `ClientSessions`).
+    /// `onCatalogRead` reports a tools/list with a session established by
+    /// initialize. It conveys neither the caller's identity nor a live connection.
     public init(
         port: UInt16,
         token: String,
         tools: [MCPTool],
         version: String,
+        onCatalogRead: (@Sendable () async -> Void)? = nil,
         events: EventHandler? = nil,
         callTool: @escaping ToolHandler
     ) {
         configuration = ServerConfiguration(
             port: port, token: token, tools: tools, version: version,
-            limits: TransportLimits(), events: events, callTool: callTool
+            limits: TransportLimits(), onCatalogRead: onCatalogRead, events: events, callTool: callTool
         )
     }
 
@@ -68,7 +71,7 @@ public actor LocalMCPServer {
     ) {
         configuration = ServerConfiguration(
             port: port, token: token, tools: tools, version: version,
-            limits: limits, events: events, callTool: callTool
+            limits: limits, onCatalogRead: nil, events: events, callTool: callTool
         )
     }
 
@@ -180,6 +183,7 @@ struct ServerConfiguration: Sendable {
     let tools: [MCPTool]
     let version: String
     let limits: TransportLimits
+    let onCatalogRead: (@Sendable () async -> Void)?
     let events: LocalMCPServer.EventHandler?
     let callTool: LocalMCPServer.ToolHandler
     let sessions = ClientSessions()

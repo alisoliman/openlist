@@ -109,23 +109,35 @@ text sizes, the actions scroll with the form.
 
 ## Connect a dot on Mac
 
-1. Under **Settings › Agents**, turn on **My dot** while signed
-   in. The general Openlist MCP server can stay off. Keep the Mac awake and
-   Openlist open while the dot works.
-2. Choose **Copy configuration**. For ChatGPT Desktop or Codex, add
-   the TOML entry to the [local MCP configuration](https://developers.openai.com/codex/mcp)
-   on the Mac your dot uses. For a JSON client or Dot Setup, choose **JSON**.
-   This adds **openlist-handoffs** alongside any existing library connection.
-   Keep the token private. Openlist clears the unchanged clipboard after a
-   minute. **Never paste the configuration in chat.**
-3. Choose **My dot** in a handoff. With on-demand pickup, choose **Copy
+On-demand pickup needs no tunnel. Give your dot access to
+[this Mac](https://learn.chatgpt.com/docs/dots/computers-and-apps) and keep
+Openlist open while it works. The general Openlist MCP server can stay off.
+
+1. In Openlist, sign in under **Settings › Agents**, turn on **My dot** and
+   choose **Set up…** next to **On this Mac**.
+2. In [ChatGPT Desktop](https://learn.chatgpt.com/docs/extend/mcp), open
+   **Settings › MCP servers › Add server**. Choose **STDIO**. Copy the
+   name, command and both environment variables from Openlist. Save, then
+   choose **Restart**. If **openlist-handoffs** already exists, update that
+   entry instead of adding another.
+3. Openlist shows the time when a client requests the tools after connecting.
+   This confirms local access. Automatic pickup has a separate **Subscribed** status.
+
+**Keep the token and configuration out of chat.** Openlist clears an unchanged
+clipboard after one minute. For manual setup, open **Copy configuration (… )**
+next to **On this Mac**. Add the TOML entry to `~/.codex/config.toml` or
+choose JSON for another client. Keep any existing library connection.
+
+### Pick up a task
+
+1. Choose **My dot** in a handoff. With on-demand pickup, choose **Copy
    pickup request** after sending, or use the copy button in task details.
    Paste that request into your dot’s chat. It contains only
    instructions and the handoff ID. It gives no access on its own.
    If automatic pickup says **Sent to my dot** but work hasn’t started,
    **Request details** offers the same copy button until the dot picks up.
    Copying leaves the original request in place.
-4. If the dot asks a question, pick an answer and click **Reply**. With
+2. If the dot asks a question, pick an answer and click **Reply**. With
    on-demand pickup, send the new pickup request to your dot.
 
 <img src="images/mac-dot-reply.png" width="542" alt="A dot asks how the team will meet before finishing a checklist">
@@ -160,8 +172,8 @@ Automatic pickup depends on your workspace and Platform permissions.
    ChatGPT workspace. Verify who has access and copy the tunnel ID. Keep
    this tunnel separate from other apps. See [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
 2. On Apple silicon, the optional development utility below can connect
-   the private queue. In Openlist choose **Copy configuration → Dot Setup /
-   Other clients · JSON**. In the utility choose **Use copied configuration**. It checks the queue on
+   the private queue. In Openlist choose **Automatic pickup… → Copy private
+   configuration**. In the utility choose **Use copied configuration**. It checks the queue on
    your Mac and verifies that it offers exactly the four handoff tools.
 3. Enter the tunnel ID and a restricted [runtime key](https://platform.openai.com/settings/organization/api-keys)
    with **Tunnels Read and Use** only. This key is separate from ChatGPT
