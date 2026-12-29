@@ -132,7 +132,10 @@ extension AppEnvironment {
     func handOffSelection(_ ids: [UUID], choosing: Bool = false) {
         if ids.count == 1, let task = store.block(id: ids[0]), prefersDraft(task),
            !choosing || !handoffs.isOn || handoffs.agents.isEmpty || chatGPT.handoffs[task.id] != nil {
-            if handoffs.hasDraft(task.id) {
+            if workbench.inspectedTaskID == task.id, let job = chatGPT.handoffs[task.id], job.dot != nil,
+               DotInbox(connection: chatGPT).canUpdate(job) {
+                handoffs.replyRequest = .init(assignment: job.id)
+            } else if handoffs.hasDraft(task.id) {
                 showAgentTask(task.id)
             } else {
                 workbench.handoffRequest = task.id
@@ -298,7 +301,7 @@ struct NXDraftSaid: View {
     var size = NXType.body
 
     var body: some View {
-        let caption = job.dot == nil ? "\(job.request.agent.rawValue) · \(job.label)" : job.label
+        let caption = job.runningLabel
         Text(verbatim: caption)
             .font(.system(size: size, weight: job.inProgress ? .regular : .medium))
             .foregroundStyle(job.inProgress ? NX.textSecondary : NX.ink)

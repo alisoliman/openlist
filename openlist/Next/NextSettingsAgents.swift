@@ -24,7 +24,15 @@ struct NXAgentSettings: View {
                 if !enabled { env.settings.clearDraftDefault() }
             }
         #if canImport(OpenlistMCP)
-        if env.chatGPT.connected { NXDotSettings() }
+        if env.chatGPT.connected {
+            NXDotSettings()
+        } else {
+            NXSettingsGroup(title: "OpenAI Dots") {
+                NXSettingRow(label: "My dot", hint: "Sign in with ChatGPT above to enable private handoffs.") {
+                    NXSettingStatus(text: "Off")
+                }
+            }
+        }
         #elseif DEBUG
         if HandoffSample.current != nil, env.chatGPT.connected {
             NXSettingsGroup(title: "OpenAI Dots") {

@@ -287,7 +287,6 @@ private struct NXHandoffPlan: View {
 /// The card's foot while an agent has the task or has brought it back.
 struct NXHandoffFooter: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
     let task: Block
     let handoff: Handoff
     @State private var text = ""
@@ -337,7 +336,11 @@ struct NXHandoffFooter: View {
                 Spacer(minLength: 0)
                 button("Try Again", ink: true) { handoffs.tryAgain(task.id) }
             } else {
-                field(typed: typed)
+                NXAgentMessage(prompt: prompt, text: $text, writing: $writing,
+                               sendLabel: "Send to \(handoff.agent.name)",
+                               hint: "Send a message to this agent in the same chat",
+                               sending: handoffs.sendingReplies.contains(handoff.id),
+                               onFocus: { handoffs.replyRequest = .init(assignment: handoff.id) }, send: send)
                     .disabled(!handoffs.canReply(to: handoff))
                 switch handoff.state {
                 case .opened, .working: button("Stop") { handoffs.takeBack(task.id) }.help("Stops it and gives the task back. Its work so far stays where it is")
@@ -377,50 +380,6 @@ struct NXHandoffFooter: View {
         }
     }
 
-    private func field(typed: Bool) -> some View {
-        HStack(spacing: 6) {
-            TextField(prompt, text: $text, prompt: Text(prompt).foregroundStyle(NX.textSecondary))
-                .textFieldStyle(.plain)
-                .font(.system(size: NXType.body))
-                .foregroundStyle(NX.ink)
-                .focused($writing)
-                .accessibilityIdentifier("handoff.message")
-                .help("Send a message to this agent in the same chat")
-                .onSubmit(send)
-                .onExitCommand { writing = false }
-            if env.handoffs.sendingReplies.contains(handoff.id) {
-                NXHandoffRing(working: true, yours: false, size: 16).padding(.trailing, 5)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("Sending message")
-            } else if typed {
-                Button(action: send) {
-                    Image(systemName: "arrow.up").font(.system(size: NXGlyph.chip, weight: .bold))
-                        .foregroundStyle(NX.onPrimary)
-                        .frame(width: 26, height: 26)
-                        .background(NX.primaryButton, in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(NXPressable(.lift))
-                .accessibilityLabel("Send to \(handoff.agent.name)")
-                .transition(.scale(scale: 0.8).combined(with: .opacity))
-            } else if !writing {
-                NXToolKey("H", height: 20).padding(.trailing, 5)
-            }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 5)
-        .frame(height: 36)
-        .background(NX.well, in: Capsule())
-        .overlay { if writing { Capsule().strokeBorder(NX.ink(0.35), lineWidth: 1) } }
-        .animation(NXMotion.state(style), value: typed)
-        .contentShape(Capsule())
-        .onTapGesture {
-            guard !writing else { return }
-            env.handoffs.replyRequest = .init(assignment: handoff.id)
-            writing = true
-        }
-    }
-
     private func send() {
         let words = text
         guard !words.trimmingCharacters(in: .whitespaces).isEmpty else { return }
@@ -433,6 +392,166 @@ struct NXHandoffFooter: View {
 
     private func button(_ title: String, ink: Bool = false, key: String? = nil, action: @escaping () -> Void) -> some View {
         NXHandoffButton(title: title, ink: ink, key: key, action: action)
+    }
+}
+
+/// The same field in a project chat, the task inspector and a dot's sheet.
+private struct NXAgentMessage: View {
+    @Environment(\.nextStyle) private var style
+    let prompt: String
+    let text: Binding<String>
+    let writing: FocusState<Bool>.Binding
+    let sendLabel: String
+    let hint: String
+    var identifier = "handoff.message"
+    var sending = false
+    var showsKey = true
+    var onFocus: () -> Void
+    let send: () -> Void
+
+    var body: some View {
+        let typed = !text.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        HStack(spacing: 6) {
+            TextField(prompt, text: text, prompt: Text(prompt).foregroundStyle(NX.textSecondary))
+                .textFieldStyle(.plain)
+                .font(.system(size: NXType.body))
+                .foregroundStyle(NX.ink)
+                .focused(writing)
+                .accessibilityIdentifier(identifier)
+                .help(hint)
+                .onSubmit(send)
+                .onExitCommand { writing.wrappedValue = false }
+            if sending {
+                NXHandoffRing(working: true, yours: false, size: 16).padding(.trailing, 5)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Sending message")
+            } else if typed {
+                Button(action: send) {
+                    Image(systemName: "arrow.up").font(.system(size: NXGlyph.chip, weight: .bold))
+                        .foregroundStyle(NX.onPrimary)
+                        .frame(width: 26, height: 26)
+                        .background(NX.primaryButton, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(NXPressable(.lift))
+                .accessibilityLabel(sendLabel)
+                .transition(.scale(scale: 0.8).combined(with: .opacity))
+            } else if !writing.wrappedValue, showsKey {
+                NXToolKey("H", height: 20).padding(.trailing, 5)
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 5)
+        .frame(height: 36)
+        .background(NX.well, in: Capsule())
+        .overlay { if writing.wrappedValue { Capsule().strokeBorder(NX.ink(0.35), lineWidth: 1) } }
+        .animation(NXMotion.state(style), value: typed)
+        .contentShape(Capsule())
+        .onTapGesture {
+            guard !writing.wrappedValue else { return }
+            onFocus()
+            writing.wrappedValue = true
+        }
+    }
+}
+
+/// A question or review can replace the running sheet while a person
+/// is reading. Keep sent instructions within reach without repeating them.
+struct NXDotUpdates: View {
+    let updates: [String]
+    @State private var presented = false
+
+    var body: some View {
+        Button { presented = true } label: { Image(systemName: "clock.arrow.circlepath") }
+            .buttonStyle(NXIconButtonStyle())
+            .accessibilityLabel("Your updates")
+            .accessibilityIdentifier("handoff.dotHistory")
+            .help("View the updates you sent to your dot")
+            .popover(isPresented: $presented) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) { Self.contents(updates) }
+                        .textSelection(.enabled)
+                        .font(HandoffStyle.body)
+                        .foregroundStyle(HandoffStyle.ink)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(16)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(width: 320)
+                .frame(maxHeight: 280)
+                .background(HandoffStyle.paper)
+            }
+    }
+
+    @ViewBuilder static func contents(_ updates: [String]) -> some View {
+        Text("Your updates").font(HandoffStyle.label)
+        ForEach(updates.indices, id: \.self) { index in
+            if index > 0 { Divider() }
+            Text(verbatim: updates[index])
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("handoff.dotUpdate")
+        }
+    }
+}
+
+struct NXDotMessage: View {
+    @Environment(AppEnvironment.self) private var env
+    let job: ChatGPTConnection.Handoff
+    var inspector = false
+    @FocusState private var writing: Bool
+    @State private var failure: String?
+    private var inbox: DotInbox { DotInbox(connection: env.chatGPT) }
+
+    var body: some View {
+        if let input = job.dotInput {
+            @Bindable var input = input
+            VStack(alignment: .leading, spacing: 4) {
+                NXAgentMessage(prompt: job.inProgress ? "Message my dot…" : "Ask for a change…",
+                               text: $input.text, writing: $writing, sendLabel: "Send to my dot",
+                               hint: "Queue an update for your dot. Only the latest request can return a draft.",
+                               identifier: "handoff.dotMessage", showsKey: inspector,
+                               onFocus: {
+                                   if inspector { env.handoffs.replyRequest = .init(assignment: job.id) }
+                               }, send: { send(input) })
+                if let failure {
+                    Text(failure).font(HandoffStyle.meta).foregroundStyle(NX.redText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .onChange(of: input.text) { failure = nil }
+            .onChange(of: env.handoffs.replyRequest, initial: true) { _, request in
+                guard inspector, let request, request.assignment == job.id else { return }
+                DispatchQueue.main.async {
+                    guard request.recent, env.handoffs.replyRequest == request,
+                          env.workbench.inspectedTaskID == job.request.taskID, inbox.canUpdate(job) else { return }
+                    writing = true
+                }
+            }
+            .onChange(of: writing) { _, value in focus(value) }
+            .onDisappear { focus(false) }
+        }
+    }
+
+    private func focus(_ focused: Bool) {
+        guard inspector else { return }
+        let center = env.handoffs
+        if focused { center.writingReply = job.id }
+        else if center.writingReply == job.id { center.writingReply = nil }
+        if center.replyRequest?.assignment == job.id { center.replyRequest = nil }
+    }
+
+    private func send(_ input: DotInput) {
+        guard !input.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard inbox.canUpdate(job) else {
+            failure = "Check the task and connection."
+            return
+        }
+        guard inbox.update(job, with: input.text) else {
+            failure = "Shorten your message."
+            return
+        }
+        input.text = ""
+        writing = false
     }
 }
 

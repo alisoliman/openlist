@@ -200,13 +200,87 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
           "Redo never wipes a revised draft")
     manager.undo()
     chat.discard(job)
+    try checkDotMessages(stage, task: reply, request: request)
     check(desk.refusal(reply) == nil && !desk.isAway(reply.id), "discard releases ownership")
+    try checkDotTrip(chat, task: hotel)
     chat.dotAvailable = false
     planner.dismiss(hotel.id)
     chat.setEnabled(false)
     check(env.showsAgents && env.agentTickets.allSatisfy { $0.coding != nil || $0.codingSuggestion },
           "disconnecting ChatGPT preserves project work")
     workbench.go(.today)
+}
+
+/// Use the same brief, sample prices and four tools as the offline tour.
+@MainActor
+private func checkDotTrip(_ chat: ChatGPTConnection, task: Block) throws {
+    guard let trip = chat.planner.entries[task.id]?.brief, let list = task.listID else {
+        return check(false, "Missing Auckland brief")
+    }
+    trip.answers[0].choose(.pair)
+    trip.answers[1].arrive(.now)
+    trip.answers[1].setNights(4)
+    let request = TaskHandoff(taskID: task.id, listID: list, title: task.text, note: nil,
+                              instructions: trip.instructions, action: .research, agent: .dot, model: "")
+    guard chat.send(request, brief: trip) else { return check(false, "Couldn't hand the completed brief to a dot") }
+    let inbox = DotInbox(connection: chat)
+    for (index, message) in ["", "Only free cancellation", "Cheapest"].enumerated() {
+        if index > 0, let job = chat.handoffs[task.id] {
+            check(inbox.update(job, with: message), "Can refine the comparison")
+        }
+        guard let job = chat.handoffs[task.id] else { return check(false, "Missing comparison") }
+        let id = job.id.uuidString
+        let claim = try inbox.call(.claim, arguments: ["handoff_id": id])
+        let assignment = claim["assignment"] as? [String: String]
+        check(assignment?["note"] == nil && assignment?["instructions"]?.contains("2 adults") == true,
+              "Only the selected details leave the task")
+        let sample = HandoffSample.stays(request, updates: claim["updates"] as? [String] ?? [])
+        let sources = sample.sources.map { ["url": $0.url.absoluteString, "title": $0.title] }
+        _ = try inbox.call(.submit, arguments: ["handoff_id": id, "text": sample.text, "sources": sources])
+        guard case .result(let review) = chat.handoffs[task.id]?.state else { return check(false, "No comparison") }
+        check(review.result.sources.count == 3 - index && review.result.note.contains("NZ$920"),
+              "Four nights and each update affect the stays and their sources")
+    }
+    if let job = chat.handoffs[task.id] { chat.discard(job) }
+}
+
+/// The inspector stays on this task for updates and changes after review.
+@MainActor
+private func checkDotMessages(_ stage: Stage, task: Block, request: TaskHandoff) throws {
+    let env = stage.env, workbench = env.workbench, chat = env.chatGPT
+    let inbox = DotInbox(connection: chat)
+    guard chat.send(request), let job = chat.handoffs[task.id] else { return check(false, "Couldn't send a test dot request") }
+    _ = try inbox.call(.claim, arguments: ["handoff_id": job.id.uuidString])
+    workbench.openHandoffTask(task)
+    stage.wait("the task with my dot opens in its list") { workbench.inspectedTaskID == task.id }
+    stage.spin(0.5)
+    stage.post("h")
+    for key in ["a", "d", "d"] { stage.post(key) }
+    stage.spin(0.5)
+    check((stage.window.firstResponder as? NSText)?.string == "add", "the dot receives only its own burst of typing")
+    stage.type(" a lunch break")
+    stage.picture("dot-message")
+    stage.press("return")
+    stage.wait("Return sends one update and stays on the task") {
+        chat.handoffs[task.id]?.conversation?.updates == ["add a lunch break"] && workbench.inspectedTaskID == task.id
+    }
+    guard let next = chat.handoffs[task.id], next.id != job.id else { return check(false, "No replacement assignment") }
+    check(next.dot == .queued && !next.isWorking && HandoffTicket(next).status == "Update queued for my dot",
+          "the dot must pick up the revision before it is marked working")
+    let key = next.id.uuidString
+    _ = try inbox.call(.claim, arguments: ["handoff_id": key])
+    _ = try inbox.call(.submit, arguments: ["handoff_id": key, "tasks": ["Reserve a table"]])
+    stage.spin(0.4)
+    stage.press("h")
+    stage.type("make it a picnic")
+    stage.press("return")
+    stage.wait("H can ask the dot for a change after review") {
+        chat.handoffs[task.id]?.conversation?.updates.last == "make it a picnic"
+    }
+    guard let last = chat.handoffs[task.id] else { return check(false, "Missing last assignment") }
+    check(inbox.restorePrevious(last) && chat.handoffs[task.id]?.readyToReview == true, "the previous result is recoverable")
+    if let current = chat.handoffs[task.id] { chat.discard(current) }
+    workbench.inspect(nil)
 }
 
 /// A working ring uses a layer animation, so the whole task list stays

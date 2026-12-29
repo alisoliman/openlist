@@ -292,6 +292,18 @@ struct NXTaskDetails: View {
                     .disabled(workbench.closing[task.id] != nil)
                     .opacity(workbench.closing[task.id] != nil ? 0.4 : 1)
                     .animation(NXMotion.fade, value: workbench.closing[task.id] != nil)
+            } else if let job = env.chatGPT.handoffs[task.id], job.dot != nil,
+                      DotInbox(connection: env.chatGPT).canUpdate(job) {
+                HStack(spacing: 8) {
+                    NXDotMessage(job: job, inspector: place == .card).id(job.id)
+                    if ReviewSession.identifier == nil, DotInbox(connection: env.chatGPT).needsPickup(job) {
+                        NXDotPickup(job: job, compact: true)
+                    }
+                    NXHandoffButton(title: job.inProgress ? "Details" : "Review", action: openHandoff)
+                }
+                .padding(.top, 12)
+                .overlay(alignment: .top) { NXHairline(NX.border) }
+                .disabled(workbench.closing[task.id] != nil)
             } else {
                 footer
             }

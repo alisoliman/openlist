@@ -26,6 +26,9 @@ extension ChatGPTChecks {
         require((try? inbox.call(.ask, arguments: args)) == nil, "Allowed a reply before claim")
         let claim = try inbox.call(.claim, arguments: args)
         let assignment = claim["assignment"] as! [String: String]
+        let instructions = claim["instructions"] as? String ?? ""
+        require(instructions.contains("ask_handoff") && instructions.contains("return_handoff") &&
+                !instructions.contains("Return only JSON"), "Gave the dot instructions for a direct ChatGPT response")
         require(assignment == ["title": request.title, "instructions": request.instructions], "Claim included unrelated fields")
         require(try inbox.call(.claim, arguments: args)["already_claimed"] as? Bool == true, "Repeat claim wasn't idempotent")
         let questions: [[String: Any]] = [["kind": "guests", "label": "Who’s staying?", "required": true, "options": [String]()]]
@@ -93,6 +96,91 @@ extension ChatGPTChecks {
         require(connection.recent.isEmpty && connection.handoffs.isEmpty, "Redo restored reviews after sign-out")
     }
 
+    static func dotMessages() throws {
+        let workspace = Workspace()
+        defer { workspace.remove() }
+        let connection = workspace.connect()
+        connection.dotAvailable = true
+        let inbox = DotInbox(connection: connection)
+        let request = work(.checklist, agent: .dot)
+        let task = request.taskID
+        require(connection.send(request), "No dot request to steer")
+        let initial = connection.handoffs[task]!
+        let first = ["handoff_id": initial.id.uuidString]
+        require(inbox.needsPickup(initial), "A manual pickup should be immediately available")
+        connection.dotSubscribed = true
+        require(!inbox.needsPickup(initial), "Automatic pickup should not need copying")
+        connection.dotSubscribed = false
+        require(!inbox.update(initial, with: "  \n"), "Allowed an empty message")
+        require(!inbox.update(initial, with: String(repeating: "é", count: 16_000)), "Updates bypassed the byte limit")
+        require(inbox.update(initial, with: "  Include a buddy  "), "Couldn't change a queued request")
+        let pending = connection.handoffs[task]!
+        require(pending.id != initial.id && pending.dot == .queued, "Did not retire the first request")
+        require((try? inbox.call(.claim, arguments: first)) == nil && !inbox.update(initial, with: "Again"),
+                "A second window used the old assignment")
+        let args = ["handoff_id": pending.id.uuidString]
+        let claim = try inbox.call(.claim, arguments: args)
+        require(claim["updates"] as? [String] == ["Include a buddy"] && claim["previous_draft"] == nil, "Lost pending update")
+        let pickedUp = connection.handoffs[task]!
+        require(!inbox.needsPickup(pickedUp) && !inbox.needsPickup(initial), "A stale pickup was offered")
+        require(inbox.update(pickedUp, with: "Allow 20 minutes"), "Couldn't steer work in progress")
+        let stale: [String: Any] = ["handoff_id": pending.id.uuidString, "tasks": ["Stale reply"]]
+        require((try? inbox.call(.submit, arguments: stale)) == nil, "Stale draft replaced the new message")
+        let active = connection.handoffs[task]!
+        let id = active.id.uuidString
+        let ids = try inbox.call(.list, arguments: [:])["handoffs"] as! [[String: Any]]
+        require(ids.count == 1 && ids[0].count == 2 && ids[0]["handoff_id"] as? String == id, "Queue listed updates or duplicate jobs")
+        let next = try inbox.call(.claim, arguments: ["handoff_id": id])
+        let sent = ["Include a buddy", "Allow 20 minutes"]
+        require(next["updates"] as? [String] == sent, "Out-of-order messages")
+        active.dotInput?.text = "Unsent private words"
+        let questions: [[String: Any]] = [["kind": "choice", "label": "Where?", "required": true, "options": ["Video", "Office"]]]
+        _ = try inbox.call(.ask, arguments: ["handoff_id": id, "questions": questions])
+        guard case .questions(let question) = connection.handoffs[task]?.state else { fatalError("No question") }
+        require(!inbox.update(active, with: "Interrupt"), "A stale message hid the question")
+        question.answers[0].picks = ["Video"]
+        let reply = TaskHandoff(taskID: task, listID: request.listID, title: request.title, note: nil,
+                                instructions: question.instructions, action: .checklist, agent: .dot, model: "")
+        require(connection.send(reply, replacing: active.id, brief: question), "Could not answer after an update")
+        let answered = connection.handoffs[task]!
+        require(answered.dotInput?.text == "Unsent private words", "A question swallowed pending input")
+        let answeredID = answered.id.uuidString
+        let claimed = try inbox.call(.claim, arguments: ["handoff_id": answeredID])
+        require(claimed["updates"] as? [String] == sent && (claimed["assignment"] as? [String: String])?["instructions"] == question.instructions,
+                "Question answer lost its updates")
+        _ = try inbox.call(.submit, arguments: ["handoff_id": answeredID, "tasks": ["Call the buddy", "Set a timer"]])
+        let returned = connection.handoffs[task]!
+        guard case .result(let review) = returned.state else { fatalError("Review missing") }
+        review.result.tasks[0] = "Private edit"
+        review.excluded = [1]
+        review.asTasks = true
+        require(inbox.update(returned, with: "Add a break"), "Can't request a change")
+        let restored = workspace.connect()
+        restored.dotAvailable = true
+        let other = DotInbox(connection: restored)
+        let revision = restored.handoffs[task]!
+        let reread = try other.call(.claim, arguments: ["handoff_id": revision.id.uuidString])
+        require(reread["updates"] as? [String] == sent + ["Add a break"], "Relaunch lost messages")
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: reread), as: UTF8.self)
+        require(json.contains("Call the buddy") && !json.contains("Private edit") && !json.contains("Unsent private words")
+                && !json.contains(task.uuidString) && !json.contains(request.listID.uuidString), "Review edits, local IDs or unsent text escaped")
+        require(other.restorePrevious(revision), "Previous draft wasn't recoverable")
+        guard let recovered = restored.handoffs[task], case .result(let copy) = recovered.state else { fatalError("No prior result") }
+        require(copy.result.tasks == ["Private edit", "Set a timer"] && copy.excluded == [1] && copy.asTasks &&
+                recovered.conversation?.updates == sent && recovered.conversation?.previous == nil, "Local review edits lost")
+        require(!other.restorePrevious(revision) && (try? other.call(.claim, arguments: ["handoff_id": revision.id.uuidString])) == nil,
+                "Restoring review reopened a claim")
+        restored.currentTask = { _ in false }
+        require(!other.update(recovered, with: "Wrong task"), "Sent an update for a changed task")
+        restored.currentTask = { _ in true }
+        restored.dotAvailable = false
+        require(!other.update(recovered, with: "Offline"), "Sent an update while disconnected")
+        restored.dotAvailable = true
+        require(restored.send(request, replacing: recovered.id), "Could not start fresh")
+        let fresh = try other.call(.claim, arguments: ["handoff_id": restored.handoffs[task]!.id.uuidString])
+        require(fresh["updates"] == nil && fresh["previous_draft"] == nil, "Fresh request inherited earlier private work")
+    }
+
     static func subscription(url: String = "https://chatgpt.com/mcp-events/fixture", byte: UInt8 = 65) -> [String: Any] {
         let secret = "whsec_" + Data(repeating: byte, count: 32).base64EncodedString()
         return ["name": DotSubscription.event, "arguments": [String: Any](), "cursor": NSNull(),
@@ -155,11 +243,22 @@ extension ChatGPTChecks {
         let identifier = connection.handoffs[request.taskID]!.id.uuidString
         require(body["data"] as? [String: String] == ["handoff_id": identifier] && body["eventId"] as? String == "evt_" + identifier,
                 "Unexpected data in wake event")
+        let inbox = DotInbox(connection: connection)
+        _ = try inbox.call(.claim, arguments: ["handoff_id": identifier])
+        let live = connection.handoffs[request.taskID]!
+        require(inbox.update(live, with: "A private revision"), "Couldn't wake a dot for a change")
+        try await eventually("No new event for the update") { connection.handoffs[request.taskID]?.dot == .notified }
+        let updated = connection.handoffs[request.taskID]!
+        let last = receiver.deliveries.last!
+        let message = try JSONSerialization.jsonObject(with: last.body) as! [String: Any]
+        require(receiver.deliveries.count == 3 && updated.id != live.id &&
+                message["data"] as? [String: String] == ["handoff_id": updated.id.uuidString] &&
+                !String(decoding: last.body, as: UTF8.self).contains("private revision"), "Update leaked content or reused a wake")
         receiver.respond = 413
         let declined = work(.research, agent: .dot)
         require(connection.send(declined), "Failed to send second job")
         try await eventually("Missing failed delivery status") { connection.handoffs[declined.taskID]?.dot == .retry }
-        require(receiver.deliveries.count == 3, "Retried 413")
+        require(receiver.deliveries.count == 4, "Retried 413")
         let stop = ["name": DotSubscription.event, "arguments": [String: Any](),
                     "delivery": ["mode": "webhook", "url": "https://chatgpt.com/mcp-events/fixture"]] as [String: Any]
         _ = try await events.handle("events/unsubscribe", parameters: stop)
@@ -167,7 +266,7 @@ extension ChatGPTChecks {
         require(!connection.dotSubscribed && connection.active?.dotSubscription == nil, "Unsubscribe didn't persist")
         let offline = work(.checklist, agent: .dot)
         require(connection.send(offline) && connection.handoffs[offline.taskID]?.dot == .queued, "Offline assignment lost")
-        require(receiver.deliveries.count == 3, "Sent after unsubscribe")
+        require(receiver.deliveries.count == 4, "Sent after unsubscribe")
     }
 }
 

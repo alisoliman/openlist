@@ -186,6 +186,9 @@ struct TaskHandoffSheet: View {
                     Image(systemName: replying ? "bubble.left" : shown?.request.action.symbol ?? brief?.plan.intent.action?.symbol ?? "paperplane")
                     Text(title)
                     Spacer()
+                    if let updates = shown?.conversation?.updates, !updates.isEmpty {
+                        NXDotUpdates(updates: updates)
+                    }
                 }
                 if hasRequestOptions { requestOptions }
                 Button { dismiss() } label: { Image(systemName: "xmark") }
@@ -610,13 +613,20 @@ struct TaskHandoffSheet: View {
     }
 
     private func running(_ job: ChatGPTConnection.Handoff) -> some View {
-        let manualPickup = (job.dot == .queued || job.dot == .retry) && !connection.dotSubscribed
         let layout = type.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(spacing: 16))
         return VStack(alignment: .leading, spacing: 12) {
             #if os(iOS)
             HandoffRunningStatus(job: job)
+            #else
+            if ReviewSession.identifier == nil, DotInbox(connection: connection).needsPickup(job) {
+                HStack(spacing: 12) {
+                    NXDotPickup(job: job)
+                    Text("Paste in your dot’s chat.")
+                        .font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
+                }
+            }
             #endif
             layout {
                 Button {
@@ -626,7 +636,7 @@ struct TaskHandoffSheet: View {
                         Image(systemName: showingRequest ? "chevron.down" : "chevron.forward")
                             .font(HandoffStyle.meta.weight(.semibold))
                             .frame(width: 12)
-                        Text(manualPickup ? "How to start" : "Request details")
+                        Text("Request details")
                     }
                     .handoffTarget()
                 }
@@ -637,14 +647,19 @@ struct TaskHandoffSheet: View {
                     Button("Notify again") { connection.notifyAgain(job) }
                         .accessibilityIdentifier("handoff.retryDot")
                 }
+                #if os(macOS)
+                if job.dot != nil, DotInbox(connection: connection).canUpdate(job) {
+                    NXDotMessage(job: job).id(job.id)
+                } else { Spacer(minLength: 0) }
+                #else
                 if !type.isAccessibilitySize { Spacer(minLength: 0) }
+                #endif
                 Button {
-                    connection.discard(job)
-                    dismiss()
+                    stopOrRestore(job)
                 } label: {
-                    Label("Stop", systemImage: "stop.circle").handoffTarget()
+                    Label(stopLabel(job), systemImage: "stop.circle").handoffTarget()
                 }
-                .accessibilityLabel("Stop handoff")
+                .accessibilityLabel(stopLabel(job) == "Stop" ? "Stop handoff" : stopLabel(job))
                 .accessibilityIdentifier("handoff.stop")
             }
             .font(HandoffStyle.label)
@@ -653,9 +668,7 @@ struct TaskHandoffSheet: View {
             .handoffPress()
             if showingRequest {
                 VStack(alignment: .leading, spacing: 8) {
-                    if manualPickup || job.dot == .retry {
-                        Text("Ask your dot to check Openlist Handoffs on this Mac.")
-                    } else if job.dot != nil {
+                    if job.dot != nil {
                         Text("Keep Openlist open on this Mac for replies.")
                     } else {
                         Text("You can close this sheet. Check \(ChatGPTConnection.destinationTitle) for the result.")
@@ -667,6 +680,12 @@ struct TaskHandoffSheet: View {
                         Text(verbatim: job.request.instructions)
                             .accessibilityIdentifier("handoff.sentInstructions")
                     }
+                    #if os(macOS)
+                    if let updates = job.conversation?.updates, !updates.isEmpty {
+                        Divider()
+                        NXDotUpdates.contents(updates)
+                    }
+                    #endif
                 }
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -777,10 +796,25 @@ struct TaskHandoffSheet: View {
         }
     }
 
+    private func stopLabel(_ job: ChatGPTConnection.Handoff) -> String {
+        #if os(macOS)
+        if job.conversation?.previous != nil { return "Keep draft" }
+        #endif
+        return "Stop"
+    }
+
+    private func stopOrRestore(_ job: ChatGPTConnection.Handoff) {
+        #if os(macOS)
+        if DotInbox(connection: connection).restorePrevious(job) { return }
+        #endif
+        connection.discard(job)
+        dismiss()
+    }
+
     private func stopReply(_ job: ChatGPTConnection.Handoff) -> some View {
-        Button { connection.discard(job); dismiss() } label: { Text("Stop").handoffTarget() }
+        Button { stopOrRestore(job) } label: { Text(stopLabel(job)).handoffTarget() }
             .handoffPress()
-            .accessibilityLabel("Stop handoff")
+            .accessibilityLabel(stopLabel(job) == "Stop" ? "Stop handoff" : stopLabel(job))
             .accessibilityIdentifier("handoff.stop")
     }
 
@@ -824,7 +858,7 @@ struct TaskHandoffSheet: View {
                 Text(modelFailure.localizedDescription).accessibilityIdentifier("handoff.error")
                 if modelFailure == .limit { manageUsage }
                 else { Button("Try again") { modelLoad = UUID() } }
-            } else if work?.canSend == false {
+            } else if work != nil, !fits(work) {
                 Text("Shorten the instructions or leave out the note.")
             } else if let brief, !brief.canSend {
                 if brief.missing.isEmpty {
@@ -865,6 +899,14 @@ struct TaskHandoffSheet: View {
             .accessibilityIdentifier("handoff.manageUsage")
     }
 
+    private func fits(_ work: TaskHandoff?) -> Bool {
+        guard let work, work.canSend else { return false }
+        #if os(macOS)
+        if replying, let thread = shown?.conversation { return thread.fits(work) }
+        #endif
+        return true
+    }
+
     private func send(_ work: TaskHandoff?) -> some View {
         Button {
             guard let work, brief?.canSend != false,
@@ -872,6 +914,17 @@ struct TaskHandoffSheet: View {
                 failure = "The task or account changed. Check this handoff before trying again."
                 return
             }
+            #if os(macOS)
+            // Without an event subscription, the next step is to copy the ID here.
+            if work.agent == .dot, !connection.dotSubscribed, ReviewSession.identifier == nil {
+                field = nil
+                failure = nil
+                revising = nil
+                revision = nil
+                shareNote = false
+                return
+            }
+            #endif
             dismiss()
         } label: {
             HStack(spacing: 8) {
@@ -881,7 +934,7 @@ struct TaskHandoffSheet: View {
         }
         .buttonStyle(HandoffPrimary())
         .keyboardShortcut(.return, modifiers: .command)
-        .disabled(!agentAvailable || work?.canSend != true || brief?.canSend == false || connection.busy ||
+        .disabled(!agentAvailable || !fits(work) || brief?.canSend == false || connection.busy ||
                   agent != .dot && connection.selectedModel == nil)
         .accessibilityLabel(replying ? "Reply to my dot" : "Send to \(agent.rawValue)")
         .accessibilityIdentifier("handoff.send")
@@ -897,6 +950,14 @@ struct TaskHandoffSheet: View {
             if let conflict { Text(conflict).font(HandoffStyle.meta).accessibilityIdentifier("handoff.conflict") }
             actions {
                 Menu {
+                    #if os(macOS)
+                    if job.conversation?.previous != nil {
+                        Button("Restore previous draft", systemImage: "arrow.uturn.backward") {
+                            DotInbox(connection: connection).restorePrevious(job)
+                        }
+                        .accessibilityIdentifier("handoff.restoreDraft")
+                    }
+                    #endif
                     Button("New request…", systemImage: "plus") { revise(job, startFresh: true) }
                         .disabled(task.map(store.canHandOff) != true)
                         .accessibilityIdentifier("handoff.newRequest")
@@ -912,6 +973,11 @@ struct TaskHandoffSheet: View {
                 .menuIndicator(.hidden)
                 #endif
                 .accessibilityIdentifier("handoff.more")
+                #if os(macOS)
+                if job.dot != nil, DotInbox(connection: connection).canUpdate(job) {
+                    NXDotMessage(job: job).id(job.id)
+                }
+                #endif
             } primary: {
                 Button(edit.button) {
                     guard handoff?.id == job.id, connection.connected, apply(edit, for: job) else {

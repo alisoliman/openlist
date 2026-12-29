@@ -67,6 +67,9 @@ struct HandoffJournal {
         var error: ChatGPTError?
         var question: Brief?
         var sentBrief: Brief?
+        #if os(macOS)
+        var conversation: DotConversation?
+        #endif
 
         init(_ job: ChatGPTConnection.Handoff) {
             id = job.id
@@ -74,6 +77,9 @@ struct HandoffJournal {
             request = job.request
             dot = job.dot
             sentBrief = job.sentBrief
+            #if os(macOS)
+            conversation = job.conversation
+            #endif
             switch job.state {
             case .running: break
             case .failed(let reason): error = reason
@@ -89,6 +95,9 @@ struct HandoffJournal {
             var job = ChatGPTConnection.Handoff(id: id, started: started, request: request)
             job.dot = dot
             job.sentBrief = sentBrief
+            #if os(macOS)
+            if request.agent == .dot { job.conversation = conversation }
+            #endif
             if let result {
                 let review = HandoffReview(result)
                 review.excluded = excluded ?? []

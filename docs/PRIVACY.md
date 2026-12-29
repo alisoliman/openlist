@@ -82,6 +82,13 @@ how OpenAI handles your data.
 On Mac, **My dot** enables a separate private queue. Clients with
 its local token can read assignments sent to **My dot**, ask questions and
 return drafts. The queue has no tools to browse or change your library.
+Sending an update makes your sent messages and the dot’s own last draft
+available with the request. Your edits to that draft, step selection and
+unsent messages stay on this Mac. The next pickup uses a new ID. The old
+one closes, but a dot may already have read the earlier request.
+The pickup message you can paste in chat includes an ID and instructions.
+The separate client configuration contains a private token. Keep that
+configuration out of chat and remove it from clients you stop using.
 If you connect it to OpenAI through a private tunnel, OpenAI carries the
 requests and replies. Automatic pickup also sends the subscribed callback
 a request ID and time. Openlist keeps connection credentials and the

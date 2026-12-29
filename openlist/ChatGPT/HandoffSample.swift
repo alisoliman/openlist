@@ -60,6 +60,46 @@ final class HandoffSample: ChatGPTAccountStorage {
         ])
     }
 
+    /// Both sample responders use the same prices, dates and cancellation terms.
+    static func stays(_ work: TaskHandoff, updates: [String] = [], defaultNights: Int? = nil)
+        -> (text: String, sources: [HandoffDraft.Source]) {
+        let lines = work.instructions.split(separator: "\n")
+        let stay = lines.first { $0.hasPrefix("When are you staying?") }
+        let count = stay?.split(separator: " ").dropLast().last.flatMap { Int($0) }
+        let nights = count.flatMap { (1...365).contains($0) ? $0 : nil } ?? defaultNights
+        let heading = nights == nil ? "Per night" : "Total"
+        let words = ([work.instructions] + updates).joined(separator: " ").lowercased()
+        let flexible = words.contains("free cancellation") || words.contains("refundable only")
+        let cheapest = words.contains("cheapest") || words.contains("lowest price")
+        let offers = [
+            (name: "Quay House", rate: 230, location: "Near the ferry terminal", terms: "Free until 48 hours before arrival"),
+            (name: "Kauri Court", rate: 195, location: "Near the gardens", terms: "Nonrefundable"),
+            (name: "Little Harbour", rate: 250, location: "On the waterfront", terms: "Free until the day before arrival")
+        ]
+        var choices = Array(offers.indices)
+        if flexible { choices.removeAll { offers[$0].terms == "Nonrefundable" } }
+        if cheapest, let best = choices.min(by: { offers[$0].rate < offers[$1].rate }) { choices = [best] }
+        let rows = choices.enumerated().map { row, index in
+            let offer = offers[index]
+            return "| \(offer.name) | NZ$\(offer.rate * (nights ?? 1)) | \(offer.location) | \(offer.terms). [\(row + 1)] |"
+        }
+        let sources = choices.map { index in
+            HandoffDraft.Source("https://stay-\(index + 1).example/rooms", title: offers[index].name, end: nil)!
+        }
+        let title = cheapest ? "Lowest sample price" : flexible ? "Free cancellation" : "Three fictional stays"
+        let length = nights.map { $0 == 1 ? "1 night" : "\($0) nights" } ?? "Per night"
+        let text = """
+        \(title) · \(length)
+
+        | Stay | \(heading) | Location | Cancellation |
+        | --- | --- | --- | --- |
+        \(rows.joined(separator: "\n"))
+
+        Fictional stays and prices. No availability was checked.
+        """
+        return (text, sources)
+    }
+
     func run(_ work: TaskHandoff) async throws -> HandoffDraft {
         try await Task.sleep(for: mode == "slow" ? .seconds(600) : .seconds(1))
         if mode == "limit" { throw ChatGPTError.limit }
@@ -70,21 +110,8 @@ final class HandoffSample: ChatGPTAccountStorage {
             """, action: .checklist)
         case .research:
             if work.title.localizedCaseInsensitiveContains("Auckland") || mode == "comparison" {
-                let hotels = ["Quay House", "Kauri Court", "Little Harbour"]
-                let sources = hotels.enumerated().map { index, name in
-                    HandoffDraft.Source("https://stay-\(index + 1).example/rooms", title: name, end: nil)!
-                }
-                return try HandoffDraft(text: """
-                Three fictional stays · Sample rates for three nights
-
-                | Stay | Total | Location | Cancellation |
-                | --- | --- | --- | --- |
-                | Quay House | NZ$690 | A short walk to the ferry terminal. | Flexible up to 48 hours before arrival. [1] |
-                | Kauri Court | NZ$585 | Near the gardens and cafés. | Advance purchase, no refund. [2] |
-                | Little Harbour | NZ$750 | On the waterfront, next to the marina. | Flexible until the day before arrival. [3] |
-
-                No live rates or availability were checked.
-                """, action: .research, sources: sources, searched: true)
+                let comparison = Self.stays(work, defaultNights: mode == "comparison" ? 3 : nil)
+                return try HandoffDraft(text: comparison.text, action: .research, sources: comparison.sources, searched: true)
             }
             let url = "https://www.japan.travel/en/guide/japanese-ryokan/"
             let source = HandoffDraft.Source(url, title: "Japanese ryokan · Japan Travel", end: nil)!

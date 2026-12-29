@@ -20,6 +20,12 @@ extension ChatGPTChecks {
         else { fatalError("Private listener or helper unavailable") }
         let config = try service.configuration()
         require(config.contains(address) && config.contains(token) && config.contains("openlist-handoffs"), "Wrong dot configuration")
+        let unusual = URL(fileURLWithPath: "/Applications/Team \u{22}Notes\u{22}.app")
+        let local = try service.configuration(bundle: unusual, format: .codex)
+        require(local.contains("[mcp_servers.openlist-handoffs.env]") &&
+                local.contains("command = \"/Applications/Team \\\"Notes\\\".app/Contents/MacOS/openlist-mcp\"") &&
+                local.contains("OPENLIST_MCP_URL = \"\(address)\"") && local.contains("OPENLIST_MCP_TOKEN = \"\(token)\""),
+                "Local client config did not quote the helper path or select the private endpoint")
         #if HANDOFF_TRANSPORT_CHECKS
         guard let port = endpoint.port.flatMap(UInt16.init(exactly:)),
               let queue = LocalQueue(config, testPort: port) else { fatalError("Setup rejected private queue") }
@@ -72,7 +78,32 @@ extension ChatGPTChecks {
         require(replies.last?["error"] != nil, "General library tool reached a private handoff")
         guard case .result(let review) = connection.handoffs[request.taskID]?.state,
               review.result.tasks == ["Check the itinerary", "Compare hotels"] else { fatalError("Draft missing through stdio") }
+        let inbox = DotInbox(connection: connection)
+        guard let original = connection.handoffs[request.taskID], inbox.update(original, with: "Include breakfast"),
+              let change = connection.handoffs[request.taskID] else { fatalError("No revision") }
+        let pickup = inbox.pickupRequest(change) ?? ""
+        require(pickup.contains(change.id.uuidString) && !pickup.contains(token) && !pickup.contains(request.title) &&
+                !pickup.contains("Include breakfast") && inbox.pickupRequest(original) == nil, "Pickup instructions shared private data")
+        let key = change.id.uuidString
+        let second: [[String: Any]] = [
+            messages[0], messages[1],
+            ["id": 2, "method": "tools/call", "params": ["name": "return_handoff", "arguments": [
+                "handoff_id": id, "tasks": ["Too late"]] as [String: Any]] as [String: Any]],
+            ["id": 3, "method": "tools/call", "params": ["name": "claim_handoff", "arguments": ["handoff_id": key]] as [String: Any]],
+            ["id": 4, "method": "tools/call", "params": ["name": "return_handoff", "arguments": [
+                "handoff_id": key, "tasks": ["Compare breakfast costs"]] as [String: Any]] as [String: Any]],
+        ]
+        let revised = try await stdio(helper: helper, url: address, token: token, messages: second)
+        guard revised.count == 4, (revised[1]["result"] as? [String: Any])?["isError"] as? Bool == true,
+              let result = revised[2]["result"] as? [String: Any],
+              let fields = result["structuredContent"] as? [String: Any], fields["updates"] as? [String] == ["Include breakfast"],
+              let prior = fields["previous_draft"] as? [String: Any], prior["tasks"] as? [String] == review.result.tasks,
+              let latest = connection.handoffs[request.taskID], case .result(let changed) = latest.state,
+              changed.result.tasks == ["Compare breakfast costs"] else { fatalError("Update through stdio failed") }
+        require(inbox.update(latest, with: "Return another draft"), "Couldn't request a second revision")
         service.setEnabled(false)
+        guard case .result(let saved) = connection.handoffs[request.taskID]?.state,
+              saved.result == changed.result else { fatalError("Disconnect discarded local review") }
         await service.waitForTransition()
         require(service.endpoint == nil && !connection.dotAvailable && connection.active?.dotToken == nil, "Disconnect didn't revoke")
         print("Passed isolated Dots loopback, stdio and subscription round trip")

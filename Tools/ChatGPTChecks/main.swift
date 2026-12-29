@@ -15,6 +15,7 @@ struct ChatGPTChecks {
         try codex()
         try await planning()
         try await dotQueue()
+        try dotMessages()
         try await dotEvents()
         #if canImport(OpenlistMCP)
         try await dotTransport()

@@ -60,10 +60,10 @@ leaves Today until it needs you or there's a result. A suggestion alone
 leaves the task in place. Questions and results waiting for review come first.
 Suggestions you can already send stay in **Suggestions** without a badge.
 Open a running request to follow its progress or stop it. **Request
-details** shows what you sent. A dot waiting for manual pickup shows
-**How to start**. Closing this sheet leaves the handoff active.
+details** shows what you sent. A dot waiting for manual pickup offers
+**Copy pickup request**. Closing this sheet leaves the handoff active.
 
-<img src="images/mac-handoff-waiting.png" width="542" alt="A private handoff waiting for a dot with pickup instructions folded away">
+<img src="images/mac-handoff-waiting.png" width="542" alt="A private handoff waiting for a dot with a message field">
 
 If you turn on notifications, clicking one opens the relevant handoff.
 The Lock Screen hides the task title and contents. On Mac, **H** returns
@@ -112,16 +112,35 @@ text sizes, the actions scroll with the form.
 1. Under **Settings › Agents**, turn on **My dot** while signed
    in. The general Openlist MCP server can stay off. Keep the Mac awake and
    Openlist open while the dot works.
-2. Choose **Copy Configuration**. Add the separate **openlist-handoffs** entry
-   to the local MCP client your dot uses. Keep its bearer token private.
-   Openlist copies it only on this Mac and clears the unchanged clipboard
-   after a minute. Don't paste the configuration into a chat.
-3. Choose **My dot** in a handoff. With local pickup, ask your dot to check
-   the queue. It can list IDs, claim the request, ask for more details or
-   return a draft. Openlist shows questions with the same native controls as
-   suggestions. A reply becomes a fresh assignment. Old requests close.
+2. Choose **Copy configuration**. For ChatGPT Desktop or Codex, add
+   the TOML entry to the [local MCP configuration](https://developers.openai.com/codex/mcp)
+   on the Mac your dot uses. For a JSON client or Dot Setup, choose **JSON**.
+   This adds **openlist-handoffs** alongside any existing library connection.
+   Keep the token private. Openlist clears the unchanged clipboard after a
+   minute. **Never paste the configuration in chat.**
+3. Choose **My dot** in a handoff. With on-demand pickup, choose **Copy
+   pickup request** after sending, or use the copy button in task details.
+   Paste that request into your dot’s chat. It contains only
+   instructions and the handoff ID. It gives no access on its own.
+4. If the dot asks a question, pick an answer and click **Reply**. With
+   on-demand pickup, send the new pickup request to your dot.
 
 <img src="images/mac-dot-reply.png" width="542" alt="A dot asks how the team will meet before finishing a checklist">
+
+### Message your dot
+
+Open a request in **Agents**, or press **H** in the task’s details. Type
+“Add a coffee break” in **Message my dot** and press Return. **Request
+details** shows your sent updates. When a question or draft arrives, the
+history button opens those updates. The status changes when your dot picks
+up the latest version. With on-demand pickup, copy and send the new
+pickup request each time. Only the latest version can return a draft.
+
+Use **Ask for a change** in review to send feedback. Your dot gets the
+original assignment, your updates and its own draft. Edits you made in the
+review stay private. **Keep draft** stops a revision and restores your
+edits. After a new draft arrives, **More → Restore previous draft** brings
+back the previous version. **New request** starts without the conversation.
 
 ### Automatic pickup
 
@@ -136,8 +155,8 @@ Automatic pickup depends on your workspace and Platform permissions.
    ChatGPT workspace. Verify who has access and copy the tunnel ID. Keep
    this tunnel separate from other apps. See [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
 2. On Apple silicon, the optional development utility below can connect
-   the private queue. In Openlist choose **Copy Configuration**. In the
-   utility choose **Use copied configuration**. It checks the queue on
+   the private queue. In Openlist choose **Copy configuration → Dot Setup /
+   Other clients · JSON**. In the utility choose **Use copied configuration**. It checks the queue on
    your Mac and verifies that it offers exactly the four handoff tools.
 3. Enter the tunnel ID and a restricted [runtime key](https://platform.openai.com/settings/organization/api-keys)
    with **Tunnels Read and Use** only. This key is separate from ChatGPT
@@ -155,8 +174,7 @@ Automatic pickup depends on your workspace and Platform permissions.
    **Copy instructions for my dot** to ask your dot to subscribe. Verify
    **Subscribed** in Openlist's Agents settings before relying on automatic
    pickup. A live tunnel alone doesn't establish a subscription.
-6. **Disconnect** in Openlist stops wake-ups. Turning off **Hand off to my
-   dot** revokes the private queue token. Close the setup utility to stop
+6. **Disconnect** in Openlist stops wake-ups. Turning off **My dot** revokes the private queue token. Close the setup utility to stop
    its tunnel client. Remove unused connections and keys in ChatGPT and
    Platform separately.
 
@@ -226,6 +244,28 @@ accepted the event. **My dot is working** means the assignment was claimed.
   fields and duplicates are checked again at save time.
 
 ## Check without an account
+
+On an Apple silicon Mac, open the combined **Agents** preview.
+
+~~~sh
+./Tools/build-agents-preview.sh
+open "build/agents-preview/Openlist Agents Lab.app"
+~~~
+
+The preview has a separate in-memory library and sample replies. It runs
+in a sandbox without network access. Try all four from the **Agents** page.
+
+- **Plan the team welcome** — message the working dot and answer its question.
+- **Organise a team lunch** — choose a place and review the steps.
+- **Write the release notes** — ask for a shorter draft or edit it yourself.
+- **Find hotels in Auckland** — pick guests and dates and compare fictional stays.
+  Send to **My dot**, then try “Only free cancellation” and “Cheapest” in review.
+
+For a project, open **Add a filter for labels**, press **H**, type a
+change, then use **Return project result**. **Pause dot** lets you advance
+pickup and replies manually. The reset button starts a fresh preview.
+
+For automated checks, run the relevant suites.
 
 ```sh
 ./Tools/check.sh chatgpt mcp mac-workflow ios-core

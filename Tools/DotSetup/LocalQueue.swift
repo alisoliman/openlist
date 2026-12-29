@@ -103,7 +103,7 @@ nonisolated enum ConnectionError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .client: "Install OpenAI’s Homebrew tunnel client 0.0.23 on Apple silicon. This build checks the executable before passing it any credentials."
-        case .queue: "Openlist’s private queue isn’t available. Check that Hand off to my dot is on, then copy its configuration again."
+        case .queue: "Openlist’s private queue isn’t available. Turn on My dot and copy the JSON configuration again."
         case .settings: "Use a tunnel ID and a restricted Platform runtime key. Admin keys aren’t supported."
         case .start: "The tunnel client couldn’t start. Check the tunnel ID, the key’s Tunnels Read and Use permissions, and your network."
         case .unavailable: "The client lost its connection. Check your network and the tunnel permissions, then reconnect."

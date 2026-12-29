@@ -92,8 +92,9 @@ sending it again.
 
 **Open chat** takes you to the full thread in the agent's app. Use it
 for projects you started in a separate window and for permissions.
-ChatGPT and Codex drafts are single requests. A dot can send a question
-back for you to answer.
+You can also [message your dot](CHATGPT.md#message-your-dot) while it
+works or ask for a change from review. Your dot picks up the updated
+request. ChatGPT and Codex drafts are single requests.
 
 ## Check the result
 

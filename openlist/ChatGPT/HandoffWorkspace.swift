@@ -179,6 +179,19 @@ extension ChatGPTConnection {
         }
     }
 
+    /// Replace the assignment before notifying the queue. An old claim is
+    /// already invalid by the time a client can see the replacement.
+    func install(_ job: Handoff) {
+        let id = job.request.taskID
+        let old = handoffs[id]
+        if let old { withdraw(old.id) }
+        attach(job.state)
+        handoffs[id] = job
+        planner.dismiss(id)
+        checkpoint()
+        if job.dot != nil || old?.dot != nil { onDotChange?() }
+    }
+
     func receive(_ job: Handoff, state: Handoff.State) {
         let taskID = job.request.taskID
         guard handoffs[taskID]?.id == job.id else { return }

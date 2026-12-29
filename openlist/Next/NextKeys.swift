@@ -418,7 +418,8 @@ final class NextKeyHandler {
             self.heldKeys = []
             if let reply {
                 guard !waiting, self.env.handoffs.writingReply == reply,
-                      let task = self.env.workbench.inspectedTaskID, self.env.handoffs.live[task]?.id == reply,
+                      let task = self.env.workbench.inspectedTaskID,
+                      self.env.handoffs.live[task]?.id == reply || self.env.chatGPT.handoffs[task]?.id == reply,
                       let editor = window.firstResponder as? NSText else { return }
                 for key in keys where window.firstResponder === editor { window.sendEvent(key) }
                 return

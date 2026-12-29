@@ -373,11 +373,20 @@ final class ChatGPTConnection {
         let started: Date
         let request: TaskHandoff
         var dot: DotStage?
+        #if os(macOS)
+        var conversation: DotConversation?
+        var dotInput: DotInput?
+        #endif
         init(id: UUID = UUID(), started: Date = .now, request: TaskHandoff) {
             self.id = id
             self.started = started
             self.request = request
-            if request.agent == .dot { dot = .queued }
+            if request.agent == .dot {
+                dot = .queued
+                #if os(macOS)
+                dotInput = DotInput()
+                #endif
+            }
         }
 
         var state: State = .running
@@ -394,7 +403,17 @@ final class ChatGPTConnection {
         var isWorking: Bool { inProgress && (dot == nil || dot == .claimed) }
 
         var runningLabel: String {
-            dot == nil ? "\(request.agent.rawValue) · \(label)" : label
+            #if os(macOS)
+            if let conversation, !conversation.updates.isEmpty, inProgress {
+                switch dot {
+                case .queued: return "Update queued for my dot"
+                case .notified: return "Update sent to my dot"
+                case .claimed: return "My dot has the update"
+                case .retry, nil: break
+                }
+            }
+            #endif
+            return dot == nil ? "\(request.agent.rawValue) · \(label)" : label
         }
 
         var label: String {
@@ -445,15 +464,22 @@ final class ChatGPTConnection {
                   brief.canSend, brief.instructions == work.instructions, brief.plan.intent.action == work.action else { return false }
             next.sentBrief = HandoffJournal.Brief(brief)
         }
-        let handoff = next
-        if let old = handoffs[taskID] { withdraw(old.id) }
-        handoffs[taskID] = handoff
-        planner.dismiss(taskID)
-        checkpoint()
-        if work.agent == .dot {
-            onDotChange?()
-            return true
+        #if os(macOS)
+        // Only the response to this dot's own questions continues its context.
+        // A fresh request, even for the same task, starts from scratch.
+        if let current = handoffs[taskID], case .questions(let asked) = current.state {
+            guard work.agent == .dot, current.request.agent == .dot,
+                  work.title == current.request.title, work.listID == current.request.listID,
+                  work.action == current.request.action, currentTask?(current.request) == true,
+                  work.instructions == asked.instructions, asked.canSend,
+                  current.conversation?.fits(work) != false else { return false }
+            next.conversation = current.conversation
+            next.dotInput = current.dotInput
         }
+        #endif
+        let handoff = next
+        install(handoff)
+        if work.agent == .dot { return true }
         runs[taskID] = Task { [self] in
             let state: Handoff.State
             do {

@@ -65,7 +65,9 @@ final class DotMCPService {
         refresh()
         if !value {
             for job in Array(connection.handoffs.values) where job.dot != nil {
-                if case .running = job.state { connection.receive(job, state: .failed(.interrupted)) }
+                if case .running = job.state, !inbox.restorePrevious(job) {
+                    connection.receive(job, state: .failed(.interrupted))
+                }
             }
         }
     }
@@ -79,10 +81,30 @@ final class DotMCPService {
 
     func waitForTransition() async { await lifecycle?.value }
 
-    func configuration(bundle: URL = Bundle.main.bundleURL) throws -> String {
+    enum Configuration { case json, codex }
+
+    func configuration(bundle: URL = Bundle.main.bundleURL, format: Configuration = .json) throws -> String {
         guard status == .running, let endpoint, let token, authorized(generation) else { throw ChatGPTError.unavailable }
+        let command = bundle.appendingPathComponent("Contents/MacOS/openlist-mcp").path
+        if format == .codex {
+            // Quote paths as basic TOML strings, including quotes and backslashes.
+            func quote(_ value: String) throws -> String {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = .withoutEscapingSlashes
+                return String(decoding: try encoder.encode(value), as: UTF8.self)
+                    .replacingOccurrences(of: "\u{7f}", with: "\\u007f")
+            }
+            return """
+            [mcp_servers.openlist-handoffs]
+            command = \(try quote(command))
+
+            [mcp_servers.openlist-handoffs.env]
+            OPENLIST_MCP_URL = \(try quote(endpoint))
+            OPENLIST_MCP_TOKEN = \(try quote(token))
+            """
+        }
         let settings = [
-            "command": bundle.appendingPathComponent("Contents/MacOS/openlist-mcp").path,
+            "command": command,
             "env": ["OPENLIST_MCP_URL": endpoint, "OPENLIST_MCP_TOKEN": token],
         ] as [String: Any]
         let bytes = try JSONSerialization.data(withJSONObject: ["mcpServers": ["openlist-handoffs": settings]],
