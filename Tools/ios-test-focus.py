@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -57,6 +58,21 @@ def steps(names):
     return '\n'.join(' '.join(line) for line in lines)
 
 
+def write_ui_scheme(path):
+    # build-for-testing still compiles every testable with -only-testing.
+    # Keep the shared scheme's build dependencies and test environment intact.
+    scheme = ET.parse(ROOT / 'openlist.xcodeproj/xcshareddata/xcschemes/OpenlistiOS.xcscheme')
+    testables = scheme.find('TestAction/Testables')
+    unit = testables.find('TestableReference/BuildableReference[@BlueprintName="OpenlistiOSTests"]/..')
+    ui = testables.find('TestableReference/BuildableReference[@BlueprintName="OpenlistiOSUITests"]')
+    if unit is None or ui is None:
+        raise SystemExit('Expected both iOS test bundles in the shared OpenlistiOS scheme')
+    testables.remove(unit)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('xb') as output:
+        scheme.write(output, encoding='utf-8', xml_declaration=True)
+
+
 def failed_tests(results):
     """As OPENLIST_IOS_TEST names them. A test that skipped itself fails the check too."""
     def failed(node):
@@ -74,7 +90,9 @@ def failed_tests(results):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) > 2 and sys.argv[1] == '--failed':
+    if len(sys.argv) == 3 and sys.argv[1] == '--ui-scheme':
+        write_ui_scheme(Path(sys.argv[2]))
+    elif len(sys.argv) > 2 and sys.argv[1] == '--failed':
         failed = [test for file in sys.argv[2:] for test in failed_tests(json.loads(Path(file).read_text()))]
         if os.environ.get('GITHUB_ACTIONS') == 'true':
             for test in failed:

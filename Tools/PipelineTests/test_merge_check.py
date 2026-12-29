@@ -81,6 +81,17 @@ class MergeCheckTests(unittest.TestCase):
         # The repository's settings require the name "done".
         self.assertNotRegex(DONE, r'(?m)^    name:')
 
+    def test_only_a_single_job_builds_for_its_selected_device(self):
+        # A shared build has to include both bundles. A lone job can omit unit
+        # tests only when its build and test steps select the same partition.
+        self.assertNotIn('OPENLIST_IOS_PART:', JOBS['ios-build'])
+        build, tests = JOBS['ios'].split('      - name: iOS unit and UI tests\n')
+        part = r'^ +OPENLIST_IOS_PART: (.+)$'
+        selected = re.findall(part, tests, re.M)
+        self.assertEqual(len(selected), 1)
+        self.assertIn('matrix.part', selected[0])
+        self.assertEqual(re.findall(part, build, re.M), selected)
+
     def test_warns_when_iphone_and_ipad_tests_did_not_run(self):
         warning = re.search(r'\n {8}if: (.+)\n {8}run: \|\n {10}echo "::warning ', DONE)[1]
         for plan, image in RUNS:

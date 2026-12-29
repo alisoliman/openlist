@@ -125,6 +125,8 @@ runs the iOS tests or a release build, and says when your change needs them. To 
 about other files, run
 `python3 Tools/ci-scope.py --files openlist/Services/DateParser.swift`. After a merge,
 CI can reuse passing jobs from the pull request when the merged files are identical.
+If matching checks are still running, the Linux job waits up to 15 minutes
+before requesting Macs for any unfinished work.
 Run the CI workflow by hand with no inputs to request all suites. A build alone
 cannot count as a passing simulator run.
 
@@ -181,8 +183,8 @@ too, the script prints the command that repeats only those.
 
 `run-ios-checks.sh` makes a simulator, deletes it afterwards and leaves its logs and
 `Tests.xcresult` in `build/ios`. Set `OPENLIST_IOS_DEVICE_TYPE` to pick another model.
-If the simulator loses its connection before any suite starts, the script can
-try one fresh device using the same build. It preserves any startup result in
+If the simulator fails to boot or loses its connection before any suite starts,
+the script can try one fresh device using the same build. It saves startup results in
 `Startup.xcresult` and leaves a caller's `OPENLIST_IOS_UDID` alone.
 It does the same if no test starts within 15 minutes, or 20 on CI
 (`OPENLIST_IOS_START_LIMIT` changes that, in seconds). A test that takes ten minutes
@@ -200,7 +202,9 @@ with 5 GB of disk free and, on a Mac with less than 32 GB of memory, no other si
 booted. A script of your own can join in with `source Tools/ios-simulator.sh` and
 `take_simulator_turn || exit 1`.
 
-CI checks the app and extensions before sharing the build with the test jobs.
+CI checks the app and extensions before sharing one build across multiple test jobs.
+When only one job needs to run and it uses only UI tests, CI builds with a temporary
+scheme that omits the unit test bundle.
 On the [affected runner image](https://github.com/actions/runner-images/issues/15553)
 the default run stops after the iOS build and warns that the simulators didn't run.
 To exercise them on iOS 27.2, select `try_simulators` in a manual CI run.

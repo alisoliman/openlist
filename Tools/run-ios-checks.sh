@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the iOS app, widget, share extension and both test bundles unsigned, runs the unit and
+# Builds the iOS app, widget, share extension and selected test bundles unsigned, runs the unit and
 # UI tests on a throwaway iOS 27 simulator after verifying the built bundles. No
 # Apple account, signing or iCloud: the build is local-only
 # (ICLOUD_CONTAINER_ENVIRONMENT is empty) and tests run in review sessions.
@@ -78,8 +78,9 @@ DEVICE_TYPE=${OPENLIST_IOS_DEVICE_TYPE:-$DEFAULT_DEVICE_TYPE}
 OUT=build/ios
 DERIVED=${OPENLIST_IOS_DERIVED_DATA:-$OUT/DerivedData}
 mkdir -p "$OUT"
+SCHEME=OpenlistiOS
 build_for_testing() {
-    local flags=(-project openlist.xcodeproj -scheme OpenlistiOS -configuration Debug
+    local flags=(-project openlist.xcodeproj -scheme "$SCHEME" -configuration Debug
         -destination "$1" -derivedDataPath "$DERIVED"
         -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates
         CODE_SIGNING_ALLOWED=NO ICLOUD_CONTAINER_ENVIRONMENT=)
@@ -94,6 +95,14 @@ build_for_testing() {
 }
 
 if [[ "$MODE" == --build-for-testing ]]; then
+    # A single CI job running only UI tests can omit the hosted unit bundle.
+    # Shared CI builds and local builds keep both bundles for later runs.
+    if [[ ${GITHUB_ACTIONS:-} == true && "$BUNDLES" == OpenlistiOSUITests ]]; then
+        SCHEME=OpenlistiOSUI-$$
+        UI_SCHEME="openlist.xcodeproj/xcuserdata/$(id -un).xcuserdatad/xcschemes/$SCHEME.xcscheme"
+        python3 Tools/ios-test-focus.py --ui-scheme "$UI_SCHEME"
+        trap 'rm -f "$UI_SCHEME"' EXIT
+    fi
     build_for_testing 'generic/platform=iOS Simulator'
     # Decide on the machine that did the build, before scheduling any other Macs.
     # This particular image runs out of memory after boot (actions/runner-images#15553).
@@ -117,20 +126,50 @@ grep -Fq "$RUNTIME" <<< "$(xcrun simctl list runtimes)" || {
 source Tools/ios-simulator.sh
 take_simulator_turn "$OUT/test.log"
 rm -rf "$OUT/Units.xcresult" "$OUT/Tests.xcresult" "$OUT/Restoration.xcresult" "$OUT/Startup.xcresult"
+bounded_simctl() {
+    # The hosted Xcode image does not always include a timeout utility.
+    python3 - "$@" <<'PY'
+import subprocess, sys
+try:
+    result = subprocess.run(['xcrun', 'simctl', *sys.argv[2:]], timeout=int(sys.argv[1]))
+except subprocess.TimeoutExpired:
+    print(f'simctl {sys.argv[2]} timed out after {sys.argv[1]} seconds', file=sys.stderr)
+    sys.exit(124)
+sys.exit(result.returncode)
+PY
+}
+# Creation, boot and connection to the test runner share one replacement.
+replaced=0
+UDID=${OPENLIST_IOS_UDID:-}
 create_simulator() {
-    UDID=$(xcrun simctl create "Openlist iOS Checks $$" "$DEVICE_TYPE" "$RUNTIME")
+    local device
+    device=$(bounded_simctl 60 create "Openlist iOS Checks $$" "$DEVICE_TYPE" "$RUNTIME") || return 1
+    [[ -n "$device" ]] || return 1
+    UDID=$device
 }
 discard_simulator() {
     [[ -n "$UDID" ]] || return 0
-    xcrun simctl shutdown "$UDID" >/dev/null 2>&1 || true
-    xcrun simctl delete "$UDID" >/dev/null 2>&1 || true
+    bounded_simctl 30 shutdown "$UDID" >/dev/null 2>&1 || true
+    bounded_simctl 30 delete "$UDID" >/dev/null 2>&1 || true
+    UDID=
 }
-if [[ -n "${OPENLIST_IOS_UDID:-}" ]]; then
-    # A booted simulator costs gigabytes; reuse the caller's and leave it alone.
-    UDID=$OPENLIST_IOS_UDID
-else
+replace_simulator() {
+    if (( replaced )); then tail -20 "$OUT/boot.log"; exit 1; fi
+    replaced=1
+    echo "::warning::Simulator unavailable before testing. Trying one fresh device." | tee -a "$OUT/boot.log"
+    discard_simulator
     create_simulator
+}
+boot_simulator() {
+    until bounded_simctl 300 bootstatus "$UDID" -b >> "$OUT/boot.log" 2>&1; do
+        replace_simulator
+    done
+}
+# A caller's simulator is already booted and stays under their control.
+if [[ -z "$UDID" ]]; then
+    : > "$OUT/boot.log"
     trap discard_simulator EXIT
+    create_simulator || replace_simulator
 fi
 if [[ "$MODE" != --test-without-building ]]; then build_for_testing "id=$UDID"; fi
 # From the build's .xctestrun, as the project would have xcodebuild resolve
@@ -147,7 +186,7 @@ if [[ -z "${OPENLIST_IOS_UDID:-}" ]]; then
     # runners a booting or freshly booted simulator slowed the build from
     # two minutes to as many as sixteen.
     SECONDS=0
-    xcrun simctl bootstatus "$UDID" -b > "$OUT/boot.log" 2>&1 || { tail -20 "$OUT/boot.log"; exit 1; }
+    boot_simulator
     echo "Booted the simulator in $((SECONDS / 60)) min $((SECONDS % 60)) s"
 fi
 # The scheme marks the UI tests serial; turning parallel testing off also
@@ -163,7 +202,6 @@ SECONDS=0
 # ios-test-run.py ended an invocation (124) before any of its tests started.
 # A crash in app or test code is never a reason to run the suite again. Nor is
 # a nearly full disk, for which take_simulator_turn stops the tests.
-replaced=0
 lost_simulator() {
     [[ -z "${OPENLIST_IOS_UDID:-}" && $replaced == 0 ]] || return 1
     if (( $1 == 124 )); then return 0; fi
@@ -199,12 +237,9 @@ run_tests() {
         || {
             local status=$?
             if lost_simulator "$status"; then
-                replaced=1
-                echo "::warning::Simulator lost before testing. Trying one fresh device with the same build."
                 if [[ -d "$OUT/$bundle.xcresult" ]]; then mv "$OUT/$bundle.xcresult" "$OUT/Startup.xcresult"; fi
-                discard_simulator
-                create_simulator
-                xcrun simctl bootstatus "$UDID" -b >> "$OUT/boot.log" 2>&1 || { tail -20 "$OUT/boot.log"; exit 1; }
+                replace_simulator
+                boot_simulator
                 run_tests "$bundle" "$@"
                 return
             fi

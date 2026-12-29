@@ -50,24 +50,23 @@ mkdir -p dist
 STEM="Openlist-$VERSION-macos-arm64"
 SUBMISSION="build/release/notarization.zip"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$SUBMISSION"
-xcrun notarytool submit "$SUBMISSION" "${NOTARY_ARGS[@]}" --wait --timeout 20m \
-    --output-format json > build/release/notarization.json
-python3 -c 'import json; r=json.load(open("build/release/notarization.json")); print(r); assert r["status"] == "Accepted", "Notarization was not accepted"'
+python3 -B Tools/notarize-release.py "$SUBMISSION" build/release/notarization.json "${NOTARY_ARGS[@]}"
 xcrun stapler staple "$APP"
 xcrun stapler validate "$APP"
 spctl --assess --type execute --verbose=2 "$APP"
-ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/$STEM.zip"
 STAGING="build/release/dmg-staging.$$"
 mkdir "$STAGING"
-trap 'rm -rf "$STAGING"' EXIT
+trap 'wait; rm -rf "$STAGING"' EXIT
+# Both formats read the same validated, stapled app. Join before signing the DMG.
+ditto -c -k --sequesterRsrc --keepParent "$APP" "dist/$STEM.zip" &
+ZIP_PID=$!
 ditto "$APP" "$STAGING/Openlist.app"
 ln -s /Applications "$STAGING/Applications"
 cp LICENSE "$STAGING/LICENSE.txt"
 hdiutil create -volname "Openlist $VERSION" -srcfolder "$STAGING" -ov -format UDZO "dist/$STEM.dmg"
+wait "$ZIP_PID"
 codesign --timestamp --sign "$SIGNING_IDENTITY" "dist/$STEM.dmg"
-xcrun notarytool submit "dist/$STEM.dmg" "${NOTARY_ARGS[@]}" --wait --timeout 20m \
-    --output-format json > build/release/dmg-notarization.json
-python3 -c 'import json; r=json.load(open("build/release/dmg-notarization.json")); print(r); assert r["status"] == "Accepted", "DMG notarization was not accepted"'
+python3 -B Tools/notarize-release.py "dist/$STEM.dmg" build/release/dmg-notarization.json "${NOTARY_ARGS[@]}"
 xcrun stapler staple "dist/$STEM.dmg"
 xcrun stapler validate "dist/$STEM.dmg"
 hdiutil verify "dist/$STEM.dmg"
