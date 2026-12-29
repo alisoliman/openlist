@@ -120,10 +120,11 @@ do {
         AskableTask(title: "Pair the motion sensor", list: "Home", when: day(5, 18), includesTime: true),
         AskableTask(title: "Pack for Vienna", list: "Travel", when: day(5), isEvening: true),
         AskableTask(title: "Reply to Robin", list: "Work", when: day(4)),
-        AskableTask(title: "Renew gym card", list: "Home", deadline: day(3)),
+        AskableTask(title: "Renew gym card", list: "Home", deadline: day(3), inSomeday: true),
         AskableTask(title: "Call the bakery", list: "Home", when: day(7)),
         AskableTask(title: "Pick two test groups", list: "Work", when: day(14)),
-        AskableTask(title: "Learn German", list: "Learning", isSomeday: true),
+        AskableTask(title: "Learn German", list: "Learning", inSomeday: true),
+        AskableTask(title: "Already scheduled", list: "Home"),
         AskableTask(title: "Groceries for the weekend", list: "Home", when: day(5), completedAt: day(5, 9)),
         AskableTask(title: "Fix image export crash", list: "Side projects", completedAt: day(1, 11), note: "Lantern"),
         // Finished on Tuesday, though its deadline is today.
@@ -144,7 +145,8 @@ do {
           "tonight is today's evening tasks and today's from 18:00, as Today's Tonight: \(find(nil, .open, .tonight))")
     check(find(nil, .open, .overdue) == ["Renew gym card"], "overdue is a passed deadline, not an earlier plan")
     check(find(nil, .open, .nextWeek) == ["Call the bakery"], "next week starts on Monday 7: \(find(nil, .open, .nextWeek))")
-    check(find(nil, .open, .someday) == ["Learn German"], "someday")
+    check(find(nil, .open, .someday) == ["Renew gym card", "Learn German"],
+          "Someday includes unscheduled tasks with deadlines and skips tasks with a calendar slot")
     check(find(nil, .done, .today) == ["Groceries for the weekend"],
           "done today is what was finished today, not a finished task whose deadline is today: \(find(nil, .done, .today))")
     check(find(nil, .done, .thisWeek) == ["Groceries for the weekend", "Fix image export crash", "Send the invoice"],
@@ -175,15 +177,25 @@ do {
 // MARK: Waiting on the model
 
 @MainActor
+func waitWhile(_ pending: @autoclosure () -> Bool, line: Int = #line) async {
+    let deadline = ContinuousClock.now + .seconds(5)
+    while pending() {
+        guard ContinuousClock.now < deadline else { fatalError("Timed out at line \(line)") }
+        try? await Task.sleep(for: .milliseconds(5))
+    }
+}
+
+@MainActor
 func waitingOnTheModel() async {
     let quick = await OnDeviceModel.result(within: 5) { 42 }
     check(quick == 42, "an answer in time comes back")
-    var started = ContinuousClock.now
+    var timedOut = false
     let slow = await OnDeviceModel.result(within: 0.1) { () async throws -> Int in
+        defer { timedOut = Task.isCancelled }
         try await Task.sleep(for: .seconds(5))
         return 1
     }
-    check(slow == nil && ContinuousClock.now - started < .seconds(1), "an answer that takes too long is given up on")
+    check(slow == nil && timedOut, "the deadline cancels the model's work")
     let failing = await OnDeviceModel.result(within: 5) { () async throws -> Int in throw CancellationError() }
     check(failing == nil, "a failed answer is none")
     var asked = false
@@ -196,18 +208,19 @@ func waitingOnTheModel() async {
     }
     let afterMovingOn = await already.value
     check(afterMovingOn == nil && !asked, "a request made after the person moved on never asks the model")
-    started = ContinuousClock.now
+    var started = false, stopped = false
     let waiting = Task { @MainActor in
         await OnDeviceModel.result(within: 10) { () async throws -> Int in
+            started = true
+            defer { stopped = Task.isCancelled }
             try await Task.sleep(for: .seconds(5))
             return 1
         }
     }
-    try? await Task.sleep(for: .milliseconds(50))
+    await waitWhile(!started)
     waiting.cancel()
     let cancelled = await waiting.value
-    check(cancelled == nil && ContinuousClock.now - started < .seconds(1),
-          "when the person moves on, the model's work stops at once")
+    check(cancelled == nil && stopped, "leaving cancels work already running in the model")
 }
 
 await waitingOnTheModel()
@@ -231,13 +244,10 @@ func recordFixture() async {
     // A language the on-device model doesn't speak: the notes are the transcript.
     let recorder = MeetingRecorder(locale: Locale(identifier: "zz"))
     recorder.start(.fixture("Sam will draft the proposal before the holidays."))
-    for _ in 0..<50 where recorder.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    await waitWhile(recorder.state == .preparing)
     check(recorder.state == .recording && recorder.isRecording, "the recorder records once the listener listens")
     recorder.stop()
-    for _ in 0..<100 {
-        if case .finished = recorder.state { break }
-        try? await Task.sleep(for: .milliseconds(20))
-    }
+    await waitWhile(recorder.state == .summarising)
     guard case let .finished(notes) = recorder.state else {
         preconditionFailure("the recording becomes notes: \(recorder.state)")
     }
@@ -247,21 +257,54 @@ func recordFixture() async {
 
     let titled = MeetingRecorder(locale: Locale(identifier: "zz"))
     titled.start(.fixture("We agreed to try the workshop."), title: "  Product guild sync. ")
-    for _ in 0..<50 where titled.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    await waitWhile(titled.state == .preparing)
     titled.stop()
-    for _ in 0..<100 {
-        if case .finished = titled.state { break }
-        try? await Task.sleep(for: .milliseconds(20))
-    }
+    await waitWhile(titled.state == .summarising)
     if case let .finished(notes) = titled.state {
         check(notes.title == "Product guild sync", "a known title, such as the calendar event's, names the meeting: \(notes.title)")
     } else {
         preconditionFailure("the titled recording becomes notes: \(titled.state)")
     }
 
+    // The microphone unplugged part-way: the words so far still become notes.
+    let cutShort = MeetingRecorder(locale: Locale(identifier: "zz"))
+    cutShort.start(.fixture("The venue is booked."))
+    for _ in 0..<50 where cutShort.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    cutShort.listener.giveUp("The microphone was disconnected.", run: cutShort.listener.run)
+    for _ in 0..<100 {
+        if case .finished = cutShort.state { break }
+        try? await Task.sleep(for: .milliseconds(20))
+    }
+    if case let .finished(notes) = cutShort.state {
+        check(notes.transcript == "The venue is booked." && cutShort.listener.endedEarly, "a lost microphone ends the recording and keeps what was said")
+    } else {
+        preconditionFailure("a lost microphone ends the recording: \(cutShort.state)")
+    }
+    cutShort.start(.fixture(""))
+    for _ in 0..<50 where cutShort.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    cutShort.listener.giveUp("The microphone was disconnected.", run: cutShort.listener.run)
+    for _ in 0..<50 where cutShort.isRecording { try? await Task.sleep(for: .milliseconds(20)) }
+    check(cutShort.state == .failed(.failed("The microphone was disconnected.")) && !cutShort.listener.endedEarly,
+          "and with nothing said it fails, saying why")
+
+    // Quitting: no time to summarise, but the words are kept.
+    let quit = MeetingRecorder(locale: Locale(identifier: "zz"))
+    quit.start(.fixture("Dana will send the contract."), title: "Contract review")
+    for _ in 0..<50 where quit.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    let kept = quit.stopNow()
+    check(kept?.transcript == "Dana will send the contract." && kept?.title == "Contract review" && kept?.usedIntelligence == false && quit.state == .idle,
+          "stopping at once gives the words so far as notes")
+    quit.start(.fixture("Dana will send the contract."))
+    for _ in 0..<50 where quit.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    quit.stop()
+    check(quit.state == .summarising && quit.stopNow()?.transcript == "Dana will send the contract.", "and while it's being summarised")
+    quit.start(.fixture(""))
+    for _ in 0..<50 where quit.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    check(quit.stopNow() == nil, "nothing said leaves no notes")
+
     let empty = MeetingRecorder(locale: Locale(identifier: "zz"))
     empty.start(.fixture(""))
-    for _ in 0..<50 where empty.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    await waitWhile(empty.state == .preparing)
     empty.stop()
     check(empty.state == .failed(.nothingHeard), "a meeting where nothing was said fails as nothing heard")
 
@@ -269,19 +312,19 @@ func recordFixture() async {
     // not on the idle recorder and not on the next recording.
     let thrown = MeetingRecorder(locale: Locale(identifier: "zz"))
     thrown.start(.fixture("We agreed to ship on Friday."))
-    for _ in 0..<50 where thrown.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    await waitWhile(thrown.state == .preparing)
     thrown.stop()
     check(thrown.state == .summarising, "stopping makes the notes: \(thrown.state)")
     thrown.cancel()
     try? await Task.sleep(for: .milliseconds(200))
     check(thrown.state == .idle, "a recording thrown away while summarising stays thrown away: \(thrown.state)")
     thrown.start(.fixture("Next meeting."))
-    for _ in 0..<50 where thrown.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    await waitWhile(thrown.state == .preparing)
     thrown.stop()
     check(thrown.state == .summarising, "the second recording is being summarised: \(thrown.state)")
     thrown.cancel()
     thrown.start(.fixture("Third meeting."))
-    for _ in 0..<50 where thrown.state != .recording { try? await Task.sleep(for: .milliseconds(20)) }
+    await waitWhile(thrown.state == .preparing)
     try? await Task.sleep(for: .milliseconds(200))
     check(thrown.state == .recording, "an earlier recording's notes never replace the one recording now: \(thrown.state)")
     thrown.cancel()

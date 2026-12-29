@@ -3,8 +3,6 @@
 <plist version="1.0">
 <dict>
     <key>OpenlistDevelopment</key><true/>
-    <key>ITSAppUsesNonExemptEncryption</key>
-    <false/>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key><false/>

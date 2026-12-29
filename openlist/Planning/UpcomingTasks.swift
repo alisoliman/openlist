@@ -1,7 +1,7 @@
 import Foundation
 
-/// Calendar periods use the first weekday from Settings. Someday is an
-/// explicit choice on a task, distinct from a task that has no date yet.
+/// Calendar periods use the first weekday from Settings. Someday groups
+/// tasks without a scheduled day by list.
 enum PlanningPeriod: String, CaseIterable, Identifiable, Codable {
     case week, month, someday
 
@@ -131,12 +131,13 @@ struct UpcomingTasks {
         }
         let today = calendar.startOfDay(for: now)
         let buckets = window.map { Self.slices(in: $0, period: period, today: today, calendar: calendar) } ?? []
-        rangeTitle = window.map { Self.title(of: $0, period: period, today: today, calendar: calendar) } ?? "Set aside for later"
-        // Index only real slots for an active occurrence. Calendar history
-        // and suggested placements cannot make an undated task appear.
+        rangeTitle = window.map { Self.title(of: $0, period: period, today: today, calendar: calendar) } ?? "Unscheduled"
+        // Someday checks placements anywhere, even with the deadline filter.
+        // Dated periods need only the first slot in the visible window.
+        let scheduled = period == .someday ? slots.scheduledOccurrenceIDs : []
         var times: [UUID: Date] = [:]
         if let window, !filters.deadlines {
-            for block in slots where !block.isCompleted && block.end > window.start && block.start < window.end {
+            for block in slots where !block.isCompleted && block.end > block.start && block.end > window.start && block.start < window.end {
                 times[block.occurrenceID] = min(times[block.occurrenceID] ?? block.start, block.start)
             }
         }
@@ -151,7 +152,8 @@ struct UpcomingTasks {
                   seen.insert(task.id).inserted else { continue }
 
             if period == .someday {
-                guard task.isSomeday, !filters.deadlines || task.deadline != nil else { continue }
+                guard task.belongsInSomeday(hasSlot: scheduled.contains(task.occurrenceID)),
+                      !filters.deadlines || task.deadline != nil else { continue }
                 entries.append(Entry(task: task, day: nil, time: nil, due: task.deadline != nil))
                 continue
             }
@@ -164,10 +166,10 @@ struct UpcomingTasks {
             if !filters.deadlines, !task.isSomeday {
                 if let day = task.dueDate { dates.append(day) }
                 if let day = task.selectedForDay { dates.append(day) }
-                // A slot can run across midnight into the period. Include
-                // it on the first day without claiming it starts at midnight.
-                if let slot { dates.append(max(window.start, slot)) }
             }
+            // A real slot also schedules a task previously set aside. It
+            // can run across midnight into the first day of the period.
+            if let slot { dates.append(max(window.start, slot)) }
             // A missed deadline stays at the front even if the planned
             // day has been moved later. Otherwise use the earliest day in
             // view, carrying older open tasks only into the current period.

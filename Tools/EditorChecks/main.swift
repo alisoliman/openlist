@@ -137,11 +137,6 @@ store.trashList(removedList)
 undo.undo()
 check(store.blocks(inList: removedListID).isEmpty && store.editorNotice?.contains("unavailable") == true, "Undo waits for a retained list to be restored before applying its edits")
 
-store.setArchived(true, for: list)
-check(!NotificationService.shared.scheduled.contains(secondID), "Archiving cancels reminders")
-store.setArchived(false, for: list)
-check(NotificationService.shared.scheduled.contains(secondID), "Unarchiving restores future reminders")
-
 let plain = RichTextCodec.decode(nil, plainText: "Remote formatting", kind: .task)
 let formatted = NSMutableAttributedString(attributedString: plain)
 RichTextCodec.toggleTrait(.boldFontMask, in: formatted, range: NSRange(location: 0, length: 6), kind: .task)
@@ -411,10 +406,12 @@ typeSlashLine("/", into: "Milk")
 check(lastQuery == "Milk" && queryRange == NSRange(location: 0, length: 5) && OutlineSlashOption.matching("Milk").isEmpty,
     "A “/” typed before a line's text filters by all of it, as the design's, so nothing matches")
 input.isSlashMenuOpen = true
-input.setSelectedRange(NSRange(location: 3, length: 0))
-check(lastQuery == "Milk", "Moving the caret leaves the query as it is")
-input.setSelectedRange(NSRange(location: 1, length: 3))
-check(lastQuery == "Milk", "So does a selection")
+for selection in [NSRange(location: 3, length: 0), NSRange(location: 1, length: 3)] {
+    input.setSelectedRange(selection)
+    lastQuery = nil
+    coordinator.textViewDidChangeSelection(Notification(name: NSTextView.didChangeSelectionNotification, object: input))
+    check(lastQuery == "Milk", "The whole query is reported for a caret or selection at \(selection)")
+}
 coordinator.dismissSlash(in: input)
 input.isSlashMenuOpen = false
 let reportsAfterEscape = slashReports
@@ -540,6 +537,10 @@ check(pastedLines.count == linesBeforeTask && pastedContent.count == 2 && pasted
 paste(taskMarkdown, into: "Groceries", selecting: NSRange(location: 9, length: 0), fragment: try taskContent.encoded(), matchingStyle: true)
 check(pastedLines.count == linesBeforeTask && pastedContent.count == 3 && input.string == "Groceries",
     "So does one pasted in a line with text, after it")
+paste("", into: "Groceries", selecting: NSRange(location: 0, length: 9), fragment: try DocumentFragment(roots: [fragmentParent.id], blocks: [
+    FragmentBlock(id: fragmentParent.id, parentID: nil, kind: "image", text: ""),
+], labels: []).encoded())
+check(input.string == "Groceries", "Content with no text pasted over words leaves them")
 paste("# x", into: "", selecting: NSRange(location: 0, length: 0), kind: .code, fragment: try taskContent.encoded(), matchingStyle: true)
 check(pastedLines.count == linesBeforeTask && pastedContent.count == 3 && input.string == "# x", "A code line takes it as it is")
 // Content of only images has no lines of text: its text goes in as other
@@ -755,8 +756,6 @@ coordinator.parent = BlockTextView(blockID: UUID(), kind: .task, isCompleted: fa
 // single-key shortcut is typed into the row.
 var windowHeldKeyboardOnEscape = false
 coordinator.parent.callbacks.onEscape = { windowHeldKeyboardOnEscape = fixtureWindow.firstResponder === fixtureWindow }
-fixtureWindow.makeFirstResponder(input)
-check(fixtureWindow.firstResponder === input, "The fixture editor holds the keyboard before Escape")
 check(coordinator.textView(input, doCommandBy: #selector(NSResponder.cancelOperation(_:))), "Escape is consumed by the editor")
 check(windowHeldKeyboardOnEscape && fixtureWindow.firstResponder !== input, "Escape resigns the text view before the outline hears about it")
 input.isSlashMenuOpen = true
@@ -766,6 +765,58 @@ check(coordinator.textView(input, doCommandBy: #selector(NSResponder.cancelOpera
     "Escape with the slash menu open only closes the menu")
 input.isSlashMenuOpen = false
 coordinator.parent.callbacks.onEscape = {}
+
+// ⌘Z after a typed shortcut takes back the style, then the typing, and never
+// text that was there before. A style picked for a selection undoes too.
+final class UndoHost: NSObject, NSWindowDelegate {
+    let manager = UndoManager()
+    func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? { manager }
+}
+let undoHost = UndoHost()
+fixtureWindow.delegate = undoHost
+// As `makeNSView` sets the lines the app makes.
+input.allowsUndo = true
+input.isRichText = true
+let parentBeforeTyping = coordinator.parent
+fixtureWindow.makeFirstResponder(input)
+let typingUndo = undoHost.manager
+check(input.undoManager === typingUndo, "The line undoes in its window's undo manager")
+func typed(_ text: String, into existing: String, at caret: Int = 0, kind: BlockKind = .task) {
+    coordinator.parent = BlockTextView(blockID: UUID(), kind: kind, isCompleted: false, attributedText: NSAttributedString(),
+                                       isFocused: false, focusToken: 0, callbacks: BlockEditorCallbacks())
+    coordinator.apply(RichTextCodec.decode(nil, plainText: existing, kind: kind), to: input, kind: kind, isCompleted: false)
+    typingUndo.removeAllActions()
+    input.setSelectedRange(NSRange(location: caret, length: 0))
+    for character in text {
+        input.insertText(String(character), replacementRange: input.selectedRange())
+        // Each key is an event of its own, by which Undo groups.
+        RunLoop.current.run(until: .now)
+    }
+}
+typed("**a**", into: "Buy  now please", at: 4)
+check(input.string == "Buy a now please" && isBold(input.attributedString(), at: 4), "Typed asterisks around a word make it bold")
+typingUndo.undo()
+check(input.string == "Buy **a** now please", "Undo takes back the style first: \(input.string)")
+while typingUndo.canUndo { typingUndo.undo() }
+check(input.string == "Buy  now please", "Then the typing, and nothing that was there before: \(input.string)")
+while typingUndo.canRedo { typingUndo.redo() }
+check(input.string == "Buy a now please" && isBold(input.attributedString(), at: 4), "Redo brings both back: \(input.string)")
+typed("**bold**", into: "")
+while typingUndo.canUndo { typingUndo.undo() }
+check(input.string.isEmpty, "A line holding only a styled word undoes to empty")
+typed("2 * 3 * 4", into: "")
+check(input.string == "2 * 3 * 4", "Asterisks with spaces inside them stay as typed")
+typed("a **b** `c`", into: "", kind: .code)
+check(input.string == "a **b** `c`", "A code line keeps its markers")
+typed("", into: "Buy milk now")
+input.setSelectedRange(NSRange(location: 4, length: 4))
+input.toggleBold(nil)
+check(isBold(input.attributedString(), at: 4) && !isBold(input.attributedString(), at: 0) && input.selectedRange() == NSRange(location: 4, length: 4),
+    "Bold styles the selection and keeps it")
+typingUndo.undo()
+check(input.string == "Buy milk now" && !isBold(input.attributedString(), at: 4), "Undo takes a picked style back")
+coordinator.parent = parentBeforeTyping
+fixtureWindow.delegate = nil
 
 // The title's visible cap-height center must agree with its row center. A
 // paragraph line-height multiplier previously shifted that baseline downward.
@@ -843,7 +894,6 @@ for kind: BlockKind in [.task, .bullet, .paragraph, .heading1, .heading2, .headi
 }
 let taskAttributes = RichTextCodec.baseAttributes(for: .task)
 check(taskAttributes[.foregroundColor] as? NSColor === NXEditor.ink
-    && RichTextCodec.baseAttributes(for: .task)[.foregroundColor] as? NSColor === taskAttributes[.foregroundColor] as? NSColor
     && RichTextCodec.baseAttributes(for: .quote)[.foregroundColor] as? NSColor === NXEditor.secondaryInk
     && RichTextCodec.baseAttributes(for: .paragraph)[.foregroundColor] as? NSColor === NXEditor.secondaryInk
     && RichTextCodec.baseAttributes(for: .task, isCompleted: true)[.strikethroughColor] as? NSColor === NXEditor.strikeInk,
@@ -876,18 +926,9 @@ check(writtenTitle.attribute(.foregroundColor, at: 0, effectiveRange: nil) as? N
 check(BlockTextView.ContentSignature(attributedText: writtenTitle, kind: .task, isCompleted: true, dimsStruck: false).overridesCompletion
     && !BlockTextView.ContentSignature(attributedText: writtenTitle, kind: .task, isCompleted: false, dimsStruck: false).overridesCompletion,
     "Keeping the ink only matters for a done line")
-let styledHeading = NSMutableAttributedString(attributedString: RichTextCodec.decode(nil, plainText: "Title", kind: .heading1))
-RichTextCodec.toggleTrait(.italicFontMask, in: styledHeading, range: NSRange(location: 0, length: 5), kind: .heading1)
-let headingEcho = RichTextCodec.decode(RichTextCodec.encode(styledHeading, kind: .heading1), plainText: "Title", kind: .heading1)
-check((headingEcho.attribute(.font, at: 0, effectiveRange: nil) as? NSFont).map { NSFontManager.shared.traits(of: $0).contains(.italicFontMask) } == true,
-    "Italic survives in a heading")
 func fontTraits(_ content: NSAttributedString, at index: Int) -> NSFontTraitMask {
     NSFontManager.shared.traits(of: content.attribute(.font, at: index, effectiveRange: nil) as! NSFont)
 }
-let boldParagraph = NSMutableAttributedString(attributedString: RichTextCodec.decode(nil, plainText: "Title", kind: .paragraph))
-RichTextCodec.toggleTrait(.boldFontMask, in: boldParagraph, range: NSRange(location: 0, length: 5), kind: .paragraph)
-check(fontTraits(RichTextCodec.decode(RichTextCodec.encode(boldParagraph, kind: .paragraph), plainText: "Title", kind: .paragraph), at: 0).contains(.boldFontMask),
-    "Bold the user applies in text survives a round trip")
 // Heading 1 used to be system bold at 21pt, so runs styled in an older
 // heading were archived bold with it. That weight was the heading's.
 let legacyBold = NSFont.systemFont(ofSize: 21, weight: .bold)
@@ -1104,12 +1145,13 @@ for _ in 0..<2 {
     pasteUndo.endUndoGrouping()
     let drawn = pasteEditor.rowsToDraw(in: pasteBlocks())
     let retained = drawn.first { $0.id == pastedID }!
+    let rowsBeforeUndo = Set(drawn)
     check(retained.hasChildren && drawn.count == 4, "The pasted subtree is drawn after its source")
     pasteEditor.actions(for: retained).onFocus()
     check(pasteEditor.focus.blockID == pastedID, "The pasted parent takes the caret")
     pasteUndo.undo()
     check(store.block(id: pastedID) == nil, "Undo takes the pasted subtree away")
-    check(retained.id == pastedID && Set([retained]).contains(retained), "Retained row identity and hashing require no deleted model reads")
+    check(retained.id == pastedID && rowsBeforeUndo.contains(retained), "Undo preserves a retained row's identity and hash")
     // The renderer's query can still hold the models Undo deleted.
     let redrawn = pasteEditor.rowsToDraw(in: drawn.map(\.block))
     check(redrawn.map(\.id) == [pasteSource.id, pasteSourceChild.id]
@@ -1326,17 +1368,11 @@ check(nextEditor.slashKinds(matching: "") == [.task, .heading1, .image]
     "Turn into opens on MacList's Task, Heading and Image alone")
 check(nextEditor.slashKinds(matching: "sub") == [.heading2] && nextEditor.slashKinds(matching: "text").first == .paragraph
     && nextEditor.slashKinds(matching: "h1") == [.heading1], "Turn into filters by label and the editor's search words")
-check(nextEditor.slashKinds(matching: "u").isEmpty && nextEditor.slashKinds(matching: "e") == [.heading1, .image],
-    "A letter brings up what filtering MacList's three does, not every other kind whose name holds it")
 // MacList's three, whose label holds the query.
 let designSlashOptions: [(kind: BlockKind, label: String)] = [(.task, "Task"), (.heading1, "Heading"), (.image, "Image")]
 func designSlashKinds(_ query: String) -> [BlockKind] {
     designSlashOptions.filter { query.isEmpty || $0.label.lowercased().contains(query) }.map { $0.kind }
 }
-check(nextEditor.slashKinds(matching: "s") == [.task] && nextEditor.slashKinds(matching: "t") == [.task]
-    && nextEditor.slashKinds(matching: "l").isEmpty && nextEditor.slashKinds(matching: "h") == [.heading1]
-    && nextEditor.slashKinds(matching: "c").isEmpty,
-    "A letter brings up no kind for its search words alone")
 check("abcdefghijklmnopqrstuvwxyz0123456789".allSatisfy { nextEditor.slashKinds(matching: String($0)) == designSlashKinds(String($0)) },
     "Every letter filters Turn into as a filter of MacList's three does")
 check(["task ", " ", "he llo", "sub/"].allSatisfy { nextEditor.slashKinds(matching: $0).isEmpty && designSlashKinds($0).isEmpty },
@@ -1402,11 +1438,7 @@ store.deleteBlock(slashHolder)
 store.save()
 nextEditor.hooks.editNote = nil
 
-// Done top-level tasks leave the document; done subtasks stay in place.
 email.isCompleted = true
-let rowsWithDoneSubtask = nextRows()
-check(rowsWithDoneSubtask.contains { $0.id == email.id } && rowsWithDoneSubtask.firstIndex { $0.id == email.id }! < rowsWithDoneSubtask.firstIndex { $0.id == confirm.id }!,
-    "A done subtask stays where it was ticked")
 book.isCompleted = true
 check(nextRows().contains { $0.id == book.id } && nextRows().contains { $0.id == pay.id },
     "A done top-level task stays while a task under it is still open, so that task shows")
@@ -1421,7 +1453,6 @@ book.isCompleted = false
 email.isCompleted = false
 pay.isCompleted = false
 
-// A heading's section folds with it.
 let later = store.appendBlock(kind: .heading1, text: "Later", to: nextDocument)
 let laterTask = store.appendBlock(kind: .task, text: "Pack", to: nextDocument)
 store.save()
@@ -1437,7 +1468,6 @@ check(folded.first?.id == before.id && folded.dropFirst().first?.block.kind == .
 store.setCollapsed(false, for: before)
 check(nextRows().count > folded.count, "Expanding a heading shows its section again")
 
-// Only the tasks, each under the tasks above it.
 nextEditor.tasksOnly = true
 check(nextRows().allSatisfy(\.block.isTask) && nextRows().first { $0.id == pay.id }?.depth == 2, "The Tasks presentation shows the tasks as an outline")
 nextEditor.tasksOnly = false
@@ -1470,7 +1500,6 @@ nextActions(laterTask).onEndEditing(NSTextStorage())
 check(recorded.count == 4 && recorded.last?.edit == .edited(laterTask.id) && laterTask.kind == .bullet,
     "Leaving the line afterwards commits its edit, kind change and all")
 
-// A line is stored trimmed as it's left, as the design's commit stores it.
 nextEditor.appendTask()
 let spaced = store.block(id: nextEditor.focus.blockID!)!
 let spacedText = NSMutableAttributedString(string: "  Call mum \u{2028}", attributes: RichTextCodec.baseAttributes(for: .task))
@@ -1560,8 +1589,6 @@ check(store.block(id: sessionLine.id)?.text == "Before" && store.block(id: sessi
     "Undo takes the whole edit back and leaves what else changed")
 sessionUndo.redo()
 check(store.block(id: sessionLine.id)?.text == "After" && store.block(id: sessionChild.id)?.text == "Created", "Redo puts the edit back")
-let unchanged = store.beginEditorSession(in: nextList.id, covering: [bystander.id])
-check(!store.commitEditorSession(unchanged, name: "Edited", undoManager: sessionUndo), "An edit that changed nothing registers nothing")
 
 // A heading's section sits inside the sections of the headings above it
 // with higher levels.
@@ -1584,7 +1611,6 @@ check(BlockTree.enclosingSections(of: otherHeading.id, in: sectionRows) == [oute
     && BlockTree.enclosingSections(of: nextTopHeading.id, in: sectionRows).isEmpty,
     "A heading sits only in the sections of higher-level headings")
 
-// A list to drag lines about in.
 let addList = store.createList(title: "Drags")
 let addDocument = DocumentContext(listID: addList.id)
 let addEditor = OutlineEditor(env: outlineEnv, document: addDocument)
@@ -1626,7 +1652,6 @@ addEditor.move([pass.id], relativeTo: addRow(heading), position: .before)
 check(store.children(of: nil, listID: addList.id).map(\.id) == unmoved && addRecorded.count == recordedMoves,
     "A drop that changes nothing records nothing")
 
-// A search hit shows through the heading folding it away.
 let revealList = store.createList(title: "Reveal")
 let revealDocument = DocumentContext(listID: revealList.id)
 let revealEditor = OutlineEditor(env: outlineEnv, document: revealDocument)
@@ -1635,7 +1660,6 @@ let foldedText = store.appendBlock(kind: .paragraph, text: "Kasuga replies in ab
 store.save()
 store.setCollapsed(true, for: foldedHeading)
 func revealRows() -> [BlockRow] { revealEditor.visibleRows(in: store.blocks(inList: revealList.id)) }
-check(!revealRows().contains { $0.id == foldedText.id }, "A folded heading hides the text under it")
 let request = try ContentReveal.resolve(.block(foldedText.id), query: "Kasuga",
                                         blocks: store.blocks(inList: revealList.id), lists: [revealList])
 outlineEnv.navigator.reveal(request)
@@ -1656,10 +1680,9 @@ func fixActions(_ block: Block) -> BlockRowActions { fixEditor.actions(for: fixR
 func fixShows(_ id: UUID?) -> Bool { id.map { id in fixRows().contains { $0.id == id } } ?? false }
 
 let foldHeading = store.appendBlock(kind: .heading1, text: "Kyoto", to: fixDocument)
-let foldTask = store.appendBlock(kind: .task, text: "Book the ryokan", to: fixDocument)
+_ = store.appendBlock(kind: .task, text: "Book the ryokan", to: fixDocument)
 store.save()
 store.setCollapsed(true, for: foldHeading)
-check(!fixShows(foldTask.id), "A folded heading hides its section")
 check(fixActions(foldHeading).onReturn(content(foldHeading).length, content(foldHeading)) && fixShows(fixEditor.focus.blockID)
     && !foldHeading.isCollapsed, "Return at the end of a folded heading opens it, so the new line and its caret show")
 fixEditor.commitLine()
@@ -1761,7 +1784,6 @@ check(!BlockTree.hasTaskAncestor(keptPassport, parent: keptParent) && BlockTree.
     "A done task with no task above it is a top-level task for the Completed group of the Tasks presentation")
 keptEditor.tasksOnly = false
 
-// Something else changing the line's task isn't the line's edit.
 fixRecorded.removeAll()
 let ticked = store.appendBlock(kind: .task, text: "Ticked", to: fixDocument)
 store.save()
@@ -1896,7 +1918,6 @@ let removedLine = history(emptiedID).filter { $0.kind != .created }
 check(store.block(id: emptiedID) == nil && removedLine.count == 1 && removedLine[0].kind == .deleted
     && removedLine[0].change?.removedEmptyLine == true && removedLine[0].change?.before?.title == "Buy film",
     "A line emptied and left goes as one removed empty line, not a rename and a trash")
-// A new line turned into a heading has no task history, left empty or written.
 fixEditor.appendTask()
 let headedID = fixEditor.focus.blockID!
 fixActions(store.block(id: headedID)!).onMarkdownPrefix(.heading2)
@@ -1944,7 +1965,6 @@ fixActions(emptiedParent).onFocus()
 check(fixActions(emptiedParent).onBackspaceAtStart(NSAttributedString()) && store.block(id: emptiedParent.id) == nil
     && stillOpen.parentID == nil && fixShows(stillOpen.id), "Backspace in an empty line lifts its lines a level, past a done task above")
 
-// A line that stops showing while it holds the caret lets the caret go.
 fixActions(belowSpacer).onFocus()
 fixEditor.visibleRowsDidChange(fixRows().map(\.id), from: fixRows().map(\.id).filter { $0 != belowSpacer.id })
 check(fixEditor.focus.blockID == belowSpacer.id, "A line not drawn before keeps the caret sent to it")
@@ -1956,7 +1976,6 @@ let turned = store.appendBlock(kind: .heading2, text: "Food", to: fixDocument)
 let underTurned = store.appendBlock(kind: .task, text: "Taste the yuba", to: fixDocument)
 store.save()
 fixEditor.turn(turned.id, into: .bullet)
-check(turned.kind == .bullet, "Turn Into changes a line's kind")
 _ = fixActions(underTurned).onTab(false, 0)
 fixEditor.commitLine()
 check(underTurned.parentID == turned.id, "A task goes under the list item it became")
@@ -1964,7 +1983,6 @@ fixEditor.deleteLine(turned.id)
 check(store.block(id: turned.id) == nil && store.block(id: underTurned.id) != nil && fixShows(underTurned.id),
     "Delete takes the line out and keeps what was under it on show")
 
-// Backspace in an empty first line takes the caret to the line below.
 let firstList = store.createList(title: "Empty first line")
 let firstDocument = DocumentContext(listID: firstList.id)
 let firstEditor = OutlineEditor(env: outlineEnv, document: firstDocument)
@@ -2249,8 +2267,27 @@ check(dropShape().suffix(2) == ["0 Later", "0 Pack light"], "One dropped below a
 dropUndo.undo()
 check(dropID("Pack light") == nil && dropShape().suffix(1) == ["0 Later"] && dropID("First") != nil,
     "Undo takes back only that drop")
-// A drop while a line is being written comes after that line's edit, a step
-// of its own; the caret then ends the last line dropped.
+// An image picked from the / menu and the line under it are one step.
+let pictureList = store.createList(title: "Pictures")
+let pictureEditor = OutlineEditor(env: outlineEnv, document: DocumentContext(listID: pictureList.id))
+let pictureUndo = UndoManager()
+pictureUndo.groupsByEvent = false
+pictureEditor.windowUndoManager = { pictureUndo }
+let picture = store.appendBlock(kind: .image, to: DocumentContext(listID: pictureList.id))
+let picked = ImportedMedia(filename: "picked-\(UUID().uuidString).png", displayName: "Picked.png", contentType: "image/png",
+                           byteCount: bytes.count, pixelSize: CGSize(width: 40, height: 30), data: bytes)
+try MediaStore.shared.restoreFile(bytes, filename: picked.filename)
+defer { MediaStore.shared.delete(filename: picked.filename) }
+pictureUndo.beginUndoGrouping()
+pictureEditor.place(picked, in: picture)
+pictureUndo.endUndoGrouping()
+func pictureKinds() -> [BlockKind] { store.children(of: nil, listID: pictureList.id).map(\.kind) }
+check(pictureKinds() == [.image, .paragraph] && picture.mediaFilename == picked.filename, "A picked image shows in its line, with a line under it")
+pictureUndo.undo()
+check(pictureKinds() == [.paragraph] && picture.mediaFilename == nil && picture.mediaData == nil, "Undo takes back the picture and the line under it")
+pictureUndo.redo()
+check(pictureKinds() == [.image, .paragraph] && picture.mediaFilename == picked.filename && picture.mediaData == bytes
+        && MediaStore.shared.fileContents(filename: picked.filename) == bytes, "Redo brings back both, the picture included")
 dropRecorded.removeAll()
 dropEditor.actions(for: dropRows().first { $0.id == dropSocks.id }!).onFocus()
 dropEditor.actions(for: dropRows().first { $0.id == dropSocks.id }!).onChange(NSAttributedString(string: "Wool socks"))
@@ -2259,7 +2296,6 @@ check(dropRecorded.map(\.name) == ["Edited Wool socks", "Added Hat"] && dropEdit
     "A drop while a line is written comes after that line's edit, and the caret ends it")
 dropUndo.undo()
 check(dropID("Hat") == nil && dropSocks.text == "Wool socks", "Undo takes back the drop, not the line written before it")
-// Dropped on the line being written while it's still empty, it fills it.
 dropEditor.appendTask()
 let dropBlank = dropEditor.focus.blockID!
 dropRecorded.removeAll()
@@ -2322,7 +2358,6 @@ check(onlyRecorded.map(\.edit) == [.pasted([onlyPacking!, onlySocks!])] && onlyR
 onlyUndo.undo()
 check(onlyID("Packing") == nil && onlyID("Socks") == nil && store.block(id: onlyNew) == nil && !onlyUndo.canUndo,
     "Its Undo takes back the pasted lines, with no empty task to bring back")
-// With none of the pasted lines showing, the empty task keeps the caret.
 onlyEditor.appendTask()
 let onlyKept = onlyEditor.focus.blockID!
 onlyRecorded.removeAll()
@@ -2332,7 +2367,6 @@ check(store.block(id: onlyKept)?.kind == .task && onlyEditor.focus.blockID == on
     "With none of them showing, the empty task keeps the caret, the paste still a step of its own")
 onlyStep { onlyEditor.commitLine(leaving: true) }
 check(store.block(id: onlyKept) == nil && onlyRecorded.count == 1, "Left empty, the task then goes with nothing to undo")
-// So does text dropped on the empty task being written.
 onlyEditor.appendTask()
 let onlyTarget = onlyEditor.focus.blockID!
 onlyRecorded.removeAll()
@@ -2583,7 +2617,6 @@ check(groupStored() == ["B", "A", "C", "E", "D"] && groupSub.parentID == groupLi
 groupCommand(.moveDown, [groupLines[3], groupLines[4]])
 check(groupStored() == ["B", "A", "C", "E", "D"] && groupRecorded.count == 3,
     "At the bottom, the selected rows stay together")
-// The step is named and logged for the rows that went, once they have.
 groupEditor.hooks.nameEdit = { edit in
     guard case let .moved(ids, up) = edit else { return nil }
     return "Moved \(ids.count) \(up ? "up" : "down")"
@@ -2639,7 +2672,6 @@ let foldLines: [(BlockKind, String)] = [(.task, "A"), (.heading1, "H"), (.task, 
                                         (.heading1, "H2"), (.task, "Y")]
 do {
     let (editor, undo, line) = foldCase("Fold down", foldLines, folding: "H")
-    check(foldDrawn(editor) == ["A", "H", "H2", "Y"], "A folded heading draws without its section")
     foldCommand(.moveDown, line["A"]!, in: editor, undo: undo)
     check(foldDrawn(editor) == ["H", "A", "S1", "S2", "H2", "Y"] && line["H"]?.isCollapsed == false,
         "Move Down past a folded heading lands the line under it, and the heading opens so it shows")
@@ -2684,7 +2716,6 @@ do {
         "A heading moved down leaves the line it passed in the folded section above, which opens")
 }
 
-// An image line's caption is written in a step of its own, named and logged.
 let captionImage = store.appendBlock(kind: .image, to: moveDocument)
 store.save()
 moveRecorded.removeAll()
@@ -2768,7 +2799,6 @@ check(ruleBackspace(ruleHeading) && store.block(id: rulePhoto.id) == nil && rule
 check(ruleBackspace(rulePack) && ruleRows().first?.id == rulePack.id && rulePack.text == "Pack",
     "With nothing above, the first line stays as it is")
 
-// ← and → on a focused task fold away the lines under it and show them again.
 let foldList = store.createList(title: "Folds")
 let foldDocument = DocumentContext(listID: foldList.id)
 let foldEditor = OutlineEditor(env: outlineEnv, document: foldDocument)

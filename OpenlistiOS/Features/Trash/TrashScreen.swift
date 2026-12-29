@@ -63,26 +63,17 @@ struct TrashScreen: View {
                     .padding(.top, 40)
                     .accessibilityIdentifier("trash.unreadable")
             } else if entries.isEmpty {
-                Text("Nothing in Trash. Tasks and lists you delete wait here until you empty it.")
-                    .font(.subheadline)
-                    .foregroundStyle(OL.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, OLMetrics.contentInset)
+                EmptyPage.trash
                     .padding(.top, 18)
                     .transition(.opacity)
-                    .accessibilityIdentifier("trash.empty")
             } else {
                 OLSearchField(text: $query, prompt: "Search by name or list", label: "Search Trash")
                     .padding(.horizontal, OLMetrics.contentInset)
                     .padding(.top, 14)
                     .onChange(of: query) { swiped = nil }
                 if matches.isEmpty {
-                    OLEmptyState(symbol: "magnifyingglass", tint: OL.muted, title: "No matches in Trash",
-                                 message: "Try the task name or its original list.")
-                        .padding(.top, 28)
-                    Button("Clear search") { query = "" }
-                        .buttonStyle(.olLink())
-                        .frame(maxWidth: .infinity)
+                    EmptyPage.trashSearch { query = "" }
+                        .padding(.top, 20)
                 }
                 // Built as they scroll in: Trash keeps everything until it's emptied.
                 LazyVStack(spacing: 0) {
@@ -154,6 +145,7 @@ struct TrashScreen: View {
                     .foregroundStyle(OL.ink)
                     .frame(width: 40, height: 40)
                     .background(OL.Tint.wellStrong.color, in: .circle)
+                    .contentShape(.hoverEffect, .circle)
                     .frame(width: 44, height: 44)
                     .contentShape(.circle)
             }

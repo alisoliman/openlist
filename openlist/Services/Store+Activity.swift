@@ -39,7 +39,6 @@ struct ActivityHeatmapCache {
 
     /// Rebuilds the heatmap when the history, calendar, day or range changes,
     /// or a completion it held back has come due. Returns whether it did.
-    @MainActor
     mutating func refresh(store: Store, now: Date = .now, calendar: Calendar = .current, weeks: Int = 12) throws -> Bool {
         let day = calendar.startOfDay(for: now)
         let history = try store.completionHistorySignature()
@@ -159,6 +158,7 @@ extension Store {
         let included = Set(ids)
         for task in tasks where included.contains(task.id) && seen.insert(task.id).inserted {
             let original = originalByID[task.id]
+            if let original { lineHistory.keepImportedFields(of: original, on: task) }
             let previousList = original?.listID.flatMap { oldListByID[$0] }
             let before = original.flatMap { $0.isTrashed ? nil : TaskActivityState($0, list: previousList) }
             let after = task.isDeleted || task.isTrashed ? nil : TaskActivityState(task, list: list(id: task.listID))

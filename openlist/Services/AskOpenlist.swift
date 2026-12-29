@@ -16,7 +16,8 @@ nonisolated struct AskableTask: Sendable, Equatable {
     var includesTime = false
     var deadline: Date?
     var isEvening = false
-    var isSomeday = false
+    /// Membership in the unscheduled view, including ordinary undated tasks.
+    var inSomeday = false
     var isFlagged = false
     var completedAt: Date?
     var note = ""
@@ -81,13 +82,11 @@ final class AskOpenlist {
         """
 }
 
-/// Which tasks the model asks for.
 @Generable
 nonisolated enum AskedState: String, Sendable {
     case open, done, any
 }
 
-/// The span of days the model asks about.
 @Generable
 nonisolated enum AskedWhen: String, Sendable {
     case today, tonight, tomorrow, thisWeek, nextWeek, overdue, someday, anyTime
@@ -104,7 +103,7 @@ nonisolated struct FindTasksTool: Tool {
         var words: String?
         @Guide(description: "open for tasks still to do, done for finished ones, any for both")
         var state: AskedState?
-        @Guide(description: "Which days: today, tonight, tomorrow, thisWeek, nextWeek, overdue (deadline passed), someday, or anyTime")
+        @Guide(description: "Which days: today, tonight, tomorrow, thisWeek, nextWeek, overdue (deadline passed), someday (unscheduled), or anyTime")
         var when: AskedWhen?
         @Guide(description: "A list's name to look in; empty for all lists")
         var list: String?
@@ -170,7 +169,7 @@ nonisolated struct FindTasksTool: Tool {
             case .thisWeek: return within(task.isDone ? (calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? today) : .distantPast, weekEnd)
             case .nextWeek: return within(weekEnd, nextWeekEnd)
             case .overdue: return !task.isDone && (due.map { $0 < today } ?? false)
-            case .someday: return task.isSomeday
+            case .someday: return task.inSomeday
             }
         }
         return matches.sorted { left, right in
@@ -200,7 +199,7 @@ nonisolated struct FindTasksTool: Tool {
         var lines = tasks.prefix(limit).map { task -> String in
             var parts = [task.list]
             if let done = task.completedAt { parts.append("done " + dayText(done, time: false)) }
-            else if task.isSomeday { parts.append("someday") }
+            else if task.inSomeday { parts.append("someday") }
             else if let when = task.when { parts.append((task.isEvening ? "tonight, " : "") + dayText(when, time: task.includesTime)) }
             if let deadline = task.deadline { parts.append("deadline " + dayText(deadline, time: false)) }
             if task.isFlagged { parts.append("flagged") }

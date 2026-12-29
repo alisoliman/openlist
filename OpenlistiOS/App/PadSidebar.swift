@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// The iPad's sidebar (`Pad`, the Mac's `Main` without its traffic lights):
 /// a white card with Search, Today and its progress ring, Upcoming, Inbox
@@ -18,7 +19,7 @@ struct PadSidebar: View {
     /// The rows' glyphs: 20 pt, growing with the text to 30.
     @ScaledMetric(relativeTo: .callout) private var scaledGlyph: CGFloat = 20
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var glyph: CGFloat { min(30, scaledGlyph) }
+    private var glyph: CGFloat { min(PadLayout.sidebarGlyphLimit, scaledGlyph) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -35,6 +36,16 @@ struct PadSidebar: View {
                     placeRow(.calendar, title: "Calendar") {
                         OLCalendarGlyph().frame(width: glyph, height: glyph)
                     }
+                    if env.chatGPT.showsHandoffs {
+                        PadSidebarRow(item: .handoffs, title: "Handoffs", value: env.chatGPT.statusSummary,
+                                      identifier: "sidebar.handoffs") {
+                            Image(systemName: "paperplane").font(.system(size: glyph * 0.85, weight: .medium))
+                                .foregroundStyle(OL.muted).frame(width: glyph)
+                            Text("Handoffs").font(PadSidebarItem.titleFont(on: selection == .handoffs)).foregroundStyle(OL.ink)
+                            Spacer(minLength: 4)
+                            HandoffBadge(connection: env.chatGPT)
+                        } action: { env.navigator.show(.handoffs) }
+                    }
                     listsHeader
                     listRows
                 }
@@ -45,10 +56,10 @@ struct PadSidebar: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .padding(.top, 16)
-        .padding(.horizontal, 12)
-        .frame(width: PadLayout.sidebarWidth)
+        .padding(.horizontal, PadLayout.sidebarSpacing)
         .frame(maxHeight: .infinity, alignment: .top)
-        .background(OL.Tint.panel.color, in: RoundedRectangle(cornerRadius: PadLayout.sidebarRadius, style: .continuous))
+        .background(OL.Tint.panel.color)
+        .clipShape(.rect(cornerRadius: PadLayout.sidebarRadius))
         .overlay { PadSidebarEdge() }
         .environment(\.padSidebarSelection, selection)
         .accessibilityElement(children: .contain)
@@ -59,10 +70,10 @@ struct PadSidebar: View {
     // MARK: Places
 
     /// Today with the day's ring. The ring opens Activity, the row Today; it
-    /// moves on at midnight with the app's clock.
+    /// starts over with the day.
     private var todayRow: some View {
         let clock = env.clock
-        return TimelineView(.periodic(from: .now, by: 20)) { _ in
+        return PadDayView {
             let progress = TodayAgenda(tasks: library.tasks, closing: env.actions.closing, now: clock.now,
                                        calendar: env.settings.calendar).progress
             let fraction = progress.total > 0 ? Double(progress.done) / Double(progress.total) : 0
@@ -85,6 +96,7 @@ struct PadSidebar: View {
             Text(title)
                 .font(PadSidebarItem.titleFont(on: on))
                 .foregroundStyle(OL.ink)
+                .allowsTightening(true)
             Spacer(minLength: 4)
         } action: {
             open(tab)
@@ -218,6 +230,7 @@ struct PadSidebar: View {
         for route in navigator.path(for: navigator.tab).reversed() {
             switch route {
             case .find: return .search
+            case .handoffs: return .handoffs
             case .triage: return .place(.inbox)
             case let .list(id):
                 if let list = library.list(id), !list.isEffectivelyArchived {
@@ -230,9 +243,31 @@ struct PadSidebar: View {
     }
 }
 
+/// `content`, drawn again when the day may have changed: at midnight, told on
+/// waking to an iPad that slept through it, in another time zone or clock
+/// setting, and on coming to the front. A change to something `content` reads
+/// draws only `content` again, not the sidebar.
+private struct PadDayView<Content: View>: View {
+    @State private var dayChanges = 0
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        let _ = dayChanges
+        content()
+            .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in dayChanges += 1 }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+                dayChanges += 1
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                dayChanges += 1
+            }
+    }
+}
+
 /// A row of the sidebar, by what it shows.
 enum PadSidebarItem: Hashable {
     case search
+    case handoffs
     case place(PhoneTab)
     case list(UUID)
 
@@ -279,8 +314,8 @@ struct PadSidebarRow<Content: View>: View {
     var body: some View {
         let on = selection == item
         Button(action: action) {
-            HStack(spacing: 12) { content() }
-                .padding(.horizontal, 12)
+            HStack(spacing: PadLayout.sidebarSpacing) { content() }
+                .padding(.horizontal, PadLayout.sidebarSpacing)
                 .padding(.vertical, typeSize.isAccessibilitySize ? 6 : 0)
                 .frame(maxWidth: .infinity, minHeight: wellHeight ?? 44, alignment: .leading)
                 .background {
@@ -294,27 +329,13 @@ struct PadSidebarRow<Content: View>: View {
                 .padding(.vertical, wellHeight.map { max(0, (44 - $0) / 2) } ?? 0)
                 .contentShape(.rect)
         }
-        .buttonStyle(PadSidebarPressStyle())
+        .buttonStyle(OLPressStyle(hover: nil))
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
         .accessibilityLabel(title)
         .accessibilityValue(value)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier(identifier)
-    }
-}
-
-/// A sidebar row's press: 0.96 for 100 ms, as every press (`OLPressStyle`); under the
-/// pointer, the row's own hover well rather than the system's highlight.
-private struct PadSidebarPressStyle: ButtonStyle {
-    @Environment(\.olStyle) private var style
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !style.reduceMotion ? OLStyle.pressScale : 1)
-            .opacity(configuration.isPressed ? 0.85 : 1)
-            .animation(style.animation(OLStyle.press), value: configuration.isPressed)
-            .hoverEffectDisabled()
     }
 }
 
@@ -346,7 +367,7 @@ private struct PadSearchField: View {
             .padding(.vertical, 2)
             .contentShape(.rect)
         }
-        .buttonStyle(PadSidebarPressStyle())
+        .buttonStyle(OLPressStyle(hover: nil))
         .onHover { hovering = $0 }
         .animation(.easeOut(duration: 0.12), value: hovering)
         .accessibilityLabel("Search")

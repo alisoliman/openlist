@@ -11,19 +11,6 @@ enum PhoneTab: String, CaseIterable, Identifiable, Hashable, Codable {
 
     var id: String { rawValue }
 
-    /// Work moved to Today. Older Inbox tabs are Inbox again.
-    init(from decoder: Decoder) throws {
-        let raw = try decoder.singleValueContainer().decode(String.self)
-        switch raw {
-        case "work": self = .today
-        default:
-            guard let tab = PhoneTab(rawValue: raw) else {
-                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: raw))
-            }
-            self = tab
-        }
-    }
-
     var title: String {
         switch self {
         case .today: "Today"
@@ -40,7 +27,7 @@ enum PhoneTab: String, CaseIterable, Identifiable, Hashable, Codable {
         switch self {
         case .today: "circle.lefthalf.filled"
         case .inbox: "tray"
-        case .upcoming: "calendar.badge.clock"
+        case .upcoming: "arrow.forward.circle"
         case .lists: "list.bullet"
         case .calendar: "calendar"
         }
@@ -75,11 +62,6 @@ struct CaptureRequest: Hashable, Identifiable, Codable {
         self.labelID = labelID
         self.listens = listens
     }
-
-    init(_ request: QuickCaptureRequest) {
-        self.init(listID: request.listID, dueToday: request.dueToday, listens: request.listens)
-    }
-
     func defaultDay(now: Date) -> Date? { dueDay ?? (dueToday ? now : nil) }
 }
 
@@ -99,6 +81,7 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
     /// A day's hours as a timeline, in Calendar's place (pinched in).
     case timeline
     case activity
+    case handoffs
     case upcoming
     case taskDetail(UUID)
     /// A task's own history, pushed from its page.
@@ -146,7 +129,7 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
         case .lists: .tab(.lists)
         case .calendar: .tab(.calendar)
         case .timeline: .mode(.calendar)
-        case .activity, .taskDetail, .taskHistory, .list, .find: .push
+        case .activity, .handoffs, .taskDetail, .taskHistory, .list, .find: .push
         case .settings, .capture: .sheet
         case .working, .triage: .fullScreenCover
         case .trash, .planHours, .settingsPage: .settingsStack
@@ -156,7 +139,7 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
     /// The tab a link lands the screen on when nothing else decides.
     var home: PhoneTab {
         switch self {
-        case .today, .activity, .working, .taskDetail, .taskHistory: .today
+        case .today, .activity, .handoffs, .working, .taskDetail, .taskHistory: .today
         case .calendar, .timeline: .calendar
         case .inbox, .triage: .inbox
         case .upcoming: .upcoming
@@ -172,6 +155,7 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
         case .calendar: "screen.calendar"
         case .timeline: "screen.timeline"
         case .activity: "screen.activity"
+        case .handoffs: "screen.handoffs"
         case .upcoming: "screen.upcoming"
         case .taskDetail: "screen.taskDetail"
         case .taskHistory: "screen.taskHistory"

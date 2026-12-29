@@ -3,11 +3,6 @@
 //  openlist
 //
 
-#if os(macOS)
-import AppKit
-#else
-import UIKit
-#endif
 import Foundation
 import SwiftData
 
@@ -60,13 +55,11 @@ extension Store {
         return block
     }
 
-    /// Where a new child lands among its parent's existing children.
     enum ChildPosition {
         case first
         case last
     }
 
-    /// Inserts a new block as a child of `parent`.
     @discardableResult
     func insertChild(
         kind: BlockKind = .task,
@@ -186,15 +179,22 @@ extension Store {
 
     /// Applies edited content, keeping the plain-text mirror in sync.
     func setContent(_ block: Block, attributed: NSAttributedString) {
+        rememberTitleBeforeTyping(block)
         block.text = RichTextCodec.plainText(from: attributed)
         block.richData = RichTextCodec.encode(attributed, kind: block.kind)
         block.touch()
     }
 
     func setPlainText(_ block: Block, _ text: String) {
+        rememberTitleBeforeTyping(block)
         block.text = text
         block.richData = nil
         block.touch()
+    }
+
+    private func rememberTitleBeforeTyping(_ block: Block) {
+        guard savesWhileTyping, block.isTask, !block.isTrashed, !block.hasChanges else { return }
+        lineHistory.beginTitle(block)
     }
 
     /// Retitles a block from a plain-text field without discarding the inline
@@ -291,7 +291,6 @@ extension Store {
         return true
     }
 
-    /// The attributed content for a block, decoded and styled for its kind.
     func attributedContent(of block: Block) -> NSAttributedString {
         RichTextCodec.decode(
             block.richData,

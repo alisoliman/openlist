@@ -143,11 +143,12 @@ try await runWorkbenchAdjudicationChecks()
 try await runVoiceWorkbenchChecks()
 runWindowWorkbenchChecks()
 
-// The details card has the design's width: the width an older build kept
-// for the details it let you drag goes.
-defaults.set(610.0, forKey: "nextDetailsWidth")
-_ = Workbench(store: store, navigator: Navigator(defaults: defaults), settings: settings, calendar: coordinator,
-              defaults: defaults)
-check(defaults.object(forKey: "nextDetailsWidth") == nil, "the details' old dragged width is let go")
+// Drive the window's motion policy through settings.
+settings.reducesMotion = false
+check(workbench.style.slides == !workbench.systemReducesMotion
+      && workbench.ms(321) == (workbench.systemReducesMotion ? 128 : 193),
+      "The window follows system motion and rounds the scaled duration")
+settings.reducesMotion = true
+check(!workbench.style.slides && workbench.ms(320) == 128, "Reduce Motion shortens transitions and removes slides")
 
 print("✅ \(checks) widget workbench checks passed")

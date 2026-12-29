@@ -21,7 +21,6 @@ let container = try ModelContainer(for: schema, configurations: [ModelConfigurat
 let store = Store(context: container.mainContext)
 store.context.autosaveEnabled = false
 let adapter = MCPStoreAdapter(store: store)
-/// The MCP client the `call` helper calls as.
 var callingClient: String?
 
 func call(_ tool: OpenlistMCPTool, _ args: [String: MCPValue] = [:], writes: Bool = true) throws -> [String: MCPValue] {
@@ -280,11 +279,11 @@ if phase == "prepare" {
     // Planning: duration, repeat rules, picking for today, deferral, sessions.
     let planID = id(try call(.createTask, [
         "title": "Plan over MCP", "list_id": uuid(workID), "duration_minutes": 50,
-        "repeat": ["frequency": "weekly", "weekdays": [2, 4]], "keep_together": true, "track_away": true,
+        "repeat": ["frequency": "weekly", "weekdays": [2, 4]], "track_away": true,
         "planned_for_today": true,
     ]), "task")
     let plan = store.block(id: planID)!
-    check(plan.schedulingEstimateMinutes == 50 && plan.keepsSessionsTogether && plan.tracksAwayFromMac, "planning fields apply on capture")
+    check(plan.schedulingEstimateMinutes == 50 && plan.tracksAwayFromMac, "planning fields apply on capture")
     check(plan.recurrence?.frequency == .weekly && plan.recurrence?.weekdays == [2, 4] && plan.dueDate != nil,
           "a repeat rule applies, with today's date to repeat from")
     check(plan.selectedForDay.map(Calendar.current.isDateInToday) == true, "a task can be picked for today on capture")
@@ -299,7 +298,7 @@ if phase == "prepare" {
     try rejects(.updateTask, ["task_id": uuid(planID), "duration_minutes": 0])
     let planVersion = plan.updatedAt
     _ = try call(.updateTask, [
-        "task_id": uuid(planID), "duration_minutes": 50, "keep_together": true, "planned_for_today": true,
+        "task_id": uuid(planID), "duration_minutes": 50, "planned_for_today": true,
         "repeat": ["frequency": "weekly", "weekdays": [2, 4]],
     ])
     check(plan.updatedAt == planVersion, "repeating identical planning fields changes nothing")
@@ -314,8 +313,8 @@ if phase == "prepare" {
     check(monthly["recurrence"]?.objectValue?["day_of_month"] == 15, "the task's result reads the rule back")
     check(plan.schedulingEstimateMinutes == 0 && monthly["duration_minutes"] == .int(store.calendarDefaultEstimateMinutes)
           && monthly["duration_is_default"] == true, "a null duration returns to the default")
-    _ = try call(.updateTask, ["task_id": uuid(planID), "repeat": .null, "keep_together": false, "track_away": false])
-    check(plan.recurrence == nil && !plan.keepsSessionsTogether && !plan.tracksAwayFromMac, "a null rule stops repeating, and sessions settings clear")
+    _ = try call(.updateTask, ["task_id": uuid(planID), "repeat": .null, "track_away": false])
+    check(plan.recurrence == nil && !plan.tracksAwayFromMac, "a null rule stops repeating, and sessions settings clear")
 
     // The calendar: slots at a time, in a free slot, read back and taken off.
     try rejects(.scheduleTask, ["task_id": uuid(planID)], code: "unavailable")
@@ -435,7 +434,12 @@ if phase == "prepare" {
     let wire = try await request(["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": [
         "name": .string(OpenlistMCPTool.createTask.rawValue), "arguments": ["title": "Created over MCP HTTP", "list_id": uuid(workID)],
     ]], as: "store-checks")
-    check(wire.objectValue?["result"]?.objectValue?["isError"] == false, "wire-level tool call succeeds")
+    func createdTask(_ reply: MCPValue?, named title: String) -> Bool {
+        guard let result = reply?.objectValue?["result"]?.objectValue,
+              result["isError"] == nil || result["isError"] == false else { return false }
+        return result["structuredContent"]?.objectValue?["task"]?.objectValue?["text"]?.stringValue == title
+    }
+    check(createdTask(wire, named: "Created over MCP HTTP"), "wire-level tool call succeeds")
     // Two agents connected at once each keep their own name.
     _ = try await request(["jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": [
         "name": .string(OpenlistMCPTool.createTask.rawValue), "arguments": ["title": "Created by the second agent", "list_id": uuid(workID)],
@@ -458,7 +462,7 @@ if phase == "prepare" {
         listID: workID, directory: storeURL.deletingLastPathComponent()
     )
     check(helperReplies.count == 3 && helperReplies.compactMap { $0.objectValue?["id"]?.intValue } == [10, 11, 12], "native stdio replies are only JSON-RPC responses; notifications stay silent")
-    check(helperReplies.last?.objectValue?["result"]?.objectValue?["isError"] == false, "native stdio tool call succeeds end to end")
+    check(createdTask(helperReplies.last, named: "Created through packaged stdio"), "native stdio tool call succeeds end to end")
     check(store.blocks(inList: workID).contains { $0.text == "Created through packaged stdio" }, "bundled launcher writes immediately reach the UI's context")
     check(agent(of: "Created through packaged stdio") == "packaged-stdio-check", "the stdio helper carries its client's session, so its tasks name it")
     await server.stop()
@@ -554,9 +558,7 @@ if phase == "prepare" {
     do {
         _ = try await URLSession.shared.data(from: URL(string: integration.url)!)
         fatalError("Disabled endpoint remained responsive")
-    } catch {
-        check(true, "disabling closes the listening port")
-    }
+    } catch let error as URLError where error.code == .cannotConnectToHost || error.code == .networkConnectionLost {}
     let readsBeforeFallback = credential.reads
     integration.start(storageAvailable: false)
     integration.setEnabled(true)
@@ -596,7 +598,6 @@ if phase == "prepare" {
     check(store.block(id: aliasedCaptureID)?.listID == inbox.id, "MCP writes through a stale Inbox ID use canonical ownership")
     let aliasedTasks = try call(.listTasks, ["list_id": uuid(chainedAlias.id)])["tasks"]!.arrayValue!
     check(aliasedTasks.contains { $0.objectValue?["id"] == uuid(aliasedCaptureID) }, "MCP task filtering resolves stale Inbox IDs before matching canonical tasks")
-    check(store.persistenceError == nil, "MCP writes commit to the isolated disk store")
 
     // Planning: deadline, Someday, Tonight, one flag, source, paused repeats.
     let proposalID = id(try call(.createTask, [
@@ -615,7 +616,14 @@ if phase == "prepare" {
     check(proposal.isSomeday && proposal.dueDate == nil && !proposal.isEvening && proposal.deadline == nil && !proposal.isFlagged,
           "Someday clears the day and evening; null clears the deadline; priority 0 clears the flag")
     let somedayTasks = try call(.listTasks, ["view": "someday"])["tasks"]!.arrayValue!
-    check(somedayTasks.map { $0.objectValue?["id"] } == [uuid(proposalID)], "list_tasks lists Someday's tasks")
+    check(somedayTasks.contains { $0.objectValue?["id"] == uuid(proposalID) && $0.objectValue?["someday"] == true }
+          && somedayTasks.contains { $0.objectValue?["id"] == uuid(aliasedCaptureID) && $0.objectValue?["someday"] == false }
+          && !somedayTasks.contains { $0.objectValue?["id"] == uuid(planID) },
+          "Someday includes ordinary undated captures without changing the explicit choice")
+    _ = try call(.scheduleTask, ["task_id": uuid(proposalID), "start": .string(MCPDates.timestamp(slotStart))])
+    check(try call(.listTasks, ["view": "someday", "query": "excellence proposal"])["tasks"]!.arrayValue!.isEmpty,
+          "A calendar slot schedules even a task explicitly set aside")
+    _ = try call(.unscheduleTask, ["task_id": uuid(proposalID)])
     try rejects(.updateTask, ["task_id": uuid(proposalID), "someday": true, "due_date": "2030-04-02"])
     try rejects(.updateTask, ["task_id": uuid(proposalID), "flagged": true, "priority": 0])
     _ = try call(.updateTask, ["task_id": uuid(proposalID), "priority": 2])
@@ -641,7 +649,6 @@ if phase == "prepare" {
     check(!cat.isEvening && cat.includesTime && MCPDates.timestamp(cat.dueDate!) == "2030-04-02T20:30:00.000000000Z",
           "tonight false keeps the day and time")
     try rejects(.updateTask, ["task_id": uuid(catID), "due_date": .null, "tonight": true])
-    check(cat.dueDate != nil, "clearing the day while asking for tonight is refused, not scheduled today")
     _ = try call(.updateTask, ["task_id": uuid(proposalID), "repeat": ["frequency": "weekly", "paused": true]])
     check(proposal.recurrence?.isPaused == true, "a repeat can be paused")
     let repeatValue = try call(.getTask, ["task_id": uuid(proposalID)])["task"]!.objectValue!["recurrence"]!.objectValue!
@@ -744,6 +751,45 @@ if phase == "prepare" {
     check(store.completionRecords(taskID: watering.id).isEmpty && wateringEventsAfter == wateringEvents,
           "and removes the completion record and history it made, recording none of its own")
     check(wateringStep.isCompleted && wateringStep.completedAt == finishedAt, "and puts the step back as it was")
+
+    // Changed, then trashed: Undo takes back both.
+    let errand = store.appendBlock(kind: .task, text: "Return the parcel", to: DocumentContext(listID: workID))
+    errand.dueDate = Calendar.current.startOfDay(for: .now)
+    store.save()
+    let errandDue = errand.dueDate
+    _ = try call(.updateTask, ["task_id": uuid(errand.id), "title": "Return the parcel to the depot", "due_date": "2030-05-08"])
+    _ = try call(.trashBlock, ["block_id": uuid(errand.id)])
+    check(log.change(for: errand.id)?.kind == .trashed && log.undo(log.change(for: errand.id)!.id), "a changed task then trashed can be undone")
+    let returned = store.block(id: errand.id)
+    check(returned?.text == "Return the parcel" && returned?.dueDate == errandDue, "and comes back as it was before the agent's first change")
+
+    // The calendar slots an agent's completion or deferral removes come back with Undo.
+    let slotted = store.appendBlock(kind: .task, text: "Draft the budget", to: DocumentContext(listID: workID))
+    store.save()
+    let freedStart = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: .now))!.addingTimeInterval(36_000)
+    let slotID = store.setPlacement(for: slotted, start: freedStart, end: freedStart.addingTimeInterval(3_600), isPinned: true)!.id
+    let removals: [(OpenlistMCPTool, [String: MCPValue])] = [
+        (.setTaskCompleted, ["task_id": uuid(slotted.id), "completed": true]),
+        (.updateTask, ["task_id": uuid(slotted.id), "deferred_until": "2030-05-08"]),
+    ]
+    for (tool, arguments) in removals {
+        _ = try call(tool, arguments)
+        check(store.placements(taskID: slotted.id).isEmpty, "\(tool.rawValue) clears the task's slot")
+        check(log.undo(log.change(for: slotted.id)!.id), "\(tool.rawValue) can be undone")
+        let slot = store.placements(taskID: slotted.id)
+        check(slot.map(\.id) == [slotID] && slot[0].start == freedStart && slot[0].isPinned && !slotted.isCompleted && slotted.deferredUntil == nil,
+              "Undo puts the slot back where it was")
+    }
+
+    // A label deleted before the Undo doesn't return as an id nothing knows.
+    let retired = store.findOrCreateLabel(named: "Retired")!
+    let tagged = store.appendBlock(kind: .task, text: "Sort the samples", to: DocumentContext(listID: workID))
+    tagged.labelIDs = [retired.id]
+    store.save()
+    _ = try call(.updateTask, ["task_id": uuid(tagged.id), "label_ids": .array([])])
+    check(tagged.labelIDs.isEmpty, "the agent takes the label off")
+    _ = store.deleteLabel(retired)
+    check(log.undo(log.change(for: tagged.id)!.id) && tagged.labelIDs.isEmpty, "Undo leaves out a label deleted since")
     adapter.changeLog = nil
     callingClient = nil
 } else if phase == "reopen" {

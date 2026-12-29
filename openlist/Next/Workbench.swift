@@ -85,8 +85,7 @@ final class Workbench {
     var datePanel: NXDatePanelRequest?
     /// Where the panel's anchor is in the window, which it reports.
     var datePanelAnchor: CGRect?
-    /// The day of its two weeks the keyboard is on (0 is today), which
-    /// arrows and 1–7 slide; Return picks it.
+    /// The keyboard cursor in calendar days from today. Return picks it.
     var datePanelHighlight: Int?
     /// A key typed while the panel's type box didn't have the keyboard.
     var datePanelSeed: NXDatePanelSeed?
@@ -114,28 +113,6 @@ final class Workbench {
     let ask = NXAsk()
     /// List ▸ Icon & Colour… or Add Description, for the list page on show.
     var listPageRequest: NXListPageRequest?
-    #if DEBUG
-    /// The row a review script's pointer rests on, which Today's rows take
-    /// as hovered (Services/ReviewScript.swift), as a locked screen has no pointer.
-    var reviewHoverID: UUID?
-    /// Where a review script holds a task over the Calendar, which it draws
-    /// as a drag in progress ("Drop · 11:00").
-    struct ReviewDrop: Equatable {
-        let taskID: UUID
-        let start: Date
-    }
-    var reviewDrop: ReviewDrop?
-    /// Rows a review script holds up as a drag lifts them (MacDragSelect):
-    /// the card at a point in the window, over a list in the sidebar or a
-    /// Calendar day, which draw themselves as the drop target.
-    struct ReviewLift: Equatable {
-        var ids: [UUID]
-        var point: CGPoint
-        var listID: UUID?
-        var day: Date?
-    }
-    var reviewLift: ReviewLift?
-    #endif
 
     // MARK: Row feedback
 
@@ -167,6 +144,8 @@ final class Workbench {
             }
         }
     }
+    var hasPendingFocusPhaseEnd: Bool { flashTasks["focusPhase"] != nil }
+
     /// Space pressing Focus's Pause, drawn as a click's press.
     var focusSpacePressed = false
     @ObservationIgnored nonisolated(unsafe) private var focusQuitObserver: NSObjectProtocol?
@@ -216,8 +195,6 @@ final class Workbench {
     var showsChanges = false
     /// "File all as suggested" is filing them, one after another.
     var isFilingAllCaptures = false
-    /// The Inbox's last key, which its legend presses.
-    var inboxKeyPress: NXInboxKeyPress?
     /// The captures the latest Inbox action took away, which its Undo
     /// brings back: the Inbox selects one again as it returns, on show.
     var inboxReturning: Set<UUID> = []
@@ -238,7 +215,6 @@ final class Workbench {
     }
     /// The Completed groups' shared fold; nil until the user folds one.
     var completedFold: NXCompletedFold?
-    /// The Calendar always shows seven days, as the design's does.
     let calendarDays = 7
     /// A day the Calendar shows its range from instead of today: stepped to,
     /// or where Plan put a task. Nil follows today, as does one set on an
@@ -246,12 +222,9 @@ final class Workbench {
     var calendarAnchor: Date? {
         didSet { calendarAnchorSetAt = .now }
     }
-    /// When `calendarAnchor` was last set.
     @ObservationIgnored private(set) var calendarAnchorSetAt = Date.now
     /// The hours a list's menu asked to edit, which Settings opens in view.
     var settingsHours: AvailabilityCategory?
-    /// A pane asked of the Settings window, which it opens on.
-    var settingsPane: NXSettingsTab?
     var searchQuery = "" {
         didSet { if searchQuery != oldValue { searchChoice = nil } }
     }
@@ -304,12 +277,8 @@ final class Workbench {
     /// A section just made, whose name field the sidebar opens.
     var namingSectionID: UUID?
     @ObservationIgnored private let defaults: UserDefaults?
-    /// Where an older build kept the notes shown under their tasks.
-    private static let retiredOpenNotesKey = "nextOpenNotes"
     private static let sidebarHiddenKey = "nextSidebarHidden"
     private static let sidebarFoldsKey = "nextSidebarFolds"
-    /// Where an older build kept the width the details were dragged to.
-    private static let retiredDetailsWidthKey = "nextDetailsWidth"
     private static func isSidebarGroup(_ key: String) -> Bool { key.hasPrefix("sec-") }
 
     /// ⇧↩, Edit Note or Add Note: the task's details card opens beside the
@@ -427,6 +396,8 @@ final class Workbench {
     @ObservationIgnored private var shownRoute: AppRoute?
     /// The route `visibleIDs` was published on.
     @ObservationIgnored private var visibleRoute: AppRoute?
+    /// The tasks agents have, which the person's own pages leave out.
+    @ObservationIgnored weak var handoffs: HandoffCenter?
     /// Called after a user schedules tasks, once their changes have been saved.
     @ObservationIgnored var onScheduleReminders: (([UUID]) -> Void)?
 
@@ -445,10 +416,6 @@ final class Workbench {
         self.defaults = defaults
         hints = NXKeyHints(defaults: defaults)
         undoManager = sharedUndo
-        // Notes no longer show under their tasks.
-        defaults?.removeObject(forKey: Self.retiredOpenNotesKey)
-        // The details card has the design's width.
-        defaults?.removeObject(forKey: Self.retiredDetailsWidthKey)
         // The sidebar as this Mac left it, hidden or with its groups folded.
         if restoresSidebar {
             isSidebarHidden = defaults?.bool(forKey: Self.sidebarHiddenKey) ?? false
@@ -518,10 +485,30 @@ final class Workbench {
         return []
     }
 
-    /// The task whose details are on show: the open one, except on Settings,
-    /// a page of its own, which the details make room for until it's left.
-    /// They come back beside the next screen, still open.
-    var inspectedTaskID: UUID? { navigator.route == .settings ? nil : navigator.openTaskID }
+    /// Settings and Handoffs own the whole page. Keep the inspector for
+    /// the return trip, out of view and out of keyboard command targets.
+    var inspectedTaskID: UUID? {
+        switch navigator.route {
+        case .settings, .handoffs: nil
+        default: navigator.openTaskID
+        }
+    }
+
+    /// The handoff can outlive a move, a completed step or a folded parent.
+    /// Reveal the task where it lives now, including the path to its row.
+    func openHandoffTask(_ task: Block) {
+        guard let listID = task.listID,
+              let request = try? LocalLinkNavigation.resolve(.task(task.id), blocks: store.blocks(inList: listID),
+                  lists: store.allLists(includeArchived: true, includeWaitingMeetings: true)) else {
+            store.actionError = "This task is no longer available."
+            return
+        }
+        navigator.reveal(request)
+        routeDidChange()
+    }
+
+    /// A one-shot request from the task row's context menu, consumed by its card.
+    var handoffRequest: UUID?
 
     var targetTasks: [Block] { targetIDs.compactMap { store.block(id: $0) }.filter(\.isTask) }
 
@@ -829,6 +816,7 @@ final class Workbench {
         guard store.persistenceError == nil else { return }
         log.removeAll()
         clearedBatch = batchCounter
+        handoffs?.clearHistory()
         showTray("Cleared all activity history", icon: "clock.arrow.circlepath")
         undoRevision += 1
     }
@@ -842,6 +830,7 @@ final class Workbench {
     func resetLibrary() -> Bool {
         document?.commitLine()
         guard store.permanentlyResetLibrary() else { return false }
+        handoffs?.deleteEverything()
         ask.dismiss()
         newTaskRow = nil
         newTaskDraft.clear()
@@ -1125,7 +1114,6 @@ final class Workbench {
         }
     }
 
-    /// Cancels what `after(_:key:_:)` set for `key`.
     func cancelAfter(key: String) {
         flashTasks[key]?.cancel()
         flashTasks[key] = nil
@@ -1149,9 +1137,7 @@ final class Workbench {
         guard let listID else { return }
         pulseListID = listID
         pulseRevision += 1
-        let revision = pulseRevision
         after(1100, key: "pulseList") { workbench in
-            guard workbench.pulseRevision == revision else { return }
             workbench.pulseListID = nil
         }
     }
@@ -1188,7 +1174,7 @@ final class Workbench {
         let activity = UUID()
         write(rolls, on: changes, at: date, activity: activity)
         let label = makeLabel(rolls, closes)
-        let icon = !rolls.isEmpty && plain.isEmpty ? "repeat" : "checkmark.circle"
+        let icon = plain.isEmpty && rolls.contains { !$0.isCompleted } ? "repeat" : "checkmark.circle"
         let completion = CompletionBatch(mark: record(label, icon: icon, tone: .green, ids: rolls.map(\.id) + plain),
                                          changes: changes, pending: plain, resume: resume, date: date, activity: activity)
         attach(completion: completion, restores: false)
@@ -1508,6 +1494,8 @@ final class Workbench {
         let owned = store.listHierarchy().subtree(of: list.id).map(\.id)
         let wasOpen = navigator.route.listID.map(Set(owned).contains) == true
         let blockIDs = Set(owned.flatMap { store.blocks(inList: $0).map(\.id) })
+        // A task just ticked goes to Trash done.
+        for completion in completions where completion.pending.contains(where: blockIDs.contains) { settle(completion) }
         guard store.trashList(list) else { return false }
         if wasOpen { navigator.replace(with: .today) }
         if let open = navigator.openTaskID, blockIDs.contains(open) { navigator.closeTask() }

@@ -23,7 +23,6 @@ final class PhoneNavigator {
     var upcomingPath: [PhoneRoute] = []
     var listsPath: [PhoneRoute] = []
     var calendarPath: [PhoneRoute] = []
-    /// Calendar's seven days, or a day's hours in their place.
     var calendarMode: CalendarMode = .days
     /// The hours' day; Today always shows today. Nil follows the current day.
     var timelineDay: Date?
@@ -110,6 +109,8 @@ final class PhoneNavigator {
     /// link, a notification, a cover), so a screen's own sheet closes too
     /// rather than staying over a page that changed under it.
     private(set) var arrivals = 0
+    /// A task menu opens its detail and the handoff sheet in one action.
+    var handoffRequest: UUID?
     /// Find landed on from elsewhere (a label in Settings › Labels, a link,
     /// the iPad's sidebar), each time: a Find page already on its query
     /// starts over from it, rather than keeping what was edited there.
@@ -197,7 +198,6 @@ final class PhoneNavigator {
         }
     }
 
-    /// `tab`'s root screen.
     func root(of tab: PhoneTab) -> PhoneRoute {
         switch tab {
         case .today: .today
@@ -208,7 +208,6 @@ final class PhoneNavigator {
         }
     }
 
-    /// The current tab's root screen.
     var tabRoot: PhoneRoute { root(of: tab) }
 
     /// The screen under `route` in the stack it's on: what its back link names.
@@ -299,7 +298,6 @@ final class PhoneNavigator {
         select(route.home)
     }
 
-    /// How many times `tab`'s root page has been asked to scroll to its top.
     func scrollToTopRequests(for tab: PhoneTab) -> Int { scrollsToTop[tab] ?? 0 }
 
     /// Opens `route` from the screen on show: a push goes on the stack in
@@ -335,7 +333,6 @@ final class PhoneNavigator {
             } else if case let .capture(request) = route, request.listens, case .capture = sheet {
                 present(sheet: captureSheet(route))
             } else if case let .capture(request) = route, request.listens, sheet == nil, cover == nil {
-                // Saying a task is its own page now (`PhoneVoice`).
                 openVoice(request)
             } else {
                 present(sheet: captureSheet(route))
@@ -463,7 +460,7 @@ final class PhoneNavigator {
             dismissModals()
             tab = .lists
             listsPath = [route]
-        case .activity, .find:
+        case .activity, .handoffs, .find:
             dismissModals()
             tab = route.home
             setPath([route], for: tab)
@@ -566,7 +563,6 @@ final class PhoneNavigator {
     /// sheet's own. A set, so a sheet that appears twice is counted once.
     private(set) var pageDateSheets: Set<UUID> = []
 
-    /// Whether one of those is up.
     var hasPageDateSheet: Bool { !pageDateSheets.isEmpty }
 
     /// A page's own date sheet came up, or went.
@@ -614,7 +610,6 @@ final class PhoneNavigator {
         return Array(path.prefix(through: index))
     }
 
-    /// The screen a cover shows at its root.
     private func coverRoute(_ cover: PhoneCover) -> PhoneRoute {
         cover == .working ? .working : .triage(triageMode)
     }

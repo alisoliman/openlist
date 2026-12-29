@@ -324,7 +324,7 @@ struct OLChoiceList<Value: Hashable>: View {
                                 .matchedGeometryEffect(id: "choice", in: namespace)
                         }
                     }
-                    .contentShape(.rect(cornerRadius: 14))
+                    .contentShape([.interaction, .hoverEffect], OLTaskRowMetrics.highlightShape)
                 }
                 .buttonStyle(OLPressStyle(scale: 0.98))
                 .accessibilityAddTraits(isOn ? .isSelected : [])

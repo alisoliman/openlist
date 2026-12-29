@@ -12,9 +12,11 @@ import WidgetKit
 /// the Inbox's captures beside them, with "3 to file".
 struct QuickAddWidget: Widget {
     static let kind = WidgetKind.quickAdd
+    /// The captures its medium size shows, each with its age.
+    static let captures = 3
 
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: Self.kind, provider: SnapshotProvider()) { entry in
+        StaticConfiguration(kind: Self.kind, provider: SnapshotProvider(captures: Self.captures)) { entry in
             WidgetEntryView(entry: entry) { family, style in
                 QuickAddWidgetView(entry: entry, family: family, style: style)
             }
@@ -116,12 +118,12 @@ private struct InboxColumn: View {
                     Text("Open Openlist to see your Inbox")
                         .widgetFont(13)
                         .foregroundStyle(style.sub)
-                } else if snapshot.inboxItems.isEmpty {
-                    Text("Everything’s filed")
+                } else if snapshot.inboxCount == 0 {
+                    Text("All clear!")
                         .widgetFont(13)
                         .foregroundStyle(style.sub)
                 } else {
-                    ForEach(snapshot.inboxItems.prefix(3)) { capture in
+                    ForEach(snapshot.inboxItems.prefix(QuickAddWidget.captures)) { capture in
                         HStack(spacing: 8) {
                             Text(capture.title)
                                 .widgetFont(14)
@@ -140,7 +142,8 @@ private struct InboxColumn: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel("Inbox, \(count(snapshot.inboxCount))")
+        .accessibilityLabel(entry.isPlaceholder ? "Open Openlist to see your Inbox"
+                            : snapshot.inboxCount == 0 ? "Inbox, all clear" : "Inbox, \(count(snapshot.inboxCount))")
     }
 
     private func count(_ value: Int) -> String {

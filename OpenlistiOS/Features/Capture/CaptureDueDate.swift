@@ -34,6 +34,7 @@ enum CaptureDueDate: Equatable, Codable {
     func snapshot(_ parse: CaptureParse, defaultDay: Date?, calendar: Calendar,
                   defaultSomeday: Bool = false, labels: [String] = []) -> CaptureSnapshot {
         var snapshot = parse.snapshot(labels: labels)
+        let picked: TaskWhen
         switch self {
         case .automatic:
             // A task typed for tomorrow keeps its day. Removing that word
@@ -45,37 +46,17 @@ enum CaptureDueDate: Equatable, Codable {
                     snapshot.date = calendar.startOfDay(for: defaultDay)
                 }
             }
+            return snapshot
         case let .chosen(date, includesTime):
-            snapshot.date = includesTime ? date : calendar.startOfDay(for: date)
-            snapshot.includesTime = includesTime
-            snapshot.isEvening = false
-            snapshot.isSomeday = false
-            // An unspecified weekly rule follows the picked weekday, while
-            // a rule naming its own weekdays keeps them.
-            if let repeatMark = parse.first(.repeatRule) {
-                snapshot.recurrence = DateParser.parse(repeatMark.raw, reference: date).recurrence
-            }
+            picked = includesTime ? TaskWhen(date: date, includesTime: true) : .day(date, calendar: calendar)
         case let .evening(day):
-            snapshot.date = calendar.startOfDay(for: day)
-            snapshot.includesTime = false
-            snapshot.isEvening = true
-            snapshot.isSomeday = false
+            picked = .evening(of: day, calendar: calendar)
         case let .eveningAt(moment):
-            snapshot.date = moment
-            snapshot.includesTime = true
-            snapshot.isEvening = true
-            snapshot.isSomeday = false
-        case .someday:
-            snapshot.date = nil
-            snapshot.includesTime = false
-            snapshot.isEvening = false
-            snapshot.isSomeday = true
-        case .cleared:
-            snapshot.date = nil
-            snapshot.includesTime = false
-            snapshot.isEvening = false
-            snapshot.isSomeday = false
+            picked = TaskWhen(date: moment, includesTime: true, isEvening: true)
+        case .someday: picked = .someday
+        case .cleared: picked = .unscheduled
         }
+        snapshot.apply(picked, over: parse.schedule, calendar: calendar)
         return snapshot
     }
 
@@ -85,7 +66,7 @@ enum CaptureDueDate: Equatable, Codable {
     func afterEditing(from old: CaptureParse, to new: CaptureParse) -> Self {
         func tokens(_ parse: CaptureParse) -> [String] {
             parse.marks.filter {
-                $0.kind == .date || $0.kind == .time || (self == .cleared && $0.kind == .repeatRule)
+                $0.kind == .date || $0.kind == .time || ((self == .cleared || self == .someday) && $0.kind == .repeatRule)
             }.map { $0.kind.rawValue + ":" + $0.raw.lowercased() }
         }
         let previous = tokens(old)

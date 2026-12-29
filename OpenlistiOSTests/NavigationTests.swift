@@ -4,7 +4,6 @@
 //
 
 import Foundation
-import ObjectiveC
 import Testing
 import UIKit
 @testable import OpenlistiOS
@@ -76,30 +75,6 @@ struct NavigationTests {
         #expect(navigator.screen(below: .taskDetail(Self.id)) == .calendar)
         navigator.select(.calendar)
         #expect(navigator.calendarPath.isEmpty)
-    }
-
-    /// A place saved by the four-tab dock comes back on the new tabs: the
-    /// Inbox keeps its tab, and Work is on Today.
-    @Test func oldTabsDecodeOntoTheNewOnes() throws {
-        let decoder = JSONDecoder()
-        #expect(try decoder.decode(PhoneTab.self, from: Data(#""inbox""#.utf8)) == .inbox)
-        #expect(try decoder.decode(PhoneTab.self, from: Data(#""work""#.utf8)) == .today)
-        #expect(try decoder.decode(PhoneTab.self, from: Data(#""calendar""#.utf8)) == .calendar)
-    }
-
-    @Test func anotherCaptureRequestKeepsTheCurrentDraft() {
-        let navigator = PhoneNavigator()
-        let request = CaptureRequest(listID: Self.id, dueToday: true)
-        navigator.open(.capture(request))
-        navigator.open(.capture(CaptureRequest(listens: true)))
-        #expect(navigator.sheet == .capture(request))
-        #expect(navigator.captureListenRequestID == request.id, "Over a draft, its own Capture listens")
-        navigator.dismissSheet()
-        // On its own, saying a task is voice's page (`PhoneVoice`).
-        let voice = CaptureRequest(listens: true)
-        navigator.open(.capture(voice))
-        #expect(navigator.voice == voice)
-        #expect(navigator.sheet == nil)
     }
 
     @Test func hoursReplaceCalendarsDaysInPlace() {
@@ -443,7 +418,6 @@ struct NavigationTests {
         navigator.select(.lists)
         navigator.show(.triage(.undated))
         #expect(navigator.cover == .triage && navigator.triageMode == .undated)
-        #expect(PhoneRoute.triage(.undated).presentation == .fullScreenCover)
         #expect(PhoneRoute.triage(.undated).screenIdentifier == PhoneRoute.triage(.inbox).screenIdentifier)
     }
 
@@ -747,10 +721,6 @@ struct NavigationTests {
         let scoped = try #require(matched.env.savedPlace(saved))
         #expect(matched.env.windowAppeared(restoring: scoped) == nil)
         #expect(matched.navigator.tab == .lists)
-
-        let review = try TestPhone(restoresPlacesOverride: false)
-        #expect(review.env.windowAppeared(restoring: legacy) == nil)
-        #expect(review.navigator.tab == .today)
     }
 
     @Test func invalidSavedPlacesCannotBypassLibraryScope() throws {
@@ -858,19 +828,20 @@ struct NavigationTests {
         #expect(navigator.todayPath.isEmpty)
     }
 
-    /// Swipe back (Platform/SwipeBack.swift) adds its methods to UIKit's
-    /// navigation controller. Had UIKit its own, the category would have
-    /// replaced them: each name must appear once.
-    @Test func swipeBackReplacesNothingOfUIKits() {
-        var count: UInt32 = 0
-        guard let methods = class_copyMethodList(UINavigationController.self, &count) else {
-            Issue.record("No methods on UINavigationController")
-            return
-        }
-        defer { free(methods) }
-        let names = (0..<Int(count)).map { NSStringFromSelector(method_getName(methods[$0])) }
-        #expect(names.filter { $0 == "viewDidLoad" }.count == 1)
-        #expect(names.filter { $0 == "gestureRecognizerShouldBegin:" }.count == 1)
+    @Test func swipeBackRequiresAPushedScreenAndNoSelection() throws {
+        let stack = UINavigationController(rootViewController: UIViewController())
+        stack.loadViewIfNeeded()
+        let swipe = try #require(stack.interactivePopGestureRecognizer)
+        #expect(swipe.delegate === stack)
+        #expect(!stack.gestureRecognizerShouldBegin(swipe))
+        stack.pushViewController(UIViewController(), animated: false)
+        #expect(stack.gestureRecognizerShouldBegin(swipe))
+
+        let token = UUID()
+        SwipeBack.suspend(true, for: token)
+        #expect(!stack.gestureRecognizerShouldBegin(swipe))
+        SwipeBack.suspend(false, for: token)
+        #expect(stack.gestureRecognizerShouldBegin(swipe))
     }
 
     // MARK: Links

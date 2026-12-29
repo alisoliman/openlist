@@ -67,22 +67,29 @@ struct OLPageBar<Leading: View, Trailing: View>: View {
         self.trailing = trailing()
     }
 
+    // Keep the same gap between round buttons in the compact bar.
+    private var actions: some View {
+        HStack(spacing: 8) { trailing }
+    }
+
     var body: some View {
         let selecting = selection?.isSelecting(in: selectionScope) == true
         ZStack {
             // Keep the page's title measurement when selection takes over.
             // Upcoming's title lives here and also anchors the compact bar.
             HStack(spacing: 8) {
+                // Hiding the whole row only during selection would override
+                // the covered buttons' visibility when selection is off.
                 leading
+                    .accessibilityHidden(true, isEnabled: selecting)
                 Spacer(minLength: 0)
                 if !selecting {
-                    HStack(spacing: 8) { trailing }
+                    actions
                         .accessibilityHidden(covered)
                 }
             }
             .opacity(selecting ? 0 : 1)
             .allowsHitTesting(!selecting)
-            .accessibilityHidden(selecting)
             if selecting, let selection {
                 // Selecting, "3 selected" and Done take the bar (`PhoneSelect`).
                 OLSelectionHeader(count: selection.count) { selection.end() }
@@ -93,7 +100,7 @@ struct OLPageBar<Leading: View, Trailing: View>: View {
         .frame(minHeight: 44)
         .animation(style.fading(OLStyle.snappy), value: selecting)
         .preference(key: OLScreenTrailingKey.self,
-                    value: Trailing.self == EmptyView.self || selecting ? nil : OLScreenTrailing(view: AnyView(trailing)))
+                    value: Trailing.self == EmptyView.self || selecting ? nil : OLScreenTrailing(view: AnyView(actions)))
     }
 }
 
@@ -107,8 +114,7 @@ extension OLPageBar where Leading == EmptyView {
 /// compact bar its chevron once the page scrolls.
 struct OLRoundBackButton: View {
     let title: String
-    /// ‹, or ⌄ for a page that closes downward (a task's), or × for one that
-    /// closes beside its page (an iPad's task column).
+    /// ‹ for a pushed page, or × to close a column beside its page on iPad.
     var symbol = "chevron.left"
     /// Its name where it isn't "Back to …", and its identifier.
     var label: String?
@@ -292,10 +298,11 @@ struct OLUpNext: View {
                         .lineSpacing(2)
                         .multilineTextAlignment(.leading)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLRowPressStyle())
+            .olTaskRowButton()
+            .olTaskHighlight(false)
             .accessibilityElement(children: .combine)
             .accessibilityHint("Opens the task")
             Button(action: play) {
@@ -405,7 +412,8 @@ struct OLQuietFold<Content: View>: View {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLPressStyle())
+            .olTaskRowButton()
+            .olTaskHighlight(false)
             .accessibilityLabel(count.map { "\(title), \($0)" } ?? title)
             .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
             .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
@@ -691,6 +699,7 @@ struct OLChipLink: View {
             .padding(.horizontal, 14)
             .frame(minHeight: 36)
             .background(OL.sunken, in: .capsule)
+            .contentShape(.hoverEffect, .capsule)
             .padding(.vertical, 4)
             .contentShape(.rect)
         }

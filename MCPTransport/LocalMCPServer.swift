@@ -16,6 +16,11 @@ public actor LocalMCPServer {
     public typealias ToolHandler =
         @Sendable (String, [String: MCPValue]) async throws -> MCPToolResult
 
+    /// Optional draft MCP Events support for a separately authenticated catalog.
+    /// No event methods or capabilities are installed unless a handler is supplied.
+    public typealias EventHandler =
+        @Sendable (String, [String: MCPValue]) async -> MCPEventReply
+
     private enum State {
         case stopped
         case starting(UUID, Task<HTTPListener, any Error>)
@@ -42,11 +47,12 @@ public actor LocalMCPServer {
         token: String,
         tools: [MCPTool],
         version: String,
+        events: EventHandler? = nil,
         callTool: @escaping ToolHandler
     ) {
         configuration = ServerConfiguration(
             port: port, token: token, tools: tools, version: version,
-            limits: TransportLimits(), callTool: callTool
+            limits: TransportLimits(), events: events, callTool: callTool
         )
     }
 
@@ -56,11 +62,12 @@ public actor LocalMCPServer {
         tools: [MCPTool],
         version: String,
         limits: TransportLimits,
+        events: EventHandler? = nil,
         callTool: @escaping ToolHandler
     ) {
         configuration = ServerConfiguration(
             port: port, token: token, tools: tools, version: version,
-            limits: limits, callTool: callTool
+            limits: limits, events: events, callTool: callTool
         )
     }
 
@@ -154,15 +161,12 @@ public actor LocalMCPServer {
 
 public enum LocalMCPServerError: Error, Sendable, Equatable, LocalizedError {
     case invalidToken
-    case invalidToolCatalog
     case unavailablePort
 
     public var errorDescription: String? {
         switch self {
         case .invalidToken:
             return "A nonempty, header-safe bearer token is required."
-        case .invalidToolCatalog:
-            return "The MCP catalog must contain unique, valid tool names."
         case .unavailablePort:
             return "The MCP listener did not acquire a loopback port."
         }
@@ -175,6 +179,7 @@ struct ServerConfiguration: Sendable {
     let tools: [MCPTool]
     let version: String
     let limits: TransportLimits
+    let events: LocalMCPServer.EventHandler?
     let callTool: LocalMCPServer.ToolHandler
     let sessions = ClientSessions()
 
@@ -187,17 +192,6 @@ struct ServerConfiguration: Sendable {
             tokenBytes.allSatisfy({ bearerCharacters.contains($0) })
         else {
             throw LocalMCPServerError.invalidToken
-        }
-        let nameCharacters = Set(
-            "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-.".utf8
-        )
-        guard Set(tools.map(\.name)).count == tools.count,
-            tools.allSatisfy({
-                !$0.name.isEmpty && $0.name.utf8.count <= 128
-                    && $0.name.utf8.allSatisfy { nameCharacters.contains($0) }
-            })
-        else {
-            throw LocalMCPServerError.invalidToolCatalog
         }
     }
 }

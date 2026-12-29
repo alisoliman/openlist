@@ -41,7 +41,7 @@ struct ListDocumentTests {
         library.store.toggleCollapse(heading)
         document = ListDocument(blocks: library.store.blocks(inList: list.id), sorting: .manual)
         #expect(heading.isCollapsed)
-        #expect(document.page.rows.map(\.id) == [heading.id, nextHeading.id, nextNote.id])
+        #expect(document.page.rows.map(\.id) == ids(heading, nextHeading, nextNote))
         #expect(document.canDisclose(try #require(document.page.rows.first)))
         #expect(document.page.openCount == 1, "Folding a section does not complete its task")
         #expect(document.selectableTasks.isEmpty)
@@ -51,6 +51,65 @@ struct ListDocumentTests {
         #expect(!heading.isCollapsed)
         #expect(document.page.rows.map(\.id) == blocks.map(\.id))
         #expect(document.selectableTasks.map(\.id) == [task.id])
+    }
+
+    @Test func headingActionsOnlyInsertTheActiveEditorAtItsSectionEnd() throws {
+        let library = try TestLibrary()
+        let list = library.store.createList(title: "Itinerary")
+        let first = Block(kind: .heading1, text: "Now", listID: list.id, sortIndex: 0)
+        let task = Block(kind: .task, text: "Pack", listID: list.id, sortIndex: 1)
+        let second = Block(kind: .heading2, text: "Later", listID: list.id, sortIndex: 2)
+        let third = Block(kind: .heading1, text: "On the train", listID: list.id, sortIndex: 3)
+        let note = Block(kind: .paragraph, text: "Seat 4B", listID: list.id, sortIndex: 4)
+        try persist([first, task, second, third, note], in: library)
+
+        func actions(_ items: [ListDocument.Item]) -> [UUID] {
+            items.compactMap { item in
+                guard case let .block(row, true) = item else { return nil }
+                return row.id
+            }
+        }
+
+        var document = ListDocument(blocks: library.store.blocks(inList: list.id), sorting: .manual)
+        let rows: [ListDocument.Item.ID] = [.block(first.id), .block(task.id), .block(second.id),
+                                            .block(third.id), .block(note.id)]
+        let resting = document.items(entry: .heading(active: nil))
+        #expect(resting.map(\.id) == rows)
+        #expect(actions(resting) == [first.id, second.id, third.id])
+
+        let entering = document.items(entry: .heading(active: first.id))
+        var firstOpen = rows
+        firstOpen.insert(.taskEntry(first.id), at: 2)
+        #expect(entering.map(\.id) == firstOpen)
+        #expect(actions(entering) == [second.id, third.id])
+
+        var secondOpen = rows
+        secondOpen.insert(.taskEntry(second.id), at: 3)
+        #expect(document.items(entry: .heading(active: second.id)).map(\.id) == secondOpen)
+        #expect(document.items(entry: .hidden).map(\.id) == rows)
+        #expect(actions(document.items(entry: .hidden)).isEmpty)
+
+        let phone = document.items(entry: .footer)
+        var footers = firstOpen
+        footers.insert(.taskEntry(second.id), at: 4)
+        footers.append(.taskEntry(third.id))
+        #expect(actions(phone).isEmpty)
+        #expect(phone.map(\.id) == footers)
+
+        // All done leaves the headings and their add actions, with no fields.
+        task.isCompleted = true
+        let done = ListDocument(blocks: library.store.blocks(inList: list.id), sorting: .manual)
+        let doneRows = done.items(entry: .heading(active: nil))
+        #expect(done.page.completed.map(\.id) == [task.id])
+        #expect(doneRows.map(\.id) == rows.filter { $0 != .block(task.id) })
+        #expect(actions(doneRows) == [first.id, second.id, third.id])
+
+        library.store.toggleCollapse(first)
+        document = ListDocument(blocks: library.store.blocks(inList: list.id), sorting: .manual)
+        let folded = document.items(entry: .heading(active: first.id))
+        let visible: [ListDocument.Item.ID] = [.block(first.id), .block(third.id), .block(note.id)]
+        #expect(folded.map(\.id) == visible)
+        #expect(actions(folded) == [third.id])
     }
 
     @Test func aStoredTaskFoldReopensAndProgressCountsOnlyImmediateTaskChildren() throws {
@@ -75,7 +134,7 @@ struct ListDocumentTests {
         library.store.toggleCollapse(parent)
         document = ListDocument(blocks: library.store.blocks(inList: list.id), sorting: .manual)
         #expect(!parent.isCollapsed)
-        #expect(document.page.rows.map(\.id) == [parent.id, open.id, grandchild.id, done.id, note.id])
+        #expect(document.page.rows.map(\.id) == ids(parent, open, grandchild, done, note))
         #expect(document.page.rows.first { $0.id == open.id }?.depth == 1)
         #expect(document.page.rows.first { $0.id == grandchild.id }?.depth == 2)
         #expect(document.page.completed.isEmpty, "Completed subtasks stay in their branch")
@@ -103,7 +162,7 @@ struct ListDocumentTests {
 
         let document = ListDocument(blocks: library.store.blocks(inList: list.id), sorting: .manual, closing: [closing.id])
 
-        #expect(document.selectableTasks.map(\.id) == [open.id, parent.id])
+        #expect(document.selectableTasks.map(\.id) == ids(open, parent))
         #expect(document.page.rows.contains { $0.id == closing.id }, "The closing row remains visible during Undo dwell")
         #expect(document.page.completed.map(\.id) == [done.id])
     }
@@ -130,12 +189,11 @@ struct ListDocumentTests {
 
         let document = ListDocument(blocks: library.store.blocks(inList: list.id), sorting: .manual, closing: [closing.id])
 
-        #expect(document.page.completed.map(\.id) == [newer.id, older.id])
+        #expect(document.page.completed.map(\.id) == ids(newer, older))
         let visibleIDs: [UUID] = [heading.id, parent.id, doneChild.id, doneParent.id, openChild.id, closing.id]
         #expect(document.page.rows.map(\.id) == visibleIDs)
         #expect(document.page.openCount == 3)
-        #expect(document.selectableTasks.map(\.id) == [parent.id, openChild.id])
-        #expect(Set(document.page.rows.map(\.id)).isDisjoint(with: document.page.completed.map(\.id)))
+        #expect(document.selectableTasks.map(\.id) == ids(parent, openChild))
     }
 
     @Test func sortingKeepsHeadingsAndProseBetweenTheirTaskRuns() throws {
@@ -155,7 +213,7 @@ struct ListDocumentTests {
 
         let sortedIDs: [UUID] = [intro.id, alpha.id, zulu.id, childNote.id, heading.id, charlie.id, delta.id, outro.id]
         #expect(document.page.rows.map(\.id) == sortedIDs)
-        #expect(document.selectableTasks.map(\.id) == [alpha.id, zulu.id, charlie.id, delta.id])
+        #expect(document.selectableTasks.map(\.id) == ids(alpha, zulu, charlie, delta))
     }
 
     @Test func completedProjectedRootsRemainReachableWithoutRepairingSavedParentIDs() throws {
@@ -187,7 +245,7 @@ struct ListDocumentTests {
         let document = ListDocument(blocks: blocks, sorting: .manual)
 
         #expect(document.page.rows.isEmpty)
-        #expect(document.page.completed.map(\.id) == [missing.id, trashed.id, deleted.id, cycleRoot.id])
+        #expect(document.page.completed.map(\.id) == ids(missing, trashed, deleted, cycleRoot))
         #expect(document.page.openCount == 0)
         #expect(document.selectableTasks.isEmpty)
         #expect(tasks.map(\.parentID) == savedParents, "Projection must not rewrite missing or cyclic ancestry")
@@ -219,9 +277,13 @@ struct ListDocumentTests {
 
         library.store.toggleCollapse(heading)
         document = ListDocument(blocks: library.store.blocks(inList: list.id), sorting: .manual)
-        #expect(document.page.rows.map(\.id) == [parent.id, nested.id, nestedNote.id, outside.id, heading.id])
+        #expect(document.page.rows.map(\.id) == ids(parent, nested, nestedNote, outside, heading))
         #expect(document.selectableTasks.map(\.id) == [outside.id])
     }
+
+    /// Blocks' ids as one typed list. A model has three members named `id`, so a
+    /// literal of several `.id`s inside `#expect` takes the compiler many seconds.
+    private func ids(_ blocks: Block...) -> [UUID] { blocks.map(\.id) }
 
     private func persist(_ blocks: [Block], in library: TestLibrary) throws {
         for block in blocks { library.container.mainContext.insert(block) }

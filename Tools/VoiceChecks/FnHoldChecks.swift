@@ -43,8 +43,12 @@ func runFnHoldChecks() async throws {
     monitor.onStart = { starts += 1; return true }
     monitor.onStop = { stops += 1 }
     func hold() async throws {
+        let previousStarts = starts
         monitor.receive(.flagsChanged, keyCode: 63, flags: .maskSecondaryFn)
-        try await Task.sleep(for: .milliseconds(Int(FnHoldGesture.threshold * 1000) + 120))
+        let deadline = ContinuousClock.now + .seconds(3)
+        while starts == previousStarts && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
     }
     monitor.refresh(enabled: true, asks: true)
     check(monitor.status == .on, "Allowed, the monitor watches fn")

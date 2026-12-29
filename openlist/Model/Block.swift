@@ -97,6 +97,7 @@ final class Block {
     /// Selection is separate from a deadline and carries forward until done.
     var selectedForDay: Date?
     var deferredUntil: Date?
+    /// Set by earlier versions and read by nothing now. It still syncs and is backed up.
     var keepsSessionsTogether: Bool = false
     var tracksAwayFromMac: Bool = false
     /// Nil means the first occurrence, whose identity is the task's own UUID.
@@ -178,6 +179,12 @@ extension Block {
             includesTime = false
             eveningChosen = false
         }
+    }
+
+    /// The Someday view includes every unscheduled task. The explicit
+    /// choice overrides an old day pick, while a calendar slot still counts.
+    func belongsInSomeday(hasSlot: Bool = false) -> Bool {
+        dueDate == nil && (isSomeday || selectedForDay == nil) && !hasSlot
     }
 
     /// Tonight: the evening of its day. Setting it on a task with no day

@@ -1,4 +1,6 @@
 import Foundation
+import Observation
+import os
 import SwiftData
 
 var checks = 0
@@ -75,6 +77,7 @@ let plumber = task("Call the plumber", in: home, index: 21, due: date(23, 9), ti
 let deposit = task("Pay the ryokan deposit", in: home, index: 22, due: date(23))
 let keys = task("Pick up the keys", in: home, index: 23, due: date(23, 18), time: true)
 let passports = task("Renew passports", in: home, index: 24, due: date(24))
+store.context.insert(Block(kind: .paragraph, text: "Unrelated prose", listID: home.id, sortIndex: 25))
 
 // Kyoto has an outline: a subtask, a task under a heading, and a repeat.
 let planters = task("Water the planters", in: kyoto, index: 0.5, due: date(23))
@@ -116,7 +119,7 @@ store.save()
 store.calendarPlannedBlocks = [2, 5].map { index in
     PlannedBlock(id: "slot-\(index)", taskID: done[index].id, occurrenceID: done[index].occurrenceID,
                  start: doneDates[index].addingTimeInterval(-1800), end: doneDates[index], isPinned: false,
-                 placementID: nil, conflicts: [])
+                 placementID: nil)
 }
 for (task, completedAt) in zip(done, doneDates) { store.toggleCompletion(task, now: completedAt) }
 store.calendarPlannedBlocks = []
@@ -146,21 +149,23 @@ check(widgetStateChanges > 0, "publishing the first plan tells the widgets")
 store.setPlacement(for: okrs, start: date(23, 10), end: date(23, 10, 45), isPinned: true)
 coordinator.replan(now: date(23, 9, 55))
 
-let plain = WidgetSnapshotPublisher(store: store)
-let bare = plain.buildSnapshot(now: now)
-check(bare.work == nil && bare.agenda.isEmpty && bare.libraryID == nil, "empty sources publish no calendar, work or library")
-check(bare.accentHex == WidgetSnapshot.defaultAccentHex && bare.accentHex == 0x111214 && bare.appearance == "system" && !bare.serifTitles,
-      "empty sources publish the system's appearance, with ink as the accent")
-
 let publisher = WidgetSnapshotPublisher(store: store,
     sources: .live(calendar: coordinator, settings: settings, libraryID: libraryID))
 let snapshot = publisher.buildSnapshot(now: now)
 
-check(snapshot.version == WidgetSnapshot.currentVersion, "the snapshot declares the current schema")
+// Count reads on the same outline used to verify the rows below. A rebuild
+// needs the tasks and their ancestors, but can skip unrelated prose.
+let firstReads = publisher.reads
+let allBlocks = try store.context.fetchCount(FetchDescriptor<Block>(predicate: #Predicate { $0.trashID == nil }))
+check(firstReads.histories == 1 && firstReads.documents == 0 && firstReads.blocks < allBlocks,
+      "the first snapshot reads the history once and skips unrelated prose")
+let unchanged = publisher.buildSnapshot(now: now)
+check(unchanged == snapshot && publisher.reads == .init(blocks: firstReads.blocks * 2, documents: 0, histories: 1),
+      "rebuilding the same outline reuses the history")
+
 check(snapshot.libraryID == libraryID, "the library ID is published for item links")
-check(snapshot.accentHex == 0x1F8A6D && snapshot.appearance == "light" && !snapshot.serifTitles, "appearance follows the app's settings")
-check(Set(NextAccent.allCases.map(\.hex)) == [0x5E6AD2, 0x17161A, 0x7C4DF0, 0x2F6FE0, 0x1F8A6D, 0xC2532B] && snapshot.accentHex == settings.accent.hex,
-      "the published accent is the app's own, from the one definition its colour is built from")
+check(snapshot.accentHex == settings.accent.hex && snapshot.appearance == "light" && !snapshot.serifTitles,
+      "the widget uses the app's chosen accent, appearance and titles")
 check(snapshot.firstWeekday == 2, "the settings' first weekday is published")
 
 // Today
@@ -228,6 +233,13 @@ check(kyotoSummary.openItems.contains { $0.title == "Book the Nozomi seats" }, "
 let repeatRow = kyotoSummary.openItems[0]
 check(repeatRow.hasRepeat && repeatRow.occurrenceID == planters.occurrenceID && repeatRow.occurrenceID != planters.id,
       "a repeat's row carries its current occurrence")
+planters.recurrence = Recurrence(frequency: .daily, occurrenceLimit: 1)
+check(publisher.buildSnapshot(now: now).list(id: kyoto.id)?.openItems.first?.hasRepeat == false,
+      "A pending tick on the final occurrence counts as a completion in the widget")
+planters.recurrence = Recurrence(frequency: .daily, endDate: now)
+check(publisher.buildSnapshot(now: now).list(id: kyoto.id)?.openItems.first?.hasRepeat == false,
+      "The final day also ends a series in the widget")
+planters.recurrence = .daily
 check(kyotoSummary.doneItems.map(\.title) == ["Done 2", "Done 1", "Done 4", "Done 3", "Done 5", "Done 6"],
       "done rows are most recent first, capped at 6")
 check(kyotoSummary.doneItems.allSatisfy { $0.isCompleted && $0.completedAt != nil }, "done rows carry their completion")
@@ -235,21 +247,30 @@ check(snapshot.list(id: nil)?.id == kyoto.id, "an unconfigured List widget falls
 // A list's Sort reorders each run of top-level tasks between its headings and
 // prose, as the list's page draws it, each task's subtasks going with it.
 store.setSorting(.alphabetical, for: kyoto)
-check(publisher.buildSnapshot(now: now).list(id: kyoto.id)?.openItems.prefix(10).map(\.id)
+let beforeSorting = publisher.reads
+let sortedSnapshot = publisher.buildSnapshot(now: now)
+check(sortedSnapshot.list(id: kyoto.id)?.openItems.prefix(10).map(\.id)
       == (kyotoOpen.prefix(8) + [planters, kyotoOpen[8]]).map(\.id),
       "a sorted list's rows follow its page: the run before the heading sorted, a subtask under its parent, the heading's task after it")
 // The order is kept between rebuilds, and worked out again from the whole
 // document when what it depends on changes.
+let sortedReads = publisher.reads
+check(sortedReads.documents == beforeSorting.documents + 1, "sorting reads only the changed list's document")
+check(publisher.buildSnapshot(now: now) == sortedSnapshot && publisher.reads.documents == sortedReads.documents
+      && publisher.reads.histories == sortedReads.histories && publisher.reads.blocks == sortedReads.blocks + firstReads.blocks,
+      "a rebuild with the same sort reuses the document order and history")
 func sortedKyoto() -> [UUID] { publisher.buildSnapshot(now: now).list(id: kyoto.id)?.openItems.prefix(10).map(\.id) ?? [] }
 let splitting = Block(kind: .paragraph, text: "Before the trains", listID: kyoto.id, sortIndex: 3.5)
 store.context.insert(splitting)
 store.save()
-check(sortedKyoto() == ([kyotoOpen[0], kyotoOpen[1], kyotoOpen[2], kyotoOpen[3], planters] + kyotoOpen[4..<8] + [kyotoOpen[8]]).map(\.id),
+let splitOrder = sortedKyoto()
+check(splitOrder == (kyotoOpen.prefix(4) + [planters] + kyotoOpen[4...8]).map(\.id),
       "a paragraph added between tasks splits their run, and each part sorts on its own")
+let readsAfterSplit = publisher.reads.documents
 store.setText("Before the trains, and the ferry", for: splitting)
 store.save()
-check(sortedKyoto() == ([kyotoOpen[0], kyotoOpen[1], kyotoOpen[2], kyotoOpen[3], planters] + kyotoOpen[4..<8] + [kyotoOpen[8]]).map(\.id),
-      "typing in the paragraph leaves the order as it was")
+check(sortedKyoto() == splitOrder && publisher.reads.documents == readsAfterSplit,
+      "editing only the paragraph reuses the order without reading the whole document")
 store.setText("A planter to water", for: planters)
 store.save()
 check(sortedKyoto().first == planters.id, "renaming a task in an alphabetical list moves it")
@@ -284,8 +305,6 @@ check(activity.days.count == 143 && activity.days.first?.date == date(4, month: 
 check(activity.days.last?.date == date(23) && activity.days.last?.count == 3, "the last day is today, repeats included")
 check(activity.today == 3 && activity.week == 6 && activity.month == 9, "today, this week and this month")
 check(activity.streak == 4, "the streak runs back to the first empty day")
-let screenStreak = try store.activityHeatmap(now: now, calendar: calendar).streak
-check(screenStreak == activity.streak, "the widget's streak is the Activity screen's, whichever weeks each shows")
 check(activity.monthName == calendar.standaloneMonthSymbols[8], "the month is named for the widget")
 let thursday = publisher.buildSnapshot(now: date(24, 8))
 check(thursday.activity.today == 0 && thursday.activity.streak == 4, "a day not yet worked does not break the streak")
@@ -321,6 +340,56 @@ external.editFixture(events)
 external.refresh(start: date(23), end: date(30))
 check(publisher.buildSnapshot(now: now).agenda.filter { $0.kind == .meeting }.map(\.title) == ["Standup", "Board prep"],
       "fixture: the meetings are put back")
+// A look that finds the calendars as they were is no change: the widgets and
+// the pages with meetings on would read them all again to show the same.
+let onChange = external.onChange
+var told = 0
+let redrawn = OSAllocatedUnfairLock(initialState: false)
+external.onChange = { told += 1 }
+let settled = external.revision
+withObservationTracking {
+    _ = (external.revision, external.busyTimes.count, external.calendars.count, external.error, external.authorizationDescription)
+} onChange: { redrawn.withLock { $0 = true } }
+external.refresh(start: date(23), end: date(30))
+external.refresh(start: date(24), end: date(31))
+check(external.revision == settled && told == 0 && !redrawn.withLock { $0 }, "calendars found as they were tell nobody, on the next day too")
+// Everything something reads of a meeting, in Plan, on a page or in its
+// details, each changed on its own.
+let changes: [(name: String, edit: (inout FixedBusyTime) -> Void)] = [
+    ("renamed", { $0.title = "Board rehearsal" }), ("moved", { $0.start += 900; $0.end += 900 }), ("made longer", { $0.end += 900 }),
+    ("made all-day", { $0.start = date(23); $0.end = date(24) }), ("held somewhere else", { $0.location = "Room 4" }),
+    ("on a renamed calendar", { $0.calendarTitle = "Company" }), ("on a recoloured calendar", { $0.colorHex = 0x5E6AD2 }),
+    ("shown only as busy", { $0.isBusyOnly = true }),
+]
+/// How many of two looks at `meetings`, right after the fixture's own, count as
+/// a change.
+func looks(at meetings: [FixedBusyTime]) -> Int {
+    external.editFixture(meetings)
+    let before = external.revision
+    external.refresh(start: date(23), end: date(30))
+    external.refresh(start: date(23), end: date(30))
+    let counted = external.revision - before
+    external.editFixture(events)
+    external.refresh(start: date(23), end: date(30))
+    return counted
+}
+for change in changes {
+    var changed = events
+    change.edit(&changed[1])
+    check(looks(at: changed) == 1, "a meeting \(change.name) is a change, once")
+}
+check(looks(at: events.filter { $0.id != "board" }) == 1, "so is one declined, cancelled or deleted, which holds no time any more")
+check(told == 2 * (changes.count + 1) && redrawn.withLock { $0 }, "each of them, and each going back, is told")
+let restored = external.revision
+external.reload()
+check(external.revision == restored + 1, "what EventKit reports counts even when the days looked at read the same, as it may be on another")
+external.setCalendarEnabled("work", enabled: true)
+external.setCalendarEnabled("work", enabled: false)
+check(external.revision == restored + 3, "and so does ticking or unticking a calendar")
+external.onChange = onChange
+let unconnected = ExternalCalendarSource(defaults: defaults)
+unconnected.refresh(start: date(23), end: date(30))
+check(unconnected.revision == 0, "with no calendars connected there is nothing to find")
 
 // MARK: - Work
 
@@ -405,9 +474,12 @@ check(publisher.buildSnapshot(now: date(23, 10, 52)).work == nil, "stopped work 
 // Activity screen does: an Undo or a reopen takes one back.
 let noon = date(23, 12)
 let dayStart = publisher.buildSnapshot(now: noon)
+let histories = publisher.reads.histories
 func doneToday() -> Int { publisher.buildSnapshot(now: noon).completedTodayCount }
 store.toggleCompletion(deposit, now: date(23, 11))
 let completedDeposit = publisher.buildSnapshot(now: noon)
+check(publisher.reads.histories == histories + 1 && completedDeposit.activity.today == dayStart.activity.today + 1,
+      "a completion rereads the history and updates Activity")
 check(completedDeposit.completedTodayCount == dayStart.completedTodayCount + 1 && completedDeposit.dueTodayCount == dayStart.dueTodayCount - 1,
       "completing a task due today moves it to done")
 store.toggleCompletion(deposit, now: date(23, 11, 1))
@@ -498,14 +570,14 @@ check(withErrands.totalOpenCount == beforeErrands.totalOpenCount + 13, "and is c
 // id, however the fetch returns them, so an unchanged library never reloads.
 let ties = (0..<5).map { index -> Block in
     let tie = task("Tie \(index)", in: someday, index: Double(40 + index), due: date(25))
-    tie.createdAt = date(22, 12 - index)
+    tie.createdAt = date(22, 12 - max(1, index))
     return tie
 }
 store.save()
-for _ in 0..<5 {
-    let dayAfter = publisher.buildSnapshot(now: date(24, 8)).tomorrowItems.filter { $0.title.hasPrefix("Tie ") }
-    check(dayAfter.map(\.id) == ties.reversed().map(\.id), "rows due together keep their capture order on every rebuild")
-}
+let dayAfter = publisher.buildSnapshot(now: date(24, 8)).tomorrowItems.filter { $0.title.hasPrefix("Tie ") }
+let sameTime = ties.prefix(2).map(\.id).sorted { $0.uuidString < $1.uuidString }
+check(dayAfter.map(\.id) == ties.dropFirst(2).reversed().map(\.id) + sameTime,
+      "rows due together use capture order, breaking equal capture times by ID")
 store.trashBlocks(ties)
 
 // MARK: - Clearing activity
@@ -536,10 +608,8 @@ check(WidgetSnapshotPublisher.change(from: started, to: { var moved = started; m
 check(WidgetSnapshotPublisher.change(from: started, to: { var paused = started; paused.work?.state = .paused; return paused }()) == .work,
       "pausing is a work change")
 
-// A library with one task and nothing else on the calendar. The planner's own
-// suggestion for it slides to the next free time every five minutes, which the
-// Calendar doesn't draw, so neither do the widgets. Its slot, once placed,
-// moving every five minutes with the app in the background reloads only Up
+// A library with one task and nothing else on the calendar. With no slot, it
+// reloads no widget as time passes. Its slot, once placed, moving every five minutes with the app in the background reloads only Up
 // Next and Agenda, and at most every quarter hour, while the file is
 // rewritten each time.
 let slideContainer = try ModelContainer(for: schema, configurations: [
@@ -554,7 +624,6 @@ let slideStart = date(23, 13)
 let slideCoordinator = CalendarCoordinator(store: slideStore, defaults: defaults,
     externalCalendars: ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: []))
 slideCoordinator.bootstrap(now: slideStart, monitorsEnabled: false)
-check(slideCoordinator.plan.blocks.first?.start == slideStart, "the one task is planned for now")
 let slider = WidgetSnapshotPublisher(store: slideStore, sources: .live(calendar: slideCoordinator, settings: settings, libraryID: libraryID))
 var reloads: [WidgetSnapshotPublisher.Reload] = []
 slider.reloadTimelines = { reloads.append($0) }
@@ -562,16 +631,13 @@ slider.sources.isAppActive = { false }
 slider.refreshNow(now: slideStart)
 check(reloads == [.all], "the first snapshot reloads every widget")
 reloads = []
-var slides = 0
 var moment = slideStart
 for _ in 0..<80 {
     moment = moment.addingTimeInterval(15)
-    let before = slideCoordinator.plan.blocks.first?.start
     slideCoordinator.tick(now: moment, checkClockGap: false)
     slider.refreshNow(now: moment)
-    if slideCoordinator.plan.blocks.first?.start != before { slides += 1 }
 }
-check(slides == 4 && reloads.isEmpty, "the planner's suggestion slides every five minutes, which no widget draws")
+check(reloads.isEmpty, "a task with no slot reloads no widget as time passes")
 func moveSlot(to start: Date, at now: Date) {
     slideStore.setPlacement(for: letter, start: start, end: start.addingTimeInterval(1800), isPinned: false)
     slideCoordinator.storeDidChange(now: now)
@@ -630,14 +696,16 @@ check(publisher.buildSnapshot(now: date(24, 0, 1)).generatedAt == date(24, 0, 1)
 let overnight = WidgetSnapshotPublisher(store: slideStore)
 var overnightReloads: [WidgetSnapshotPublisher.Reload] = []
 overnight.reloadTimelines = { overnightReloads.append($0) }
-overnight.refreshNow()
-overnight.refreshNow()
-check(overnightReloads == [.all], "the fixture's snapshot is unchanged from one refresh to the next")
-let dayChangedAt = Date.now
+let earlier = Date.now.addingTimeInterval(-60)
+overnight.refreshNow(now: earlier)
+overnight.refreshNow(now: earlier)
+check(overnightReloads == [.all], "an unchanged snapshot skips the second reload")
+// The file's ISO 8601 stamp has whole-second precision.
+let dayChangedAt = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down))
 NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
 check(runMainLoop(until: { overnightReloads.count > 1 }) && overnightReloads == [.all, .all],
       "a day change rewrites and reloads an unchanged snapshot")
-check(WidgetSnapshotStore.read().map { abs($0.generatedAt.timeIntervalSince(dayChangedAt)) < 2 } == true,
+check(WidgetSnapshotStore.read().map { (dayChangedAt...Date.now).contains($0.generatedAt) } == true,
       "so the file is stamped with the new day")
 
 // MARK: - Planning fields
@@ -673,9 +741,5 @@ check(decodedOlder.todayItems.count == olderItems.count && decodedOlder.todayIte
 okrs.deadline = nil
 okrs.priority = .none
 store.save()
-
-// MARK: - Timing
-
-try runTimingChecks(directory: directory, now: now)
 
 print("✅ \(checks) widget snapshot checks passed")

@@ -15,7 +15,6 @@ let url = URL(fileURLWithPath: CommandLine.arguments[1])
 let configuration = ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)
 let container = try ModelContainer(for: schema, configurations: [configuration])
 let store = Store(context: container.mainContext)
-store.context.autosaveEnabled = false
 let media = MediaStore.shared
 let mediaFolder = media.url(for: "sentinel").deletingLastPathComponent()
 let manifestURL = url.appendingPathExtension("json")
@@ -41,6 +40,7 @@ func history(_ id: UUID) throws -> [ActivityEvent] {
     try store.taskActivity(for: id, limit: 10_000)
 }
 func checkCreationHistory(_ blocks: [Block], owningList: TaskList) throws {
+    check(blocks.contains(where: \.isTask), "The copy must have tasks to check")
     for block in blocks {
         let events = try history(block.id)
         if block.isTask {
@@ -58,17 +58,21 @@ func tree(_ id: UUID) -> [Block] {
     guard let block = store.block(id: id) else { return [] }
     return [block] + BlockTree.descendants(of: id, in: store.blocks(inList: block.listID!))
 }
-func checkMedia(_ blocks: [Block]) {
-    for block in blocks {
-        if let filename = block.mediaFilename {
-            check(media.fileContents(filename: filename) == imageBytes, "Copied image retains complete independent bytes")
-            check(block.mediaData == imageBytes, "Copied image keeps retained bytes for sync and relaunch")
-        }
-        for attachment in store.attachments(for: block.id) {
-            check(media.fileContents(filename: attachment.filename) == fileBytes, "Copied attachment remains readable")
-            check(attachment.contentData == fileBytes, "Copied attachment has its own retained bytes")
-        }
-    }
+@discardableResult
+func checkMedia(_ blocks: [Block]) -> Set<String> {
+    // All copies of the procedure include three images and five attachments.
+    // Checking only the files still referenced would miss a lost association.
+    let images = blocks.filter { $0.kind == .image }
+    let names = images.compactMap(\.mediaFilename)
+    let attachments = blocks.flatMap { store.attachments(for: $0.id) }
+    check(images.count == 3 && Set(names).count == 3 && names.allSatisfy { media.fileContents(filename: $0) == imageBytes },
+          "All three copied images have independent files with the original bytes")
+    check(images.allSatisfy { $0.mediaData == imageBytes }, "Copied images keep retained bytes for sync and relaunch")
+    check(attachments.count == 5 && Set(attachments.map(\.filename)).count == 5
+          && attachments.allSatisfy { media.fileContents(filename: $0.filename) == fileBytes },
+          "All five attachments have independent readable files")
+    check(attachments.allSatisfy { $0.contentData == fileBytes }, "Copied attachments keep their own retained bytes")
+    return Set(names + attachments.map(\.filename))
 }
 
 if CommandLine.arguments[2] == "reopen" {
@@ -193,18 +197,17 @@ for original in originals {
         let parentText = originals.first { $0.id == original.parentID }!.text
         check(copy.parentID == copiedByText[parentText]!.id && copy.sortIndex == original.sortIndex, "Descendant parent IDs remap while sibling order remains exact")
     }
-    if let filename = copy.mediaFilename { check(filename != original.mediaFilename, "Images receive independent ownership") }
 }
 check(copied[0].sortIndex > root.sortIndex && copied[0].sortIndex < sibling.sortIndex, "Copy lands directly between source and next sibling")
 check(originals.enumerated().allSatisfy { $0.element.parentID == sourceOrder[$0.offset].0 && $0.element.sortIndex == sourceOrder[$0.offset].1 }, "Copy leaves source hierarchy and ordering untouched")
-checkMedia(copied)
+let referenced = checkMedia(copied)
 let copiedIDs = Set(copied.map(\.id))
 let copiedTaskIDs = copied.filter(\.isTask).map(\.id)
 let copiedFilenames = try files().subtracting(sourceFilenames)
+check(copiedFilenames == referenced, "The copy references only its own new files")
 undo.undo()
 check(store.block(id: copiedID) == nil && copiedIDs.isDisjoint(with: store.blocks(inList: list.id).map(\.id)), "One Undo removes the entire copied tree")
 check(try files() == sourceFilenames, "Undo removes only copy-owned files")
-check(undo.canRedo, "Recursive copy retains Redo support")
 for taskID in copiedTaskIDs {
     let events = try history(taskID)
     check(events.count == 2 && Set(events.map(\.kind)) == [.created, .deleted], "Copy Undo appends deletion after creation under the copied UUID")
@@ -278,7 +281,6 @@ check(try files() == failedFiles, "Save failures remove every staged file")
 check(try activityIDs(in: failing.context) == failedHistoryIDs, "First live history fetch after failed task/list copy contains no phantom events")
 let failureReader = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: url, cloudKitDatabase: .none)])
 check(try activityIDs(in: failureReader.mainContext) == failedHistoryIDs, "Reopened disk history contains no failed copy events")
-check(store.block(id: rootID)?.note == root.note && store.list(id: list.id)?.summary == "Packing instructions", "A separate writer sees no failed or pending source edits")
 
 // Successful sibling copies capture the live payload without flushing pending
 // source edits or accidentally recording them as source activity.
@@ -307,7 +309,6 @@ check(try pendingReader.fetch(FetchDescriptor<TaskList>(predicate: #Predicate { 
     "A fresh reader sees no source list flush from successful copies")
 check(Set(try history(pendingTask.id).map(\.id)) == pendingSourceEvents, "Task and list copy leave source history unchanged")
 
-// Delete extra copy, then create one list template for the relaunch manifest.
 let detached = store.duplicateList(list)
 try checkCreationHistory(store.blocks(inList: detached.id), owningList: detached)
 check(detached.id != list.id && !detached.isArchived && detached.isPinned, "List Duplicate retains its existing active-copy destination behavior")

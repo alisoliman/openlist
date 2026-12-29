@@ -23,13 +23,6 @@ enum NXInboxExit: Equatable {
     case gone
 }
 
-/// A key the Inbox took, for its legend to press.
-struct NXInboxKeyPress: Equatable {
-    let id = UUID()
-    /// The legend's cap: "↑", "↓", "↵", "1"…"9", "D", "S".
-    let cap: String
-}
-
 extension Workbench {
     /// How long a capture takes to leave its row before it's filed, and
     /// between captures when they're all filed.
@@ -41,15 +34,14 @@ extension Workbench {
         library.inboxQueue(self)
     }
 
-    /// Notes a key the Inbox took, so its legend presses it.
-    func pressInboxKey(_ cap: String) {
-        inboxKeyPress = NXInboxKeyPress(cap: cap)
+    func numberedDestinations(for task: Block, library: NextLibrary) -> [TaskList] {
+        numberedDestinations(besides: selection.isEmpty ? library.inboxSuggestion(for: task) : nil, library: library)
     }
 
     /// A selection has no single suggested destination: number every list.
     /// On a single capture Return already names the suggested list.
-    func numberedDestinations(for task: Block, library: NextLibrary) -> [TaskList] {
-        let suggested = selection.isEmpty ? library.inboxSuggestion(for: task)?.listID : nil
+    func numberedDestinations(besides suggestion: InboxSuggestion?, library: NextLibrary) -> [TaskList] {
+        let suggested = selection.isEmpty ? suggestion?.listID : nil
         return Array(library.destinations.filter { $0.id != suggested }.prefix(9))
     }
 
@@ -62,7 +54,6 @@ extension Workbench {
         let lists = numberedDestinations(for: open, library: library)
         guard lists.indices.contains(digit - 1) else { return }
         let list = lists[digit - 1]
-        pressInboxKey(String(digit))
         if selection.isEmpty {
             fileCapture(open.id, into: list.id, when: nil, library: library)
         } else {
@@ -116,7 +107,6 @@ extension Workbench {
         }
     }
 
-    /// Files a single capture where it's suggested.
     func fileCaptureAsSuggested(_ id: UUID, library: NextLibrary) {
         guard let task = store.block(id: id), let suggestion = library.inboxSuggestion(for: task) else { return }
         fileCapture(id, into: suggestion.listID, when: suggestion.when, library: library)
@@ -192,9 +182,10 @@ extension Workbench {
     /// one Undo brings back. Keys and clicks on the Inbox wait for it.
     func fileAllCapturesAsSuggested(library: NextLibrary, among selectionIDs: Set<UUID>? = nil) {
         guard !isFilingAllCaptures, inboxLeaving.isEmpty else { return }
-        let plan: [NXFiling] = inboxCaptures(library).compactMap { task in
-            guard selectionIDs?.contains(task.id) != false else { return nil }
-            return library.inboxSuggestion(for: task).map { NXFiling(task, into: $0.listID, when: $0.when) }
+        let captures = inboxCaptures(library).filter { selectionIDs?.contains($0.id) != false }
+        let suggestions = library.inboxSuggestions(for: captures)
+        let plan = captures.compactMap { task in
+            suggestions[task.id].map { NXFiling(task, into: $0.listID, when: $0.when) }
         }
         guard !plan.isEmpty else { return }
         isFilingAllCaptures = true

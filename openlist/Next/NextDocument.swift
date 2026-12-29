@@ -43,6 +43,7 @@ extension OutlineEditor {
 }
 
 private struct NXDocumentLines: View {
+    @Environment(\.nxStepsOffered) private var stepsOffered
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Query private var fetched: [Block]
@@ -76,7 +77,6 @@ private struct NXDocumentLines: View {
         let card = Self.card(rows: rows, open: workbench.expandedTaskID)
         let context = NXLineContext(
             editor: editor,
-            listID: list.id,
             focus: editor.focus,
             slashBlockID: editor.slash?.blockID,
             sections: BlockTree.sections(in: everything),
@@ -115,10 +115,20 @@ private struct NXDocumentLines: View {
                         .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
-            // An empty list (PhoneEmptyList, in the Mac's words): where its
-            // first task goes, which opens the new-task row there (⌘N).
-            if rows.isEmpty && !tasksOnly && newTask == nil {
-                NXEmptyListStart(archived: list.isEffectivelyArchived) { workbench.newTask() }
+            if rows.isEmpty && newTask == nil {
+                if list.isEffectivelyArchived {
+                    EmptyPage.archivedList(unarchive: list.isArchived ? { workbench.setArchived(false, for: list) } : nil)
+                } else if stepsOffered || blocks.contains(where: \.isTask) {
+                    // Suggested steps and the completed group already give the page context.
+                    Button(EmptyPage.addTask, systemImage: "plus") { workbench.newTask() }
+                        .buttonStyle(NXPanelButtonStyle(kind: .secondary))
+                        .help("New task  ⌘N")
+                } else if list.isSystemInbox {
+                    EmptyPage.inbox { workbench.newTask() }
+                        .modifier(NXWaitForFirstImport())
+                } else {
+                    EmptyPage.list { workbench.newTask() }
+                }
             }
         }
         .padding(.top, 24)
@@ -201,7 +211,6 @@ private struct NXDocumentLines: View {
         hooks.commandTargets = { workbench.targetIDs }
         hooks.nameEdit = { Self.name(of: $0, store: store) }
         hooks.didRecordEdit = { edit, name in workbench.logEdit(name, ids: Self.ids(of: edit)) }
-        hooks.didPasteLines = { workbench.hints.record(.paste) }
         // What a line saved as it was written, the new task before it had
         // text, its title as typed, and the line itself if it went, is the
         // one entry the design logs for it, or none.
@@ -303,7 +312,6 @@ private enum NXDocumentItem: Identifiable {
 /// What every line reads from its document in one pass.
 private struct NXLineContext {
     let editor: OutlineEditor
-    let listID: UUID
     let focus: EditorFocus
     let slashBlockID: UUID?
     let sections: [UUID: ArraySlice<BlockRow>]
@@ -320,11 +328,12 @@ private struct NXLineContext {
     let tasksOnly: Bool
     /// The open card's lines (MacList), and where each sits in it.
     var roles: [UUID: NXListRowRole] = [:]
+
+    func highlights(_ id: UUID) -> Bool { lightsReveal && reveal?.blockID == id }
 }
 
 /// Decoded line content, kept until its block changes, so a render doesn't
 /// decode every line's rich text again.
-@MainActor
 private final class NXContentCache {
     private struct Key: Equatable {
         let updatedAt: Date
@@ -383,12 +392,15 @@ private struct NXDocumentRow: View {
         let fresh = workbench.fresh.contains(row.id)
         let revealed = context.reveal?.blockID == row.id
         let role = context.roles[row.id] ?? .plain
+        let spacing = lineSpacing
+        let caretTop = block.isTask ? (NXListRowMetrics.row - 16) / 2
+            : spacing.top + (NXEditor.lineHeight(for: block.kind) - 16) / 2 + (block.kind == .code ? 6 : 0)
         VStack(alignment: .leading, spacing: 0) {
             Group {
                 if block.isTask {
                     NXDocumentTask(row: row, context: context, role: role)
                 } else {
-                    NXDocumentBlock(row: row, context: context)
+                    NXDocumentBlock(row: row, context: context, spacing: spacing)
                         // In the open card, under its steps' edge.
                         .padding(.leading, role.inCard ? NXListRowMetrics.shift(.step(level: 1, last: false)) : 0)
                         .padding(.trailing, role.inCard ? NXListRowMetrics.cardSide : 0)
@@ -396,14 +408,6 @@ private struct NXDocumentRow: View {
                 }
             }
             .anchorPreference(key: NXListCardKey.self, value: .bounds) { role.inCard ? [$0] : [] }
-            .background {
-                // Where a search hit or link landed, in the design's fresh tint.
-                if revealed, context.lightsReveal {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(NX.highlightFill)
-                        .transition(.opacity)
-                }
-            }
             // A note found on a line that isn't a task, which has no details.
             if revealed, context.reveal?.field == .note, !block.isTask, !block.note.isEmpty {
                 ContentRevealNote(text: block.note, query: context.reveal?.query ?? "", requestID: context.readyRevealID)
@@ -414,20 +418,23 @@ private struct NXDocumentRow: View {
         }
         .overlay(alignment: .topLeading) {
             if hasCaret, role == .plain {
+                // When the open task shifts into its outline, keep the chevron off the border.
+                let outlined = block.isTask && env.navigator.openTaskID == row.id
+                    && context.focus.blockID != row.id && !workbench.selection.contains(row.id)
                 NXDocumentCaret(open: !block.isCollapsed, title: block.displayTitle, keyed: block.isTask) {
                     // The line being written is left first, as the design's input blurs.
                     // The lines show or hide at once; only the chevron turns.
                     NXDocumentEditing.end()
                     context.editor.actions(for: row).onToggleCollapse()
                 }
-                .offset(x: CGFloat(row.depth) * 26 - 10, y: caretTop)
+                .offset(x: CGFloat(row.depth) * 26 + (outlined ? NXListRowMetrics.openInset : 0) - 16, y: caretTop)
             }
         }
         .overlay(alignment: .topLeading) {
             // In the margin, left of the caret's place.
             if role == .plain {
                 NXLineGrip(row: row, context: context, lineHovered: hovering)
-                    .offset(x: CGFloat(row.depth) * 26 - 28, y: caretTop)
+                    .offset(x: CGFloat(row.depth) * 26 - 34, y: caretTop)
             }
         }
         .onHover { inside in
@@ -459,16 +466,14 @@ private struct NXDocumentRow: View {
         return BlockTree.sectionLevel(of: block.kind) != nil && context.sections[row.id]?.isEmpty == false
     }
 
-    /// The chevron and grip centred on the line's first line of text.
-    private var caretTop: CGFloat {
-        // A task's chevron centred on its 40pt row.
-        guard !block.isTask else { return (NXListRowMetrics.row - 16) / 2 }
-        let top = NXDocumentBlock.padding(for: block.kind, first: context.drawnIDs.first == row.id).top
-        switch block.kind {
-        case .heading1: return top + 3
-        case .heading2: return top + 2
-        default: return top + 1
-        }
+    /// The grip and caret follow the text, including the extra gap after a task.
+    private var lineSpacing: (top: CGFloat, bottom: CGFloat) {
+        let spacing = NXDocumentBlock.padding(for: block.kind, first: context.drawnIDs.first == row.id)
+        // Text straight after a task at the list's own level is the list's,
+        // not that task's note, so it stands a section's gap apart from it.
+        guard block.kind == .paragraph, row.depth == 0, let index = context.drawnIDs.firstIndex(of: row.id), index > 0,
+              env.store.block(id: context.drawnIDs[index - 1])?.isTask == true else { return spacing }
+        return (max(spacing.top, 18), spacing.bottom)
     }
 
     private func morph() {
@@ -544,8 +549,6 @@ private struct NXLineGrip: View {
         } else if !row.block.kind.isVoid {
             context.editor.edit(row.id)
         } else {
-            // A divider or image takes no caret: as a click on the line, it
-            // leaves whatever holds the keys.
             NXDocumentEditing.leaveFields(env.workbench)
         }
     }
@@ -603,24 +606,25 @@ private struct NXDocumentTask: View {
         // A line being written shows only what's typed, as the design's
         // input does; the open card shows its note itself.
         let glyph = editing || role.inCard ? nil : NXNoteGlyph.kind(of: task)
+        let suggested = !editing && !role.inCard && env.handoffs.suggests(task)
         let closing = workbench.closing[id]
         let struck = closing ?? task.isCompleted
         // An open card's head, and a row whose details are open, are semibold.
         let head = role == .head(last: true) || role == .head(last: false)
             || (role == .plain && env.navigator.openTaskID == id && !editing)
         // Use the displayed weight for both the note's position and the strike.
-        let boldTitle = head && (glyph != nil || struck) && !editing
+        let boldTitle = head && (glyph != nil || suggested || struck) && !editing
             ? NXLineText.semibold(context.contents.content(of: task, store: env.store)) : nil
-        let placement = glyph.map { _ in
-            NXNoteGlyph.placement(after: boldTitle ?? context.contents.content(of: task, store: env.store),
-                                  width: titleWidth, topInset: NXEditor.lineBoxInset(for: .task))
-        }
+        let placement = glyph == nil && !suggested ? nil
+            : NXNoteGlyph.placement(after: boldTitle ?? context.contents.content(of: task, store: env.store),
+                                    width: titleWidth, topInset: NXEditor.lineBoxInset(for: .task), count: glyph != nil && suggested ? 2 : 1)
         let strikeWidth = !struck || editing ? 0
             : boldTitle.map { NXTextMeasure.usedWidth(of: $0, width: titleWidth) }
                 ?? context.contents.usedWidth(of: task, store: env.store, width: titleWidth)
-        // The design's 20s clock, so a day's words turn with the time.
-        TimelineView(.periodic(from: .now, by: 20)) { clock in
-            NXListTaskRow(task: task, depth: row.depth, role: role, editing: editing, now: clock.now, onClick: {
+        // A line's words change only with the day, so it runs no clock.
+        NXDayView { day in
+            NXListTaskRow(task: task, depth: row.depth, role: role, editing: editing,
+                          revealed: context.highlights(id), day: day, onClick: {
                 // Clicking beside the text leaves any line being written, as a click away does.
                 NXDocumentEditing.end()
                 workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift)
@@ -641,6 +645,9 @@ private struct NXDocumentTask: View {
                                 workbench.toggleExpanded(id)
                             }
                         }
+                    }
+                    .overlay(alignment: .topLeading) {
+                        if suggested, let placement { NXHandoffMark(task: task, placement: glyph == nil ? placement : placement.next) }
                     }
             }
         }
@@ -719,14 +726,16 @@ private struct NXDocumentBlock: View {
     @Environment(AppEnvironment.self) private var env
     let row: BlockRow
     let context: NXLineContext
+    let spacing: (top: CGFloat, bottom: CGFloat)
 
     private var block: Block { row.block }
 
     var body: some View {
         let editing = context.focus.blockID == row.id
         let heading = BlockTree.sectionLevel(of: block.kind) != nil
+        let inset = min(spacing.top, spacing.bottom)
+        let fill = context.highlights(row.id) ? NX.highlightFill : editing && !heading ? NX.ink(0.035) : .clear
         HStack(alignment: .top, spacing: 0) {
-            if row.depth > 0 { Color.clear.frame(width: CGFloat(row.depth) * 26, height: 1) }
             gutter
             content(editing: editing)
                 .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -736,34 +745,24 @@ private struct NXDocumentBlock: View {
                     .padding(.leading, 6)
             }
         }
-        .padding(.top, padding.top)
-        .padding(.bottom, padding.bottom)
+        .padding(.vertical, inset)
         .padding(.horizontal, 10)
-        // The design's editing fill, which a heading goes without.
-        .background(editing && !heading ? NX.ink(0.035) : .clear,
-                    in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .background(fill, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
         .animation(NX.ease(180), value: editing)
+        // Section gaps and indentation stay outside the edit or search highlight.
+        .padding(.top, spacing.top - inset)
+        .padding(.bottom, spacing.bottom - inset)
+        .padding(.leading, CGFloat(row.depth) * 26)
         .zIndex(editing ? 4 : 0)
         .contentShape(Rectangle())
         .onTapGesture {
             guard !block.kind.isVoid else {
-                // A divider or image takes no caret: the click leaves whatever
-                // holds the keys, as one on the page does.
                 NXDocumentEditing.leaveFields(env.workbench)
                 return
             }
             context.editor.edit(row.id)
         }
         .contextMenu { NXLineMenu(id: row.id, kind: block.kind, editor: context.editor) }
-    }
-
-    private var padding: (top: CGFloat, bottom: CGFloat) {
-        let spacing = Self.padding(for: block.kind, first: context.drawnIDs.first == row.id)
-        // Text straight after a task at the list's own level is the list's,
-        // not that task's note, so it stands a section's gap apart from it.
-        guard block.kind == .paragraph, row.depth == 0, let index = context.drawnIDs.firstIndex(of: row.id), index > 0,
-              env.store.block(id: context.drawnIDs[index - 1])?.isTask == true else { return spacing }
-        return (max(spacing.top, 18), spacing.bottom)
     }
 
     /// A heading sits closer to what it titles than to what came before it,
@@ -830,7 +829,6 @@ private struct NXDocumentBlock: View {
                 .padding(.horizontal, 10)
                 .background(NX.ink(0.035), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         case .quote:
-            // A 2.5pt grey rail down the quote's side.
             NXLineText(row: row, context: context, editing: editing)
                 .padding(.leading, 13.5)
                 .overlay(alignment: .leading) {
@@ -975,7 +973,6 @@ private struct NXDocumentImage: View {
                 .animation(.easeOut(duration: 0.12), value: shown)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    // A line being written is left first, as a click away leaves it.
                     NXDocumentEditing.end()
                     editing = true
                 }
@@ -1004,6 +1001,7 @@ private struct NXDocumentImage: View {
 private struct NXLineText: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextLibrary) private var library
+    @Environment(\.nxNarrowPage) private var narrow
     let row: BlockRow
     let context: NXLineContext
     let editing: Bool
@@ -1047,11 +1045,16 @@ private struct NXLineText: View {
         // Right-click shows the line's menu, as it does beside the text. Once
         // the line is being written, the text's own menu.
         if !editing {
-            callbacks.contextMenu = { [env, library] in
+            let role = context.roles[id] ?? .plain
+            callbacks.contextMenu = { [env, library, narrow] in
                 let menu = block.isTask
-                    ? AnyView(NXTaskMenu(ids: workbench.selection.contains(id) ? Array(workbench.selection) : [id]))
+                    ? AnyView(NXTaskMenu(ids: workbench.menuTargets(for: id), surface: role.menuSurface(for: block, narrow: narrow)))
                     : AnyView(NXLineMenu(id: id, kind: block.kind, editor: editor))
-                return NSHostingMenu(rootView: menu.environment(env).environment(\.nextLibrary, library))
+                let actions = NSHostingMenu(rootView: menu.environment(env).environment(\.nextLibrary, library))
+                // No text services or AutoFill for the task itself. During
+                // editing the text view continues to build its own menu.
+                if block.isTask { actions.allowsContextMenuPlugIns = false }
+                return actions
             }
         }
         return BlockTextView(
@@ -1140,7 +1143,6 @@ private struct NXLineMenu: View {
 
 /// Ends the writing of any document line, as a click away from it does.
 enum NXDocumentEditing {
-    @MainActor
     static func end() {
         guard let window = NSApp.keyWindow, window.firstResponder is BlockNSTextView else { return }
         window.makeFirstResponder(nil)
@@ -1150,7 +1152,6 @@ enum NXDocumentEditing {
     /// the page, it leaves any field holding the keys, a caption being
     /// written or the Tasks bar's query too, and the task focus, but it
     /// keeps the details card open.
-    @MainActor
     static func leaveFields(_ workbench: Workbench) {
         workbench.focusID = nil
         NSApp.keyWindow?.makeFirstResponder(nil)
@@ -1231,7 +1232,6 @@ private struct NXSlashCard: View {
             .foregroundStyle(NX.ink)
             .frame(height: 36)
             .padding(.horizontal, 10)
-            // The highlight, the ink at 10%, as MacList draws it.
             .background(selected ? NX.ink(0.1) : .clear, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             .animation(NXMotion.hover, value: selected)
             .contentShape(Rectangle())
@@ -1259,7 +1259,6 @@ private struct NXPopIn: ViewModifier {
 
     func body(content: Content) -> some View {
         let settled = shown || !style.slides
-        // It grows from the caret's corner on a spring; with Reduce Motion it only fades.
         content
             .scaleEffect(settled ? 1 : 0.86, anchor: fromBelow ? .bottomLeading : .topLeading)
             .opacity(shown ? 1 : 0)
@@ -1268,63 +1267,6 @@ private struct NXPopIn: ViewModifier {
 }
 
 // MARK: - An empty list
-
-/// An empty list, as PhoneEmptyList draws it in the Mac's words: a dashed
-/// ring and "New task" in the tertiary grey where the first task goes, a
-/// click opening the new-task row there; and under it, "Nothing here yet. /
-/// Press Space or ⌘N, or say it." Archived, only the words.
-private struct NXEmptyListStart: View {
-    var archived = false
-    let action: () -> Void
-    @Environment(\.nextStyle) private var style
-    /// Steps suggested for the list are on offer above, which say what's
-    /// here instead of the words.
-    @Environment(\.nxStepsOffered) private var stepsOffered
-    @State private var hovering = false
-    @State private var shown = false
-
-    /// What the page says under the row.
-    static let message = "Nothing here yet.\nPress Space or ⌘N, or say it."
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if !archived {
-                Button(action: action) {
-                    HStack(spacing: 12) {
-                        Circle()
-                            .strokeBorder(NX.textTertiary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-                            .frame(width: 18, height: 18)
-                        Text("New task").font(.system(size: NXType.row))
-                        Spacer(minLength: 0)
-                    }
-                    .foregroundStyle(hovering ? NX.textSecondary : NX.textTertiary)
-                    .frame(height: NXListRowMetrics.row)
-                    .padding(.horizontal, 10)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(NXPressable(.well(10)))
-                .onHover { hovering = $0 }
-                .animation(NXMotion.hover, value: hovering)
-                .help("New task  ⌘N")
-                .accessibilityLabel("New task")
-                .accessibilityHint("Opens a new task row here. Space or Command-N.")
-                .padding(.top, 2)
-            }
-            if !stepsOffered {
-                Text(archived ? "Nothing here yet." : Self.message)
-                    .font(.system(size: NXType.row))
-                    .foregroundStyle(NX.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .lineSpacing(4)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, archived ? 40 : 120)
-            }
-        }
-        .opacity(shown ? 1 : 0)
-        .offset(y: shown || !style.slides ? 0 : 6)
-        .onAppear { withAnimation(NXMotion.panel(style)) { shown = true } }
-    }
-}
 
 extension EnvironmentValues {
     /// Steps are on offer for the list on show (`NXStepOfferCard`).

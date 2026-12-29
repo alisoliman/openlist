@@ -8,7 +8,7 @@ import SwiftUI
 // MARK: - Surface modes
 
 /// The two kinds of screen, which set the page and the card drawn on it. `OLScreen(mode:)`
-/// sets it for everything inside; `olCard()` and `OLCard` read it.
+/// sets it for everything inside and `olCard()` reads it.
 enum OLSurfaceMode: Hashable, Sendable {
     /// Monitoring and progress (Fitness): figures, rings and charts in cards
     /// floating on a near-black `OL.ground` in dark, `OL.card` fills with no
@@ -94,46 +94,6 @@ struct OLGround: View {
 extension EnvironmentValues {
     /// The screen's mode, which `OLScreen` sets.
     @Entry var olSurfaceMode: OLSurfaceMode = .utility
-}
-
-// MARK: - Cards
-
-/// A charcoal panel with a single hairline around its content.
-struct OLCard<Content: View>: View {
-    var padding: CGFloat
-    var spacing: CGFloat
-    @ViewBuilder var content: Content
-
-    init(padding: CGFloat = OLMetrics.cardPadding, spacing: CGFloat = 8,
-         @ViewBuilder content: () -> Content) {
-        self.padding = padding
-        self.spacing = spacing
-        self.content = content()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: spacing) { content }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(padding)
-            .foregroundStyle(OL.ink)
-            .olCard()
-    }
-}
-
-/// Half-width modules in pairs, as Weather's grid: two columns 10 pt apart,
-/// one at accessibility text sizes. A card that needs the width spans it by
-/// sitting outside the grid.
-struct OLCardGrid<Content: View>: View {
-    @ViewBuilder var content: Content
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    init(@ViewBuilder content: () -> Content) { self.content = content() }
-
-    var body: some View {
-        let column = GridItem(.flexible(), spacing: OLMetrics.cardGap, alignment: .top)
-        LazyVGrid(columns: dynamicTypeSize.isAccessibilitySize ? [column] : [column, column],
-                  spacing: OLMetrics.cardGap) { content }
-    }
 }
 
 /// A module's label (Weather's anatomy: icon and LABEL, then the hero value,

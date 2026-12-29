@@ -351,14 +351,14 @@ final class WidgetSnapshotPublisher {
         // Capped group by group, so a long backlog still leaves today's own
         // work rows to draw.
         snapshot.todayItems = (overdue.prefix(Limit.todayItems) + dueNow.prefix(Limit.todayItems)).map { task in
-            item(task, list: task.listID.flatMap { listsByID[$0] })
+            item(task, list: task.listID.flatMap { listsByID[$0] }, now: now)
         }
         snapshot.overdueCount = overdue.count
         snapshot.dueTodayCount = dueToday.count
         snapshot.dueToday = dueToday.sorted(by: Self.byDate)
         // Ordered and capped as today's rows are, which they join after them.
         snapshot.tomorrowItems = dueNext.prefix(Limit.todayItems).map { task in
-            item(task, list: task.listID.flatMap { listsByID[$0] })
+            item(task, list: task.listID.flatMap { listsByID[$0] }, now: now)
         }
         snapshot.dueTomorrow = dueTomorrow.sorted(by: Self.byDate)
         snapshot.inboxCount = waiting.count
@@ -368,7 +368,7 @@ final class WidgetSnapshotPublisher {
         snapshot.totalOpenCount = totalOpen
         var orders: [UUID: SortedOrder] = [:]
         snapshot.lists = hierarchy.sidebarOrder(lists, sections: store.allSections()).map {
-            summary(of: $0, blocks: blocksByList[$0.id] ?? [], hierarchy: hierarchy, orders: &orders)
+            summary(of: $0, blocks: blocksByList[$0.id] ?? [], hierarchy: hierarchy, orders: &orders, now: now)
         }
         // Only the lists still sorted keep an order.
         sortedOrders = orders
@@ -396,7 +396,7 @@ final class WidgetSnapshotPublisher {
         let late = today.overdue.count
         let plan = today.scheduled.prefix(min(late, Limit.todayItems)) + today.scheduled.dropFirst(late).prefix(Limit.todayItems)
         snapshot.todayPlan = plan.map { task in
-            item(task, list: task.listID.flatMap { listsByID[$0] })
+            item(task, list: task.listID.flatMap { listsByID[$0] }, now: now)
         }
 
         snapshot.activity = activity(now: now, weekStart: weekStart, calendar: calendar)
@@ -441,11 +441,15 @@ final class WidgetSnapshotPublisher {
     /// included: the list shows them, the open and done counts include them,
     /// and ticking one off from a widget is the same action as in the app.
     private func summary(of list: TaskList, blocks: [Block], hierarchy: ListHierarchy,
-                         orders: inout [UUID: SortedOrder]) -> WidgetSnapshot.ListSummary {
+                         orders: inout [UUID: SortedOrder], now: Date) -> WidgetSnapshot.ListSummary {
         let tasks = blocks.contains(where: \.isTask) ? orderedTasks(of: list, blocks: blocks, orders: &orders) : []
         let open = tasks.filter { !$0.isCompleted }
-        let done = tasks.filter(\.isCompleted).sorted { left, right in
-            left.completedAt == right.completedAt ? left.id.uuidString < right.id.uuidString : Block.byCompletionDate(left, right)
+        // As `Block.byCompletionDate`, then by id. The dates are read before
+        // the sort, whose every comparison would ask the models for them again.
+        var done: [(task: Block, date: Date?)] = tasks.filter(\.isCompleted).map { ($0, $0.completedAt) }
+        done.sort { left, right in
+            if left.date == right.date { return left.task.id.uuidString < right.task.id.uuidString }
+            return (left.date ?? .distantPast) > (right.date ?? .distantPast)
         }
         return WidgetSnapshot.ListSummary(
             id: list.id,
@@ -456,8 +460,8 @@ final class WidgetSnapshotPublisher {
             isInbox: list.isSystemInbox,
             openCount: open.count,
             doneCount: done.count,
-            openItems: open.prefix(Limit.openItems).map { item($0, list: list) },
-            doneItems: done.prefix(Limit.doneItems).map { item($0, list: list) }
+            openItems: open.prefix(Limit.openItems).map { item($0, list: list, now: now) },
+            doneItems: done.prefix(Limit.doneItems).map { item($0.task, list: list, now: now) }
         )
     }
 
@@ -525,7 +529,7 @@ final class WidgetSnapshotPublisher {
         return key
     }
 
-    private func item(_ task: Block, list: TaskList?) -> WidgetSnapshot.Item {
+    private func item(_ task: Block, list: TaskList?, now: Date) -> WidgetSnapshot.Item {
         WidgetSnapshot.Item(
             id: task.id,
             occurrenceID: task.occurrenceID,
@@ -539,7 +543,9 @@ final class WidgetSnapshotPublisher {
             isCompleted: task.isCompleted,
             completedAt: task.completedAt,
             isStarred: task.isStarred,
-            hasRepeat: task.recurrenceData != nil,
+            hasRepeat: task.recurrence.flatMap {
+                RecurrenceEngine.nextDate(rule: $0, dueDate: task.dueDate, completedAt: now)
+            } != nil,
             priority: task.priorityRaw,
             createdAt: task.createdAt,
             deadline: task.deadline,

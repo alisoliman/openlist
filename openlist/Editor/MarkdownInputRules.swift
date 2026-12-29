@@ -86,21 +86,22 @@ enum MarkdownInputRules {
     /// `**bold**`, `__bold__`, `*italic*`, `_italic_`, `~~strike~~`, `` `code` ``.
     ///
     /// Patterns capture the inner text in group 1 so the delimiters can be
-    /// dropped and the styling applied to what remains.
+    /// dropped and the styling applied to what remains. As in Markdown, a
+    /// delimiter hugs the words it styles, so "2 * 3 * 4" stays as typed.
     private static let inlineRules: [InlineRule] = [
-        InlineRule(pattern: "\\*\\*(.+?)\\*\\*") { storage, range, kind in
+        InlineRule(pattern: "\\*\\*(?!\\s)(.+?)(?<!\\s)\\*\\*") { storage, range, kind in
             RichTextCodec.toggleTrait(.boldFontMask, in: storage, range: range, kind: kind)
         },
-        InlineRule(pattern: "__(.+?)__") { storage, range, kind in
+        InlineRule(pattern: "__(?!\\s)(.+?)(?<!\\s)__") { storage, range, kind in
             RichTextCodec.toggleTrait(.boldFontMask, in: storage, range: range, kind: kind)
         },
-        InlineRule(pattern: "~~(.+?)~~") { storage, range, _ in
+        InlineRule(pattern: "~~(?!\\s)(.+?)(?<!\\s)~~") { storage, range, _ in
             RichTextCodec.toggleStrikethrough(in: storage, range: range)
         },
-        InlineRule(pattern: "(?<![\\*\\w])\\*(?!\\*)(.+?)(?<!\\*)\\*(?![\\*\\w])") { storage, range, kind in
+        InlineRule(pattern: "(?<![\\*\\w])\\*(?![\\*\\s])(.+?)(?<![\\*\\s])\\*(?![\\*\\w])") { storage, range, kind in
             RichTextCodec.toggleTrait(.italicFontMask, in: storage, range: range, kind: kind)
         },
-        InlineRule(pattern: "(?<![_\\w])_(?!_)(.+?)(?<!_)_(?![_\\w])") { storage, range, kind in
+        InlineRule(pattern: "(?<![_\\w])_(?![_\\s])(.+?)(?<![_\\s])_(?![_\\w])") { storage, range, kind in
             RichTextCodec.toggleTrait(.italicFontMask, in: storage, range: range, kind: kind)
         },
         InlineRule(pattern: "`([^`]+?)`") { storage, range, kind in
@@ -114,15 +115,13 @@ enum MarkdownInputRules {
     /// complete one, so the scan is skipped entirely.
     private static let closingDelimiters: Set<Character> = ["*", "_", "~", "`"]
 
-    /// Applies any inline rule whose closing delimiter sits just before the caret.
-    ///
-    /// - Returns: `true` when the storage was rewritten.
-    @discardableResult
-    static func applyInlineRules(in storage: NSTextStorage, view: NSTextView, kind: BlockKind) -> Bool {
-        let caret = view.selectedRange().location
-        guard caret > 0, view.selectedRange().length == 0 else { return false }
+    /// What an inline rule makes of the text just typed, and the range it
+    /// replaces, once the rule's closing delimiter sits just before the
+    /// caret. A code line keeps what's typed.
+    static func inlineStyle(in content: NSAttributedString, caret: Int, kind: BlockKind) -> (range: NSRange, text: NSAttributedString)? {
+        guard kind != .code, caret > 0 else { return nil }
 
-        let text = storage.string
+        let text = content.string
         let ns = text as NSString
 
         // Only a match ending exactly at the caret can fire, so unless the
@@ -130,7 +129,7 @@ enum MarkdownInputRules {
         // skips six full-text regex scans on the vast majority of keystrokes.
         guard let lastCharacter = Character(UnicodeScalar(ns.character(at: caret - 1)) ?? " ") as Character?,
               closingDelimiters.contains(lastCharacter)
-        else { return false }
+        else { return nil }
 
         for rule in inlineRules {
             guard let regex = regexCache.regex(for: rule.pattern) else { continue }
@@ -139,23 +138,12 @@ enum MarkdownInputRules {
             for match in regex.matches(in: text, options: [], range: searchRange) {
                 // Only fire for the delimiter the user just completed.
                 guard NSMaxRange(match.range) == caret, match.numberOfRanges > 1 else { continue }
-
-                let innerRange = match.range(at: 1)
-                let inner = storage.attributedSubstring(from: innerRange)
-
-                let mutable = NSMutableAttributedString(attributedString: inner)
-                rule.apply(mutable, NSRange(location: 0, length: mutable.length), kind)
-
-                storage.replaceCharacters(in: match.range, with: mutable)
-
-                let newCaret = match.range.location + mutable.length
-                view.setSelectedRange(NSRange(location: newCaret, length: 0))
-                // Reset typing attributes so continued typing is unstyled.
-                view.typingAttributes = RichTextCodec.baseAttributes(for: kind)
-                return true
+                let styled = NSMutableAttributedString(attributedString: content.attributedSubstring(from: match.range(at: 1)))
+                rule.apply(styled, NSRange(location: 0, length: styled.length), kind)
+                return (match.range, styled)
             }
         }
-        return false
+        return nil
     }
 
     // MARK: - Paste conversion

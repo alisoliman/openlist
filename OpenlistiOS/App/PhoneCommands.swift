@@ -10,7 +10,7 @@ import UIKit
 /// and see their shortcuts (The menu bar › Tablet (iPadOS)), and holding ⌘
 /// lists them. New Task and Find in File and Edit, as the Mac has them; the
 /// five destinations in View, ⌘1–⌘5, as on the Mac; the Task menu for
-/// the row the arrow keys are on (`PadTaskKeys`);
+/// the row the arrow keys are on (`PadTaskKeys`) or the current No date card;
 /// and the app's own settings as In-app settings…, beneath the system's
 /// Openlist Settings…, which keeps ⌘, and opens the app's page in iPadOS
 /// Settings ("Reserve the YourAppName > Settings menu item for opening your
@@ -23,6 +23,7 @@ struct PhoneCommands: Commands {
 
     @FocusedValue(\.phoneShortcuts) private var shortcuts
     @FocusedValue(\.padTaskKeys) private var taskKeys
+    @FocusedValue(\.undatedCard) private var undatedCard
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
@@ -63,8 +64,13 @@ struct PhoneCommands: Commands {
             Button("Open") { keys?.open() }
                 .disabled(!onRow)
             Divider()
-            Button("Move to Trash") { keys?.trash() }
-                .disabled(!onRow)
+            if let undatedCard {
+                Button("Move to Trash", role: .destructive, action: undatedCard.trash)
+                    .keyboardShortcut(undatedCard.shortcut)
+            } else {
+                Button("Move to Trash") { keys?.trash() }
+                    .disabled(!onRow)
+            }
         }
         CommandGroup(after: .appSettings) {
             Button("In-app settings…") { shortcuts?.settings() }
@@ -88,6 +94,14 @@ struct PhoneShortcuts {
     ]
 }
 
+/// The card offers the same shortcut through the iPad Task menu and
+/// directly on its button on iPhone. Plain Delete stays with focused rows.
+struct UndatedCardCommands {
+    let shortcut = KeyboardShortcut("d", modifiers: [.command, .shift])
+    let trash: () -> Void
+}
+
 extension FocusedValues {
     @Entry var phoneShortcuts: PhoneShortcuts?
+    @Entry var undatedCard: UndatedCardCommands?
 }

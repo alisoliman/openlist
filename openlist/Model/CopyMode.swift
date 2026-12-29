@@ -18,6 +18,8 @@ enum CopyMode: Equatable {
         block.calendarOccurrenceID = nil
         if keepingRecurrence, var recurrence = block.recurrence {
             recurrence.completedOccurrences = 0
+            recurrence.scheduledDate = nil
+            recurrence.reminderBeforeSnooze = nil
             // A dated end belongs to the old procedure; count limits and the
             // recurrence pattern remain reusable without a stale expiry date.
             recurrence.endDate = nil

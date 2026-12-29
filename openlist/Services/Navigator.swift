@@ -12,6 +12,7 @@ enum AppRoute: Hashable {
     case today
     case calendar
     case activity
+    case handoffs
     case lists
     case thisWeek
     case thisMonth
@@ -43,7 +44,7 @@ enum AppRoute: Hashable {
         case .done: "done"
         case let .query(text): "query:\(text)"
         case .trash: "trash"
-        case .settings: nil
+        case .settings, .handoffs: nil
         case let .list(id): "list:\(id.uuidString)"
         case let .label(id): "label:\(id.uuidString)"
         }
@@ -247,8 +248,15 @@ final class Navigator {
 
     /// The task the details card shows, if any.
     var openTaskID: UUID? {
-        didSet { if openTaskID != oldValue { defaults?.set(openTaskID?.uuidString, forKey: Self.openTaskKey) } }
+        didSet {
+            if openTaskID != oldValue {
+                stepOrigins = []
+                defaults?.set(openTaskID?.uuidString, forKey: Self.openTaskKey)
+            }
+        }
     }
+    /// Only the details pages visited by clicking steps, separate from the sidebar's history.
+    var stepOrigins: [UUID] = []
 
     /// Blocks selected in the current document: the line being written, or
     /// the line a reveal lands on. The document's menu commands act on them.
@@ -271,7 +279,6 @@ final class Navigator {
         rowSelection.clear()
     }
 
-    // Overlays.
     var isSearchOpen = false
 
     /// Reusable exact-content navigation, retained only while viewing its page.

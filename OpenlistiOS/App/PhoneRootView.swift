@@ -53,6 +53,11 @@ private struct PhoneShell: View {
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 })
         .environment(screenBars)
+        .overlay(alignment: .top) {
+            if env.chatGPT.banner != nil, navigator.sheet == nil, navigator.cover == nil {
+                HandoffBanner(connection: env.chatGPT) { navigator.show(.handoffs) }
+            }
+        }
         .overlay(alignment: .top) { PhoneNoticeBanner() }
         .background { KeyboardShortcuts() }
         // The app icon's badge, and Spotlight's results opening their task.
@@ -157,7 +162,6 @@ private struct PhoneShell: View {
         .symbolEffectsRemoved(style.reduceMotion)
         .environment(\.appClock, env.clock)
         .environment(\.calendar, env.settings.calendar)
-        .environment(\.olDockDrop, dockDrop)
         .tint(OL.accent)
         .preferredColorScheme(env.settings.appearance.colorScheme)
         .onChange(of: env.settings.appearance, initial: true) { _, appearance in
@@ -319,13 +323,15 @@ private struct PhoneShell: View {
             }
             // Under First launch, nothing but it for VoiceOver.
             .accessibilityHidden(env.showsWelcome)
-            // First launch over everything; Start hands over to Today as it
-            // fades and opens out (`PhoneWelcome`).
+            .disabled(env.showsWelcome)
+            // Both choices leave the person on Today, with or without Capture.
             .overlay {
                 if env.showsWelcome {
-                    PhoneWelcome { withAnimation(style.fading(OLStyle.smooth)) { env.finishWelcome() } }
-                        .accessibilityAddTraits(.isModal)
-                        .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 1.04)))
+                    PhoneWelcome { addTask in
+                        withAnimation(style.fading(OLStyle.smooth)) { env.finishWelcome(addingTask: addTask) }
+                    }
+                    .accessibilityAddTraits(.isModal)
+                    .transition(.opacity)
                 }
             }
             .animation(style.fading(OLStyle.snappy), value: lifted)
@@ -446,6 +452,7 @@ struct PhoneScreen: View {
         case .calendar: CalendarScreen()
         case .timeline: TimelineScreen()
         case .activity: ActivityScreen()
+        case .handoffs: HandoffsScreen()
         case .upcoming: UpcomingScreen()
         case let .taskDetail(id): TaskDetailScreen(taskID: id)
         case let .taskHistory(id): TaskHistoryScreen(taskID: id)
@@ -545,8 +552,8 @@ private struct FocusZoomTransition: ViewModifier {
     }
 }
 
-/// The screens' own bottom bars (`OLActionDock`) on show in a stack, as they
-/// report their heights, for the tray to clear the tallest.
+/// The screens' own bottom bars on show in a stack, as they report their
+/// heights, for the tray to clear the tallest.
 @Observable
 @MainActor
 final class OLScreenBars {
@@ -578,7 +585,7 @@ private struct KeyboardShortcuts: View {
         // a menu over the window keeps them from acting under it.
         let free = { !PadWindowState.isCovered(PadWindowState.keyWindow) }
         let shortcuts = PhoneShortcuts(
-            isAvailable: navigator.sheet == nil && navigator.cover == nil
+            isAvailable: !env.showsWelcome && navigator.sheet == nil && navigator.cover == nil
                 && !navigator.windowIsCovered && !navigator.layerIsUp && !env.selection.isActive,
             newTask: { if free() { navigator.open(.capture(navigator.captureRequest)) } },
             // Search, or beside the sidebar its Find page (`openSearch`).

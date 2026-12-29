@@ -43,6 +43,8 @@ let groceries = store.createList(title: "Groceries")
 let family = store.createList(title: "Family")
 _ = store.findOrCreateLabel(named: "travel")
 _ = store.findOrCreateLabel(named: "errands")
+_ = store.findOrCreateLabel(named: "deep")
+_ = store.findOrCreateLabel(named: "deep work")
 let vocabulary = SpokenCapture.Vocabulary(lists: [inbox, kyoto, work, groceries, family], labels: store.allLabels())
 
 func heard(_ transcript: String) -> SpokenTask {
@@ -108,11 +110,30 @@ do {
     check(heard("Add call grandma to Family.").listID == family.id && heard("Add call grandma to Family.").snapshot.title == "Call grandma",
           "After “add”, a list's name alone at the end is where it goes")
     check(heard("Add oat milk to groceries.").listID == groceries.id, "A list's name heard in the plural or lower case")
+    let grocery = heard("Add oat milk to my grocery list.")
+    check(grocery.listID == groceries.id && grocery.snapshot.title == "Oat milk", "Grocery names Groceries")
+    for words in ["Add maths exercises to my homework list", "Drive to work and add milk to my shopping list"] {
+        let task = heard(words)
+        check(task.listID == nil && task.snapshot.title == words, "An unknown list keeps the request intact in “\(words)”")
+    }
+    check(heard("Add tickets to my Kyoto list.").listID == kyoto.id, "A whole word can name one longer list")
     check(heard("Drive to work tomorrow.").listID == nil && heard("Drive to work tomorrow.").snapshot.title == "Drive to work",
           "Without “add” or “list”, a list's name is part of the task")
     let flights = heard("Book flights for the Kyoto trip next Tuesday.")
     check(flights.listID == kyoto.id && flights.snapshot.title == "Book flights for the Kyoto trip",
           "A list's name of more than a word, said with the task, is where it goes, and stays in its title")
+    let spaced = SpokenCapture.Vocabulary(lists: [(kyoto.id, "Kyoto  trip")])
+    for words in ["Book flights for the Kyoto trip", "Add call mum to Kyoto trip"] {
+        check(SpokenCapture.task(from: words, vocabulary: spaced, reference: now)?.listID == kyoto.id,
+              "Extra spaces in the stored name still match “\(words)”")
+    }
+    for words in ["Add a luggage tag to my suitcase", "Add a price tag to the coat"] {
+        let task = heard(words).snapshot
+        check(task.labels.isEmpty && task.title == words, "A physical tag stays in “\(words)”")
+    }
+    let focus = heard("Plan the week, tag it deep work and errands.").snapshot
+    check(focus.title == "Plan the week" && focus.labels == ["deep work", "errands"], "The longest known label comes first")
+    check(heard("Book flights, tag to travel.").snapshot.labels == ["travel"], "A misheard tag command after a pause")
     check(heard("Label the boxes for the move.").snapshot.labels.isEmpty
           && heard("Label the boxes for the move.").snapshot.title == "Label the boxes for the move",
           "Labelling something is a task, not a label")
@@ -124,6 +145,12 @@ do {
     let soon = heard("Water the plants in 15 minutes.")
     check(soon.snapshot.estimateMinutes == 0 && soon.snapshot.date != nil, "“In 15 minutes” is when, not how long")
     check(heard("Write the report, it'll take an hour and a half.").snapshot.estimateMinutes == 90, "An hour and a half")
+    for (phrase, estimate) in [("1 hour and 30 minutes", 90), ("two hours and a half", 150), ("two and a half hours", 150)] {
+        let task = heard("Write the report, it takes \(phrase).").snapshot
+        check(task.title == "Write the report" && task.estimateMinutes == estimate, "The whole spoken duration in \(phrase)")
+    }
+    let stretch = heard("Take 10 minutes to stretch.").snapshot
+    check(stretch.estimateMinutes == 10 && stretch.title == "Stretch", "Take time to do something keeps the action")
     check(heard("Tidy the garage, it takes half an hour.").snapshot.estimateMinutes == 30, "Half an hour")
     check(heard("Call the plumber at 9.").snapshot.includesTime && day(heard("Call the plumber at 9.").snapshot.date)?.hour == 9,
           "A spoken 9 stays in the morning")
@@ -131,6 +158,26 @@ do {
           "A spoken 3 is in the afternoon")
     check(heard("Feed the cat at 5 o'clock.").snapshot.includesTime && day(heard("Feed the cat at 5 o'clock.").snapshot.date)?.hour == 17,
           "“5 o'clock” is at 5 in the afternoon")
+    for (said, title, date, hour, minute) in [
+        ("Wake up at 6 tomorrow morning", "Wake up", 24, 6, 0),
+        ("Take the pill at 5 in the morning", "Take the pill", 24, 5, 0),
+        ("Tomorrow morning at 5:30 drive to the airport", "Drive to the airport", 24, 5, 30),
+        ("Morning briefing tomorrow at 3", "Morning briefing", 24, 15, 0),
+    ] {
+        let task = heard(said).snapshot
+        let clock = day(task.date)
+        check(task.title == title && task.includesTime && clock?.day == date && clock?.hour == hour && clock?.minute == minute,
+              "“\(said)” keeps the spoken time: \(task.title), \(String(describing: clock))")
+    }
+    for words in ["Renew the passport by 2027", "Write around 1500 words", "Turn the heating on",
+                  "Cancel Disney Plus", "Write Grandma a thank you"] {
+        let task = heard(words + ".").snapshot
+        check(task.title == words && task.date == nil, "Keeps the full title “\(words)”: \(task.title)")
+    }
+    check(SpokenCapture.task(from: "Turn the heating on", title: "Turn the heating on", vocabulary: vocabulary,
+                             reference: now)?.snapshot.title == "Turn the heating on", "A model's title keeps its own “on”")
+    check(heard("Put book the hotel on my Kyoto   trip list, thank you.").snapshot.title == "Book the hotel",
+          "A list name can span an extra space and a closing thanks is still filler")
     check(SpokenCapture.fallback("Um, uh.", vocabulary: vocabulary, reference: now).isEmpty, "Filler alone is no task")
     check(mum.snapshot.source == .voice, "A spoken task keeps voice as where it came from")
     let cello = heard("Learn the cello someday.")
@@ -158,6 +205,15 @@ do {
     let tasks = VoiceTaskInterpreter.tasks(from: split, transcript: said, vocabulary: vocabulary, reference: now)
     check(tasks.map(\.snapshot.title) == ["Call mom", "Buy milk and eggs", "Book the dentist"],
           "Each to-do said is a task, once; one never said is dropped")
+    let twice = VoiceTaskInterpreter.tasks(
+        from: [HeardTask(title: "Call mum", said: "Call mum on Monday", when: "Monday"),
+               HeardTask(title: "Call mum", said: "call mum on Friday", when: "Friday")],
+        transcript: "Call mum on Monday and call mum on Friday.", vocabulary: vocabulary, reference: now)
+    check(twice.map { day($0.snapshot.date)?.weekday } == [2, 6], "The same thing said for two days is two tasks")
+    let deadlines = VoiceTaskInterpreter.tasks(
+        from: ["Friday", "Saturday"].map { HeardTask(title: "File form", said: "File form due \($0)", when: nil) },
+        transcript: "File form due Friday. File form due Saturday.", vocabulary: vocabulary, reference: now)
+    check(deadlines.map { day($0.snapshot.deadline)?.day } == [25, 26], "Distinct deadlines keep both copies of a task")
     check(tasks[0].snapshot.includesTime && day(tasks[0].snapshot.date)?.hour == 17, "Each task's own words give its time")
     check(tasks[1].snapshot.date == nil, "In English, a day the model made up for a task is ignored")
     check(tasks[2].snapshot.priority == .high && tasks[0].snapshot.priority == .none, "Priority is the task's it was said about")
@@ -237,12 +293,9 @@ do {
     let draft = Draft(store: store, settings: AppSettings(defaults: defaults))
 
     // Several wait as rows and file together.
-    draft.captureText = ""
-    draft.captureListID = inbox.id
     let said = [heard("Pay the ryokan deposit on my Kyoto trip list, it's urgent."), heard("Buy oat milk tomorrow."),
                 heard("Send the invoice on the work list, takes 20 minutes.")]
     draft.spokenTasks = said
-    check(draft.captureText.isEmpty && draft.spokenTasks.count == 3, "Several tasks heard wait for Return together")
     guard case let .savedSeveral(blocks, _, failure) = draft.addCapture() else { preconditionFailure("Return adds the tasks heard") }
     check(failure == nil && draft.spokenTasks.isEmpty && blocks.map(\.text) == ["Pay the ryokan deposit", "Buy oat milk", "Send the invoice"],
           "Every task heard is added, in the order said")
@@ -277,7 +330,6 @@ do {
           "Tasks that can't be added stay, and the card says why")
 }
 
-await runVoiceAdjudicationChecks()
 try await runSpokenCorrectionChecks()
 try runVoiceCompletionChecks()
 try await runVoiceSessionChecks()

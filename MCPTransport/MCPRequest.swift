@@ -7,15 +7,14 @@ actor MCPRequest {
     private let registry: ConnectionRegistry
     private let server: Server
     private let transport = StatelessHTTPServerTransport(
-        validationPipeline: RequestValidation.sdkPipeline
+        validators: RequestValidation.sdkValidators
     )
     private var cancelled = false
     private var toolTask: Task<MCPToolResult, any Error>?
+    private var eventTask: Task<MCPEventReply, Never>?
     private var responseFinished = false
     /// The calling client's name, from the session its request carries.
     private var clientName: String?
-    /// The session an `initialize` in this request was given.
-    private var issuedSession: String?
     private var responseWaiters: [CheckedContinuation<Void, Never>] = []
 
     init(configuration: ServerConfiguration, registry: ConnectionRegistry) {
@@ -24,52 +23,67 @@ actor MCPRequest {
         server = Server(
             name: "Openlist", version: configuration.version,
             capabilities: .init(tools: .init()),
-            configuration: .default
+            configuration: .handshake
         )
     }
 
     func respond(to request: HTTPRequest) async -> HTTPResponse {
-        guard !cancelled, !registry.isStopping else { return unavailable() }
-        if let error = RequestValidation.envelope(request) {
+        var initializingClient: String?
+        if let error = RequestValidation.envelope(request, initializingClient: &initializingClient) {
             return error
+        }
+        if let events = configuration.events, let body = request.body,
+           let call = MCPEventRequest(body) {
+            let task = Task {
+                guard !Task.isCancelled, !cancelled, !registry.isStopping else { return MCPEventReply.cancelled }
+                return await events(call.method, call.params)
+            }
+            eventTask = task
+            defer { eventTask = nil }
+            let reply = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+            guard !Task.isCancelled, !cancelled, !registry.isStopping else {
+                return .error(statusCode: 503, .internalError("MCP endpoint is stopping"))
+            }
+            return call.response(reply)
         }
         let tools = configuration.tools
         clientName = configuration.sessions.name(for: request.headers["mcp-session-id"])
-        await server.withMethodHandler(ListTools.self) { parameters in
+        await server.setHandler(for: ListTools.self) { parameters, _ in
             guard parameters.cursor == nil else {
                 throw MCPError.invalidParams("The tool catalog does not use pagination")
             }
             return .init(tools: tools)
         }
-        await server.withMethodHandler(CallTool.self) { [weak self] parameters in
+        await server.setHandler(for: CallTool.self) { [weak self] parameters, _ in
             guard let self else { throw CancellationError() }
             return try await self.invoke(parameters)
         }
         do {
-            guard !cancelled, !registry.isStopping else { return unavailable() }
-            let sessions = configuration.sessions
-            try await server.start(transport: transport, initializeHook: { @Sendable [weak self] info, _ in
-                await self?.issue(sessions.register(info.name))
-            })
-            guard !cancelled, !registry.isStopping else {
-                await cancel()
-                return unavailable()
+            try await server.start(transport: transport)
+            var request = request
+            if initializingClient != nil {
+                // Initialize negotiates in the body. An unknown header would select the SDK's stateless protocol.
+                var headers = request.headers
+                headers.removeValue(forKey: "mcp-protocol-version")
+                request = HTTPRequest(method: request.method, headers: headers, body: request.body, path: request.path)
             }
-            let response = await transport.handleRequest(request)
+            var response = await transport.handleRequest(request)
             await cancel()
-            guard let issuedSession else { return response }
-            return response.adding(header: "Mcp-Session-Id", value: issuedSession)
+            if let initializingClient, response.statusCode == 200 {
+                response.headers["Mcp-Session-Id"] = configuration.sessions.register(initializingClient)
+                if configuration.events != nil { response.advertiseEvents() }
+            }
+            return response
         } catch {
             await cancel()
             return .error(statusCode: 500, .internalError("Unable to process MCP request"))
         }
     }
 
-    private func issue(_ session: String) { issuedSession = session }
-
     func cancel() async {
         cancelled = true
         toolTask?.cancel()
+        eventTask?.cancel()
         // SDK stop does not cancel its inbound handler tasks. Cancel the adapter explicitly,
         // and disconnect to resume the stateless transport's response continuation.
         await transport.disconnect()
@@ -77,6 +91,7 @@ actor MCPRequest {
     }
 
     func waitForToolCompletion() async {
+        if let task = eventTask { _ = await task.value }
         if let task = toolTask {
             _ = await task.result
         }
@@ -118,23 +133,6 @@ actor MCPRequest {
             try await task.value
         } onCancel: {
             task.cancel()
-        }
-    }
-
-    private func unavailable() -> HTTPResponse {
-        .error(statusCode: 503, .internalError("MCP endpoint is stopping"))
-    }
-}
-
-extension HTTPResponse {
-    /// The same response with one more header.
-    func adding(header name: String, value: String) -> HTTPResponse {
-        switch self {
-        case .accepted(var headers): headers[name] = value; return .accepted(headers: headers)
-        case .ok(var headers): headers[name] = value; return .ok(headers: headers)
-        case .data(let data, var headers): headers[name] = value; return .data(data, headers: headers)
-        case .stream(let stream, var headers): headers[name] = value; return .stream(stream, headers: headers)
-        case .error: return self
         }
     }
 }

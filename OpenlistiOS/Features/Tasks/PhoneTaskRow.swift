@@ -103,8 +103,7 @@ struct PhoneTaskRow: View {
                           navigator.open(.taskDetail(task.id))
                       },
                       openHint: selecting ? (selectable ? "Selects the task" : "") : "Opens the task",
-                      dueControl: selecting ? nil : Self.dueControl(for: task, trailing: trailing, closing: closing,
-                                                                    style: .chip),
+                      dueControl: selecting ? nil : Self.dueControl(for: task, trailing: trailing, closing: closing),
                       isOpen: isOpen,
                       dwell: closing ? actions.dwells[task.id] : nil,
                       selectionMark: selectable ? picked : nil)
@@ -128,10 +127,9 @@ struct PhoneTaskRow: View {
 
     /// The date at a row's end as a button that opens the date sheet, where
     /// the row shows a date. Not while it dwells: ticked, it's on its way out.
-    static func dueControl(for task: Block, trailing: OLTrailing?, closing: Bool,
-                           style: PhoneDueButton.Style = .text) -> PhoneDueButton? {
+    static func dueControl(for task: Block, trailing: OLTrailing?, closing: Bool) -> PhoneDueButton? {
         guard let trailing, trailing.isDue || trailing.tone == .deadline, !closing, !task.isCompleted else { return nil }
-        return PhoneDueButton(task: task, trailing: trailing, style: style)
+        return PhoneDueButton(task: task, trailing: trailing)
     }
 
     /// The passage of the note that holds the words the title doesn't, when
@@ -249,13 +247,8 @@ struct PhoneRowPosition: ViewModifier {
     }
 }
 
-/// A task's menu on the iPad's sidebar layout, where a held row drags and
-/// the pointer's secondary click opens it (`PadTaskRow`); the phone's held
-/// row lifts instead (`PhoneTaskLift`). The lift's menu as the system's
-/// (`PhoneLongPress`, `PhoneTaskQuickActions`): Today, Tonight, Tomorrow
-/// and More… in a row, the task's own day dimmed; then Move to list…,
-/// Flag, Start focus, Copy link, and Move to Trash in red. A done or
-/// dwelling task has only what still applies to it.
+/// The iPad's secondary click opens the system menu. One command leads
+/// to the full date sheet. Completed tasks only offer applicable actions.
 struct PhoneTaskMenu: View {
     let task: Block
     @Environment(PhoneEnvironment.self) private var env
@@ -265,23 +258,20 @@ struct PhoneTaskMenu: View {
         let open = !task.isCompleted && !env.actions.isClosing(task.id)
         let haptics = env.haptics
         if open {
-            ControlGroup {
-                ForEach(actions.days) { day in
-                    Button(day.kind == .more ? "More…" : day.label, systemImage: day.symbol) {
-                        if day.kind != .more { haptics.play(.selection) }
-                        actions.choose(day.kind)
-                    }
-                    .disabled(day.isOn)
-                    .accessibilityIdentifier("menu.\(day.kind)")
+            Button("Start focus", systemImage: "play") { actions.startFocus() }
+            Button("Change date…", systemImage: "calendar") { actions.choose(.more) }
+                .accessibilityIdentifier("menu.date")
+            Button(actions.flagTitle, systemImage: actions.flagSymbol) { actions.toggleFlag() }
+            if env.chatGPT.connected, env.store.canHandOff(task) {
+                Button(env.chatGPT.handoffs[task.id]?.label ?? "Hand off…", systemImage: "paperplane") {
+                    env.navigator.handoffRequest = task.id
+                    env.navigator.open(.taskDetail(task.id))
                 }
+                .accessibilityIdentifier("menu.handoff")
             }
         }
         Section {
             Button("Move to list…", systemImage: "folder") { actions.moveToList() }
-            if open {
-                Button(actions.flagTitle, systemImage: actions.flagSymbol) { actions.toggleFlag() }
-                Button("Start focus", systemImage: "forward.end") { actions.startFocus() }
-            }
             if actions.canCopyLink {
                 Button("Copy link", systemImage: "link") { actions.copyLink() }
             }

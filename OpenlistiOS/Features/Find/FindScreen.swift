@@ -198,13 +198,13 @@ struct FindScreen: View {
     /// for, every one. A "done" in the query wins over it, as typing it
     /// turns the chip off.
     static func results(for query: String, language: TaskQuery, pool: [Block], now: Date, calendar: Calendar,
-                        onlyOpen: Bool = false) -> [Block] {
+                        onlyOpen: Bool = false, slots: [PlannedBlock] = []) -> [Block] {
         let asks = language.parse(query).filter
         let onlyOpen = onlyOpen && asks.status.isEmpty
         let asksNothing = query.trimmingCharacters(in: .whitespaces).isEmpty
         let found = asksNothing && onlyOpen
             ? pool.filter { $0.isTask && !$0.isCompleted && $0.trashID == nil }
-            : language.apply(query, to: pool, now: now, calendar: calendar, searchesNotes: true)
+            : language.apply(query, to: pool, now: now, calendar: calendar, searchesNotes: true, slots: slots)
                 .filter { !onlyOpen || !$0.isCompleted }
         let asksOnlyDone = !asks.status.isEmpty && asks.lists.isEmpty && asks.due.isEmpty && asks.labels.isEmpty
             && asks.flags.isEmpty && asks.text.isEmpty
@@ -269,7 +269,8 @@ private struct FindPage: View {
         let full = (tokens + filters + [text]).joined(separator: " ")
         let isEmpty = full.trimmingCharacters(in: .whitespaces).isEmpty && !onlyOpen
         let results = isEmpty ? [] : FindScreen.results(for: full, language: language, pool: pool,
-                                                       now: env.now, calendar: env.settings.calendar, onlyOpen: onlyOpen)
+                                                       now: env.now, calendar: env.settings.calendar, onlyOpen: onlyOpen,
+                                                       slots: env.calendar.visibleBlocks)
         // The words typed, not the chips: what's lit in each title, and what
         // a list's name can hold.
         let words = isEmpty ? [] : language.parse(full).filter.text
@@ -441,18 +442,16 @@ private struct FindPage: View {
 
     // MARK: No results
 
-    /// Nothing found: the ghost of the rows that would be here, and the ways
-    /// on: the done tasks it leaves out, when some would match, and an empty
-    /// search to start again. Open on its own with nothing open says so.
+    /// If completed tasks would match, let the user include them in one tap.
     private func noResults(for query: String, language: TaskQuery) -> some View {
         let done = FindScreen.doneLeftOut(by: query, language: language, pool: pool, now: env.now,
                                           calendar: env.settings.calendar)
         let words = FindScreen.noResultsWords(query: query, done: done)
         return VStack(spacing: 6) {
-            OLSkeletonState(.rows(2), title: words.title, message: words.message,
-                            actionTitle: done > 0 ? "Include done tasks" : "Clear search") {
-                if done > 0 { set(.filter("done"), on: true) } else { clear() }
-            }
+            EmptyPage(scene: .search, title: words.title, message: words.message,
+                      action: .init(title: done > 0 ? "Include done tasks" : "Clear search") {
+                          if done > 0 { set(.filter("done"), on: true) } else { clear() }
+                      }, compact: true)
             if done > 0 {
                 Button("Clear search", action: clear).buttonStyle(.olLink())
             }
@@ -471,7 +470,6 @@ private struct FindPage: View {
         if query.isEmpty { isFocused = true }
     }
 
-    /// Starts over: no chips, no filters, nothing typed, and the field ready.
     private func clear() {
         tokens = []
         filters = []
@@ -482,8 +480,6 @@ private struct FindPage: View {
 
     // MARK: The field
 
-    /// Moves each finished word the language knows (one a space follows) out
-    /// of the text and into the chips; the rest stays as typed.
     private func absorb(_ typed: String, language: TaskQuery) {
         guard let state = FindScreen.absorbing(typed, language: language, tokens: tokens, filters: filters,
                                                onlyOpen: onlyOpen) else { return }
@@ -557,6 +553,7 @@ struct FindListRow: View {
             .padding(.vertical, 8)
             .frame(minHeight: OLMetrics.rowHeight + 6)
             .contentShape(.rect)
+            .contentShape(.hoverEffect, OLTaskRowMetrics.highlightShape.inset(by: inCard ? 4 : 0))
         }
         .buttonStyle(OLRowPressStyle())
         .overlay(alignment: .top) {

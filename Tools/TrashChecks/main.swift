@@ -71,9 +71,8 @@ if phase == "delete" {
     let corpus = SearchCorpus(blocks: [root, child], lists: [list])
     try check(corpus.blocks.isEmpty, "Ordinary search excludes retained content")
     do { _ = try ContentReveal.resolve(.block(root.id), blocks: [root], lists: [list]); fatalError("Retained link revealed") }
-    catch { checks += 1 }
+    catch ContentReveal.Unavailable.deleted { checks += 1 }
     try snapshot().validate()
-    try check(true, "Backup validates retained content")
 } else if phase == "restore" {
     let expected = try JSONDecoder().decode(LibraryBackup.self, from: Data(contentsOf: manifest))
     let root = try named("Parent")
@@ -174,6 +173,15 @@ if phase == "delete" {
     try check(store.restoreTrash(ids: [second.id]) && second.listID == third.listID && store.trashEntries().isEmpty,
               "The next one goes to that list")
     try snapshot().validate()
+    // One device put a label on a task while another deleted the label.
+    let tagged = store.appendBlock(kind: .task, text: "Labelled elsewhere", to: DocumentContext(listID: third.listID!))
+    let goneLabel = UUID()
+    tagged.labelIDs = [goneLabel]
+    try store.persistChanges()
+    try check(store.trashBlocks([tagged]) && store.restoreTrash(ids: [tagged.id]), "A task whose label was deleted elsewhere restores")
+    try check(!tagged.isTrashed && tagged.labelIDs == [goneLabel], "and is as it was before")
+    tagged.labelIDs = []
+    try store.persistChanges()
  } else if phase == "readonly" {
     let list = store.createList(title: "Read-only failures")
     let task = store.appendBlock(kind: .task, text: "Read-only task", to: DocumentContext(listID: list.id))
@@ -256,7 +264,6 @@ if phase == "delete" {
     for index in independent.blocks.indices { independent.blocks[index].listID = missingListID }
     independent.blocks[0].parentID = UUID()
     try independent.validate()
-    try check(true, "Backup permits unavailable external owners of a connected retained root")
     var listGroup = base
     listGroup.lists[0].trashID = list.id
     listGroup.lists[0].trashMetadataData = root.trashMetadataData
@@ -276,12 +283,6 @@ if phase == "delete" {
     let list = store.createList(title: "Prior actions")
     let task = store.appendBlock(kind: .task, text: "Inbox retained", to: DocumentContext(listID: list.id))
     try store.persistChanges()
-    task.inboxMembershipData = Data("legacy payload".utf8)
-    try store.persistChanges()
-    let selection = task.inboxMembershipData
-    try check(store.trashList(list), "Retain owning list")
-    try check(store.restoreTrash(ids: [list.id]) && task.inboxMembershipData == selection, "Restore keeps inert legacy data")
-
     let source = store.findOrCreateLabel(named: "Trash merge source")!
     let destination = store.findOrCreateLabel(named: "Trash merge destination")!
     let destinationID = destination.id
@@ -317,7 +318,11 @@ if phase == "delete" {
 } else if phase == "failure" {
     let list = store.createList(title: "Failures", icon: "🧯")
     let task = store.appendBlock(kind: .task, text: "Atomic task", to: DocumentContext(listID: list.id))
-    let attachment = Attachment(blockID: task.id, filename: "shared.dat", displayName: "Shared", contentType: "application/octet-stream", byteCount: 4, contentData: Data("safe".utf8))
+    let session = WorkSession(task: task, deviceID: "fixture", startedAt: .now.addingTimeInterval(-30))
+    context.insert(session)
+    // Trash copies a file-only attachment into the store before saving.
+    let attachment = Attachment(blockID: task.id, filename: "shared.dat", displayName: "Shared", contentType: "application/octet-stream", byteCount: 4)
+    _ = try MediaStore.shared.materialize(filename: attachment.filename, data: Data("safe".utf8))
     context.insert(attachment)
     try store.persistChanges()
     let failing = Store(context: context, commitContext: { _ in throw CocoaError(.fileWriteOutOfSpace) })
@@ -326,6 +331,11 @@ if phase == "delete" {
     try check(!failing.trashBlocks([task]), "Rejected save reports deletion failure")
     try check(failedClosures.isEmpty, "Failed deletion leaves details and command owner open")
     try check(!task.isTrashed && store.block(id: task.id) != nil, "Failed deletion rolls back active state")
+    try check(session.endedAt == nil && session.lastHeartbeatAt == session.startedAt && session.pauseReason == nil,
+              "Failed deletion leaves the work session running")
+    try check(attachment.contentData == nil && MediaStore.shared.readFile(filename: attachment.filename) == Data("safe".utf8),
+              "Failed deletion leaves the attachment in its original file")
+    try check(!failing.hasUnsavedChanges, "Rolled back deletion leaves no changes for the next action to save")
     try check(failing.trashError != nil, "Failed deletion has actionable error")
     try check(store.trashBlocks([task]), "Deletion remains retryable")
     try check(task.trashMetadata?.listIcon == "🧯" && task.trashMetadata?.listTitle == "Failures",

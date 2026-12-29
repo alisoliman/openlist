@@ -361,9 +361,11 @@ struct TodayTasks {
         }
     }
 
-    /// Open Someday tasks, in the order they came.
-    static func someday(in tasks: [Block]) -> [Block] {
-        tasks.filter { $0.isTask && !$0.isCompleted && $0.isSomeday }
+    /// Open unscheduled tasks, in the order they came.
+    static func someday(in tasks: [Block], scheduled: Set<UUID> = []) -> [Block] {
+        tasks.filter {
+            $0.isTask && !$0.isCompleted && $0.belongsInSomeday(hasSlot: scheduled.contains($0.occurrenceID))
+        }
     }
 }
 

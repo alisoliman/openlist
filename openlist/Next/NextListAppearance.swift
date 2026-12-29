@@ -92,8 +92,8 @@ struct ListAppearanceTile<Tile: View>: View {
 
     var body: some View {
         Button { isPresented = true } label: { tile }
-            // Over the tile's own fill, the hover deepens it.
-            .buttonStyle(NXHoverButtonStyle(hover: NX.ink(0.05), radius: 12, padding: EdgeInsets()))
+            // Give symbols and the 34pt progress ring the same 4pt breathing room.
+            .buttonStyle(NXIconButtonStyle(size: 42, radius: 12))
             .help("Icon & Colour")
             .accessibilityLabel("Icon & Colour")
             .accessibilityValue(ListIcon.title(for: list.glyph))

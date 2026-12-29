@@ -40,7 +40,7 @@ class ReuseTests(unittest.TestCase):
         self.merge = dict(tree=dict(sha=TREE), parents=[dict(sha=BASE), dict(sha=PR_HEAD)])
         self.mac = job('check', 'Regression checks and verified Mac build')
         self.jobs = [job('scope'), self.mac] + [
-            job(f'ios ({part})', 'iOS build, unit and UI tests') for part in ('1/3', '2/3', '3/3', 'iPad')]
+            job(f'ios ({part})', 'iOS unit and UI tests') for part in ('1/3', '2/3', '3/3', 'iPad')]
         self.responses = {
             f'commits/{MAIN}/pulls': [self.pr],
             f'actions/workflows/ci.yml/runs?event=pull_request&head_sha={PR_HEAD}': dict(workflow_runs=[self.run]),
@@ -78,11 +78,22 @@ class ReuseTests(unittest.TestCase):
         self.jobs[0]['conclusion'] = 'failure'
         self.assertFalse(self.jobs_passed())
 
-    def test_build_only_image_is_never_evidence_of_simulator_tests(self):
-        for ios in self.jobs[2:]:
-            ios['steps'][0]['conclusion'] = 'skipped'
-        self.jobs[2]['steps'].append(dict(name='iOS build only', conclusion='success'))
-        self.assertEqual(self.jobs_passed(), {'check'})
+    def test_test_only_pass_cannot_replace_a_build(self):
+        self.mac['steps'] = job('check', 'Regression checks')['steps']
+        self.assertIn('check', self.jobs_passed(build=False))
+        self.assertNotIn('check', self.jobs_passed(build=True))
+
+    def test_build_only_does_not_count_as_a_simulator_pass(self):
+        ipad = self.jobs[-1]
+        ipad['steps'][0]['conclusion'] = 'skipped'
+        ipad['steps'].append(dict(name='Build and verify iOS test products', conclusion='success'))
+        self.assertEqual(self.jobs_passed(), {'check', 1, 2, 3})
+
+    def test_workflow_records_the_base_and_steps_used_for_reuse(self):
+        workflow = (TOOLS.parent / '.github/workflows/ci.yml').read_text()
+        self.assertIn("format('main · {0}', github.event.before)", workflow)
+        for step in (self.mac['steps'][0], self.jobs[-1]['steps'][0]):
+            self.assertIn(f"- name: {step['name']}\n", workflow)
 
     def test_main_waits_for_active_pr_then_uses_the_finished_checks(self):
         self.mac.update(status='in_progress', conclusion=None)

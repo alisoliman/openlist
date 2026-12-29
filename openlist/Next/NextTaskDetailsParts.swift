@@ -35,7 +35,7 @@ struct NXDetailsChips: View {
     var body: some View {
         let now = Date.now
         let labels = library.labels.filter { task.labelIDs.contains($0.id) }
-        let chips = Self.chips(for: task, labels: labels)
+        let chips = Self.chips(for: task, labels: labels, now: now)
         NXFlow(spacing: 8, alignment: .center) {
             ForEach(chips, id: \.self) { chip in
                 view(for: chip, labels: labels, now: now)
@@ -53,7 +53,7 @@ struct NXDetailsChips: View {
     /// The chips a task shows: its date while it has one or is open, then
     /// what's set, and the + while anything isn't.
     @MainActor
-    static func chips(for task: Block, labels: [TaskLabel]) -> [Chip] {
+    static func chips(for task: Block, labels: [TaskLabel], now: Date = .now) -> [Chip] {
         var chips: [Chip] = []
         if !task.isCompleted || task.when.hasDay || task.when.isSomeday { chips.append(.date) }
         if !task.isCompleted, task.deadline != nil { chips.append(.deadline) }
@@ -63,7 +63,7 @@ struct NXDetailsChips: View {
         if task.recurrence != nil { chips.append(.repeatRule) }
         if reminderText(for: task) != nil { chips.append(.reminder) }
         if task.schedulingEstimateMinutes > 0 { chips.append(.estimate) }
-        if task.deferredUntil != nil { chips.append(.deferred) }
+        if InboxPolicy.isSnoozed(task, now: now) { chips.append(.deferred) }
         if !addable(for: task, hasLabels: !labels.isEmpty).isEmpty { chips.append(.add) }
         return chips
     }
@@ -252,7 +252,7 @@ struct NXDetailsChips: View {
         }
     }
 
-    /// The date panel with its Deadline row on, from `anchor`.
+    /// The date panel on the Deadline tab, from `anchor`.
     private func openDeadline(_ anchor: String) {
         let workbench = env.workbench
         workbench.openDatePanel([task.id], anchor: anchor, hangsFromRow: false, deadline: true)
@@ -264,8 +264,8 @@ struct NXDetailsChips: View {
                 set: { if !$0, picker == section { picker = nil } })
     }
 
-    private func schedule(_ section: DetailPicker) -> some View {
-        TaskSchedulePicker(block: task, initialSection: section).environment(env)
+    private func schedule(_ section: TaskSchedulePicker.Section) -> some View {
+        TaskSchedulePicker(block: task, section: section).environment(env)
     }
 
     /// A source without a link, by how it came.
@@ -276,15 +276,11 @@ struct NXDetailsChips: View {
         case .shareSheet: "square.and.arrow.down"
         case .browser: "safari"
         case .meeting: "person.2"
-        case .agent: "sparkles"
         default: "link"
         }
     }
 }
 
-/// A property chip (MacTask): 32pt, the symbol and its words, 500 13, on the
-/// well, the deadline's red on its wash, the ink while its panel is open; a
-/// hover dims it and a press scales it, as the design's chips do.
 struct NXPropertyChip: View {
     enum Tone { case plain, deadline }
     let icon: String?
@@ -486,26 +482,25 @@ struct NXDurationField: View {
 
 // MARK: - Steps
 
-/// "Steps · 1 of 3", whose count rolls; the task's steps, every task under
-/// it in document order, ticked from here and struck once done; steps
-/// suggested for a title that reads like a small project; and "Add a step".
 struct NXDetailsSteps: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     let task: Block
     let place: NXDetailsPlace
+    @Binding var revealedStep: UUID?
     @Query private var blocks: [Block]
 
-    init(task: Block, place: NXDetailsPlace) {
+    init(task: Block, place: NXDetailsPlace, revealedStep: Binding<UUID?>) {
         self.task = task
         self.place = place
+        _revealedStep = revealedStep
         _blocks = OutlineEditor.blocksQuery(for: DocumentContext(listID: task.listID ?? UUID()))
     }
 
     var body: some View {
         let workbench = env.workbench
         let live = blocks.filter { $0.modelContext != nil && !$0.isDeleted }
-        let rows = Self.steps(of: task.id, in: live)
+        let rows = Self.steps(of: task.id, in: live).filter { !workbench.flying.contains($0.id) }
         let done = rows.filter { $0.block.isCompleted || workbench.closing[$0.id] != nil }.count
         // Not two levels down, as the document nests no deeper.
         let depth = Self.depth(of: task, in: live)
@@ -529,10 +524,10 @@ struct NXDetailsSteps: View {
                 .transition(.opacity)
             }
             ForEach(rows) { row in
-                NXDetailsStepRow(row: row, place: place, parentID: task.id)
+                NXDetailsStepRow(row: row, place: place, parentID: task.id, revealedStep: $revealedStep)
                     .transition(NXMotion.appearing(NXMotion.row(style), style))
             }
-            if depth < OutlinePolicy.maximumDepth, !task.isCompleted {
+            if depth < OutlinePolicy.maximumDepth, !task.isCompleted, env.handoffs.item(of: task) == nil {
                 let offer = workbench.stepOffer
                 let automatic = rows.isEmpty && offer.offersSteps(for: task)
                 let showing = offer.shows(.task(task.id))
@@ -583,19 +578,17 @@ struct NXDetailsSteps: View {
     }
 }
 
-/// One step: the 18pt ring and its 15pt words, struck in the secondary ink
-/// once done; deeper steps step in. A click on its words opens its details.
 private struct NXDetailsStepRow: View {
     @Environment(AppEnvironment.self) private var env
     let row: BlockRow
     let place: NXDetailsPlace
     let parentID: UUID
+    @Binding var revealedStep: UUID?
     @State private var hovering = false
 
-    /// Its details, in the main window: from a task's own window, it comes forward.
     private func open(_ id: UUID) {
         NXDetailsPlace.showMain(from: place, env: env)
-        env.workbench.inspect(id)
+        env.workbench.inspectStep(id, from: parentID)
     }
 
     var body: some View {
@@ -603,9 +596,15 @@ private struct NXDetailsStepRow: View {
         let task = row.block
         let closing = workbench.closing[task.id]
         let done = task.isCompleted || closing != nil
+        // Typed and out of the views below, which take the compiler long enough.
+        let state: String = closing != nil ? "Completing" : done ? "Completed" : "Open"
+        let deadline: String? = done ? nil : task.deadline.flatMap { TaskDeadline.label($0, now: .now) }
+        let spoken: String = deadline.map { "\(state), \($0)" } ?? state
         HStack(spacing: 12) {
-            NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 18) {
-                workbench.toggle(task.id)
+            // A step can be with an agent by itself.
+            let handoff = env.handoffs.item(of: task)
+            NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 18, agent: handoff, draft: env.handoffs.draft(of: task)) {
+                if env.handoffs.isAway(task.id) { open(task.id) } else { workbench.toggle(task.id) }
             }
             .help(done ? "Reopen" : "Complete")
             Button { open(task.id) } label: {
@@ -623,12 +622,12 @@ private struct NXDetailsStepRow: View {
                 NXRowDeadline(task: task, now: context.now, detailsAnchor: deadlineAnchor)
             }
         }
-        .padding(.leading, CGFloat(row.depth) * 26)
+        .padding(.horizontal, NXDetailsMetrics.stepInset)
         .frame(minHeight: 38)
         .background(alignment: .leading) {
             RoundedRectangle(cornerRadius: 9, style: .continuous)
                 .fill(hovering ? NX.hoverWell : .clear)
-                .padding(.horizontal, -8)
+                .padding(.vertical, 2)
                 .animation(NXMotion.hover, value: hovering)
         }
         .onHover { hovering = $0 }
@@ -647,9 +646,7 @@ private struct NXDetailsStepRow: View {
         // are its actions, the deadline in its value.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(task.displayTitle)
-        .accessibilityValue(([closing != nil ? "Completing" : done ? "Completed" : "Open"]
-                             + (task.deadline.flatMap { done ? nil : TaskDeadline.label($0, now: .now) }.map { [$0] } ?? []))
-            .joined(separator: ", "))
+        .accessibilityValue(spoken)
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("Opens its details")
         .accessibilityAction { open(task.id) }
@@ -661,6 +658,20 @@ private struct NXDetailsStepRow: View {
                 }
             }
         }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive) {
+                revealedStep = nil
+                workbench.trashStep(row.id, under: parentID)
+            } label: {
+                Image(systemName: "trash")
+            }
+            .accessibilityLabel("Move to Trash")
+        } onPresentationChanged: { shown in
+            if shown { revealedStep = row.id }
+            else if revealedStep == row.id { revealedStep = nil }
+        }
+        .padding(.horizontal, -NXDetailsMetrics.stepInset)
+        .padding(.leading, CGFloat(row.depth) * 26)
     }
 
     private var deadlineAnchor: String { NXDatePanelAnchor.details(parentID, "step-\(row.block.id)", in: place) }
@@ -706,6 +717,8 @@ private struct NXAddStepRow: View {
         .accessibilityLabel("Add a step")
         .accessibilityAddTraits(writing ? [] : .isButton)
         .accessibilityAction { writing = true }
+        // The task's own window closes without ending the field's focus first.
+        .onDisappear(perform: add)
     }
 
     private func add() {
@@ -723,6 +736,15 @@ private struct NXAddStepRow: View {
 }
 
 extension Workbench {
+    /// A step can move to another task while its swipe action is revealed.
+    func trashStep(_ id: UUID, under parentID: UUID) {
+        guard !flying.contains(id), let step = store.block(id: id), step.isTask, let listID = step.listID,
+              BlockTree.ancestors(of: step, in: store.blocks(inList: listID)).contains(where: { $0.id == parentID })
+        else { return }
+        NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
+        trash([id])
+    }
+
     /// "Add a step" in the details: a task under `id`, after its last step,
     /// as one Undo step logged in Changes.
     func addStep(_ text: String, to id: UUID) {
@@ -740,8 +762,6 @@ extension Workbench {
 
 // MARK: - Files
 
-/// The files kept with the task, each a card with its thumbnail, name and
-/// size, and "Attach a file". Files dropped on the details are kept too.
 struct NXDetailsFiles: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -769,7 +789,7 @@ struct NXDetailsFiles: View {
                 .frame(height: 52)
                 .accessibilityElement(children: .combine)
             }
-            if attachments.isEmpty {
+            if attachments.isEmpty, env.handoffs.item(of: task) == nil {
                 Button { attach() } label: {
                     HStack(spacing: 12) {
                         Image(systemName: "paperclip")
@@ -845,13 +865,11 @@ private final class DroppedFiles {
 
 // MARK: - History
 
-/// History, a fold open as the design draws it, kept open or closed on this
-/// Mac: the latest few lines, each a dot, its words and when, and "Show
-/// all" for the rest.
+/// History starts collapsed and remembers the disclosure choice on this Mac.
 struct NXDetailsHistory: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    @AppStorage("details.historyOpen", store: ReviewSession.defaults) private var open = true
+    @AppStorage("details.historyOpen", store: ReviewSession.defaults) private var open = false
     let task: Block
     @State private var showsAll = false
     @State private var limit = 50
@@ -864,8 +882,12 @@ struct NXDetailsHistory: View {
                 HStack(spacing: 6) {
                     Image(systemName: "clock").font(.system(size: NXGlyph.chip, weight: .medium))
                     Text("History").font(.system(size: NXType.body, weight: .semibold))
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: NXGlyph.disclosure, weight: .semibold))
+                        .rotationEffect(.degrees(open ? 90 : 0))
                 }
                 .foregroundStyle(NX.textSecondary)
+                .frame(minHeight: 24)
                 .contentShape(Rectangle())
             }
             .buttonStyle(NXPressStyle())
@@ -877,7 +899,6 @@ struct NXDetailsHistory: View {
                 // Queried only while open.
                 NXDetailsHistoryLines(task: task, showsAll: $showsAll, limit: $limit,
                                       excluded: Array(env.store.uncommittedActivityIDs))
-                    .id(task.id)
                     .transition(.opacity.combined(with: .offset(y: style.slides ? -4 : 0)))
             }
         }
@@ -907,7 +928,7 @@ private struct NXDetailsHistoryLines: View {
         // "2 min" moves on while the card stays open.
         TimelineView(.periodic(from: .now, by: 30)) { context in
             let lines = NXTaskHistory.lines(source: task.source, createdAt: task.createdAt, events: Array(events.prefix(limit)),
-                                            agentChange: change, listTitle: { library.list($0)?.displayTitle }, now: context.now)
+                                            agentChange: change, handoffs: env.handoffs.history(of: task.id), listTitle: { library.list($0)?.displayTitle }, now: context.now)
             let shown = showsAll ? lines : Array(lines.prefix(NXTaskHistory.recent))
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(shown) { line in
@@ -927,6 +948,7 @@ private struct NXDetailsHistoryLines: View {
                     // 13/1.4: the line box's leading between wrapped lines and, halved, around them.
                     .lineSpacing(NXType.body * 1.4 - NX.lineHeight(NXType.body))
                     .padding(.vertical, (NXType.body * 1.4 - NX.lineHeight(NXType.body)) / 2)
+                    .help(line.detail ?? "")
                     .accessibilityElement(children: .combine)
                     .transition(.opacity)
                 }
@@ -971,8 +993,6 @@ private struct NXCrumbLinkStyle: ButtonStyle {
 
 // MARK: - Planning
 
-/// The planning the ⋯ menu adds in the details: where the calendar has the
-/// task, how its sessions run, Defer, and the sessions recorded on it.
 struct NXDetailsPlanningItems: View {
     @Environment(AppEnvironment.self) private var env
     let task: Block
@@ -983,6 +1003,10 @@ struct NXDetailsPlanningItems: View {
     var body: some View {
         let workbench = env.workbench
         Menu("Planning", systemImage: "calendar.badge.clock") {
+            if !workbench.isDoneOrClosing(task) {
+                Button(workbench.isPlanned(task) ? "Remove from Today" : "Plan for Today") { workbench.plan([task.id]) }
+                Button("Find a Slot") { workbench.fit(task.id) }
+            }
             if let placement = CalendarWeek.shownSlot(of: task.id, occurrenceID: task.occurrenceID,
                                                       in: env.calendar.visibleBlocks, now: .now,
                                                       calendar: env.settings.calendar) {
@@ -991,14 +1015,12 @@ struct NXDetailsPlanningItems: View {
                     workbench.showOnCalendar(slotOf: task.id, occurrenceID: task.occurrenceID)
                 }
             }
-            Toggle("Keep Sessions Together", isOn: Binding(get: { task.keepsSessionsTogether },
-                                                           set: { env.store.setKeepTogether($0, for: task) }))
             Toggle("Track Away from This Mac", isOn: Binding(get: { task.tracksAwayFromMac },
                                                              set: { env.store.setTracksAway($0, for: task) }))
             if !task.isCompleted {
                 Button("Defer Work…") { DispatchQueue.main.async { deferring = true } }
             }
-            if task.deferredUntil != nil {
+            if InboxPolicy.isSnoozed(task, now: .now) {
                 Button(task.selectedForDay == nil ? "Stop Snoozing" : "Clear Deferral") { workbench.clearDeferral(task.id) }
             }
             Button("Calendar History…") { showsHistory = true }

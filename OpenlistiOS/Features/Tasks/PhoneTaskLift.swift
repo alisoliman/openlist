@@ -42,9 +42,6 @@ struct PhoneTaskLift: ViewModifier {
                 env.haptics.play(.impact)
                 env.navigator.lift = PhoneLift(taskID: task.id, frame: box.frame)
             }, isEnabled: enabled)
-            // Only where holding the row lifts it: not on the iPad's sidebar
-            // layout (its row has the system menu), a done or dwelling row,
-            // or while the page selects.
             .accessibilityActions {
                 if enabled {
                     Button("Show quick actions") {
@@ -56,12 +53,8 @@ struct PhoneTaskLift: ViewModifier {
     }
 }
 
-/// What a held row offers (`PhoneLongPress`), wherever its menu is: the
-/// lifted row's (`PhoneLiftOverlay`) or, on the iPad's sidebar layout, the
-/// system menu (`PhoneTaskMenu`). Today, Tonight and Tomorrow, More for the
-/// date sheet; Move to list…; Flag or Unflag; Start focus; Copy link; Move
-/// to Trash. Each does the same wherever it's chosen; haptics and putting
-/// the menu away are the menu's.
+/// The held row on iPhone and the iPad's system menu share these actions.
+/// Only the lift needs the day tiles. On iPad Change date opens the sheet.
 @MainActor
 struct PhoneTaskQuickActions {
     let task: Block
@@ -79,7 +72,6 @@ struct PhoneTaskQuickActions {
         /// In words, for a menu and VoiceOver: "Today", "Tonight",
         /// "Tomorrow", "More dates".
         let label: String
-        let symbol: String
         /// The task is on this day already.
         let isOn: Bool
         var id: Kind { kind }
@@ -95,13 +87,13 @@ struct PhoneTaskQuickActions {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
         let short = { (day: Date) in TaskWhen.shortDay(day, offset: 2, now: now, calendar: calendar) }
         return [
-            Day(kind: .today, name: "Today", sub: short(today), label: "Today", symbol: "sun.max",
+            Day(kind: .today, name: "Today", sub: short(today), label: "Today",
                 isOn: offset == 0 && !when.isEvening),
-            Day(kind: .tonight, name: "Tonight", sub: "\(Tonight.hour):00+", label: "Tonight", symbol: "moon",
+            Day(kind: .tonight, name: "Tonight", sub: "\(Tonight.hour):00+", label: "Tonight",
                 isOn: offset == 0 && when.isEvening),
-            Day(kind: .tomorrow, name: "Tmrw", sub: short(tomorrow), label: "Tomorrow", symbol: "sunrise",
+            Day(kind: .tomorrow, name: "Tmrw", sub: short(tomorrow), label: "Tomorrow",
                 isOn: offset == 1 && !when.isEvening),
-            Day(kind: .more, name: "More", sub: "…", label: "More dates", symbol: "calendar", isOn: false),
+            Day(kind: .more, name: "More", sub: "…", label: "More dates", isOn: false),
         ]
     }
 

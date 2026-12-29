@@ -77,7 +77,6 @@ enum PadDrop {
 
     /// Drops `ids` on `target`: moves or dates the tasks it changes, as one
     /// step with Undo. Whether anything changed.
-    @discardableResult
     static func drop(_ ids: [UUID], on target: PadDropTarget, env: PhoneEnvironment) -> Bool {
         let calendar = env.settings.calendar
         let today = calendar.startOfDay(for: env.now)
@@ -192,9 +191,9 @@ struct PadTaskRow: ViewModifier {
 
     func body(content: Content) -> some View {
         if let keys, Self.applies(keys: keys, padPages: padPages) {
-            let focused = keys.taskID == task.id
             let selection = env.selection
             let selecting = selection.isSelecting(in: selectionScope)
+            let focused = keys.taskID == task.id && !selecting && !keys.isEditingText
             let isClosing = env.actions.isClosing(task.id)
             // In hand while the page selects: every row picked, this one too.
             let count = selecting && !task.isCompleted && !isClosing
@@ -202,11 +201,13 @@ struct PadTaskRow: ViewModifier {
             content
                 // No menu while the page selects: a held row there is a pick.
                 .contextMenu { if !selecting { PhoneTaskMenu(task: task) } }
-                .background {
+                // Keep keyboard focus visible even on an opaque selection.
+                .overlay {
                     if focused {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous)
-                            .fill(OL.Tint.wellStrong.color)
-                            .padding(.horizontal, -10)
+                        OLTaskRowMetrics.highlightShape
+                            .strokeBorder(OL.lineStrong, lineWidth: 1.5)
+                            .padding(OLTaskRowMetrics.highlightInsets)
+                            .allowsHitTesting(false)
                             .transition(.opacity)
                             .accessibilityHidden(true)
                     }
@@ -559,7 +560,7 @@ struct PadKeysHost: ViewModifier {
         let navigator = env.navigator
         let available = PadKeyGate.isAvailable(sheetUp: navigator.sheet != nil, coverUp: navigator.cover != nil,
                                                selecting: env.selection.isActive)
-            && !keys.isEditingText && !navigator.windowIsCovered && !navigator.layerIsUp
+            && !env.showsWelcome && !keys.isEditingText && !navigator.windowIsCovered && !navigator.layerIsUp
         let commands = PadTaskKeys(
             isAvailable: available,
             hasRow: keys.focusedRow != nil,

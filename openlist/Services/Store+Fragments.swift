@@ -167,7 +167,6 @@ extension Store {
             }
         }
         try staged.commit(owningList: owningList)
-        refreshAllReminders()
         onDidSave?()
         return placedRoots.map { ids[$0]! }
     }

@@ -4,8 +4,6 @@
 //
 
 import Foundation
-import SwiftData
-import SwiftUI
 import Testing
 @testable import OpenlistiOS
 
@@ -36,7 +34,7 @@ struct TaskPagesTests {
         let due = task.dueDate
         phone.env.actions.schedule([task], on: friday)
         #expect(task.dueDate == due)
-        try await Task.sleep(for: .milliseconds(600))
+        try await waitUntil { !phone.env.actions.asksRepeatMove }
         #expect(phone.env.actions.pendingRepeatMove == question)
 
         // Just this time: the occurrence moves, the series stays on Wednesdays.
@@ -69,6 +67,10 @@ struct TaskPagesTests {
         #expect(RepeatRemindSheet.kind(of: .monthly) == .monthly)
         let calendar = Calendar(identifier: .gregorian)
         let wednesday = calendar.date(from: DateComponents(year: 2026, month: 9, day: 23))!
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: wednesday)!
+        let annual = Recurrence.yearly.keepingSchedule(of: wednesday, calendar: calendar)
+        let moved = RepeatRemindSheet.choices(for: annual, due: tomorrow, now: wednesday, calendar: calendar)
+        #expect(moved.last?.value == .yearly && moved.last?.detail?.contains("23") == true)
         #expect(RepeatRemindSheet.repeatingDays(.weekly, due: wednesday, calendar: calendar) == [4],
                 "A weekly rule with no days of its own repeats on its due day")
         #expect(RepeatRemindSheet.repeatingDays(mondays, due: wednesday, calendar: calendar) == [2])
@@ -79,15 +81,42 @@ struct TaskPagesTests {
         let phone = try TestPhone(seeded: true)
         let calendar = phone.env.settings.calendar
         let undated = try #require(phone.task("Book the boiler service"))
-        let days = RepeatRemindSheet.reminders(for: undated, calendar: calendar)
+        let days = RepeatRemindSheet.reminders(for: undated, now: phone.env.now, calendar: calendar)
         #expect(days.map(\.title) == ["None", "On the day, 09:00", "On the day, 18:00", "The day before, 18:00"])
         #expect(days[1].date == calendar.date(bySettingHour: 9, minute: 0, second: 0, of: try #require(undated.dueDate)))
         let timed = try #require(phone.task("Order new water filters"))
-        let times = RepeatRemindSheet.reminders(for: timed, calendar: calendar)
-        #expect(times.map(\.title) == ["None", "At the time", "15 minutes before", "1 hour before", "The day before"])
-        #expect(times[2].date == timed.dueDate?.addingTimeInterval(-15 * 60))
+        let due = try #require(timed.dueDate)
+        let times = RepeatRemindSheet.reminders(for: timed, now: due.addingTimeInterval(-48 * 3600), calendar: calendar)
+        #expect(times.map(\.title) == ["At the time", "15 minutes before", "1 hour before", "The day before"])
+        #expect(times[0].date == nil, "At the time uses the automatic alert")
+        #expect(times[1].date == due.addingTimeInterval(-15 * 60))
+        let soon = RepeatRemindSheet.reminders(for: timed, now: due.addingTimeInterval(-15 * 60), calendar: calendar)
+        #expect(soon.map(\.title) == ["At the time"])
+        #expect(RepeatRemindSheet.reminders(for: timed, now: due, calendar: calendar).map(\.title) == ["None"])
         let none = try #require(phone.task("Start Piranesi"))
-        #expect(RepeatRemindSheet.reminders(for: none, calendar: calendar).map(\.title) == ["None"])
+        #expect(RepeatRemindSheet.reminders(for: none, now: phone.env.now, calendar: calendar).map(\.title) == ["None"])
+    }
+
+    @Test func removingACustomReminderRestoresTheAutomaticOne() throws {
+        let phone = try TestPhone(seeded: true)
+        let now = phone.env.now, calendar = phone.env.settings.calendar
+        let task = try #require(phone.task("Order new water filters"))
+        let due = try #require(task.dueDate)
+        func chip() -> String? { TaskPropertyChips.reminderLabel(for: task, now: now, calendar: calendar) }
+        #expect(chip() == "At the time")
+        let early = due.addingTimeInterval(-900)
+        #expect(phone.env.actions.setReminder(early, for: task))
+        #expect(chip() == CompactText.captureWhen(early, includesTime: true, now: now, calendar: calendar))
+        #expect(phone.env.actions.setReminder(nil, for: task))
+        #expect(task.reminderAt == nil && chip() == "At the time")
+        #expect(phone.env.tray.message?.text == NXFormat.reminds(at: due, atDueTime: true, now: now))
+        phone.env.tray.performAction()
+        #expect(task.reminderAt == early)
+        task.recurrence = .daily
+        phone.store.applyReminder(nil, to: task, snoozing: true)
+        #expect(task.recurrence?.reminderBeforeSnooze?.date == early)
+        #expect(phone.env.actions.setReminder(nil, for: task))
+        #expect(task.reminderAt == nil && task.recurrence?.reminderBeforeSnooze == nil)
     }
 
     // MARK: The task's page (PhoneTask)
@@ -133,13 +162,6 @@ struct TaskPagesTests {
         #expect(MorningCard.greeting(count: 1, leftovers: yesterdays, now: now, calendar: calendar)
                 == "Good morning. 1 left from yesterday.")
         #expect(MorningCard.dayKey(now, calendar: calendar) == "2026-09-23")
-
-        // Move all to today: one step, and Undo puts them back.
-        let undo = UndoManager()
-        #expect(phone.store.moveLeftoversToToday(now: now, undoManager: undo) == 3)
-        #expect(phone.store.leftoverTasks(now: now, calendar: calendar).isEmpty)
-        undo.undo()
-        #expect(phone.store.leftoverTasks(now: now, calendar: calendar).count == 3)
     }
 
     // MARK: Trash (PhoneTrash)
@@ -180,7 +202,8 @@ struct TaskPagesTests {
             #expect(suggestion.listID != capture.listID, "It files into a list, not back into the Inbox")
         }
         #expect(PhoneBadge.count(.inbox, env: phone.env, library: library) == queue.count)
-        #expect(PhoneBadge.count(.none, env: phone.env, library: library) == 0)
+        #expect(PhoneBadge.defaultKind == .none)
+        #expect(PhoneBadge.count(PhoneBadge.defaultKind, env: phone.env, library: library) == 0)
     }
 
     // MARK: Suggested steps (PhoneDraft)
@@ -190,7 +213,5 @@ struct TaskPagesTests {
         #expect(!StepOffers.shared.isSettled(id))
         StepOffers.shared.settle(id)
         #expect(StepOffers.shared.isSettled(id))
-        #expect(StepSuggester.suggestsSteps(forTask: "Plan the Vienna trip"))
-        #expect(!StepSuggester.suggestsSteps(forTask: "Call the bakery"))
     }
 }

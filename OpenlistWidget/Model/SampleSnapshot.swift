@@ -181,19 +181,6 @@ extension WidgetSnapshot {
     }
 }
 
-extension SnapshotEntry {
-    /// An entry over the sample snapshot.
-    nonisolated static func sample(
-        now: Date = .now,
-        work: WidgetSnapshot.Work.State? = nil,
-        pending: [WidgetCommand] = [],
-        list: ListSelection? = nil,
-        calendar: Calendar = .current
-    ) -> SnapshotEntry {
-        SnapshotEntry(date: now, snapshot: .sample(now: now, work: work, calendar: calendar), pending: pending, list: list, calendar: calendar)
-    }
-}
-
 /// The sample's tables, as data.
 private nonisolated enum SampleData {
     struct List { var key: String; var icon: String; var name: String; var hex: UInt32 }

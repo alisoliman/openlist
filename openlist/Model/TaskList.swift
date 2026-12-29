@@ -58,6 +58,8 @@ final class TaskList {
 
     var createdAt: Date = Date.now
     var updatedAt: Date = Date.now
+    /// Nothing sets or reads this any more, apart from backups, which copy
+    /// it. It stays because the iCloud schema and older backups have it.
     var lastOpenedAt: Date?
 
     /// A recorded meeting's notes waiting in the Inbox to be filed
@@ -175,7 +177,6 @@ extension TaskList {
 
     /// The meeting this document's notes are from, if it is a meeting's.
     var meeting: MeetingInfo? { MeetingInfo.decode(meetingData) }
-    /// Waiting in the Inbox to be filed.
     var waitsInInbox: Bool { inboxWaitingSince != nil && !isSystemInbox }
 }
 

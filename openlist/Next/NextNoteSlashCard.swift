@@ -63,7 +63,6 @@ struct NXNoteSlashCard: View {
             .foregroundStyle(NX.ink)
             .padding(.vertical, 7)
             .padding(.horizontal, 9)
-            // The accent's soft highlight, as the page's other menus draw theirs.
             .background(selected ? style.selectedFill : .clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             .contentShape(Rectangle())
         }

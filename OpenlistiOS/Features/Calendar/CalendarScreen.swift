@@ -41,60 +41,67 @@ private struct CalendarDaysPage: View {
         let week = days.map { CalendarDay(day: $0, today: today, now: now, env: env, library: library, meetings: meetings) }
         let shown = week.filter { $0.isToday || !$0.isEmpty || showsSidebar }
         let taskIDs = shown.flatMap { $0.tasks.map(\.id) }
-        // Before the calendar is allowed, the days show their tasks under a
-        // card asking for the events; with nothing on any of them, the
-        // state alone, as the page has nothing else to show.
+        // A calendar connection is optional. The day, month and new-task
+        // controls work even before the first task or event arrives.
         let allowed = env.calendar.externalCalendars.access == .allowed
-        let onlyAsks = !allowed && !showsSidebar && week.allSatisfy(\.isEmpty)
+        let quietWeek = week.allSatisfy(\.isEmpty)
         OLScreen(identifier: PhoneRoute.calendar.screenIdentifier, mode: .dashboard) {
             // The day's + creates a task. Pull down to search, or swipe a row to select.
-            OLPageBar {
-                // On the iPad's sidebar layout the toolbar's + adds.
-                if !showsSidebar && !onlyAsks {
+            OLPageHeading {
+                OLPageTitle("Calendar")
+                    .accessibilityAction(named: "Search") { navigator.openSearch() }
+                    .accessibilityActions {
+                        if !taskIDs.isEmpty {
+                            Button("Select tasks") { env.selection.begin(in: PhoneRoute.calendar.screenIdentifier) }
+                        }
+                    }
+            } actions: {
+                if !showsSidebar {
                     OLRoundButton("plus", label: "New task for today", identifier: "calendar.new") {
                         navigator.open(.capture(CaptureRequest(dueToday: true)))
                     }
                 }
             }
-            OLPageTitle("Calendar")
-                .accessibilityAction(named: "Search") { navigator.openSearch() }
-                .accessibilityActions {
-                    if !onlyAsks {
-                        Button("Select tasks") { env.selection.begin(in: PhoneRoute.calendar.screenIdentifier) }
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Text("Next 7 days · pinch for hours")
+                        .font(OLFont.meta)
+                        .foregroundStyle(OL.muted)
+                        .fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 0)
+                    monthLink
                 }
-            if !onlyAsks {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        Text("Next 7 days · pinch for hours")
-                            .font(OLFont.meta)
-                            .foregroundStyle(OL.muted)
-                            .fixedSize(horizontal: true, vertical: false)
-                        Spacer(minLength: 0)
-                        monthLink
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Next 7 days").font(OLFont.meta).foregroundStyle(OL.muted)
-                        monthLink
-                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Next 7 days").font(OLFont.meta).foregroundStyle(OL.muted)
+                    monthLink
                 }
-                .padding(.horizontal, OLMetrics.contentInset)
             }
+            .padding(.horizontal, OLMetrics.contentInset)
         } content: {
-            if onlyAsks {
-                PhoneCalendarAllow()
-                    .padding(.top, 72)
-                    .padding(.horizontal, OLMetrics.contentInset)
+            if !allowed && (!quietWeek || showsSidebar) {
+                PhoneCalendarAllow(compact: true)
+                    .padding(.top, 14)
                     .transition(.opacity)
-            } else {
-                if !allowed {
-                    PhoneCalendarAllow(compact: true)
-                        .padding(.top, 14)
+            }
+            ForEach(shown) { day in
+                section(day, calendar: calendar)
+                    .padding(.top, 8)
+            }
+            if quietWeek && !showsSidebar {
+                if env.awaitsFirstImport(library) {
+                    OLLoadingState("Getting your tasks from iCloud…")
+                        .padding(.top, 28)
+                } else if allowed {
+                    EmptyPage(scene: .calendar, title: "A clear week",
+                              message: "Add a task with a date to see it alongside your events.",
+                              action: .init(title: EmptyPage.addTask, id: "calendar.empty.add", addsItem: true) {
+                                  navigator.open(.capture(CaptureRequest(dueToday: true)))
+                              })
+                } else {
+                    PhoneCalendarAllow()
+                        .padding(.top, 28)
+                        .padding(.horizontal, OLMetrics.contentInset)
                         .transition(.opacity)
-                }
-                ForEach(shown) { day in
-                    section(day, calendar: calendar)
-                        .padding(.top, 8)
                 }
             }
         }
@@ -159,7 +166,8 @@ private struct CalendarDaysPage: View {
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLRowPressStyle())
+            .olTaskRowButton()
+            .olTaskHighlight(false)
             .accessibilityLabel("\(day.title), \(day.subtitle)")
             .accessibilityHint("Shows the day’s hours")
             .accessibilityAddTraits(.isHeader)
@@ -171,7 +179,8 @@ private struct CalendarDaysPage: View {
                     if line.taskID != nil {
                         // A planned session opens its task; a meeting is the calendar's.
                         Button { open(line) } label: { event.contentShape(.rect) }
-                            .buttonStyle(OLRowPressStyle())
+                            .olTaskRowButton()
+                            .olTaskHighlight(false)
                             .accessibilityHint("Opens the task")
                     } else {
                         event
@@ -181,12 +190,6 @@ private struct CalendarDaysPage: View {
                     PhoneTaskRow(task: task, context: .calendar, agendaDay: day.day)
                         // A row leaving collapses, the rest closing up with it.
                         .transition(.olRow(reduceMotion: style.reduceMotion))
-                }
-                if day.isEmpty {
-                    Text("Nothing planned")
-                        .font(OLFont.note)
-                        .foregroundStyle(OL.muted)
-                        .frame(minHeight: 40)
                 }
             }
             .padding(.horizontal, OLMetrics.contentInset)

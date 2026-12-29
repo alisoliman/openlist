@@ -158,6 +158,7 @@ private struct FocusPage: View {
             : round.isFinished(at: now) ? "All rounds done"
             : round.round >= Pomodoro.rounds ? "Last round" : "5 min break next"
         let large = dynamicTypeSize.isAccessibilitySize
+        let sweep: Animation? = round.isPaused || style.reduceMotion ? nil : .linear(duration: 1)
         let track = ZStack {
             Circle()
                 .stroke(FocusInk.track, lineWidth: 6)
@@ -167,7 +168,11 @@ private struct FocusPage: View {
                 .stroke(FocusInk.text, style: StrokeStyle(lineWidth: 6, lineCap: .round))
                 .rotationEffect(.degrees(-90))
                 .padding(6)
-                .animation(round.isPaused || style.reduceMotion ? nil : .linear(duration: 1), value: fraction)
+                // As on the Mac: a new phase sweeps, and a break drains on
+                // between the seconds. A round's end moves about half a point
+                // a second, so it steps rather than be drawn at every frame.
+                .animation(sweep, value: round.label)
+                .animation(resting ? sweep : nil, value: fraction)
         }
         let clock = Text(Pomodoro.clock(left))
             .font(.system(size: min(timerSize, 96), weight: .light).monospacedDigit())
@@ -253,7 +258,7 @@ private struct FocusPage: View {
                     .animation(style.fading(OLStyle.snappy), value: running)
                     .frame(width: 84, height: 84)
                     .background(FocusInk.text, in: .circle)
-                    .contentShape(.circle)
+                    .contentShape([.interaction, .hoverEffect], .circle)
             }
             .buttonStyle(OLPressStyle())
             .accessibilityLabel(running ? "Pause" : "Resume")
@@ -335,6 +340,7 @@ private struct FocusPage: View {
                     .foregroundStyle(FocusInk.glyphOnText)
                     .frame(width: 84, height: 84)
                     .background(FocusInk.text, in: .circle)
+                    .contentShape(.hoverEffect, .circle)
             }
             .buttonStyle(OLPressStyle())
             .accessibilityLabel("Start focus")
@@ -353,7 +359,7 @@ private struct FocusPage: View {
                 .foregroundStyle(FocusInk.text)
                 .frame(width: size, height: size)
                 .background(FocusInk.well, in: .circle)
-                .contentShape(.circle)
+                .contentShape([.interaction, .hoverEffect], .circle)
         }
         .buttonStyle(OLPressStyle())
         .accessibilityLabel(label)

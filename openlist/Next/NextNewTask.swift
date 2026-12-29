@@ -66,7 +66,8 @@ final class NXNewTaskDraft: NXCaptureDraft {
 
     @ObservationIgnored let store: Store
     @ObservationIgnored let settings: AppSettings
-    var captureText = ""
+    var captureText = "" { didSet { keepPastedAgents(from: oldValue) } }
+    var captureReadsAgents: Bool { settings.handsOffTasks }
     var captureListID: UUID?
     var captureLabelID: UUID?
     var spokenTasks: [SpokenTask] = []
@@ -80,7 +81,7 @@ final class NXNewTaskDraft: NXCaptureDraft {
     private var period: PlanningPeriod?
     /// The Flag button's flag, besides a typed `!`.
     var flagged = false
-    /// The deadline the date panel set, its Deadline row on.
+    /// The day set on the date panel's Deadline tab.
     var deadline: Date?
     /// When the date panel planned it, over the row's own day.
     var picked: TaskWhen?
@@ -128,17 +129,12 @@ final class NXNewTaskDraft: NXCaptureDraft {
 
     var writesNote: Bool { captureAssist.writesNote || !captureNote.isEmpty }
 
-    /// Whether the text plans the task itself: a day, a time, a repeat or Someday.
-    func typesWhen(_ parse: CaptureParse) -> Bool {
-        parse.schedule != nil
-    }
-
     /// What ↵ saves for `parse`: the row's day (or tonight) unless the text
     /// or the date panel says when; the flag, deadline and repeat the
     /// buttons set; the note.
     func snapshot(_ parse: CaptureParse, now: Date = .now, calendar: Calendar = .current) -> CaptureSnapshot {
         var snapshot = capturePreview(parse)
-        place(&snapshot, typed: typesWhen(parse), calendar: calendar)
+        place(&snapshot, schedule: parse.schedule, calendar: calendar)
         if flagged { snapshot.isFlagged = true }
         if let deadline { snapshot.deadline = deadline }
         if snapshot.recurrence == nil, let recurrence {
@@ -153,18 +149,19 @@ final class NXNewTaskDraft: NXCaptureDraft {
     func lineSnapshot(_ parse: CaptureParse, calendar: Calendar = .current) -> CaptureSnapshot {
         let screenLabel = captureLabelID.flatMap { store.label(id: $0) }.map { [$0.name.lowercased()] } ?? []
         var snapshot = parse.snapshot(labels: screenLabel)
-        place(&snapshot, typed: typesWhen(parse), calendar: calendar, pasted: true)
+        place(&snapshot, schedule: parse.schedule, calendar: calendar, pasted: true)
         return snapshot
     }
 
-    private func place(_ snapshot: inout CaptureSnapshot, typed: Bool, calendar: Calendar, pasted: Bool = false) {
-        guard !typed else { return }
+    private func place(_ snapshot: inout CaptureSnapshot, schedule: ParsedSchedule?, calendar: Calendar, pasted: Bool = false) {
         if !pasted, let picked {
-            snapshot.date = picked.date
-            snapshot.includesTime = picked.includesTime
-            snapshot.isEvening = picked.isEvening
-            snapshot.isSomeday = picked.isSomeday
-        } else if let day {
+            // A repeat supplies a default first day. A newly typed date or time still wins.
+            if let schedule, !picked.hasDay || schedule.consumedParts.contains(where: { $0 != .recurrence }) { return }
+            snapshot.apply(picked, over: schedule, calendar: calendar)
+            return
+        }
+        guard schedule == nil else { return }
+        if let day {
             snapshot.date = calendar.startOfDay(for: day)
             snapshot.isEvening = tonight
         } else if period == .someday, snapshot.recurrence == nil, pasted || recurrence == nil {
@@ -195,11 +192,6 @@ final class NXNewTaskDraft: NXCaptureDraft {
         recurrence = rule
     }
 
-    /// How it repeats: as the text says, else as Repeat chose.
-    func repeats(_ parse: CaptureParse) -> Recurrence? {
-        snapshot(parse).recurrence
-    }
-
     /// The date panel's day or time for the task: what the text said goes
     /// from it, so the chip shows what the panel picked.
     func pick(_ when: TaskWhen) {
@@ -226,7 +218,7 @@ final class NXNewTaskDraft: NXCaptureDraft {
     /// artboard draws them: the day, the list, labels, the repeat, the
     /// deadline and the estimate.
     struct Chip: Identifiable, Equatable {
-        enum Kind: Equatable { case day, list(UUID), label, suggestedLabel, repeatRule, deadline, estimate }
+        enum Kind: Equatable { case day, list(UUID), label, suggestedLabel, repeatRule, deadline, estimate, agent }
         let id: String
         let kind: Kind
         let label: String
@@ -236,7 +228,7 @@ final class NXNewTaskDraft: NXCaptureDraft {
         let parse = captureParse()
         let snapshot = snapshot(parse, now: now)
         var chips: [Chip] = []
-        if typesWhen(parse) || picked != nil || period != nil {
+        if parse.schedule != nil || picked != nil || period != nil {
             let when = TaskWhen(date: snapshot.date, includesTime: snapshot.includesTime, isEvening: snapshot.isEvening,
                                 isSomeday: snapshot.isSomeday)
             chips.append(Chip(id: "day", kind: .day, label: when.label(now: now)))
@@ -250,6 +242,9 @@ final class NXNewTaskDraft: NXCaptureDraft {
         }
         for label in parse.labels {
             chips.append(Chip(id: "label-\(label)", kind: .label, label: label))
+        }
+        if let agent = parse.first(.agent).flatMap({ HandoffAgent(token: $0.raw) }) {
+            chips.append(Chip(id: "agent", kind: .agent, label: "Hand to \(agent.name)"))
         }
         if let recurrence = snapshot.recurrence {
             chips.append(Chip(id: "repeat", kind: .repeatRule, label: recurrence.displayText))
@@ -325,10 +320,11 @@ extension Workbench {
 
     /// File ▸ New Task… (⌘N), Space, a page's + and Ask's "Add as task
     /// instead": a new-task row where you are, or, on a page with nowhere
-    /// to put one, Quick capture. `text` is written into it.
+    /// to put one, Quick capture. `text` is written into it, or into Quick
+    /// capture while the row holds a task kept for later.
     func newTask(text: String? = nil) {
         if gPressedAt != nil { endGoChord() }
-        guard let place = newTaskPlace(calendar: settings.calendar) else {
+        guard text == nil || newTaskDraft.isBlank, let place = newTaskPlace(calendar: settings.calendar) else {
             QuickCapturePanel.shared.show(text.map { QuickCaptureRequest(text: $0) })
             return
         }
@@ -369,10 +365,13 @@ extension Workbench {
         else { return nil }
         let here = shows(block, on: row.place)
         announceAdded([block], here: here)
+        let agent = parse.first(.agent).flatMap { HandoffAgent(token: $0.raw) }
+        if let agent { handoffs?.handOff([block.id], to: agent) }
         draft.clear()
         switch next {
         case .another:
-            let place = self.place(after: block, from: row.place)
+            // Handed off, it leaves the page, so the row stays where it is.
+            let place = agent != nil ? row.place : self.place(after: block, from: row.place)
             draft.aim(at: place)
             newTaskRow = NXNewTaskRow(id: row.id, place: place)
             draft.focusRequest += 1
@@ -409,7 +408,6 @@ extension Workbench {
             draft.aim(at: place)
         }
         guard !added.isEmpty else { return true }
-        hints.record(.paste)
         let lists = Set(added.map(\.listID))
         let name = lists.count == 1 ? store.list(id: added[0].listID)?.displayTitle ?? "Inbox" : "\(lists.count) lists"
         let label = added.count == 1 ? "Added to \(name)" : "Added \(added.count) tasks to \(name)"
@@ -458,8 +456,7 @@ extension Workbench {
                                  someday: place.route == .someday)
     }
 
-    /// The date panel for the row's task: its day, or with `deadline` its
-    /// Deadline row on, hanging from the chip or button that opened it.
+    /// The new task's date panel, anchored to the date or deadline control.
     func openNewTaskDatePanel(deadline: Bool) {
         guard shownNewTask != nil else { return }
         datePanelAnchor = nil
@@ -559,8 +556,6 @@ struct NXNewTaskCard: View {
     @State private var titleFocusRequest = 0
     /// How far the title has scrolled to keep the caret in view.
     @State private var scroll: CGFloat = 0
-    /// The tokens read as they were last drawn, so a new one gets its wash.
-    @State private var readTokens: Set<String> = []
     @State private var freshTokens: Set<String> = []
     @State private var washLevel: Double = 0
     @State private var shown = false
@@ -621,11 +616,9 @@ struct NXNewTaskCard: View {
                 .shadow(color: NX.cardShadow, radius: 16, y: 12)
         }
         .padding(.vertical, 6)
-        // It scales from 0.98 and fades in; with Reduce Motion it only fades.
         .scaleEffect(shown || !style.slides ? 1 : 0.98, anchor: .top)
         .opacity(shown ? 1 : 0)
         .onAppear {
-            readTokens = Self.tokens(parse)
             withAnimation(style.slides ? NXMotion.snappy : NXMotion.fade) { shown = true }
             take()
         }
@@ -650,7 +643,6 @@ struct NXNewTaskCard: View {
         .accessibilityLabel("New task")
     }
 
-    /// Which of its fields has the keyboard.
     private var field: NXNewTaskDraft.Field? {
         noteFocused ? .note : titleFocused ? .title : nil
     }
@@ -694,7 +686,6 @@ struct NXNewTaskCard: View {
         .clipped()
     }
 
-    /// The typed text with its tokens drawn, or the placeholder.
     private func styled(_ parse: CaptureParse) -> some View {
         guard !parse.text.isEmpty else {
             return Text("New task").foregroundStyle(NX.textQuaternary)
@@ -791,8 +782,9 @@ struct NXNewTaskCard: View {
     private func buttons(_ parse: CaptureParse, draft: NXNewTaskDraft) -> some View {
         let workbench = env.workbench
         let flagged = draft.isFlagged(parse)
-        let repeats = draft.repeats(parse)
-        let repeatDay = draft.snapshot(parse).date ?? .now
+        let snapshot = draft.snapshot(parse)
+        let repeats = snapshot.recurrence
+        let repeatDay = snapshot.date ?? .now
         let inNote = noteFocused
         HStack(spacing: 0) {
             Button { draft.toggleFlag() } label: {
@@ -823,9 +815,9 @@ struct NXNewTaskCard: View {
             Menu {
                 Button("Never") { draft.setRepeat(nil) }.disabled(repeats == nil)
                 Divider()
-                ForEach(Self.repeats, id: \.title) { option in
-                    Toggle(option.title, isOn: Binding(get: { Self.same(repeats, option.rule, day: repeatDay) },
-                                                       set: { if $0 { draft.setRepeat(option.rule) } }))
+                ForEach(Recurrence.quickPicks, id: \.self) { option in
+                    Toggle(option.displayText, isOn: Binding(get: { repeats?.matchesQuickPick(option, day: repeatDay) == true },
+                                                             set: { if $0 { draft.setRepeat(option) } }))
                 }
             } label: {
                 Image(systemName: "repeat").font(.system(size: NXGlyph.row))
@@ -856,17 +848,6 @@ struct NXNewTaskCard: View {
         }
     }
 
-    /// Whether `rule` is Repeat's `option`, its days of the month and
-    /// anchor aside, as a typed "every month" is Every month. A weekly rule
-    /// on only the weekday of `day`, the one it starts on, as the parse
-    /// reads a typed "every week" or "weekly", is Every week.
-    static func same(_ rule: Recurrence?, _ option: Recurrence, day: Date, calendar: Calendar = .current) -> Bool {
-        guard let rule, rule.frequency == option.frequency, rule.interval == option.interval else { return false }
-        if rule.weekdays == option.weekdays { return true }
-        return option.frequency == .weekly && option.weekdays.isEmpty
-            && rule.weekdays == [calendar.component(.weekday, from: day)]
-    }
-
     /// ⌘↓, and the note button: the note line opens and takes the keyboard,
     /// or the keyboard goes back to the title.
     private func toggleNote(_ draft: NXNewTaskDraft) {
@@ -875,13 +856,6 @@ struct NXNewTaskCard: View {
         draft.focusRequest += 1
     }
 
-    /// Repeat's choices, as the date panel's.
-    private static let repeats: [(title: String, rule: Recurrence)] = [
-        ("Every day", .daily), ("Every weekday", .weekdaysOnly), ("Every week", .weekly), ("Every month", .monthly),
-        ("Every year", .yearly),
-    ]
-
-    /// "↵ add, next  ⇧↵ add, open".
     private var hints: some View {
         HStack(spacing: 6) {
             NXCap("↵", height: 20)
@@ -966,6 +940,7 @@ private struct NXNewTaskChip: View {
         case .repeatRule: Image(systemName: "repeat").font(.system(size: NXGlyph.chip, weight: .medium))
         case .deadline: EmptyView()
         case .estimate: Image(systemName: "hourglass").font(.system(size: NXGlyph.chip, weight: .medium))
+        case .agent: Image(systemName: "arrowshape.turn.up.right").font(.system(size: NXGlyph.chip, weight: .medium))
         }
     }
 
@@ -977,6 +952,7 @@ private struct NXNewTaskChip: View {
         case .repeatRule: chip.label
         case .deadline: chip.label
         case .estimate: "Estimate: \(chip.label)"
+        case .agent: chip.label
         case .day: "Date: \(chip.label)"
         }
     }
@@ -1013,9 +989,8 @@ struct NXNewTaskButton: View {
     }
 }
 
-/// The quiet line at the foot of a page that takes new tasks: "**Space**
-/// or **⌘N** opens a row where you are · **⌃Space** captures from any app ·
-/// paste lines for many tasks", 13pt secondary with the keys in the ink.
+/// The quiet line at the foot of a page that takes new tasks shows the
+/// shortcuts for opening a row and capturing from any app.
 /// While rows are selected it says how selecting and dropping work
 /// (MacDragSelect), risen over the select bar: the one line fades out as
 /// the other rises 12pt and fades in, or only fades with Reduce Motion.
@@ -1042,7 +1017,6 @@ struct NXNewTaskHints: View {
         ZStack(alignment: .bottomLeading) {
             // As much of it as the page's column has room for, from the start.
             ViewThatFits(in: .horizontal) {
-                line(3)
                 line(2)
                 line(1)
             }
@@ -1074,7 +1048,6 @@ struct NXNewTaskHints: View {
                 switch action {
                 case .row: Text("\(key("Space")) or \(key("⌘N")) opens a row where you are")
                 case .capture: Text("\(key("⌃Space")) captures from any app")
-                case .paste: Text("paste lines for many tasks")
                 default: EmptyView()
                 }
             }
@@ -1119,11 +1092,11 @@ extension View {
     /// A page that takes new tasks ends in the quiet hint line, the rows
     /// scrolled under it fading into the ground; `leading` and `trailing`
     /// are the page's margins.
-    func nxNewTaskHints(leading: CGFloat, trailing: CGFloat, shows: Bool = true, fadesRows: Bool = true) -> some View {
+    func nxNewTaskHints(leading: CGFloat, trailing: CGFloat, shows: Bool = true) -> some View {
         overlay(alignment: .bottom) {
             if shows {
                 ZStack(alignment: .bottom) {
-                    if fadesRows { NXNewTaskHintsFade() }
+                    NXNewTaskHintsFade()
                     NXNewTaskHints()
                         .nxTaskPageWidth()
                         .padding(.leading, leading)
@@ -1169,7 +1142,7 @@ enum NXTokenWash: Equatable {
     init(_ kind: CaptureParse.Kind) {
         switch kind {
         case .list: self = .list
-        case .date, .time, .repeatRule: self = .well
+        case .date, .time, .repeatRule, .agent: self = .well
         case .label, .priority, .estimate: self = .faint
         }
     }

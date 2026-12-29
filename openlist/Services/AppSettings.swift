@@ -70,8 +70,8 @@ final class AppSettings {
     var voiceHoldsFn: Bool {
         didSet { defaults.set(voiceHoldsFn, forKey: Key.voiceHoldsFn) }
     }
-    var showsDockBadge: Bool {
-        didSet { defaults.set(showsDockBadge, forKey: Key.dockBadge) }
+    var showsDockProgress: Bool {
+        didSet { defaults.set(showsDockProgress, forKey: Key.dockProgress) }
     }
     /// Open tasks in Spotlight and Siri's suggestions, indexed on this Mac only.
     var indexesTasksInSpotlight: Bool {
@@ -97,6 +97,30 @@ final class AppSettings {
     }
     var mcpPort: Int {
         didSet { defaults.set(mcpPort, forKey: Key.mcpPort) }
+    }
+    /// Beta: tasks can be handed to coding agents (`HandoffCenter`). Off, and
+    /// nothing about it shows, until it's turned on in Settings › Agents.
+    var handsOffTasks: Bool {
+        didSet { defaults.set(handsOffTasks, forKey: Key.handsOffTasks) }
+    }
+    /// Local routing only. Selecting a default never enables a provider or title sharing.
+    var defaultHarnessRaw: String {
+        didSet { defaults.set(defaultHarnessRaw, forKey: Key.defaultHarness) }
+    }
+    /// An empty exclusion list preserves the choices of people who enabled project handoffs before this setting.
+    var disabledProjectAgents: Set<String> {
+        didSet { defaults.set(disabledProjectAgents.sorted(), forKey: Key.disabledProjectAgents) }
+    }
+    /// An agent reads tasks ahead of time and suggests which it could do.
+    var suggestsHandoffs: Bool {
+        didSet { defaults.set(suggestsHandoffs, forKey: Key.suggestsHandoffs) }
+    }
+    var suggestingAgentRaw: String {
+        didSet { defaults.set(suggestingAgentRaw, forKey: Key.suggestingAgent) }
+    }
+    /// News about background agents while Openlist isn't in front.
+    var notifiesHandoffs: Bool {
+        didSet { defaults.set(notifiesHandoffs, forKey: Key.notifiesHandoffs) }
     }
     /// Takes a library snapshot each day, keeping the last fourteen.
     var takesDailySnapshots: Bool {
@@ -147,12 +171,15 @@ final class AppSettings {
             Key.naturalLanguage: true,
             Key.menuBarExtra: true,
             Key.quickCaptureHotKey: defaultQuickCaptureHotKey,
-            Key.dockBadge: true,
+            Key.dockProgress: true,
             Key.spotlight: true,
             Key.firstWeekday: 0,
             Key.mcpEnabled: false,
             Key.mcpAllowsWrites: false,
             Key.mcpPort: defaultMCPPort,
+            Key.handsOffTasks: false,
+            Key.suggestsHandoffs: false,
+            Key.notifiesHandoffs: false,
             Key.undoDwell: 5,
             Key.dailySnapshots: true,
             Key.haptics: true,
@@ -169,7 +196,7 @@ final class AppSettings {
         voiceCaptureShortcut = defaults.data(forKey: Key.voiceCaptureShortcut)
             .flatMap { try? JSONDecoder().decode(CaptureShortcut.self, from: $0) } ?? .defaultVoice
         voiceHoldsFn = defaults.bool(forKey: Key.voiceHoldsFn)
-        showsDockBadge = defaults.bool(forKey: Key.dockBadge)
+        showsDockProgress = defaults.bool(forKey: Key.dockProgress)
         indexesTasksInSpotlight = defaults.bool(forKey: Key.spotlight)
         firstWeekday = defaults.integer(forKey: Key.firstWeekday)
         hasSeededSampleData = defaults.bool(forKey: Key.seeded)
@@ -177,6 +204,12 @@ final class AppSettings {
         mcpEnabled = defaults.bool(forKey: Key.mcpEnabled)
         mcpAllowsWrites = defaults.bool(forKey: Key.mcpAllowsWrites)
         mcpPort = defaults.integer(forKey: Key.mcpPort)
+        handsOffTasks = defaults.bool(forKey: Key.handsOffTasks)
+        defaultHarnessRaw = defaults.string(forKey: Key.defaultHarness) ?? ""
+        disabledProjectAgents = Set(defaults.stringArray(forKey: Key.disabledProjectAgents) ?? [])
+        suggestsHandoffs = defaults.bool(forKey: Key.suggestsHandoffs)
+        suggestingAgentRaw = defaults.string(forKey: Key.suggestingAgent) ?? ""
+        notifiesHandoffs = defaults.bool(forKey: Key.notifiesHandoffs)
         takesDailySnapshots = defaults.bool(forKey: Key.dailySnapshots)
         let savedAccent = defaults.string(forKey: Key.accent).flatMap(NextAccent.init(rawValue:))
         // Earlier versions wrote Neutral even when a person never picked an
@@ -234,7 +267,8 @@ final class AppSettings {
         static let voiceCaptureHotKey = "settings.voiceCaptureHotKey"
         static let voiceCaptureShortcut = "settings.voiceCaptureShortcut"
         static let voiceHoldsFn = "settings.voiceHoldsFn"
-        static let dockBadge = "settings.dockBadge"
+        // Keep an existing opt-out when replacing the number with the Today ring.
+        static let dockProgress = "settings.dockBadge"
         static let spotlight = "settings.spotlight"
         static let firstWeekday = "settings.firstWeekday"
         static let seeded = "settings.hasSeededSampleData"
@@ -242,6 +276,12 @@ final class AppSettings {
         static let mcpEnabled = "settings.mcpEnabled"
         static let mcpAllowsWrites = "settings.mcpAllowsWrites"
         static let mcpPort = "settings.mcpPort"
+        static let handsOffTasks = "settings.handoffs"
+        static let defaultHarness = "settings.defaultHarness"
+        static let disabledProjectAgents = "settings.disabledProjectAgents"
+        static let suggestsHandoffs = "settings.handoffSuggestions"
+        static let suggestingAgent = "settings.handoffSuggestionsAgent"
+        static let notifiesHandoffs = "settings.handoffNotifications"
         static let accent = "settings.accent"
         static let usesLavenderPalette = "settings.usesLavenderPalette"
         static let reducesMotion = "settings.reducesMotion"

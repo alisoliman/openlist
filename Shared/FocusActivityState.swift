@@ -61,8 +61,6 @@ nonisolated struct FocusActivityState: Codable, Hashable, Sendable {
     func needsUpdate(from shown: FocusActivityState?, at now: Date) -> Bool {
         guard let shown, shown.title == title, shown.phase == phase else { return true }
         if abs((shown.todayFraction ?? 0) - (todayFraction ?? 0)) >= 0.005 || shown.prefersDark != prefersDark { return true }
-        // An activity from before the pomodoro, now with one.
-        if shown.pomodoro == nil, pomodoro != nil { return true }
         // A round (or a break) the shown one ran past: its stale date is
         // spent, so without this update the next round's end would never
         // draw it again, and its clock would stop at 0:00. One per round.

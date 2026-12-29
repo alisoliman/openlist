@@ -55,7 +55,10 @@ private struct InboxPage: View {
                         OLLoadingState("Getting your lists from iCloud…")
                             .padding(.top, 64)
                     } else {
-                        InboxEmptyState { env.navigator.open(.capture(CaptureRequest())) }
+                        EmptyPage.inbox(compact: contents.undated > 0) {
+                            env.navigator.open(.capture(CaptureRequest()))
+                        }
+                        .accessibilityIdentifier("inbox.empty")
                     }
                 }
                 ForEach(contents.sections) { section in
@@ -233,9 +236,10 @@ private struct InboxPage: View {
             .padding(OLMetrics.cardPadding)
             .background(OL.Tint.well.color, in: .rect(cornerRadius: OLMetrics.cardRadius))
             .contentShape(.rect)
+            .contentShape(.hoverEffect, .rect(cornerRadius: OLMetrics.cardRadius))
         }
         .buttonStyle(OLRowPressStyle())
-        .accessibilityHint("Choose dates for tasks in your lists.")
+        .accessibilityHint("Choose a day, snooze or move a task to Trash.")
         .accessibilityIdentifier("inbox.reviewUndated")
     }
 

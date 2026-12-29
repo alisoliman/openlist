@@ -80,7 +80,6 @@ extension Store {
     func renameLabel(id: UUID, to rawName: String) throws {
         let name = TaskLabel.normalize(rawName)
         guard !name.isEmpty else { throw LabelMaintenanceError.blankName }
-        guard !isSavingSuspended else { throw LabelMaintenanceError.changedPlan }
         if context.hasChanges { try persistChanges() }
         guard let live = try context.fetch(FetchDescriptor<TaskLabel>()).first(where: { $0.id == id }) else {
             throw LabelMaintenanceError.missingLabel
@@ -92,13 +91,8 @@ extension Store {
         guard !labels.contains(where: { $0.id != id && TaskLabel.namesMatch($0.name, name) }) else {
             throw LabelMaintenanceError.collision
         }
-        do {
-            target.name = name
-            try writer.save()
-        } catch {
-            writer.rollback()
-            throw error
-        }
+        target.name = name
+        try writer.save()
         live.name = name
         adoptCommittedLabelChanges()
         labelRevision += 1
@@ -110,31 +104,24 @@ extension Store {
     /// Successful changes are projected into the retained models for Observation,
     /// then their redundant edits are discarded against the committed disk state.
     func mergeLabels(_ reviewed: LabelMergePlan) throws {
-        guard !isSavingSuspended else { throw LabelMaintenanceError.changedPlan }
         if context.hasChanges { try persistChanges() }
         let liveBlocks = try allLabelReferenceRecords()
         let liveSource = try context.fetch(FetchDescriptor<TaskLabel>()).first { $0.id == reviewed.source.id }
         let writer = Store(context: ModelContext(context.container))
-        writer.context.autosaveEnabled = false
         let current = try writer.labelMergePlan(sourceID: reviewed.source.id, destinationID: reviewed.destination.id)
         guard current == reviewed else { throw LabelMaintenanceError.changedPlan }
         guard let source = writer.label(id: current.source.id) else { throw LabelMaintenanceError.missingLabel }
         var changes: [UUID: [UUID]] = [:]
-        do {
-            for block in try writer.allLabelReferenceRecords() where block.labelIDs.contains(current.source.id)
-                || block.labelIDs.contains(current.destination.id) {
-                let merged = current.mergedLabels(block.labelIDs)
-                if block.labelIDs != merged {
-                    changes[block.id] = merged
-                    block.labelIDs = merged
-                }
+        for block in try writer.allLabelReferenceRecords() where block.labelIDs.contains(current.source.id)
+            || block.labelIDs.contains(current.destination.id) {
+            let merged = current.mergedLabels(block.labelIDs)
+            if block.labelIDs != merged {
+                changes[block.id] = merged
+                block.labelIDs = merged
             }
-            writer.context.delete(source)
-            try writer.context.save()
-        } catch {
-            writer.context.rollback()
-            throw error
         }
+        writer.context.delete(source)
+        try writer.context.save()
         for block in liveBlocks {
             if let labels = changes[block.id] { block.labelIDs = labels }
         }
@@ -153,11 +140,9 @@ extension Store {
     func undoLabelMerge(_ merge: LabelMergePlan? = nil) -> Bool {
         guard let plan = merge ?? labelMergeUndo else { return false }
         do {
-            guard !isSavingSuspended else { throw LabelMaintenanceError.changedPlan }
             if context.hasChanges { try persistChanges() }
             let liveBlocks = try allLabelReferenceRecords()
             let writer = Store(context: ModelContext(context.container))
-            writer.context.autosaveEnabled = false
             let labels = try writer.context.fetch(FetchDescriptor<TaskLabel>())
             guard !labels.contains(where: { $0.id == plan.source.id }),
                   labels.contains(where: { $0.id == plan.destination.id }) else {
@@ -166,33 +151,28 @@ extension Store {
             let byID = Dictionary(uniqueKeysWithValues: try writer.allLabelReferenceRecords().map { ($0.id, $0) })
             let restoredSource = plan.source.restore()
             var changes: [UUID: [UUID]] = [:]
-            do {
-                writer.context.insert(restoredSource)
-                for reference in plan.references {
-                    guard let block = byID[reference.id] else { continue } // Never recreate deleted tasks.
-                    let merged = plan.mergedLabels(reference.labels)
-                    let previous = block.labelIDs
-                    if previous == merged {
-                        block.labelIDs = reference.labels
-                    } else if reference.labels.contains(plan.source.id), previous.contains(plan.destination.id),
-                              !previous.contains(plan.source.id) {
-                        // Keep label additions/removals since the merge. If the
-                        // merged label was removed, leave that deliberate edit.
-                        var restored = previous
-                        if !reference.labels.contains(plan.destination.id) {
-                            restored.removeAll { $0 == plan.destination.id }
-                        }
-                        let position = min(reference.labels.firstIndex(of: plan.source.id) ?? restored.count, restored.count)
-                        restored.insert(plan.source.id, at: position)
-                        block.labelIDs = restored
+            writer.context.insert(restoredSource)
+            for reference in plan.references {
+                guard let block = byID[reference.id] else { continue } // Never recreate deleted tasks.
+                let merged = plan.mergedLabels(reference.labels)
+                let previous = block.labelIDs
+                if previous == merged {
+                    block.labelIDs = reference.labels
+                } else if reference.labels.contains(plan.source.id), previous.contains(plan.destination.id),
+                          !previous.contains(plan.source.id) {
+                    // Keep label additions/removals since the merge. If the
+                    // merged label was removed, leave that deliberate edit.
+                    var restored = previous
+                    if !reference.labels.contains(plan.destination.id) {
+                        restored.removeAll { $0 == plan.destination.id }
                     }
-                    if previous != block.labelIDs { changes[block.id] = block.labelIDs }
+                    let position = min(reference.labels.firstIndex(of: plan.source.id) ?? restored.count, restored.count)
+                    restored.insert(plan.source.id, at: position)
+                    block.labelIDs = restored
                 }
-                try writer.context.save()
-            } catch {
-                writer.context.rollback()
-                throw error
+                if previous != block.labelIDs { changes[block.id] = block.labelIDs }
             }
+            try writer.context.save()
             for block in liveBlocks {
                 if let labels = changes[block.id] { block.labelIDs = labels }
             }

@@ -147,7 +147,6 @@ enum NX {
     static let overlayShadow = Color(nsColor: NSColor(name: nil) { appearance in
         NXContrast.match(appearance).isDark ? NSColor.black.withAlphaComponent(0.6) : NSColor(hex: 0x1E1E3C).withAlphaComponent(0.2)
     })
-    static let overlayEdge = border
 
     /// A colour at an alpha of its own in each appearance, for the washes,
     /// glass and the sidebar card that let the ground's lights through.
@@ -197,7 +196,7 @@ enum NXType {
     static let subhead: CGFloat = 14
     /// A Today row's title.
     static let row: CGFloat = 15
-    /// A list's summary and the Inbox's "Everything's filed".
+    /// A list's summary.
     static let lead: CGFloat = 16
     /// The ⌘K and Quick capture fields.
     static let field: CGFloat = 20
@@ -342,14 +341,7 @@ extension NSColor {
 
 // MARK: - Places
 
-/// A place's glyph and wash, the iPad sidebar's (`PhoneTab.identity`,
-/// OpenlistiOS/Design/OLIdentity.swift): since the palette went to ink, one
-/// neutral for every place, as no place's colour means anything a list's,
-/// red or green doesn't. Its glyph wears `text`, the secondary ink (7:1 on
-/// the sidebar, as Finder's sidebar draws its glyphs in grey), and its
-/// page's tile and its capture chips sit in `wash`, a quiet well. Its row on
-/// show sits in the selection every place shares (`NextStyle.chosenFill`).
-/// The names stay from the honey palette's collection.
+/// Places share a neutral glyph and background so list colours stand out.
 struct NXPlaceColor {
     let text: Color
     let wash: Color
@@ -445,10 +437,4 @@ enum NXListTone {
         }
         return byte(value(hue + 1 / 3)) << 16 | byte(value(hue)) << 8 | byte(value(hue - 1 / 3))
     }
-}
-
-extension TaskList {
-    /// The list's colour as 0xRRGGBB: the ink for the Inbox, which has no
-    /// colour of its own, or its accent's.
-    @MainActor var nxHex: UInt32 { isSystemInbox ? ListAccent.inboxHex : accent.hex }
 }

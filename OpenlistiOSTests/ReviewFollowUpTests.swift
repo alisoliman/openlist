@@ -69,6 +69,23 @@ struct ReviewFollowUpTests {
         #expect(phone.env.calendar.activeSession?.taskID == okrs.id, "An end a minute stale on wake isn't a break")
     }
 
+    /// A round's timer can run late, and the calendar's tick reads the work
+    /// again before it.
+    @Test func aRoundReadAgainAsItRunsOutStillGetsItsBreak() async throws {
+        nonisolated(unsafe) var now = TestClock.mockupNow
+        let phone = try TestPhone(seeded: true, clock: AppClock(isPinned: true) { now })
+        let okrs = try #require(phone.task("Draft Q3 OKRs"))
+        let end = try #require(phone.env.focus.pomodoro(for: okrs.id, at: now)).end
+        now = end.addingTimeInterval(-0.2)
+        phone.env.focus.open(okrs.id)
+        now = end.addingTimeInterval(1)
+        phone.env.calendar.onWidgetStateChange?()
+        #expect(phone.env.calendar.activeSession?.taskID == okrs.id)
+        try await waitUntil { phone.env.calendar.activeSession == nil }
+        #expect(lastPause(of: okrs, phone)?.pauseReason == Pomodoro.breakReason)
+        #expect(phone.env.focus.pomodoro(for: okrs.id, at: now)?.phase == .rest)
+    }
+
     @Test func aBreaksEndResumesOnlyTheWorkStillOnIt() throws {
         let (phone, okrs) = try focusOnOKRs()
         let now = phone.env.now
@@ -157,13 +174,14 @@ struct ReviewFollowUpTests {
         // A newer question replaces one still on its way.
         actions.schedule([planters], on: day(2, phone))
         actions.schedule([planters], on: day(1, phone))
-        try await Task.sleep(for: .milliseconds(600))
+        try await waitUntil { !actions.asksRepeatMove }
         #expect(actions.pendingRepeatMove?.to == day(1, phone))
         actions.pendingRepeatMove = nil
         // Its task changed meanwhile: nothing to ask.
         actions.schedule([planters], on: day(2, phone))
+        #expect(actions.asksRepeatMove)
         phone.store.setDueDate(day(3, phone), for: planters)
-        try await Task.sleep(for: .milliseconds(600))
+        try await waitUntil { !actions.asksRepeatMove }
         #expect(actions.pendingRepeatMove == nil)
     }
 
@@ -342,18 +360,23 @@ struct ReviewFollowUpTests {
 
     // MARK: The badge
 
-    @Test func theBadgeIsWrittenInTurn() async throws {
-        final class Writes { var counts: [Int] = [] }
+    @Test func theBadgeIsWrittenInTurn() async {
+        final class Writes {
+            var counts: [Int] = []
+            weak var writer: PhoneBadgeWriter?
+        }
         let writes = Writes()
         let writer = PhoneBadgeWriter { count in
-            try? await Task.sleep(for: .milliseconds(40))
+            if count == 1 {
+                // Both changes arrive during the first write.
+                writes.writer?.set(2)
+                writes.writer?.set(3)
+            }
             writes.counts.append(count)
             return true
         }
+        writes.writer = writer
         writer.set(1)
-        try await Task.sleep(for: .milliseconds(10))
-        writer.set(2)
-        writer.set(3)
         await writer.settled()
         #expect(writes.counts == [1, 3], "The newest count waiting lands last; the one it replaced never does")
         writer.set(3)

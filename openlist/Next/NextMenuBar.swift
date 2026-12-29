@@ -25,6 +25,7 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     private weak var env: AppEnvironment?
     private var container: ModelContainer?
     private var item: NSStatusItem?
+    private var dockIcon: NXDockProgress?
     private var panel: NXMenuBarWindow?
     /// What the panel's content reads to grow in and shrink away.
     let presentation = NXMenuBarPresentation()
@@ -32,12 +33,14 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     private(set) var draft: NXMenuBarDraft?
     /// The ring as drawn, and where it's heading.
     private(set) var drawnFraction = 0.0
+    /// How many tasks agents have brought back, as last drawn.
+    private var drawnCalls = 0
     private var targetFraction = 0.0
     private var tween: Timer?
     /// Focus's clock, each second while Focus is on.
     private var ticker: Timer?
-    /// Midnight, and anything saved elsewhere, each minute.
-    private var minuteTimer: Timer?
+    /// Midnight, when what's on Today changes with nothing saved.
+    private let midnight = DispatchSource.makeTimerSource(queue: .main)
     private var pendingRefresh: DispatchWorkItem?
     private var clickMonitor: Any?
     /// Where the panel's top-right corner sits, kept as its rows come and go.
@@ -49,33 +52,56 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     func install(env: AppEnvironment, container: ModelContainer) {
         self.env = env
         self.container = container
+        NSApplication.shared.dockTile.badgeLabel = nil
+        midnight.setEventHandler { [weak self] in self?.refreshProgress(animated: true) }
+        midnight.activate()
+        // Another time zone, or another date set on the Mac, also changes
+        // what's on Today.
+        for name in [Notification.Name.NSSystemTimeZoneDidChange, .NSSystemClockDidChange] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.storeDidChange() }
+            }
+        }
         observe()
     }
 
     /// Whether the item is in the menu bar.
     var isShown: Bool { item != nil }
-    /// Whether its panel is open.
     var isPanelOpen: Bool { panel?.isVisible == true && presentation.shown }
     /// Whether the panel holds its content, and with it its queries and clock.
     var hasPanelContent: Bool { panel?.contentView != nil }
 
     private func observe() {
         guard let env else { return }
-        let (shows, focus) = withObservationTracking {
-            (env.settings.showsMenuBarExtra, env.workbench.focus)
+        let (shows, dock, focus) = withObservationTracking {
+            (env.settings.showsMenuBarExtra, env.settings.showsDockProgress, env.workbench.focus)
         } onChange: { [weak self] in
             Task { @MainActor in self?.observe() }
         }
         // Shrink to menu bar needs the item, whatever the setting says.
+        let hadItem = item != nil
         update(visible: shows || focus?.shrunk == true, focus: focus)
+        let dockChanged = dock != (dockIcon != nil)
+        if dockChanged {
+            let tile = NSApp.dockTile
+            dockIcon = dock ? NXDockProgress(frame: NSRect(origin: .zero, size: tile.size)) : nil
+            tile.contentView = dockIcon
+            tile.display()
+        }
+        // The same hooks serve both rings, including when the main window
+        // is closed or only one ring is switched on.
+        if item == nil && dockIcon == nil {
+            pendingRefresh?.cancel()
+        } else if (!hadItem && item != nil) || dockChanged {
+            refreshProgress(animated: false)
+        }
     }
 
     private func update(visible: Bool, focus: NXFocus?) {
         guard visible else {
             closePanel(animated: false)
-            [ticker, minuteTimer, tween].forEach { $0?.invalidate() }
+            [ticker, tween].forEach { $0?.invalidate() }
             ticker = nil
-            minuteTimer = nil
             tween = nil
             if let item { NSStatusBar.system.removeStatusItem(item) }
             item = nil
@@ -89,13 +115,6 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             item.button?.imagePosition = .imageLeading
             item.button?.setAccessibilityHelp("Shows Today")
             self.item = item
-            refreshProgress(animated: false)
-            let minuteTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-                Task { @MainActor in self?.refreshProgress(animated: true) }
-            }
-            // The day's turn and others' saves can wait a few seconds.
-            minuteTimer.tolerance = 10
-            self.minuteTimer = minuteTimer
         }
         draw()
         // Each second only while Focus's clock runs: a pause, the one kept
@@ -105,8 +124,6 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             let ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
                 Task { @MainActor in
                     guard let self, let workbench = self.env?.workbench else { return }
-                    // Work stopped or done from elsewhere ends Focus here too.
-                    workbench.checkFocus()
                     self.draw()
                     // A round run down to 0:00 with nothing changed yet stops
                     // here, drawn once more so the last tick's 0:01 can't stay.
@@ -136,10 +153,10 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
 
     // MARK: The ring
 
-    /// Something was saved: the ring reads Today again, once the burst of
-    /// saves has settled.
+    /// Something was saved, or the Mac's time changed: the ring reads Today
+    /// again, once the burst has settled.
     func storeDidChange() {
-        guard item != nil else { return }
+        guard item != nil || dockIcon != nil else { return }
         pendingRefresh?.cancel()
         let work = DispatchWorkItem { [weak self] in self?.refreshProgress(animated: true) }
         pendingRefresh = work
@@ -147,11 +164,33 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     }
 
     /// What's done of what Today holds, as the sidebar's ring counts it.
-    func refreshProgress(animated: Bool) {
-        guard let env else { return }
-        let progress = NXTodayProgress.of(TodayTasks(tasks: env.store.tasksInOutlineOrder(), now: .now))
+    func refreshProgress(animated: Bool, now: Date = .now) {
+        guard let env, item != nil || dockIcon != nil else { return }
+        if let tomorrow = Calendar.current.dateInterval(of: .day, for: now)?.end {
+            // By the wall clock, so a Mac asleep at midnight counts on waking.
+            // macOS's own notice, `NSCalendarDayChanged`, comes an hour late
+            // on the night after the clocks go forward.
+            midnight.schedule(wallDeadline: .now() + tomorrow.timeIntervalSince(now), leeway: .seconds(1))
+        }
+        // Use the lightweight count unless we need individual assignments.
+        let progress = env.handoffs.hasAssignments
+            ? NXTodayProgress.of(env.store.tasksInOutlineOrder(), workbench: env.workbench, now: now)
+            : env.store.todayProgress(now: now)
         let fraction = progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
-        guard abs(fraction - targetFraction) > 0.0001 || item?.button?.image == nil else { return }
+        if let dockIcon, dockIcon.fraction != fraction {
+            dockIcon.fraction = fraction
+            NSApp.dockTile.display()
+        }
+        guard item != nil else { return }
+        // Something an agent brought back shows as a dot, for when no window's open.
+        let calls = env.handoffs.yours
+        if calls != drawnCalls {
+            drawnCalls = calls
+            draw()
+        }
+        // Reinstalling the item can interrupt a tween. Always settle the
+        // new image, even when the target itself hasn't changed.
+        guard !animated || abs(fraction - targetFraction) > 0.0001 else { return }
         targetFraction = fraction
         tween?.invalidate()
         tween = nil
@@ -179,22 +218,20 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     /// The ring and, during Focus, the time left beside it.
     private func draw() {
         guard let button = item?.button, let env else { return }
-        button.image = Self.ringImage(fraction: drawnFraction)
+        button.image = Self.ringImage(fraction: drawnFraction, calls: drawnCalls > 0)
         let percent = Int((targetFraction * 100).rounded())
+        let agents = drawnCalls == 0 ? "" : drawnCalls == 1 ? ", 1 task back from an agent" : ", \(drawnCalls) tasks back from agents"
         if let focus = env.workbench.focus {
             let now = Date.now
             let clock = focus.clock(at: now)
             button.attributedTitle = NSAttributedString(string: " " + Self.timeLeft(clock, at: now), attributes: [
                 .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular),
             ])
-            button.setAccessibilityLabel("Openlist, Today \(percent)% done, Focus \(clock.spoken(at: now))")
+            button.setAccessibilityLabel("Openlist, Today \(percent)% done\(agents), Focus \(clock.spoken(at: now))")
         } else {
             button.attributedTitle = NSAttributedString(string: "")
-            button.setAccessibilityLabel("Openlist, Today \(percent)% done")
+            button.setAccessibilityLabel("Openlist, Today \(percent)% done\(agents)")
         }
-        #if DEBUG
-        writeReviewFrame()
-        #endif
     }
 
     /// Focus's time left as the menu bar shows it: "18:42".
@@ -205,7 +242,8 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     /// The Today ring at 15pt (MacMenuBar): a 2pt ring of radius 5.5 round a
     /// pie of radius 2.5 filled to `fraction` from twelve o'clock, as
     /// `NXProgressRing` draws every ring; a template, so the menu bar inks it.
-    static func ringImage(fraction: Double) -> NSImage {
+    /// With `calls`, a dot at its corner says an agent needs the person.
+    static func ringImage(fraction: Double, calls: Bool = false) -> NSImage {
         let fraction = min(1, max(0, fraction))
         let image = NSImage(size: NSSize(width: 15, height: 15), flipped: false) { rect in
             NSColor.black.set()
@@ -213,6 +251,13 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             let ring = NSBezierPath(ovalIn: NSRect(x: centre.x - 5.5, y: centre.y - 5.5, width: 11, height: 11))
             ring.lineWidth = 2
             ring.stroke()
+            if calls {
+                let dot = NSRect(x: rect.maxX - 6, y: rect.maxY - 6, width: 6, height: 6)
+                NSGraphicsContext.current?.compositingOperation = .clear
+                NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
+                NSGraphicsContext.current?.compositingOperation = .sourceOver
+                NSBezierPath(ovalIn: dot).fill()
+            }
             guard fraction > 0 else { return true }
             if fraction >= 1 {
                 NSBezierPath(ovalIn: NSRect(x: centre.x - 2.5, y: centre.y - 2.5, width: 5, height: 5)).fill()
@@ -337,24 +382,9 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     }
 
     #if DEBUG
-    // MARK: Review sessions
+    // MARK: Checks
 
-    /// A review script's words typed into the panel's New task, a key's
-    /// pause apart.
-    func reviewType(_ words: String) async {
-        for character in words {
-            draft?.captureText.append(character)
-            try? await Task.sleep(for: .milliseconds(70))
-        }
-    }
-
-    /// A review script's Return in the panel's New task.
-    func reviewAdd() {
-        guard let env else { return }
-        draft?.add(to: env.workbench)
-    }
-
-    /// A review script's click into the panel's New task, which takes the keyboard.
+    /// A click into the panel's New task, which takes the keyboard, for the checks.
     func reviewFocusField() {
         guard let panel, let content = panel.contentView, let field = Self.textField(in: content) else { return }
         panel.makeFirstResponder(field)
@@ -366,7 +396,7 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
         return nil
     }
 
-    /// A review script's Esc, pressed in the panel as the keyboard would.
+    /// Esc, pressed in the panel as the keyboard would.
     func reviewEscape() {
         guard let panel, let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
                                                        timestamp: ProcessInfo.processInfo.systemUptime,
@@ -376,36 +406,6 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
         panel.sendEvent(event)
     }
 
-    /// A review script's note of whether the panel is open and what has the
-    /// keyboard in it, added to `menubar-state.txt` in the temporary folder.
-    func reviewNoteState(_ label: String) {
-        let responder = panel?.firstResponder.map { String(describing: type(of: $0)) } ?? "none"
-        let line = "\(label): \(isPanelOpen ? "open" : "closed"), keyboard in \(responder)\n"
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("menubar-state.txt")
-        let old = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-        try? (old + line).write(to: url, atomically: true, encoding: .utf8)
-    }
-
-    /// Status items' windows can't be captured, so a review session with
-    /// `OpenlistReviewMenuBarFrames` writes the item as drawn, each time
-    /// it's drawn, to `menubar-item/` in its temporary folder.
-    private var reviewFrame = 0
-    private func writeReviewFrame() {
-        guard ReviewSession.identifier != nil, ProcessInfo.processInfo.environment["OpenlistReviewMenuBarFrames"] != nil,
-              let button = item?.button, button.bounds.width > 0 else { return }
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("menubar-item", isDirectory: true)
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        // At three times its points, to be read beside the artboard's.
-        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(button.bounds.width * 3),
-                                         pixelsHigh: Int(button.bounds.height * 3), bitsPerSample: 8, samplesPerPixel: 4,
-                                         hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0,
-                                         bitsPerPixel: 0) else { return }
-        rep.size = button.bounds.size
-        button.cacheDisplay(in: button.bounds, to: rep)
-        let stamp = String(format: "%04d-%.3f", reviewFrame, Date().timeIntervalSince1970.truncatingRemainder(dividingBy: 1000))
-        reviewFrame += 1
-        try? rep.representation(using: .png, properties: [:])?.write(to: folder.appendingPathComponent("\(stamp).png"))
-    }
     #endif
 
     // MARK: What the panel does
@@ -420,8 +420,8 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             openTask: { [weak self] id in
                 self?.closePanel()
                 self?.bringMainWindow(env)
-                // As a reminder's click lands: on its list's page, in its details.
-                env.reminderNavigation.receive(id)
+                if env.chatGPT.handoffs[id] != nil { env.showAgentTask(id) }
+                else { env.reminderNavigation.receive(id) }
             },
             openDeadline: { [weak self, env] id in
                 self?.closePanel()
@@ -551,17 +551,13 @@ struct NXMenuBarPanel: View {
     let actions: NXMenuBarActions
 
     var body: some View {
-        // A 20s clock, as Today's: Up next and the rows move on with it.
+        // A 20s clock: Up next and the rows move on with it while it's open.
         TimelineView(.periodic(from: .now, by: 20)) { context in
             card(now: context.now)
         }
         .padding(.horizontal, Self.shadowMargin)
         .padding(.bottom, Self.shadowMargin)
         .padding(.top, Self.topMargin)
-        // Esc closes it; ⌘O opens Openlist.
-        .background {
-            Button("Close", action: actions.close).keyboardShortcut(.cancelAction).hidden()
-        }
     }
 
     private func card(now: Date) -> some View {
@@ -603,6 +599,9 @@ struct NXMenuBarPanel: View {
                 }
             }
             .animation(NXMotion.state(style), value: shown.map(\.id))
+            if !NXAgentsCorner.ids(env, inPanel: true).isEmpty {
+                NXAgentsCorner(open: actions.openTask).padding(.horizontal, -2).padding(.top, 10)
+            }
             NXMenuBarNewTask(draft: draft) { draft.add(to: env.workbench) }
                 .padding(EdgeInsets(top: 8, leading: 4, bottom: 0, trailing: 4))
         }
@@ -640,9 +639,14 @@ struct NXMenuBarContent {
                      workbench: Workbench, now: Date) -> NXMenuBarContent {
         let library = NextLibrary(lists: lists, sections: sections, labels: [], tasks: tasks)
         let today = TodayTasks(tasks: library.tasksInOutlineOrder(blocks: tasks), now: now)
-        let progress = NXTodayProgress.of(today)
+        let day = NXTodayProgress.of(today)
+        let progress = workbench.handoffs?.own(day, day: (today.main + today.tonight).map(\.id), all: library.tasks) ?? day
         let upNext = NXUpNext.make(schedule: schedule, tasks: library.tasks, workbench: workbench, now: now)
-        let rows = (today.main + today.tonight).filter { $0.id != upNext?.taskID }
+        // What's back first, and what agents have apart, under Agents.
+        let handoffs = workbench.handoffs
+        let back = handoffs?.back(among: library.tasks).filter { $0.id != upNext?.taskID } ?? []
+        let backIDs = Set(back.map(\.id))
+        let rows = back + (today.main + today.tonight).filter { $0.id != upNext?.taskID && handoffs?.isAway($0.id) != true && !backIDs.contains($0.id) }
         return NXMenuBarContent(fraction: progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total),
                                 upNext: upNext, rows: Array(rows.prefix(NXMenuBarPanel.rowLimit)),
                                 more: max(0, rows.count - NXMenuBarPanel.rowLimit))
@@ -790,22 +794,29 @@ private struct NXMenuBarRow: View {
     private var row: some View {
         let workbench = env.workbench
         let closing = workbench.closing[task.id]
-        return HStack(spacing: 10) {
+        let draft = env.handoffs.draft(of: task)
+        let lines: CGFloat = env.handoffs.item(of: task)?.isYours == true || draft != nil ? 1 : 0
+        return HStack(alignment: lines > 0 ? .top : .center, spacing: 10) {
             // The window's own completion: the dwell, in which a second
             // click takes it back, then Undo. Made outside the window, it
             // leaves the window's selection as it was.
             NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing,
-                       title: task.displayTitle, size: 16) {
+                       title: task.displayTitle, size: 16, agent: env.handoffs.item(of: task), draft: draft) {
                 if closing != nil { workbench.cancelClosing([task.id]) }
                 else { workbench.complete([task.id], clearsSelection: false) }
             }
+            .padding(.top, lines * 7)
             Button { actions.openTask(task.id) } label: {
                 HStack(spacing: 10) {
-                    Text(task.displayTitle)
-                        .font(.system(size: NXType.subhead))
-                        .foregroundStyle(closing != nil ? NX.textTertiary : NX.ink)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(task.displayTitle)
+                            .font(.system(size: NXType.subhead))
+                            .foregroundStyle(closing != nil ? NX.textTertiary : NX.ink)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if let handoff = env.handoffs.item(of: task) { NXHandoffSaid(handoff: handoff) }
+                        else if let draft { NXDraftSaid(job: draft) }
+                    }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if task.includesTime, let due = task.dueDate {
                         Text(NXFormat.clock(due))
@@ -814,7 +825,7 @@ private struct NXMenuBarRow: View {
                             .foregroundStyle(NX.textSecondary)
                     }
                 }
-                .frame(height: 34)
+                .frame(height: lines > 0 ? 46 : 34)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -823,7 +834,7 @@ private struct NXMenuBarRow: View {
         }
         .padding(.horizontal, 8)
         .background {
-            NXMenuBarRowHover(reviewLit: workbench.isReviewHovered(task.id))
+            NXMenuBarRowHover()
         }
     }
 }
@@ -848,28 +859,15 @@ private struct NXMenuBarDeadline: View {
     }
 }
 
-/// A row's hover well (120 ms), which a review script's pointer lights too.
+/// A row's hover well (120 ms).
 private struct NXMenuBarRowHover: View {
-    var reviewLit = false
     @State private var hovering = false
 
     var body: some View {
-        let lit = hovering || reviewLit
         RoundedRectangle(cornerRadius: 9, style: .continuous)
-            .fill(lit ? NX.hoverWell : .clear)
-            .animation(NXMotion.hover, value: lit)
+            .fill(hovering ? NX.hoverWell : .clear)
+            .animation(NXMotion.hover, value: hovering)
             .onHover { hovering = $0 }
-    }
-}
-
-extension Workbench {
-    /// Whether a review script's pointer rests on `id`'s row (`hover <title>`).
-    func isReviewHovered(_ id: UUID) -> Bool {
-        #if DEBUG
-        reviewHoverID == id
-        #else
-        false
-        #endif
     }
 }
 
@@ -932,8 +930,12 @@ final class NXMenuBarDraft: NXCaptureDraft {
     @ObservationIgnored let store: Store
     @ObservationIgnored let settings: AppSettings
     var captureText = "" {
-        didSet { if captureText != oldValue { failure = nil } }
+        didSet {
+            if captureText != oldValue { failure = nil }
+            keepPastedAgents(from: oldValue)
+        }
     }
+    var captureReadsAgents: Bool { settings.handsOffTasks }
     var captureListID: UUID?
     let captureLabelID: UUID? = nil
     var spokenTasks: [SpokenTask] = []
@@ -952,6 +954,7 @@ final class NXMenuBarDraft: NXCaptureDraft {
     /// Return: adds what's typed, which the window takes in as its own
     /// captures, with Undo; the field empties for the next.
     func add(to workbench: Workbench) {
+        let agent = captureParse().first(.agent).flatMap { HandoffAgent(token: $0.raw) }
         switch addCapture() {
         case .untitled:
             return
@@ -960,6 +963,7 @@ final class NXMenuBarDraft: NXCaptureDraft {
         case let .saved(block, opened):
             workbench.didQuickAdd(block, opened: opened)
             workbench.onScheduleReminders?([block.id])
+            if let agent { workbench.handoffs?.handOffFromOutside(block.id, to: agent) }
             clearCaptureText()
             // A typed date can send it past today.
             let isToday = block.dueDate.map { NXFormat.dayOffset($0, now: .now) == 0 } ?? false

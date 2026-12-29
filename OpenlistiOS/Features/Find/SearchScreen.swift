@@ -131,27 +131,17 @@ struct SearchScreen: View {
         case .done: "No completed tasks"
         case .notes: "No notes"
         }
-        return VStack(alignment: .leading, spacing: 6) {
-            Text(words.isEmpty ? title : "Nothing matches “\(words)”")
-                .font(OLFont.rowTitleStrong)
-                .foregroundStyle(OL.ink)
-                .lineLimit(3)
-                .accessibilityIdentifier("search.none")
-            if filter != .all {
-                OLChipLink(title: words.isEmpty ? "Show all" : "Search all", symbol: "magnifyingglass") {
-                    filter = .all
-                }
-            } else {
-                Button("Clear search") { query = ""; focused = true }
-                    .font(OLFont.link)
-                    .foregroundStyle(OL.ink)
-                    .frame(minHeight: 44)
-            }
+        let action: EmptyPage.Action
+        if filter == .all {
+            action = .init(title: "Clear search") { query = ""; focused = true }
+        } else {
+            action = .init(title: words.isEmpty ? "Show all" : "Search all") { filter = .all }
         }
-        .padding(.top, 14)
+        return EmptyPage(scene: .search, title: words.isEmpty ? title : "Nothing matches “\(words)”",
+                         titleID: "search.none", action: action, compact: true)
+            .lineLimit(3)
     }
 
-    /// The field: white, its glass's shadow, the query typed in it.
     private var field: some View {
         HStack(spacing: 10) {
             Image(systemName: "magnifyingglass")
@@ -203,6 +193,7 @@ struct SearchScreen: View {
                             .padding(.horizontal, 12)
                             .frame(minHeight: 32)
                             .background(on ? OL.accent : OL.sunken, in: Capsule(style: .continuous))
+                            .contentShape(.hoverEffect, Capsule(style: .continuous))
                             .padding(.vertical, 6)
                             .contentShape(.rect)
                     }
@@ -263,11 +254,12 @@ struct SearchScreen: View {
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLRowPressStyle())
+            .olTaskRowButton()
             .accessibilityLabel(item.title)
             .accessibilityValue(item.spokenMetadata)
             .accessibilityHint(item.kind == .note ? "Opens its list" : "Opens the task")
         }
+        .olTaskHighlight(false)
         .overlay(alignment: .bottom) { Rectangle().fill(OL.line).frame(height: 1) }
         .accessibilityIdentifier("search.result")
     }
@@ -294,7 +286,6 @@ struct SearchScreen: View {
 }
 
 /// What search finds in the library for the words and filter.
-@MainActor
 struct SearchResults {
     enum Kind { case open, done, note }
 
@@ -461,7 +452,6 @@ struct SearchResults {
 /// is as it was (`fingerprint`), so a keystroke only reads where things
 /// are rather than ordering them all again. A move, saved, synced or not
 /// yet saved, is seen the next time it's asked for.
-@MainActor
 final class SearchOrder {
     /// Whether `places` holds an order: false until it's first asked for.
     private(set) var isWorkedOut = false

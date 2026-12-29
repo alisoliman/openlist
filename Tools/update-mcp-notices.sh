@@ -12,7 +12,8 @@ TARGET=openlist/ThirdPartyNotices.txt
 {
     printf 'Openlist - native MCP runtime dependency notices\n'
     printf 'Dependency versions and revisions are pinned in Package.resolved.\n'
-    for package in swift-sdk swift-nio swift-system swift-log swift-atomics swift-collections eventsource swift-nio/Sources/CNIOLLHTTP; do
+    for package in swift-sdk swift-nio swift-system swift-log swift-atomics swift-collections \
+        swift-asn1 swift-crypto Yams swift-nio/Sources/CNIOLLHTTP; do
         license=
         for name in LICENSE LICENSE.txt LICENSE.md; do
             if [[ -f "$CHECKOUTS/$package/$name" ]]; then
@@ -25,7 +26,7 @@ TARGET=openlist/ThirdPartyNotices.txt
         cat "$license"
         if [[ -f "$CHECKOUTS/$package/NOTICE.txt" ]]; then
             printf '\nNOTICE\n\n'
-            cat "$CHECKOUTS/$package/NOTICE.txt"
+            sed 's/^[[:blank:]]*$//' "$CHECKOUTS/$package/NOTICE.txt"
         fi
     done
 } > "$OUT"

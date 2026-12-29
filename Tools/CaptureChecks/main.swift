@@ -70,7 +70,7 @@ do {
     do {
         _ = try store.saveCapture(.init(title: "Wrong section"), destinationID: list.id, headingID: heading.id)
         preconditionFailure("A heading from another list should reject section capture")
-    } catch {
+    } catch Store.CaptureError.unavailableSection {
         check(store.blocks(inList: list.id).map(\.id) == otherRows
               && BlockTree.children(of: nil, in: store.blocks(inList: sectionList.id)).map(\.id) == expected
               && store.blocks(inList: inbox.id).isEmpty,
@@ -98,13 +98,13 @@ store.save()
 do {
     _ = try store.saveCapture(preview, destinationID: list.id)
     preconditionFailure("Archived destination should reject capture")
-} catch {
+} catch Store.CaptureError.unavailableDestination {
     check(store.blocks(inList: list.id).count == before, "Rejected capture does not create a task")
 }
 do {
     _ = try store.saveCapture(CaptureParse("   ").snapshot(), destinationID: nil)
     preconditionFailure("Whitespace capture should fail")
-} catch {
+} catch Store.CaptureError.emptyTitle {
     check(store.blocks(inList: inbox.id).count == 1, "Empty draft does not create a task")
 }
 let undo = UndoManager()
@@ -162,12 +162,61 @@ for (text, title) in [("buy milk tomorrow", "buy milk"), ("call mum tomorrow at 
     let parsed = CaptureParse(text, reference: captureReference).title
     check(parsed == title, "“\(text)” saves as “\(title)”, got “\(parsed)”")
 }
+do {
+    let calendar = Calendar.current
+    func at(_ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour, minute: minute))!
+    }
+    let now = at(5, 23, 30)
+    func capture(_ words: String) -> CaptureSnapshot {
+        CaptureParse("Call Sam " + words, reference: now).snapshot()
+    }
+    for (words, expected) in [
+        ("tonight at 8", at(5, 20)), ("tonight at 8:15", at(5, 20, 15)),
+        ("tonight at 8am", at(5, 8)), ("tonight 20:15", at(5, 20, 15)),
+        ("in 30 minutes", at(6)), ("in two hours", at(6, 1, 30)),
+        ("tomorrow morning", at(6, 9)), ("tomorrow afternoon", at(6, 14)), ("tomorrow afternoon at 3", at(6, 15)),
+        ("this evening", at(5, 18)), ("this morning", at(5, 9)),
+        ("at 6 tomorrow morning", at(6, 6)), ("tomorrow morning at 5:30", at(6, 5, 30)),
+        ("at 5 in the morning", at(6, 5)), ("tomorrow evening at 7", at(6, 19))
+    ] {
+        let saved = capture(words)
+        check(saved.title == "Call Sam" && saved.date == expected && saved.includesTime, "Capture keeps the time in \(words)")
+        let typed = DateParser.parseWhen(words, reference: now)
+        check(typed?.date == expected && typed?.includesTime == true, "The date panel understands \(words)")
+    }
+    for (part, hour) in [("evening", 18), ("night", 20)] {
+        let saved = capture("tomorrow " + part)
+        check(saved.title == "Call Sam" && saved.date == at(6, hour) && saved.includesTime,
+              "A named \(part) in a title has its usual time")
+    }
+    for (words, expected) in [("fri 25 dec", 25), ("Friday, December 25", 25), ("Tuesday next week", 8)] {
+        let saved = capture(words)
+        check(saved.title == "Call Sam" && saved.date == at(expected) && !saved.includesTime,
+              "Capture consumes the full day in \(words)")
+        check(DateParser.parseWhen(words, reference: now)?.date == at(expected), "The panel reads \(words)")
+    }
+    for words in ["2026-14-02", "1234-56-78", "31 June", "Feb 29 2027", "24/7 support", "1/2 cup sugar", "5 amps"] {
+        let saved = capture(words)
+        check(saved.title == "Call Sam " + words && saved.date == nil, "Leave \(words) in the title")
+    }
+    for (words, days, step, first) in [("every thur", [5], 1, 10), ("every other monday", [2], 2, 7),
+                                       ("every mon, wed, and fri", [2, 4, 6], 1, 7),
+                                       ("every mon  and  thu", [2, 5], 1, 7)] {
+        let saved = capture(words)
+        check(saved.title == "Call Sam" && saved.date == at(first)
+              && saved.recurrence == Recurrence(frequency: .weekly, interval: step, weekdays: Set(days)),
+              "Capture keeps all the weekdays in \(words)")
+    }
+    let heading = CaptureParse("Plan trip at 9:30: book flights, pack", reference: now)
+    check(heading.schedule?.date == at(6, 9, 30) && kinds(heading) == ["time:at 9:30"],
+          "The colon after a clock starts an outline without absorbing the clock")
+    let daily = capture("every morning")
+    check(daily.title == "Call Sam" && daily.date == at(6, 9) && daily.recurrence == .daily, "Every morning repeats at nine")
+}
+
 let dateOnly = CaptureParse("tomorrow", reference: captureReference)
 check(dateOnly.title.isEmpty && dateOnly.schedule?.date != nil, "A date typed before any title already previews")
-let designWeek = CaptureParse("Offsite next week", reference: captureReference)
-check(designWeek.title == "Offsite" && Calendar.current.component(.day, from: designWeek.schedule!.date!) == 8,
-      "next week is next Monday")
-check(!(CaptureParse("Dinner tonight", reference: captureReference).schedule?.includesTime ?? true), "tonight has no time")
 
 func captureDate(_ offset: Int) -> String {
     NXFormat.day(offset: offset, now: captureReference).formatted(.dateTime.weekday(.abbreviated).day())
@@ -299,7 +348,7 @@ let readonlyInbox = failingStore.inboxList()!
 do {
     _ = try failingStore.saveCapture(CaptureParse("Preserve draft tomorrow #failure-label").snapshot(), destinationID: readonlyInbox.id)
     preconditionFailure("Read-only capture must fail")
-} catch {
+} catch where failingStore.failedSaves > 0 {
     check(failingStore.blocks(inList: readonlyInbox.id).isEmpty, "Failed persistence rolls back the inserted task")
     check(failingStore.allLabels().isEmpty, "Failed persistence rolls back new labels")
     check(failingStore.recentActivity().isEmpty, "Failed persistence rolls back creation events")
@@ -376,16 +425,6 @@ check(NXFormat.dayLabel(noon(2027, 1, 1), now: newYearsEve) == "Tomorrow", "Tomo
 check(NXFormat.dayLabel(noon(2027, 1, 3), now: newYearsEve) == NXFormat.dueLabel(noon(2027, 1, 3), now: newYearsEve)
       && NXFormat.dayLabel(noon(2026, 12, 31), now: noon(2027, 1, 1)) == "Yesterday",
       "A day within the week across the new year reads as its due chip")
-// One way to write a moment: the day pills', the Reminder pill's and
-// history's words are MomentText's, with or without the year and time.
-for (date, now) in [(noon(2026, 6, 16), midYear), (noon(2026, 6, 22), midYear), (noon(2027, 6, 30), midYear),
-                    (noon(2025, 12, 20), midYear), (noon(2027, 1, 3), newYearsEve), (nextYear, setAt)] {
-    check(NXFormat.dayLabel(date, now: now) == NXFormat.moment(date, includesTime: false, now: now)
-          && NXFormat.dayLabel(date, now: now) == MomentText.day(date, now: now, year: true)
-          && NXFormat.moment(date, now: now) == "\(NXFormat.dayLabel(date, now: now)) \(NXFormat.clock(date))"
-          && NXFormat.dueAndClock(date, now: now) == "\(NXFormat.dueLabel(date, now: now)) \(NXFormat.clock(date))",
-          "A day and a moment read the same wherever the app writes them")
-}
 
 // Saved history writes its due dates in the app's words, as of today unless
 // the screen passes its own, as Changes names them as of the change.

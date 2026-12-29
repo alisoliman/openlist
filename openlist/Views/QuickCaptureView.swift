@@ -107,11 +107,7 @@ struct QuickCaptureView: View {
         // or with ⇧, one line for the field.
         case let .paste(text, asOneLine):
             guard !draft.captureAssist.focusesNote, CaptureLines.tasks(in: text) != nil else { return false }
-            if !asOneLine {
-                let before = draft.spokenTasks.count
-                draft.takePasted(text)
-                if draft.spokenTasks.count > before { env.workbench.hints.record(.paste) }
-            }
+            if !asOneLine { draft.takePasted(text) }
             return true
         default:
             break
@@ -149,8 +145,9 @@ struct QuickCaptureView: View {
     /// alone add nothing, as there, and a failed save says why on the card.
     /// ⇧↵ adds it and opens it in Openlist, as a search hit opens a task.
     private func add(opening: Bool) {
+        let agent = draft.captureParse().first(.agent).flatMap { HandoffAgent(token: $0.raw) }
         let outcome = draft.addCapture()
-        draft.complete(outcome, workbench: env.workbench, keepOpen: false, close: close)
+        draft.complete(outcome, workbench: env.workbench, keepOpen: false, handingTo: agent, close: close)
         guard opening, case let .saved(block, _) = outcome else { return }
         let env = env, id = block.id, listID = block.listID
         DispatchQueue.main.async {
@@ -165,7 +162,7 @@ struct QuickCaptureView: View {
 }
 
 extension QuickCaptureDraft {
-    func complete(_ outcome: NXCaptureOutcome, workbench: Workbench, keepOpen: Bool,
+    func complete(_ outcome: NXCaptureOutcome, workbench: Workbench, keepOpen: Bool, handingTo agent: HandoffAgent? = nil,
                   close: @escaping (QuickCapturePanel.Dismissal) -> Void) {
         let block: Block, opened: [UUID]
         switch outcome {
@@ -205,6 +202,7 @@ extension QuickCaptureDraft {
         // Undo and Changes included, folding again what the capture opened.
         workbench.didQuickAdd(block, opened: opened)
         workbench.onScheduleReminders?([block.id])
+        if let agent { workbench.handoffs?.handOffFromOutside(block.id, to: agent) }
         let added = "Added to \(store.list(id: block.listID)?.displayTitle ?? "Inbox")"
         if !keepOpen {
             AccessibilityNotification.Announcement(added).post()
@@ -241,8 +239,12 @@ final class QuickCaptureDraft: NXCaptureDraft {
     @ObservationIgnored let store: Store
     @ObservationIgnored let settings: AppSettings
     var captureText = "" {
-        didSet { if captureText != oldValue { invalidateFeedback() } }
+        didSet {
+            if captureText != oldValue { invalidateFeedback() }
+            keepPastedAgents(from: oldValue)
+        }
     }
+    var captureReadsAgents: Bool { settings.handsOffTasks }
     var captureListID: UUID? {
         didSet { if captureListID != oldValue { invalidateFeedback() } }
     }
@@ -444,7 +446,6 @@ private struct QuickCaptureKeys: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(perform: perform, undo: undo) }
 
-    @MainActor
     final class Coordinator {
         var perform: (QuickCaptureKey) -> Bool
         var undo: (() -> Void)?
@@ -539,7 +540,7 @@ private struct QuickCaptureKeys: NSViewRepresentable {
     }
 }
 
-/// MacCapture's hint bar under the card: what ⌥, @, #, ! and pasting do.
+/// MacCapture's hint bar under the card explains ⌥, @, # and !.
 private struct QuickCaptureHints: View {
     var body: some View {
         HStack(spacing: 22) {
@@ -547,7 +548,6 @@ private struct QuickCaptureHints: View {
             hint("@", "list")
             hint("#", "label")
             hint("!", "flag")
-            Text("paste lines for many tasks")
         }
         .font(.system(size: NXType.body))
         .foregroundStyle(NX.textSecondary)

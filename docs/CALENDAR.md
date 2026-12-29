@@ -33,7 +33,7 @@ On the Mac, press **⌥⌘S** or use the calendar button beside **+** to show th
 
 ## Upcoming
 
-Upcoming shows the tasks for this week or month, and those you set aside for **Someday**. Choose it in the sidebar or dock, press **⌘5**, or press **G** then **U** on the Mac. You can also click or tap the date at the top of **Today**.
+Upcoming shows the tasks for this week or month, and unscheduled tasks in **Someday**. Choose it in the sidebar or dock, press **⌘5**, or press **G** then **U** on the Mac. You can also click or tap the date at the top of **Today**.
 
 - **This week** starts on your chosen weekday. **This month** is the calendar month. Open the sliders button to browse later weeks and months with the arrows. The return arrow brings you back.
 - A task appears once, under its earliest day in view with a plan, a calendar slot or a deadline. **Carried over** collects older open work, including missed deadlines.
@@ -41,7 +41,7 @@ Upcoming shows the tasks for this week or month, and those you set aside for **S
 - To move to a date, use the short marks in the left margin on the Mac or a wide iPad. On iPhone or a narrow iPad window, use **Jump to date** at the top. These appear when there are at least two groups.
 - Fold a heading to put that group away.
 - The sliders also hold filters for list, label, flagged tasks and deadlines, and a menu for one day or week. A summary stays in view while filters are on. The × clears them and keeps the period.
-- **Someday** groups by list the tasks you chose to set aside. A task that simply has no date isn't there.
+- **Someday** groups open tasks without a planned day or calendar slot by list, including Inbox. A deadline alone keeps a task here and also shows it on its deadline.
 
 Upcoming never changes your schedule. Set the first weekday in **Settings › Hours › Week starts on** on the Mac, or **Settings › Week starts on** on iPhone and iPad. It follows your region until you change it.
 
@@ -128,7 +128,6 @@ On the Mac, turn on **Settings › Notifications › Notify me about planned wor
 A task's details have these under **⋯ › Planning**:
 
 - **Show in Calendar** goes to its planned time.
-- **Keep Sessions Together** asks the planner not to split the task's work.
 - **Defer Work…** pauses the work, takes its times off the calendar and picks the task for the day you choose. Its deadline stays the same. **Clear Deferral** ends the wait.
 - **Calendar History…** lists its work sessions and completions.
 
@@ -150,11 +149,13 @@ One device doesn't take over another's running timer. If you record on two at on
 
 `CalendarCoordinator` owns the clock and replanning, `Store+Calendar` the saved choices and history, and `ExternalCalendarSource` the calendars. `CalendarWeek` finds slots. `UpcomingTasks` builds Upcoming for both apps. The screens are `NextCalendar.swift`, `NextTodaySchedule.swift` and `NextFocus.swift`, with the phone's in `OpenlistiOS/Features`. The artboards are `MacCalendar`, `MacFocus`, `MacStates` and `PhoneCalendar`.
 
-`AdaptiveScheduler` also keeps a rolling 28-day plan with a 25-minute default minimum session. It considers deadlines at risk, then tasks picked for today, then other deadlines. It rates coverage as `scheduled`, `cannotFitBeforeDeadline` or `outsidePlanningHorizon`. No screen shows this plan or its rating.
+The coordinator's clock ticks every 15 seconds while work runs or notifications about planned work are on, and every five minutes otherwise. Waking, a new day or time zone, a save that changes what's planned and, on iPhone and iPad, coming to the front each tick at once. Anything new that can't wait for the slow clock has to keep it quick in `clockInterval`.
+
+`AdaptiveScheduler` turns a list's hours, breaks and date overrides into the spans Plan can use.
 
 Keep these true:
 
-- The scheduler takes value types and returns the same plan for the same input. It has no storage, interface, EventKit or clock side effects. Local dates must survive daylight-saving changes.
+- `AdaptiveScheduler` and `CalendarWeek` take value types and give the same answer for the same input, with no storage, interface, EventKit or clock side effects. Local dates must survive daylight-saving changes.
 - Only a saved `SchedulePlacement` is drawn as planned work. Save one only when a person places a task. An overrun may move saved ones.
 - A planned block never starts the timer.
 - A completion is recorded before its occurrence advances or its placements are cleared. Duplicating, reopening, moving, archiving and deleting must preserve those identities.

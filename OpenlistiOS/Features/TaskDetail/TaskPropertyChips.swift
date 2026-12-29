@@ -25,8 +25,10 @@ struct TaskPropertyChips: View {
 
     var body: some View {
         let labels = env.store.labels(for: task)
+        let day = Self.dateLabel(for: task, now: now, calendar: env.settings.calendar)
+        let reminder = Self.reminderLabel(for: task, now: now, calendar: env.settings.calendar)
         OLFlowLayout(lineSpacing: typeSize.isAccessibilitySize ? 8 : 0) {
-            dateChip
+            dateChip(day)
             if let deadline = task.deadline { deadlineChip(deadline) }
             listChip
             ForEach(labels) { label in
@@ -45,28 +47,31 @@ struct TaskPropertyChips: View {
                 }
                 .buttonStyle(OLPressStyle())
                 .accessibilityLabel("Repeat, \(rule.displayText)")
-                .accessibilityIdentifier("detail.repeat")
             }
-            if let reminder = task.reminderAt {
+            if let reminder {
                 Button { open(.repeats(.remind)) } label: {
-                    OLWellChip(CompactText.captureWhen(reminder, includesTime: true, now: now, calendar: env.settings.calendar),
-                               symbol: "bell")
+                    OLWellChip(reminder, symbol: "bell")
                 }
                 .buttonStyle(OLPressStyle())
-                .accessibilityLabel("Reminder, \(CompactText.captureWhen(reminder, includesTime: true, now: now, calendar: env.settings.calendar))")
-                .accessibilityIdentifier("detail.reminder")
+                .accessibilityLabel("Reminder, \(reminder)")
             }
             if task.schedulingEstimateMinutes > 0 { estimateChip }
-            addMenu(hasLabels: !labels.isEmpty)
+            addMenu(hasLabels: !labels.isEmpty, hasReminder: reminder != nil)
         }
-        .animation(style.fading(OLStyle.snappy), value: chipKey)
+        .animation(style.fading(OLStyle.snappy), value: chipKey(day: day, reminder: reminder))
     }
 
     /// What the chips show, so one coming or going animates the rest.
-    private var chipKey: [String] {
-        [task.when.label(now: now, calendar: env.settings.calendar), "\(task.deadline?.timeIntervalSince1970 ?? 0)",
+    private func chipKey(day: String?, reminder: String?) -> [String] {
+        [day ?? "", "\(task.deadline?.timeIntervalSince1970 ?? 0)",
          task.listID?.uuidString ?? "", "\(task.labelIDs)", "\(task.isFlagged)", "\(task.recurrence?.displayText ?? "")",
-         "\(task.reminderAt?.timeIntervalSince1970 ?? 0)", "\(task.schedulingEstimateMinutes)"]
+         reminder ?? "", "\(task.schedulingEstimateMinutes)"]
+    }
+
+    static func reminderLabel(for task: Block, now: Date, calendar: Calendar) -> String? {
+        if !task.isCompleted, let due = task.when.automaticReminder(after: now),
+           task.reminderAt == nil || task.reminderAt == due { return "At the time" }
+        return task.reminderAt.map { CompactText.captureWhen($0, includesTime: true, now: now, calendar: calendar) }
     }
 
     // MARK: Day
@@ -79,9 +84,8 @@ struct TaskPropertyChips: View {
         return task.when.label(now: now, calendar: calendar)
     }
 
-    private var dateChip: some View {
-        let label = Self.dateLabel(for: task, now: now, calendar: env.settings.calendar)
-        return Button { open(.date) } label: {
+    private func dateChip(_ label: String?) -> some View {
+        Button { open(.date) } label: {
             OLWellChip(label ?? "Date", strong: label != nil, tint: label == nil ? OL.muted : nil) {
                 OLChipSymbol(name: task.isEvening ? "moon" : task.isSomeday ? "archivebox" : "calendar",
                              tint: label == nil ? OL.muted : nil)
@@ -165,12 +169,10 @@ struct TaskPropertyChips: View {
                 .accessibilityLabel("From \(source.label)")
                 .accessibilityHint("Opens where it came from")
                 .accessibilityAddTraits(.isLink)
-                .accessibilityIdentifier("detail.source")
         } else {
             chip
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("From \(source.label)")
-                .accessibilityIdentifier("detail.source")
         }
     }
 
@@ -211,7 +213,7 @@ struct TaskPropertyChips: View {
     // MARK: Add
 
     /// + : what the task hasn't got yet.
-    private func addMenu(hasLabels: Bool) -> some View {
+    private func addMenu(hasLabels: Bool, hasReminder: Bool) -> some View {
         Menu {
             if task.deadline == nil, !task.isCompleted {
                 Button("Deadline", systemImage: "calendar.badge.exclamationmark") { open(.deadline) }
@@ -219,7 +221,7 @@ struct TaskPropertyChips: View {
             if task.recurrence == nil {
                 Button("Repeat", systemImage: "arrow.2.squarepath") { open(.repeats(.repeats)) }
             }
-            if task.reminderAt == nil {
+            if !hasReminder {
                 Button("Reminder", systemImage: "bell") { open(.repeats(.remind)) }
             }
             Button(hasLabels ? "Another label" : "Label", systemImage: "tag") { open(.labels) }

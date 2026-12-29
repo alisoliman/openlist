@@ -4,7 +4,6 @@ import OpenlistMCP
 import SwiftData
 
 /// All MCP reads and edits stay on the context used by SwiftUI's queries.
-@MainActor
 final class MCPStoreAdapter {
     let store: Store
     var calendar: (any MCPCalendarAccess)?
@@ -27,6 +26,8 @@ final class MCPStoreAdapter {
         var eventIDs: Set<UUID> = []
         /// Subtasks a completion may tick or reset, as they were.
         var subtasks: [UUID: AgentTaskState] = [:]
+        /// The calendar slots they had.
+        var slots: [CompletionPlacementState] = []
     }
 
     init(store: Store, changeLog: AgentChangeLog? = nil) {
@@ -73,6 +74,7 @@ final class MCPStoreAdapter {
                 let ids = [id] + pending.subtasks.keys
                 pending.recordIDs = Set(ids.flatMap { store.completionRecords(taskID: $0).map(\.id) })
                 pending.eventIDs = Set(ids.flatMap(events(of:)))
+                pending.slots = ids.flatMap { store.placements(taskID: $0).map(CompletionPlacementState.init) }
                 pendingChange = pending
             }
             store.isSavingSuspended = true
@@ -131,7 +133,9 @@ final class MCPStoreAdapter {
         case .updateTask, .setTaskCompleted, .moveTask:
             guard let task = store.block(id: id), let before = pending.before else { return }
             let after = AgentTaskState(task)
-            guard after != before else { return }
+            let slots = Set(ids.flatMap { store.placements(taskID: $0).map(\.id) })
+            let removedSlots = pending.slots.filter { !slots.contains($0.id) }
+            guard after != before || !removedSlots.isEmpty else { return }
             let kind: AgentChange.Kind = pending.tool == .setTaskCompleted && args.bool("completed") == true ? .completed
                 : after.differsOnlyInPlace(from: before) ? .moved : .edited
             // Subtasks the write ticked or reset.
@@ -141,7 +145,7 @@ final class MCPStoreAdapter {
             })
             changeLog.record(kind, taskID: id, title: task.displayTitle, agent: agentName, before: before, after: after,
                              completionRecordIDs: madeRecords, eventIDs: madeEvents, subtasksBefore: subtasks,
-                             subtasksAfter: subtasksAfter)
+                             subtasksAfter: subtasksAfter, removedSlots: removedSlots)
         default:
             break
         }
@@ -168,6 +172,8 @@ final class MCPStoreAdapter {
             if let labelID = args.uuid("label_id") { _ = try snapshot.label(labelID) }
             let visible = args.bool("include_archived") == true
                 ? Set(snapshot.lists.map(\.id)) : ActiveTaskPolicy(lists: snapshot.lists).activeListIDs
+            let view = args.string("view") ?? "all"
+            let scheduled = view == "someday" ? Set(try snapshot.slots().map(\.occurrenceID)) : []
             let tasks = snapshot.blocks.filter { task in
                 guard task.isTask, let owningID = task.listID, visible.contains(owningID),
                       listID == nil || owningID == listID,
@@ -178,7 +184,7 @@ final class MCPStoreAdapter {
                 case "completed" where !task.isCompleted: return false
                 default: break
                 }
-                switch args.string("view") ?? "all" {
+                switch view {
                 case "today":
                     // The app's Today: planned for today or earlier (not Someday), or picked for today.
                     let calendar = Calendar.current
@@ -189,7 +195,7 @@ final class MCPStoreAdapter {
                     if let deadline = task.deadline { return deadline < Calendar.current.startOfDay(for: .now) }
                     return task.isOverdue
                 case "starred", "flagged": return task.isFlagged
-                case "someday": return task.isSomeday
+                case "someday": return task.belongsInSomeday(hasSlot: scheduled.contains(task.occurrenceID))
                 default: return true
                 }
             }
@@ -243,7 +249,6 @@ final class MCPStoreAdapter {
             }
             try snapshot.checkDestination(list, parent: parent, placing: .task)
             let task = store.appendBlock(kind: .task, text: title, to: .init(listID: list.id, rootBlockID: parent?.id))
-            store.log(.created, title: task.displayTitle, block: task, list: list)
             task.source = .agent(agentName)
             patch.apply(to: task, store: store)
             pendingChange = PendingChange(tool: tool, taskID: task.id, before: nil)
@@ -282,16 +287,13 @@ final class MCPStoreAdapter {
             }
             try snapshot.checkDestination(list, parent: parent, placing: .task, height: snapshot.height(of: task))
             if task.listID != list.id || task.parentID != parent?.id {
-                let descendants = BlockTree.descendants(of: task.id, in: snapshot.blocks(in: task.listID))
                 if parent == nil {
                     store.moveToList(task, list: list)
                 } else {
                     guard store.move(task, toParent: parent?.id, above: nil, in: list.id) else {
                         throw MCPToolFailure.invalid("The task could not be moved to that parent.")
                     }
-                    store.log(.moved, title: task.displayTitle, detail: "to \(list.displayTitle)", block: task, list: list)
                 }
-                for block in [task] + descendants where block.isTask { store.scheduleReminderIfNeeded(for: block) }
             }
             return .object(["task": snapshot.blockValue(task)])
 
@@ -426,7 +428,7 @@ final class MCPStoreAdapter {
             throw MCPToolFailure(code: "result_too_large", message: "This result is too large. Reduce limit, or shorten the content in the app. No requested changes were saved.")
         }
         let response = MCPToolResult(
-            content: [.text(text: String(decoding: encoded, as: UTF8.self), annotations: nil, _meta: nil)],
+            content: [.text(String(decoding: encoded, as: UTF8.self))],
             structuredContent: Optional.some(value),
             isError: false
         )
@@ -461,8 +463,7 @@ final class MCPStoreAdapter {
 }
 
 private extension Block {
-    /// Planned for a day that has come, as the app's Today and its Dock badge
-    /// count a task.
+    /// Planned for a day that has come, as Today counts it.
     var isPlannedForToday: Bool {
         let calendar = Calendar.current
         return selectedForDay.map { calendar.startOfDay(for: $0) <= calendar.startOfDay(for: .now) } ?? false
@@ -491,7 +492,6 @@ private struct TaskPatch {
     let plannedForToday: Bool?
     let changesDeferral: Bool
     let deferredUntil: Date?
-    let keepTogether: Bool?
     let trackAway: Bool?
 
     /// Picks the task for a day, which a completed task can't be.
@@ -552,7 +552,6 @@ private struct TaskPatch {
         if plannedForToday != nil, changesDeferral {
             throw MCPToolFailure.invalid("Use planned_for_today or deferred_until, not both.")
         }
-        keepTogether = args.bool("keep_together")
         trackAway = args.bool("track_away")
     }
 
@@ -615,7 +614,6 @@ private struct TaskPatch {
         if changesDuration, (duration ?? 0) != task.schedulingEstimateMinutes { store.setTaskEstimate(duration ?? 0, for: task) }
         // After the due date, which a rule repeats from.
         if changesRepeat, repeatRule?.anchored(to: task.dueDate) != task.recurrence { store.setRecurrence(repeatRule, for: task) }
-        if let keepTogether, keepTogether != task.keepsSessionsTogether { store.setKeepTogether(keepTogether, for: task) }
         if let trackAway, trackAway != task.tracksAwayFromMac { store.setTracksAway(trackAway, for: task) }
         if let plannedForToday, plannedForToday != task.isPlannedForToday || plannedForToday && task.deferredUntil != nil {
             if plannedForToday { store.selectForToday(task) } else { store.deselectForToday(task) }
@@ -629,7 +627,6 @@ private struct TaskPatch {
                 store.clearDeferral(task)
             }
         }
-        store.scheduleReminderIfNeeded(for: task)
     }
 }
 
@@ -821,7 +818,6 @@ private struct Snapshot {
                 "duration_minutes": .int(durationMinutes(of: block)),
                 "duration_is_default": .bool(block.schedulingEstimateMinutes == 0),
                 "deferred_until": block.deferredUntil.map { .string(MCPDates.day($0)) } ?? .null,
-                "keep_together": .bool(block.keepsSessionsTogether),
                 "track_away": .bool(block.tracksAwayFromMac),
                 "calendar_slots": .array(((try? placements(of: block)) ?? []).map { slotValue($0) }),
             ]

@@ -6,7 +6,7 @@ Open **Inbox** in the sidebar or dock, or press ⌘3. Giving a task a date, repe
 
 ## File on Mac
 
-Use ↑ and ↓ to move through captures, oldest first. Each shows its age and, when available, where it came from. The open card suggests a list and sometimes a day. Press ⇧Return to edit its note.
+Click the keyboard button beside **+** for Inbox shortcuts, even when the queue is empty. Use ↑ and ↓ to move through captures, oldest first. Each shows its age and, when available, where it came from. The open card suggests a list and sometimes a day. Press ⇧Return to edit its note.
 
 | Key | Action |
 | --- | --- |
@@ -31,7 +31,14 @@ Inbox shows captures under **Added today** and **Earlier**, newest first. The li
 - To file a single task from Inbox, tap the folder beside it. If it has a date or subtasks, hold the row and choose **Move to list…**.
 - **Reviewed** holds tasks you skipped, or only gave a date, while filing. When nothing else is left to file, tap **Review again** to go through them. Relaunching also puts them back in the queue.
 - **Snoozed** shows when each task comes back.
-- To date tasks already in your other lists without moving them, tap **Review 3 undated tasks** under **In your lists**. Use **⋯ › Select tasks** for [bulk actions](BLOCK_SELECTION.md).
+- Tap **Review 3 undated tasks** under **In your lists** to choose dates for tasks in their current lists.
+- Use **⋯ › Select tasks** for [bulk actions](BLOCK_SELECTION.md).
+
+### Remove an undated task
+
+On the **No date** screen, pull the card down from the top of the page until **Release to move to Trash** appears. Let go to move the task and its subtasks to **Trash**, or slide back up to cancel. You can also tap the trash can or press ⇧⌘D. **Undo** brings the card back.
+
+If you're reading a long note, scroll back to the top first. Then start a new pull on the card.
 
 ## Suggestions and counts
 

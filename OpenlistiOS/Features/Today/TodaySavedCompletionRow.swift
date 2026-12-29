@@ -48,7 +48,7 @@ struct TodaySavedCompletionRow: View {
             if let id = completion.taskID, env.store.block(id: id) != nil {
                 // As a task row's: what a tap does, and selected while open beside it.
                 Button { env.navigator.open(.taskDetail(id)) } label: { label }
-                    .buttonStyle(OLRowPressStyle())
+                    .olTaskRowButton()
                     .accessibilityHint("Opens the task")
                     .accessibilityAddTraits(isOpen ? .isSelected : [])
             } else {

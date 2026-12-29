@@ -133,12 +133,6 @@ enum NXFormat {
 
     static func clock(_ date: Date) -> String { MomentText.clock(date) }
 
-    /// What was typed, echoed in a sentence that has only so much room, as
-    /// the command palette's "No actions match …".
-    static func short(_ text: String) -> String {
-        text.count > 30 ? String(text.prefix(29)) + "…" : text
-    }
-
     /// A task's, list's or file's name, whole, in quotes: the line it sits in
     /// cuts it to the room it has (Activity's rows, `NXChangeLabel`; the
     /// tray's two lines), not at a fixed length.
@@ -174,13 +168,26 @@ enum NXFormat {
     }
 }
 
+extension CaptureSnapshot {
+    /// A picked day anchors "every week" but never changes "every Monday".
+    mutating func apply(_ picked: TaskWhen, over schedule: ParsedSchedule?, calendar: Calendar) {
+        date = picked.date
+        includesTime = picked.includesTime
+        isEvening = picked.isEvening
+        isSomeday = picked.isSomeday
+        if let date, schedule?.inferredWeekday == true {
+            recurrence?.weekdays = [calendar.component(.weekday, from: date)]
+        }
+    }
+}
+
 /// The capture grammar: the tokens coloured as you type are exactly the ones
 /// Return saves. Dates, times and repeat rules are whatever `DateParser` reads
 /// (none while natural-language dates are off); labels, priority and
 /// estimates are the design's tokens, and `@` names one of `lists`. A token
 /// the writer said to keep as text (`literals`) is read as plain words.
 struct CaptureParse {
-    enum Kind: String { case repeatRule, date, time, label, priority, estimate, list }
+    enum Kind: String { case repeatRule, date, time, label, priority, estimate, list, agent }
 
     struct Mark {
         var kind: Kind
@@ -213,6 +220,7 @@ struct CaptureParse {
         // A `!` on its own is the flag (PhoneCapture, MacCapture's hint bar).
         (.priority, #"(?<!\S)!(?!\S)"#),
         (.estimate, #"~\d+\s?(?:m|min|h)\b"#),
+        (.agent, #"(?<!\S)@(?:claude|codex|t3)\b"#),
     ]
 
     /// Compiled once rather than on every keystroke.
@@ -225,12 +233,13 @@ struct CaptureParse {
     /// appear (`literal(_:)`): the writer's way out of a word read wrongly.
     /// With `labels`, the names of the labels there are, a `#word` naming no
     /// label but one of `lists` names that list, as MacNewTask's `#home`
-    /// does; without them every `#word` is a label.
-    init(_ text: String, parsesDates: Bool = true, reference: Date = .now,
-         lists: [(id: UUID, name: String)] = [], labels: [String]? = nil, literals: Set<String> = []) {
+    /// does; without them every `#word` is a label. `@claude`, `@codex` and
+    /// `@t3` hand the task to that agent only where `readsAgents` says so.
+    init(_ text: String, parsesDates: Bool = true, reference: Date = .now, lists: [(id: UUID, name: String)] = [],
+         labels: [String]? = nil, literals: Set<String> = [], readsAgents: Bool = false) {
         self.text = text
         var marks: [Mark] = []
-        for (kind, regex) in Self.patterns {
+        for (kind, regex) in Self.patterns where kind != .agent || readsAgents {
             for match in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
                 guard let range = Range(match.range, in: text) else { continue }
                 if marks.contains(where: { $0.range.overlaps(range) }) { continue }
@@ -322,6 +331,20 @@ struct CaptureParse {
         self.schedule = schedule
         self.listID = listID
         self.listName = listName
+    }
+
+    /// The agents `new` names with words that came in at once: pasted or
+    /// dropped, rather than typed a letter at a time. A name only finished
+    /// that way, as the keyboard's own suggestions do, still counts as typed.
+    static func pastedAgents(from old: String, to new: String) -> [String] {
+        let start = zip(old, new).prefix { $0 == $1 }.count
+        let end = zip(old.dropFirst(start).reversed(), new.dropFirst(start).reversed()).prefix { $0 == $1 }.count
+        guard new.count - start - end > 1, let regex = patterns.first(where: { $0.0 == .agent })?.1 else { return [] }
+        let from = new.index(new.startIndex, offsetBy: start), to = new.index(new.endIndex, offsetBy: -end)
+        return regex.matches(in: new, range: NSRange(new.startIndex..., in: new)).compactMap { Range($0.range, in: new) }.filter { name in
+            let finishes = to <= name.upperBound && name.lowerBound < from && new.distance(from: name.lowerBound, to: from) > 1
+            return name.overlaps(from..<to) && !finishes
+        }.map { String(new[$0]) }
     }
 
     /// How a token typed as `raw` is kept among a draft's literals.

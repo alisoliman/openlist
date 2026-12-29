@@ -99,10 +99,8 @@ struct OLWeekScale: View {
 
 // MARK: - Day timeline
 
-/// The day's hour grid in its card, as `OLTimeline` lays it out and with the
-/// same drag, nudge, check and VoiceOver, drawing its blocks with
-/// `OLDayBlock`: a meeting reads apart from a task by shape (a solid bar
-/// down its edge, no checkbox) as well as colour.
+/// The day's hour grid supports dragging, nudging, completion and VoiceOver.
+/// `OLDayBlock` distinguishes meetings from tasks by shape as well as colour.
 struct OLDayTimeline: View {
     let items: [OLTimelineItem]
     var hours: ClosedRange<Int> = 8...19
@@ -131,8 +129,7 @@ struct OLDayTimeline: View {
     var openMeeting: ((OLTimelineItem) -> Void)?
     var open: (OLTimelineItem) -> Void = { _ in }
 
-    /// The hours' column, as `OLTimeline`'s: 52 pt at the default text size,
-    /// widening with the hours as the text grows, up to twice that.
+    /// The hours column grows from 52 pt at the default text size to at most twice that.
     @ScaledMetric(relativeTo: .caption2) private var scaledGutter: CGFloat = 52
     private var gutter: CGFloat { min(scaledGutter, 104) }
     /// Where the blocks start, 6 pt past the gutter.
@@ -396,7 +393,8 @@ struct OLDayAgenda: View {
         .padding(.vertical, 12)
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
-        .background(item.kind == .working ? OL.accentSoft : .clear)
+        .background(item.kind == .working ? OL.accentSoft : .clear, in: OLTaskRowMetrics.cardHighlightShape)
+        .contentShape(.hoverEffect, OLTaskRowMetrics.cardHighlightShape)
         .contentShape(.rect)
         switch item.kind {
         case .event:

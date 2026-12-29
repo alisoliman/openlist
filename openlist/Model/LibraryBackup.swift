@@ -65,18 +65,6 @@ nonisolated struct LibraryBackup: Codable, Equatable, Sendable {
     var taskCount: Int { blocks.filter { $0.kindRaw == BlockKind.task.rawValue }.count }
     var recordCount: Int { lists.count + blocks.count + sections.count + labels.count + attachments.count + activity.count + workSessions.count + completions.count + placements.count }
 
-    @MainActor func insert(into context: ModelContext) {
-        lists.forEach { context.insert($0.model()) }
-        blocks.forEach { context.insert($0.model()) }
-        sections.forEach { context.insert($0.model()) }
-        labels.forEach { context.insert($0.model()) }
-        attachments.forEach { context.insert($0.model()) }
-        activity.forEach { context.insert($0.model()) }
-        workSessions.forEach { context.insert($0.model()) }
-        completions.forEach { context.insert($0.model()) }
-        placements.forEach { context.insert($0.model()) }
-    }
-
     /// Version 1 had no queue membership. Preserve nil so the ownership-aware
     /// migration classifies legacy tasks only after the restored library opens.
     mutating func upgradeToCurrentVersion() throws {
@@ -100,13 +88,42 @@ nonisolated struct LibraryBackup: Codable, Equatable, Sendable {
         if version < 5, lists.contains(where: { $0.parentListID != nil }) {
             throw LibraryBackupError.invalid("An older backup contains unsupported list ownership.")
         }
-        if version < 6, blocks.contains(where: \.hasVersion6Fields) {
-            throw LibraryBackupError.invalid("An older backup contains unsupported deadline, Someday, Tonight or source data.")
-        }
-        if version < 7, lists.contains(where: \.hasVersion7Fields) {
-            throw LibraryBackupError.invalid("An older backup contains unsupported meeting notes.")
-        }
         version = Self.currentVersion
+    }
+
+    /// Two devices can leave links broken for good: a step whose parent was
+    /// moved, trashed or erased elsewhere, two tasks nested in each other, a
+    /// list whose section or a task whose label was deleted. Waiting for iCloud
+    /// mends none of them, and each would fail every backup from then on, so a
+    /// backup holds what the app shows instead. The library itself stays as it
+    /// is, since what's missing may still be arriving.
+    mutating func settleBrokenLinks() {
+        let sectionIDs = Set(sections.map(\.id))
+        for index in lists.indices where lists[index].trashID == nil {
+            if let id = lists[index].sectionID, !sectionIDs.contains(id) { lists[index].sectionID = nil }
+        }
+
+        let byID = Dictionary(blocks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var parents: [UUID: UUID] = [:]
+        for block in blocks where block.trashID == nil {
+            if let id = block.parentID, id != block.id, let parent = byID[id], parent.trashID == nil, parent.listID == block.listID {
+                parents[block.id] = id
+            }
+        }
+        parents = BlockTree.breakingCycles(in: parents)
+
+        let labelIDs = Set(labels.map(\.id))
+        // The labels each Trash entry can bring back itself.
+        let retained = Dictionary(lists.filter { $0.trashID == $0.id }.map { ($0.id, $0.trashMetadataData) }
+            + blocks.filter { $0.trashID == $0.id }.map { ($0.id, $0.trashMetadataData) }, uniquingKeysWith: { first, _ in first })
+        for index in blocks.indices {
+            let trashID = blocks[index].trashID
+            if trashID == nil { blocks[index].parentID = parents[blocks[index].id] }
+            guard !labelIDs.isSuperset(of: blocks[index].labelIDs) else { continue }
+            let metadata = trashID.flatMap { retained[$0] ?? nil }.flatMap { try? JSONDecoder().decode(TrashMetadata.self, from: $0) }
+            let known = labelIDs.union(metadata?.labels.map(\.id) ?? [])
+            blocks[index].labelIDs.removeAll { !known.contains($0) }
+        }
     }
 
     func validate() throws {
@@ -217,8 +234,9 @@ nonisolated struct LibraryBackup: Codable, Equatable, Sendable {
             }
         }
         for attachment in attachments {
-            guard let blockID = attachment.blockID, byID[blockID]?.kindRaw == BlockKind.task.rawValue else {
-                throw LibraryBackupError.invalid("An attachment has no owning task.")
+            // A task turned into a heading or text keeps its files, hidden, for when it's a task again.
+            guard let blockID = attachment.blockID, byID[blockID] != nil else {
+                throw LibraryBackupError.invalid("An attachment has no owning line.")
             }
             guard attachment.byteCount >= 0 else { throw LibraryBackupError.invalid("Invalid attachment size.") }
         }

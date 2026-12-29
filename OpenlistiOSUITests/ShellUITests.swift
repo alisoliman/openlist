@@ -6,30 +6,10 @@
 import XCTest
 
 /// The shell every feature plugs into: the dock's tabs, Capture from the +,
-/// and Settings from Lists.
+/// and Settings from Today.
 final class ShellUITests: XCTestCase {
     override func setUp() {
         continueAfterFailure = false
-    }
-
-    @MainActor
-    func testColdLaunchThenImmediatelyReselectToday() {
-        let app = XCUIApplication.reviewSession()
-        app.launch()
-        app.waitForScreen("screen.today", timeout: 20)
-        app.dock("today").tap()
-        app.waitForScreen("screen.today")
-        XCTAssertEqual(app.state, .runningForeground)
-    }
-
-    @MainActor
-    func testColdLaunchIntoInboxThenSwitchToToday() {
-        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "inbox"])
-        app.launch()
-        app.waitForScreen("screen.inbox", timeout: 20)
-        app.dock("today").tap()
-        app.waitForScreen("screen.today")
-        XCTAssertEqual(app.state, .runningForeground)
     }
 
     /// Five places in the dock, the + for a new
@@ -45,14 +25,13 @@ final class ShellUITests: XCTestCase {
         for place in ["today", "upcoming", "inbox", "calendar", "lists"] {
             let button = app.dock(place)
             XCTAssertTrue(button.isHittable)
-            if let last { XCTAssertEqual(last.maxX, button.frame.minX, accuracy: 1, "Adjacent dock buttons") }
-            last = button.frame
-            XCTAssertGreaterThanOrEqual(button.frame.width, 44)
-            XCTAssertGreaterThanOrEqual(button.frame.height, 44)
-            XCTAssertEqual(button.frame.midY, middle, accuracy: 1, "The selected well stays centred beside +")
+            let frame = button.frame
+            if let last { XCTAssertEqual(last.maxX, frame.minX, accuracy: 1, "Adjacent dock buttons") }
+            last = frame
+            XCTAssertGreaterThanOrEqual(frame.width, 44)
+            XCTAssertGreaterThanOrEqual(frame.height, 44)
+            XCTAssertEqual(frame.midY, middle, accuracy: 1, "The selected well stays centred beside +")
         }
-        XCTAssertFalse(app.dock("work").exists, "Work is no longer a tab")
-        XCTAssertFalse(app.dock("someday").exists, "Someday is a period within Upcoming")
         XCTAssertEqual(app.dock("capture").label, "New task")
         app.openInbox()
         XCTAssertTrue(app.dock("inbox").isSelected)
@@ -60,14 +39,13 @@ final class ShellUITests: XCTestCase {
         app.dock("upcoming").tap()
         app.waitForScreen("screen.upcoming")
         XCTAssertTrue(app.dock("upcoming").isSelected)
-        app.dock("lists").tap()
-        app.waitForScreen("screen.lists")
-        XCTAssertFalse(app.buttons["lists.inbox"].exists)
-        XCTAssertFalse(app.buttons["lists.someday"].exists)
-
         app.dock("calendar").tap()
         app.waitForScreen("screen.calendar")
         XCTAssertTrue(app.dock("calendar").isSelected)
+        XCTAssertFalse(app.dock("today").isSelected)
+        app.dock("lists").tap()
+        app.waitForScreen("screen.lists")
+        XCTAssertTrue(app.dock("lists").isSelected)
 
         app.dock("today").tap()
         app.waitForScreen("screen.today")
@@ -109,26 +87,22 @@ final class ShellUITests: XCTestCase {
         guard keyboard.waitForExistence(timeout: 5) else {
             throw XCTSkip("A hardware keyboard is connected, so the software keyboard never shows")
         }
-        let gone = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: app.dock("capture"))
-        XCTAssertEqual(XCTWaiter().wait(for: [gone], timeout: 5), .completed, "The dock stayed with the keyboard up")
+        XCTAssertTrue(app.dock("capture").waitForNonExistence(timeout: 5), "The dock stayed with the keyboard up")
         XCTAssertLessThanOrEqual(tray.frame.maxY, keyboard.frame.minY + 1, "The tray went behind the keyboard")
         app.buttons["Back to Lists"].tap()
         app.waitForScreen("screen.lists")
         XCTAssertTrue(app.dock("capture").waitForExistence(timeout: 5))
     }
 
-    /// A list's page names it on the + and pushes Task detail, which hides the dock.
+    /// Leave a cold Inbox launch for Today, then navigate into a list and a task.
     @MainActor
     func testListPageAndTaskDetail() {
-        let app = XCUIApplication.reviewSession()
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "inbox"])
         app.launch()
-        app.waitForScreen("screen.today", timeout: 20)
+        app.waitForScreen("screen.inbox", timeout: 20)
+        app.dock("today").tap()
+        app.waitForScreen("screen.today")
         app.dock("lists").tap()
-        app.waitForScreen("screen.lists")
-        app.buttons["Weekend in Kyoto"].firstMatch.tap()
-        app.waitForScreen("screen.list")
-        XCTAssertEqual(app.dock("capture").label, "New task in Weekend in Kyoto")
-        app.buttons["Back to Lists"].tap()
         app.waitForScreen("screen.lists")
 
         // The design's top bar hides the navigation bar; the edge swipe still goes back.

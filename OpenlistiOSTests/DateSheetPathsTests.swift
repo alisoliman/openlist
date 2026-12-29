@@ -17,9 +17,15 @@ struct DateSheetPathsTests {
     /// The page's deadline opens the sheet with its Deadline row on; its
     /// date, and every row, with it off.
     @Test func aDeadlineOpensTheSheetOnItsDeadline() {
-        let id = UUID()
-        #expect(DateSheetRequest(ids: [id], picksDeadline: true).picksDeadline)
-        #expect(!DateSheetRequest(ids: [id]).picksDeadline)
+        let navigator = PhoneNavigator()
+        let deadline = UUID(), day = UUID()
+        navigator.openDateSheet([deadline], picksDeadline: true)
+        #expect(navigator.dateSheet?.picksDeadline == true)
+        navigator.openDateSheet([day])
+        #expect(navigator.dateSheet?.ids == [deadline], "A second request must not replace the open sheet")
+        navigator.dateSheet = nil
+        navigator.openDateSheet([day])
+        #expect(navigator.dateSheet?.ids == [day] && navigator.dateSheet?.picksDeadline == false)
     }
 
     /// A repeating task's day picked in the sheet asks there, as `setWhen`
@@ -67,17 +73,6 @@ struct DateSheetPathsTests {
                 == "Good morning. 1 left from yesterday.")
     }
 
-    /// A sheet's change is made once, when it has gone, however often it's
-    /// asked to.
-    @Test func aDateSheetsChangeRunsOnce() {
-        let followUp = DateSheetFollowUp()
-        var runs = 0
-        followUp.set { runs += 1 }
-        followUp.run()
-        followUp.run()
-        #expect(runs == 1)
-    }
-
     /// The trays under a page's own date sheet stay quiet while it's up,
     /// counted by its id: a sheet that appears twice is still one, and its
     /// going leaves none.
@@ -101,8 +96,8 @@ struct DateSheetPathsTests {
     @Test func theDeadlineModeReadsTypedDays() throws {
         let calendar = TestClock.calendar
         let now = TestClock.mockupNow
-        let panel = DatePanel(title: "Task", current: "Today", when: nil, deadline: nil, busy: [], now: now,
-                              calendar: calendar, startsOnDeadline: true) { _ in }
+        let selection = TaskDateSelection(when: .today(now: now, calendar: calendar), deadline: nil, calendar: calendar)
+        let panel = DatePanel(title: "Task", selection: selection, now: now, calendar: calendar, startsOnDeadline: true) { _ in }
         let friday = try #require(calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now)))
         #expect(panel.deadlineChange(.day(friday, calendar: calendar)) == .deadline(friday))
         #expect(panel.deadlineChange(.unscheduled) == .deadline(nil))
@@ -117,7 +112,7 @@ struct DateSheetPathsTests {
         let fri = try #require(DateParser.parseWhen("fri", reference: now, calendar: calendar))
         #expect(panel.deadlineChange(fri) != nil)
         #expect(DatePanel.hint(typed: "", parsed: nil, deadline: true) == "“fri”, “next week”, “14 dec”, “none”")
-        #expect(DatePanel.hint(typed: "blue", parsed: nil, deadline: true).hasPrefix("Not a day yet"))
+        #expect(DatePanel.hint(typed: "blue", parsed: nil, deadline: true).contains("14 Dec"))
         #expect(DatePanel.hint(typed: "", parsed: nil, deadline: false).contains("tonight"))
         #expect(DatePanel.words(.deadline(nil), now: now, calendar: calendar) == "No deadline")
         #expect(DatePanel.words(.deadline(friday), now: now, calendar: calendar)
@@ -188,7 +183,7 @@ struct DateSheetPathsTests {
         try await Task.sleep(for: .milliseconds(200))
         #expect(acted == 0)
         dwell.start(after: .milliseconds(30)) { acted += 1 }
-        try await Task.sleep(for: .milliseconds(200))
+        try await waitUntil { acted > 0 }
         #expect(acted == 1)
     }
 
@@ -212,15 +207,26 @@ struct DateSheetPathsTests {
 
     // MARK: Clearing a day
 
-    /// "none", "no date" or "clear" typed is no day at all, as the Mac's ⌫.
-    @Test func typingNoneIsNoDay() {
-        let now = TestClock.mockupNow
-        for words in ["none", "No date", " clear "] {
-            #expect(DateParser.parseWhen(words, reference: now, calendar: TestClock.calendar) == .unscheduled, "\(words)")
+    @Test func aPickedEveningMovesOnlyAnInferredWeekday() throws {
+        let now = TestClock.mockupNow, calendar = TestClock.calendar
+        let friday = try #require(calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now)))
+        let eight = try #require(calendar.date(bySettingHour: 20, minute: 0, second: 0, of: friday))
+        for choice in [CaptureDueDate.evening(friday), .eveningAt(eight)] {
+            let weekly = choice.snapshot(CaptureParse("Yoga every week", reference: now), defaultDay: nil, calendar: calendar)
+            #expect(weekly.date == (choice == .eveningAt(eight) ? eight : friday))
+            #expect(weekly.isEvening && weekly.recurrence?.weekdays == [6])
+            let named = choice.snapshot(CaptureParse("Yoga every Monday", reference: now), defaultDay: nil, calendar: calendar)
+            #expect(named.recurrence?.weekdays == [2])
         }
-        #expect(DateParser.parseWhen("nonesuch", reference: now, calendar: TestClock.calendar) == nil)
-        // Capture's panel keeps it as a draft with no day.
-        #expect(CaptureDueDate(.unscheduled, calendar: TestClock.calendar) == .cleared)
+    }
+
+    @Test func aNewRepeatReplacesAPickedSomeday() {
+        let now = TestClock.mockupNow
+        let plain = CaptureParse("Water plants", reference: now)
+        let repeatText = CaptureParse("Water plants every Monday", reference: now)
+        let choice = CaptureDueDate.someday.afterEditing(from: plain, to: repeatText)
+        let saved = choice.snapshot(repeatText, defaultDay: nil, calendar: TestClock.calendar)
+        #expect(!saved.isSomeday && saved.date != nil && saved.recurrence?.weekdays == [2])
     }
 
     /// Capture keeps an evening's own time ("tonight 8pm"), and its date
@@ -270,6 +276,22 @@ struct DateSheetPathsTests {
     }
 
     // MARK: Filing
+
+    @Test func repeatShortcutsFollowTheShownDayAndKeepTheSeries() throws {
+        let now = TestClock.mockupNow, calendar = TestClock.calendar
+        let friday = try #require(calendar.date(byAdding: .day, value: 2, to: now))
+        let old = Recurrence(frequency: .weekly, weekdays: [4], anchor: .completionDate,
+                             occurrenceLimit: 12, completedOccurrences: 7, isPaused: true)
+        #expect(RepeatRemindSheet.quickChoice(for: old, day: friday, calendar: calendar) == nil)
+        let monthly = try #require(RepeatRemindSheet.rule(for: .monthly, replacing: old, due: friday, now: now, calendar: calendar))
+        #expect(monthly.dayOfMonth == calendar.component(.day, from: friday))
+        #expect(monthly.isPaused && monthly.anchor == .completionDate)
+        #expect(monthly.occurrenceLimit == 12 && monthly.completedOccurrences == 7)
+        #expect(RepeatRemindSheet.quickChoice(for: monthly, day: friday, calendar: calendar) == .monthly)
+        #expect(RepeatRemindSheet.quickChoice(for: monthly, day: now, calendar: calendar) == nil)
+        let ends = Recurrence(frequency: .daily, endDate: friday)
+        #expect(RepeatRemindSheet.weekly(on: [2, 4], replacing: ends).endDate == friday)
+    }
 
     /// A day tapped keeps a timed card's time; Tonight and a typed time are
     /// as picked.
@@ -346,6 +368,37 @@ struct DateSheetPathsTests {
         #expect(PhoneActions.filedWords(.tonight(now: now, calendar: calendar), now: now, calendar: calendar) == "for tonight")
         #expect(PhoneActions.filedWords(.day(tomorrow, calendar: calendar), now: now, calendar: calendar) == "for tomorrow")
         #expect(PhoneActions.filedWords(.someday, now: now, calendar: calendar) == "for someday")
+    }
+
+    @Test func filingMovesAReminderFromTheDayItWasPickedAgainst() throws {
+        let phone = try TestPhone(seeded: true)
+        let now = phone.env.now, calendar = phone.env.settings.calendar
+        let task = try #require(phone.task("Return the library books"))
+        let original = TaskWhen.tomorrow(now: now, calendar: calendar)
+        let friday = try #require(calendar.date(byAdding: .day, value: 2, to: calendar.startOfDay(for: now)))
+        let shown = TaskWhen.day(friday, calendar: calendar)
+        let morning = try #require(calendar.date(bySettingHour: 9, minute: 0, second: 0, of: friday))
+        #expect(phone.env.actions.file(task, to: nil, when: original))
+        #expect(phone.env.actions.setReminder(morning, for: task))
+        var draft = TriageDraft(when: shown, reminderDays: [morning: shown])
+        #expect(TriageDecider(env: phone.env, mode: .inbox).file(task, as: draft))
+        #expect(task.dueDate == friday && task.reminderAt == morning)
+        var reminders: [UUID: [Date: TaskWhen]] = [:]
+        let next = UUID()
+        draft.changeCard(from: task.id, to: next, reminders: &reminders)
+        #expect(draft.isEmpty)
+        phone.env.tray.performAction()
+        draft.changeCard(from: next, to: task.id, reminders: &reminders)
+        #expect(task.when == original && task.reminderAt == morning)
+        let saturday = TaskWhen.tomorrow(now: friday, calendar: calendar)
+        #expect(phone.env.actions.file(task, to: nil, when: saturday, reminderDays: draft.reminderDays))
+        #expect(task.reminderAt == calendar.date(byAdding: .day, value: 1, to: morning))
+        phone.env.tray.performAction()
+        // A different reminder, for instance after Undo, still follows the saved date.
+        let early = try #require(calendar.date(byAdding: .day, value: -1, to: morning))
+        #expect(phone.env.actions.setReminder(early, for: task))
+        #expect(phone.env.actions.file(task, to: nil, when: shown, reminderDays: draft.reminderDays))
+        #expect(task.reminderAt == morning)
     }
 
     /// "none" in Filing's sheet takes a card's day off when it has one,

@@ -17,24 +17,106 @@ final class FirstsUITests: XCTestCase {
         continueAfterFailure = false
     }
 
-    /// First launch says what the app is, and Start hands over to Today.
+    /// The example works in both directions. Skipping and relaunching the
+    /// same, still empty library must not repeat the welcome.
     func testWelcomeHandsOverToToday() {
-        let app = launch(route: "welcome")
-        let welcome = app.screen("screen.welcome")
-        XCTAssertTrue(welcome.waitForExistence(timeout: 30))
-        XCTAssertTrue(app.staticTexts["Start with today."].exists)
-        XCTAssertTrue(app.staticTexts["Open Upcoming to see this week, this month or Someday."].exists)
-        XCTAssertTrue(app.staticTexts["Inbox catches the rest."].exists)
-        XCTAssertFalse(app.buttons["Bring tasks from Reminders or Things"].exists, "First launch offers no import")
+        let app = firstLaunch()
+        let practice = app.buttons["welcome.practice"]
+        XCTAssertTrue(app.staticTexts["Welcome to Openlist"].exists)
+        XCTAssertEqual(practice.value as? String, "Open")
         snap(app, "welcome")
+        practice.tap()
+        XCTAssertEqual(practice.value as? String, "Completed")
+        snap(app, "welcome-checked")
+        practice.tap()
+        XCTAssertEqual(practice.value as? String, "Open")
         app.buttons["welcome.start"].tap()
-        XCTAssertTrue(welcome.waitForNonExistence(timeout: 5))
+        app.waitForScreenToClose("screen.welcome")
         app.waitForScreen("screen.today")
-        XCTAssertTrue(app.dock("capture").isHittable)
+        XCTAssertTrue(app.buttons["today.add"].isHittable)
+        XCTAssertFalse(app.screen("states.calendar").exists)
+        snap(app, "empty-today")
+        app.terminate()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 30)
+        XCTAssertFalse(app.screen("screen.welcome").exists)
+        XCTAssertTrue(app.buttons["today.add"].waitForExistence(timeout: 5))
+        app.buttons["today.add"].tap()
+        app.waitForScreen("screen.capture")
+        XCTAssertEqual(app.buttons["capture.dueDate"].value as? String, "Today")
+    }
+
+    func testAddFirstTaskFromWelcome() {
+        let app = firstLaunch()
+        app.buttons["welcome.add"].tap()
+        app.waitForScreen("screen.capture")
+        XCTAssertEqual(app.buttons["capture.dueDate"].value as? String, "Today")
+        let field = app.textViews["capture.field"]
+        app.type("Buy oat milk", into: field)
+        app.buttons["capture.add"].tap()
+        app.waitForScreenToClose("screen.capture")
+        app.waitForScreen("screen.today")
+        XCTAssertTrue(app.buttons["Complete Buy oat milk"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["today.add"].exists)
+        XCTAssertFalse(app.buttons["Complete Take a deep breath"].exists)
+    }
+
+    func testWelcomeScrollsAtAccessibilitySizesAndCancellingLeavesTodayEmpty() {
+        let app = firstLaunch(large: true)
+        let add = app.buttons["welcome.add"]
+        for _ in 0..<6 where !add.isHittable { app.swipeUp() }
+        XCTAssertTrue(add.isHittable)
+        add.tap()
+        app.waitForScreen("screen.capture")
+        app.buttons["capture.cancel"].tap()
+        app.waitForScreenToClose("screen.capture")
+        app.waitForScreen("screen.today")
+        XCTAssertFalse(app.screen("screen.welcome").exists)
+        XCTAssertTrue(app.buttons["today.add"].waitForExistence(timeout: 5))
+    }
+
+    func testEmptyPagesOfferTheRightAction() {
+        let app = firstLaunch()
+        app.buttons["welcome.start"].tap()
+        app.waitForScreen("screen.today")
+        app.dock("calendar").tap()
+        app.waitForScreen("screen.calendar")
+        XCTAssertTrue(app.buttons["states.allowCalendar"].exists)
+        XCTAssertTrue(app.buttons["calendar.new"].isHittable)
+        XCTAssertTrue(app.buttons["calendar.month"].isHittable)
+        XCTAssertTrue(app.buttons["calendar.day.0"].isHittable)
+        snap(app, "empty-calendar")
+        app.dock("upcoming").tap()
+        app.waitForScreen("screen.upcoming")
+        XCTAssertTrue(app.buttons["upcoming.empty.add"].waitForExistence(timeout: 5))
+        snap(app, "empty-upcoming")
+        app.openInbox()
+        snap(app, "empty-inbox")
+        app.buttons["inbox.capture"].tap()
+        app.waitForScreen("screen.capture")
+        XCTAssertEqual(app.buttons["capture.dueDate"].value as? String, "None")
+        app.swipeCaptureDown()
+        app.waitForScreenToClose("screen.capture")
+        app.dock("lists").tap()
+        app.waitForScreen("screen.lists")
+        snap(app, "empty-lists")
+        app.buttons["lists.create"].tap()
+        app.waitForScreen("sheet.newList")
+    }
+
+    private func firstLaunch(large: Bool = false) -> XCUIApplication {
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistReviewEmpty": "1"])
+        if large {
+            app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL",
+                                    "-settings.reducesMotion", "YES"]
+        }
+        app.launch()
+        app.waitForScreen("screen.welcome", timeout: 45)
+        return app
     }
 
     /// New list waits for a name; the colour picked is the list's, and the
-    /// list opens empty, its New task row adding to it.
+    /// list opens empty, its Add a task button adding to it.
     func testNewListSheetMakesAListInItsColourThatOpensEmpty() {
         let app = launch(route: "lists")
         app.waitForScreen("screen.lists", timeout: 30)
@@ -42,7 +124,7 @@ final class FirstsUITests: XCTestCase {
         XCTAssertTrue(app.screen("sheet.newList").waitForExistence(timeout: 5))
         let create = app.buttons["newList.create"]
         XCTAssertFalse(create.isEnabled, "✓ waits for a name")
-        XCTAssertEqual(app.staticTexts["Sections, icon and sharing live in list options later."].exists, true)
+        XCTAssertTrue(app.staticTexts["Sections, icon and sharing live in list options later."].exists)
         let name = app.textFields["newList.name"]
         XCTAssertTrue(app.waitForKeyboardToShow(), "The name has the keyboard as the sheet opens")
         app.type("   ", into: name)
@@ -52,7 +134,7 @@ final class FirstsUITests: XCTestCase {
         green.tap()
         XCTAssertTrue(green.isSelected)
         // ✓ fills once there's a name.
-        wait(for: [expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: create)], timeout: 5)
+        XCTAssertTrue(create.wait(for: \.isEnabled, toEqual: true, timeout: 5))
         snap(app, "new-list")
         create.tap()
         app.waitForScreen("screen.list")
@@ -102,7 +184,8 @@ final class FirstsUITests: XCTestCase {
         XCTAssertTrue((tap.value as? String ?? "").contains("Home"), "Its list under the title: \(tap.value ?? "")")
         let filters = app.buttons["Order new water filters"]
         for _ in 0..<6 where !(filters.exists && filters.isHittable) { app.swipeUp() }
-        XCTAssertFalse((filters.value as? String ?? "").contains("Home"), "A time says enough: \(filters.value ?? "")")
+        XCTAssertTrue(filters.isHittable)
+        XCTAssertEqual(filters.value as? String, "16:30", "A timed task gives its time instead of the list")
         snap(app, "today-large-text")
     }
 
@@ -116,16 +199,6 @@ final class FirstsUITests: XCTestCase {
     }
 
     private func snap(_ app: XCUIApplication, _ name: String) {
-        usleep(800_000)
-        let shot = app.screenshot()
-        let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        if let folder = ProcessInfo.processInfo.environment["OPENLIST_SHOTS_DIR"], !folder.isEmpty {
-            let url = URL(fileURLWithPath: folder).appendingPathComponent("\(name).png")
-            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try? shot.pngRepresentation.write(to: url)
-        }
+        reviewShot(app, name, settle: 800_000)
     }
 }

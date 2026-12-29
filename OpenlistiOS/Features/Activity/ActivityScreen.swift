@@ -151,6 +151,7 @@ struct ActivityScreen: View {
                         .foregroundStyle(OL.muted)
                         .frame(width: 44, height: 44)
                         .contentShape(.rect)
+                        .contentShape(.hoverEffect, .circle)
                 }
                 .buttonStyle(OLPressStyle())
                 .accessibilityLabel("Clear search")
@@ -288,7 +289,8 @@ struct ActivityScreen: View {
             .overlay(alignment: .top) { Rectangle().fill(OL.line).frame(height: 1) }
             .contentShape(.rect)
         }
-        .buttonStyle(OLRowPressStyle())
+        .olTaskRowButton()
+        .olTaskHighlight(false)
         .disabled(task == nil)
         .accessibilityElement(children: .combine)
     }
@@ -378,7 +380,7 @@ struct ActivityGrid: View {
                         Circle().fill(ActivityBand.level(day.count) > 2 ? OL.onAccent : OL.ink).frame(width: 5, height: 5)
                     }
                 }
-                .contentShape(shape)
+                .contentShape([.interaction, .hoverEffect], shape)
         }
         .buttonStyle(OLPressStyle(scale: 0.9))
         .accessibilityLabel("\(day.id.formatted(.dateTime.weekday(.wide).day().month(.wide))), \(day.count) done")

@@ -124,7 +124,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
         .safeAreaPadding(.bottom, dockRoom > 0 ? dockRoom + 16 : isPadPage ? plusRoom : 0)
         // In the iPad's main column the page starts under the sidebar's top
         // (`PadLayout.mainTop`), and scrolls up under the status bar.
-        .safeAreaPadding(.top, isPadPage ? PadLayout.mainTop : 0)
+        .safeAreaPadding(.top, pageTopInset)
         // Rows going under the dock fade into the page over the 48 pt above
         // its top, so none rests half legible under its glass or peeks
         // between the bar and the +.
@@ -191,18 +191,22 @@ struct OLScreen<TopBar: View, Content: View>: View {
         scrolls && (titleMark != nil || back != nil) ? bar : .rest
     }
 
+    // Title markers are measured inside the page. The iPad's extra top
+    // inset scrolls away before the large title reaches the compact bar.
+    private var pageTopInset: CGFloat { isPadPage ? PadLayout.mainTop : 0 }
+
     /// How far the page scrolls before the compact bar comes up: until the
     /// top bar's foot would pass under it (the way back's, or on a page with
     /// none, its title's, which sits in the top bar or under it).
     private var barOffset: CGFloat {
-        (back?.bottom ?? titleMark?.bottom).map { max(1, $0 - OLCompactBar.height) } ?? .infinity
+        (back?.bottom ?? titleMark?.bottom).map { max(1, pageTopInset + $0 - OLCompactBar.height) } ?? .infinity
     }
 
     /// Before the bar shows the title too: until the large title is more
     /// than half under it, so a page that can't scroll it wholly away still
     /// names itself.
     private var titleOffset: CGFloat {
-        titleMark.map { max(1, $0.middle - OLCompactBar.height) } ?? .infinity
+        titleMark.map { max(1, pageTopInset + $0.middle - OLCompactBar.height) } ?? .infinity
     }
 
     /// An opaque edge keeps scrolling rows from showing beneath the dock.
@@ -257,14 +261,6 @@ struct OLScreen<TopBar: View, Content: View>: View {
         // A screen inside this one (a column's) keeps its title to itself.
         .transformPreference(OLScreenTitleKey.self) { $0 = nil }
         .transformPreference(OLScreenBackKey.self) { $0 = nil }
-    }
-}
-
-extension OLScreen where TopBar == EmptyView {
-    init(identifier: String? = nil, mode: OLSurfaceMode = .utility, scrolls: Bool = true, escape: (() -> Void)? = nil,
-         @ViewBuilder content: () -> Content) {
-        self.init(identifier: identifier, mode: mode, scrolls: scrolls, escape: escape, topBar: { EmptyView() },
-                  content: content)
     }
 }
 
@@ -473,15 +469,10 @@ enum OLMetrics {
     /// card and smaller rows 16 (`noteRadius`).
     static let cardRadius: CGFloat = 22
     static let noteRadius: CGFloat = 16
-    /// Inside a card (`OLCard`).
+    /// Inside a card.
     static let cardPadding: CGFloat = 16
     /// A list row.
     static let rowHeight: CGFloat = 54
-    /// A monogram or glyph circle in a row, and on a poster.
-    static let monogram: CGFloat = 44
-    static let posterMonogram: CGFloat = 120
-    /// A poster's round action button (call, message).
-    static let posterAction: CGFloat = 58
     /// The dock's bar: 60 high, 28 above the screen's bottom edge; the +
     /// is a 60 pt circle.
     static let dockHeight: CGFloat = 60
@@ -510,10 +501,6 @@ struct OLZoomDepth: Equatable {
 extension EnvironmentValues {
     /// Set on each of a pinch zoom's two screens (`OLZoomDepth`).
     @Entry var olZoomDepth: OLZoomDepth?
-    /// How far the dock sits below the bottom safe area's edge: 28 pt above
-    /// the screen's, into the home indicator's room. Bars that take the
-    /// dock's place (Select's, Task detail's) drop the same way.
-    @Entry var olDockDrop: CGFloat = 0
     /// The dock's room over a tab's pages, above the bottom safe area. Set
     /// here rather than as the root's inset, which a tab's navigation stack
     /// doesn't pass on to its scroll views.
@@ -649,25 +636,6 @@ struct OLSidebarTopBar: Hashable {
 extension OLTopBar where Trailing == EmptyView {
     init(@ViewBuilder leading: () -> Leading) {
         self.init(leading: leading, trailing: { EmptyView() })
-    }
-}
-
-/// The top bar's date or count (`.eyebrow`), in the colour of what it's about.
-struct OLEyebrow: View {
-    let text: String
-    var color: Color = OL.muted
-
-    init(_ text: String, color: Color = OL.muted) {
-        self.text = text
-        self.color = color
-    }
-
-    var body: some View {
-        Text(text)
-            .font(OLFont.eyebrow)
-            .foregroundStyle(color)
-            .padding(.horizontal, 10)
-            .contentTransition(.numericText())
     }
 }
 
@@ -851,31 +819,6 @@ extension OLGroupHeader where Accessory == EmptyView {
     init(_ title: String) { self.init(title, accessory: { EmptyView() }) }
 }
 
-/// A group header's trailing action (`.gh .act`): "3 to plan".
-struct OLGroupAction: View {
-    let title: String
-    let action: () -> Void
-
-    init(_ title: String, action: @escaping () -> Void) {
-        self.title = title
-        self.action = action
-    }
-
-    var body: some View {
-        // A 44 pt target that leaves the header its 20 pt line: a button
-        // takes taps within its label, so the room is the label's.
-        Button(action: action) {
-            Text(title)
-                .padding(.vertical, 12)
-                .contentShape(.rect)
-        }
-        .font(OLFont.groupHeader.weight(.medium))
-        .foregroundStyle(OL.accentText)
-        .buttonStyle(OLPressStyle())
-        .padding(.vertical, -12)
-    }
-}
-
 /// A group header that goes somewhere: "2 done today ›", "History ›". The
 /// count is a number with a space before its words, as the design sets it.
 struct OLLinkRow: View {
@@ -911,55 +854,5 @@ struct OLLinkRow: View {
         .buttonStyle(OLPressStyle())
         .padding(.top, topSpacing)
         .accessibilityLabel(count.map { "\($0) \(title)" } ?? title)
-    }
-}
-
-// MARK: - C37 Fold
-
-/// "1 done ›", which shows the done rows under it when open. The chevron
-/// turns a quarter over 160 ms.
-struct OLFold<Content: View>: View {
-    let title: String
-    var count: Int?
-    var identifier: String?
-    @Binding var isExpanded: Bool
-    @ViewBuilder var content: Content
-    @Environment(\.olStyle) private var style
-
-    init(_ title: String, count: Int? = nil, identifier: String? = nil, isExpanded: Binding<Bool>,
-         @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.count = count
-        self.identifier = identifier
-        _isExpanded = isExpanded
-        self.content = content()
-    }
-
-    var body: some View {
-        // The card sits right under the 44 pt header, as the design's.
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(style.animation(OLStyle.fold)) { isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 8) {
-                    Text(count.map { "\($0) \(title)" } ?? title)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 14, weight: .semibold))
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                }
-                .font(OLFont.groupHeader)
-                .foregroundStyle(OL.muted)
-                .padding(.horizontal, 4)
-                .frame(minHeight: 44)
-                .contentShape(.rect)
-            }
-            .buttonStyle(OLPressStyle())
-            .accessibilityLabel(count.map { "\($0) \(title)" } ?? title)
-            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-            .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
-            if isExpanded { content }
-        }
-        .padding(.top, 20)
     }
 }

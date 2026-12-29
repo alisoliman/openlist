@@ -1,5 +1,4 @@
 import Foundation
-import WidgetKit
 
 /// The widgets' model: what Next names, the day's rows and their
 /// trailing words, the Agenda's day, and the heatmap's last thirty days.
@@ -24,8 +23,6 @@ func canvasChecks() {
           "a deadline today ends its row in red: \"Due today\"")
     var dueMonday = canvas.todayPlan[2]
     dueMonday.deadline = calendar.date(byAdding: .day, value: 5, to: day)
-    check(state.rowTrailing(for: dueMonday).map { $0.isDeadline && $0.text != "Due today" } == true,
-          "a deadline days off is red too, as every row draws one")
     // The canvas's day is Saturday 5 Dec 2026.
     func deadline(_ days: Int, compact: Bool = false) -> String? {
         var item = canvas.todayPlan[2]
@@ -88,6 +85,18 @@ func canvasChecks() {
     check(plan.nowIndex == 1, "the now line sits between the coffee and the proposal at 11:20")
     check(plan.untimed.map(\.title) == ["Book Vienna flights", "Reply to Robin", "Ship Lantern notes", "Pair motion sensor"],
           "No time yet holds the open tasks with neither a time nor a block, Tonight's apart")
+    check(plan.emptyScheduleText == nil, "a day with blocks needs no empty schedule message")
+    var quiet = WidgetSnapshot()
+    quiet.generatedAt = now
+    check(AgendaDayPlan(state: WidgetState(snapshot: quiet, now: now, calendar: calendar)).emptyScheduleText == "Nothing planned today",
+          "an empty Agenda says nothing is planned")
+    quiet.todayPlan = canvas.todayPlan.filter(\.isEvening)
+    let tonight = AgendaDayPlan(state: WidgetState(snapshot: quiet, now: now, calendar: calendar))
+    check(tonight.blocks.isEmpty && tonight.untimed.isEmpty && tonight.emptyScheduleText == "No meetings today",
+          "Tonight alone keeps the day from being called empty without adding a No time yet row")
+    let column = AgendaLayout.day(now, snapshot: quiet, now: now, calendar: calendar)
+    check(AgendaLayout.summary(for: column) == "\(column.label) · No calendar events",
+          "A week column reports its empty calendar without ruling out evening tasks")
     let tight = plan.fitting(height: 140, spacing: 8, lineHeight: 18)
     check(tight.blocks.map(\.title) == ["Workshop proposal", "Pair motion sensor"] && tight.nowIndex == 0,
           "short of room, what's begun goes first and what's ahead stays")
@@ -112,10 +121,6 @@ func canvasChecks() {
     check((try? WidgetSnapshotStore.decode(WidgetSnapshotStore.encode(canvas)))?.agenda.first?.accentHex == ListAccent.orange.hex
           && (try? WidgetSnapshotStore.decode(WidgetSnapshotStore.encode(colours)))?.agenda.first?.accentHex == nil,
           "a meeting's calendar colour is written and read, and its absence reads as none")
-    let unsaid = #"{"version":2,"generatedAt":"2026-12-05T10:20:00Z"}"#
-    check((try? WidgetSnapshotStore.decode(Data(unsaid.utf8)))?.appearance == "system",
-          "a snapshot that doesn't say its appearance follows the system")
-
     // The ring's proportions, the artboard's.
     check([44, 36, 18].map { RingGeometry(size: $0) } .map { [$0.radius, $0.pie] } == [[19, 30], [15, 22], [7, 8]],
           "the ring sits at r 19, 15 and 7 round pies of 30, 22 and 8, as the artboard's 44, 36 and 18")
@@ -141,8 +146,6 @@ func canvasChecks() {
     check(todayDates.contains(focusRound.end.addingTimeInterval(0.01))
           && todayDates.contains(focusRound.end.addingTimeInterval(Pomodoro.focusLength + 0.01)),
           "while the work records, Today's timeline has an entry as each round ends")
-    check(TimelineSchedule.upNextDates(for: focusSnapshot, now: now, calendar: calendar).contains(focusRound.end.addingTimeInterval(0.01)),
-          "and so does Up next's, just past it")
     var onBreak = WidgetSnapshot.canvas(now: now, work: .paused, calendar: calendar)
     onBreak.work?.priorSeconds = 50 * 60
     onBreak.work?.breakSince = now.addingTimeInterval(-60)

@@ -19,12 +19,16 @@ struct PadWorkspace: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
     @State private var window = CGRect.zero
+    // The width of a place name such as Upcoming at the sidebar's type size.
+    @ScaledMetric(relativeTo: .callout) private var placeWidth: CGFloat = 84
     /// The hardware keyboard's row on the page on show.
     @State private var keys = PadKeys()
 
     var body: some View {
         let navigator = env.navigator
-        let detailWidth = max(0, window.width - PadLayout.mainLeading)
+        let expansion = PadLayout.sidebarExpansion(in: window.width, placeWidth: placeWidth)
+        let mainLeading = PadLayout.mainLeading + expansion
+        let detailWidth = max(0, window.width - mainLeading)
         ZStack(alignment: .topLeading) {
             // The main column runs from beside the sidebar to the window's
             // edges, under the status bar, its pages keeping to the safe
@@ -32,21 +36,24 @@ struct PadWorkspace: View {
             // trailing edge and never over the sidebar.
             PadMainColumn(tab: navigator.tab)
                 .clipped()
-                .padding(.leading, PadLayout.mainLeading)
-                .ignoresSafeArea()
+                .padding(.leading, mainLeading)
+                // Keep the keyboard inset so a focused row and its actions
+                // can scroll above the keyboard and the undo tray.
+                .ignoresSafeArea(.container)
             PadSidebar()
+                .frame(width: PadLayout.sidebarWidth + expansion)
                 .padding(.leading, PadLayout.margin)
                 .padding(.top, PadLayout.sidebarTop)
                 .padding(.bottom, PadLayout.margin)
                 .ignoresSafeArea(.container, edges: .bottom)
         }
-        .overlay(alignment: .bottomTrailing) {
+        .overlayPreferenceValue(PadInlineEntryKey.self, alignment: .bottomTrailing) { entering in
             // At the page's corner: beside a task column, the page the task
             // came from; away while a task's page has the whole column, or
             // Select's bar has its place, as the dock goes on a phone. It
             // stays in the window, out of sight, as Capture's popover hangs
             // from it however Capture was asked for (⌘N, a link).
-            PadPlus(isShown: PadPlus.isShown(navigator, selecting: env.selection.isActive))
+            PadPlus(isShown: !entering && PadPlus.isShown(navigator, selecting: env.selection.isActive))
                 .padding(.trailing, PadLayout.plusTrailing
                     + (navigator.showsTaskColumn ? navigator.taskColumnWidth + 1 - PadLayout.margin : 0))
                 .padding(.bottom, PadLayout.plusBottom)
@@ -56,11 +63,11 @@ struct PadWorkspace: View {
             // A page's selection: its select bar in the +'s place, over the
             // main column (`PhoneSelect`).
             PadSelectBarHost()
-                .padding(.leading, PadLayout.mainLeading)
+                .padding(.leading, mainLeading)
         }
-        .overlay(alignment: .bottom) {
-            PadTrayHost(screenBars: screenBars)
-                .padding(.leading, PadLayout.mainLeading)
+        .overlayPreferenceValue(PadInlineEntryKey.self, alignment: .bottom) { entering in
+            PadTrayHost(screenBars: screenBars, entering: entering)
+                .padding(.leading, mainLeading)
         }
         .background {
             OLGround().ignoresSafeArea()
@@ -85,6 +92,9 @@ enum PadLayout {
     /// The window's margin round the sidebar card.
     static let margin: CGFloat = 18
     static let sidebarWidth: CGFloat = 280
+    /// The inset around the rows, within each row and between its parts.
+    static let sidebarSpacing: CGFloat = 12
+    static let sidebarGlyphLimit: CGFloat = 30
     /// Between the sidebar and the main column.
     static let gap: CGFloat = 16
     static let sidebarRadius: CGFloat = 28
@@ -108,6 +118,13 @@ enum PadLayout {
     static let plusSize: CGFloat = 60
     /// The least window that keeps the sidebar: a phone's measure beside it.
     static var leastWidth: CGFloat { mainLeading + 390 + margin }
+    /// At large text sizes, borrow only spare width from the main column.
+    /// Allow for the sidebar and row padding, the glyph, two gaps and spacer.
+    static func sidebarExpansion(in width: CGFloat, placeWidth: CGFloat) -> CGFloat {
+        let needed = placeWidth + sidebarGlyphLimit + 6 * sidebarSpacing + 4
+        return max(0, min(needed - sidebarWidth, width - leastWidth))
+    }
+
     /// A page's select bar: the phone's, its glass no wider than this, its
     /// foot level with the +'s.
     static let selectBarWidth: CGFloat = 480
@@ -118,9 +135,12 @@ enum PadLayout {
     /// page as the bar is; 12 pt above Task detail's own bar
     /// (`screenBar`, its lift); else level with the +, clear of it. Beside a
     /// task column (`column`, its width), over the page beside it.
-    static func trayPlace(selectBar: Bool, screenBar: CGFloat?, column: CGFloat?) -> (trailing: CGFloat, bottom: CGFloat) {
+    static func trayPlace(selectBar: Bool, screenBar: CGFloat?, column: CGFloat?,
+                          entering: Bool = false) -> (trailing: CGFloat, bottom: CGFloat) {
         let beside = column.map { $0 + 1 } ?? 0
         if selectBar { return (beside, selectBarBottom + OLMetrics.dockHeight + 12) }
+        // Inline entry puts the + away. Centre Undo just above the keyboard.
+        if entering { return (beside, margin) }
         return (beside - (column == nil ? 0 : margin) + plusTrailing + plusSize, screenBar ?? plusBottom - 4)
     }
 }
@@ -152,6 +172,7 @@ private struct PadMainColumn: View {
 /// detail's own bar by 12 pt; else level with the +, clear of it.
 private struct PadTrayHost: View {
     let screenBars: OLScreenBars
+    let entering: Bool
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
     @State private var isKeyboardUp = false
@@ -162,7 +183,7 @@ private struct PadTrayHost: View {
         let selectBar = env.selection.isActive
         let screenBar = !column && navigator.showsScreenBar && !isKeyboardUp
         let place = PadLayout.trayPlace(selectBar: selectBar, screenBar: screenBar ? screenBars.trayLift : nil,
-                                        column: column ? navigator.taskColumnWidth : nil)
+                                        column: column ? navigator.taskColumnWidth : nil, entering: entering)
         TrayHost(announces: navigator.sheet == nil && navigator.cover == nil && navigator.dateSheet == nil
                  && navigator.search == nil && !navigator.hasPageDateSheet)
             .frame(maxWidth: OLMetrics.paperWidth)
@@ -208,6 +229,12 @@ private struct PadSelectBarHost: View {
 
 // MARK: - The +
 
+/// An open section editor supplies its own add button in the same column.
+struct PadInlineEntryKey: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 /// The ink + at the main column's bottom right (`Pad`'s "New task"): a tap
 /// opens New task for the place on show, in a popover that grows from the
 /// +; held, it listens. It presses to 0.96 as the dock's does, and lifts
@@ -217,6 +244,13 @@ struct PadPlus: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
     @State private var pressed = false
+    @State private var hovering = false
+
+    private var scale: CGFloat {
+        guard !style.reduceMotion else { return 1 }
+        if pressed { return OLStyle.pressScale }
+        return hovering ? 1.04 : 1
+    }
 
     /// On show beside a task column or wherever the dock would be, and not
     /// while a page selects, whose select bar has its place.
@@ -244,27 +278,33 @@ struct PadPlus: View {
     }
 
     private func plus(_ navigator: PhoneNavigator) -> some View {
-        ZStack {
-            Image(systemName: "plus")
-                .font(.system(size: 22, weight: .semibold))
-                .foregroundStyle(OL.onAccent)
-                .accessibilityHidden(true)
-            OLCaptureButton(label: captureLabel, isPressed: $pressed, sayTasks: {
-                var request = navigator.captureRequest
-                request.listens = true
-                navigator.open(.capture(request))
-            }, typeTask: {
-                navigator.open(.capture(navigator.captureRequest))
-            })
-            .accessibilityIdentifier("pad.capture")
-        }
+        OLCaptureButton(label: captureLabel, isPressed: $pressed, sayTasks: {
+            var request = navigator.captureRequest
+            request.listens = true
+            navigator.open(.capture(request))
+        }, typeTask: {
+            navigator.open(.capture(navigator.captureRequest))
+        })
+        .accessibilityIdentifier("pad.capture")
+        .accessibilitySortPriority(-1)
         .frame(width: PadLayout.plusSize, height: PadLayout.plusSize)
-        .background { Circle().fill(OL.accent).olShadow(.fab) }
-        .contentShape(.hoverEffect, .circle)
-        .hoverEffect(.lift)
-        .scaleEffect(pressed && !style.reduceMotion ? OLStyle.pressScale : 1)
-        .opacity(pressed ? 0.9 : 1)
-        .animation(style.animation(OLStyle.press), value: pressed)
+        .background {
+            Circle().fill(OL.accent).olShadow(.fab)
+                .overlay {
+                    Image(systemName: "plus")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(OL.onAccent)
+                }
+                .accessibilityHidden(true)
+                .allowsHitTesting(false)
+                // Only the disc moves. The control stays put throughout the press.
+                .scaleEffect(scale)
+                .opacity(pressed ? 0.9 : 1)
+                .animation(style.animation(OLStyle.press), value: pressed)
+                .animation(style.animation(OLStyle.press), value: hovering)
+        }
+        .contentShape(.rect)
+        .onHover { hovering = $0 }
     }
 
     private var captureLabel: String {
@@ -367,6 +407,8 @@ struct PadTaskColumn: View {
             .environment(\.olCloseColumn, OLColumnClose { navigator.closeTaskColumn() })
             .environment(\.olOpenTaskID, nil)
             .environment(\.olPadPages, [])
+            .safeAreaPadding(.top, PadLayout.mainTop)
+            .safeAreaPadding(.bottom, PadLayout.margin)
             .background(OLGround().ignoresSafeArea())
             // The page's poster bleeds sideways to the screen's edges on a
             // phone; here the column's edges hold it, and only them.

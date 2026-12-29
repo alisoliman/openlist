@@ -191,7 +191,7 @@ final class PhoneActions {
         // their tray, and Undo.
         if batch.pending.isEmpty, store.persistenceError != nil { return haptics.play(.error) }
         let text = label ?? completionLabel(rolls: rolls, closes: closes)
-        let icon = !rolls.isEmpty && closes.isEmpty ? "repeat" : "checkmark.circle"
+        let icon = rolls.contains { !$0.isCompleted } && closes.isEmpty ? "repeat" : "checkmark.circle"
         // A tick that dwells on its row is undone there, on its countdown;
         // a repeat rolled on has no row to dwell on, so it keeps the tray.
         if undoOnRow, rolls.isEmpty, !settleNow, !batch.pending.isEmpty {
@@ -318,7 +318,7 @@ final class PhoneActions {
     private func completionLabel(rolls: [Block], closes: [Block]) -> String {
         let all = rolls + closes
         if all.count == 1, let task = all.first {
-            if let roll = rolls.first, let next = roll.dueDate {
+            if let roll = rolls.first, !roll.isCompleted, let next = roll.dueDate {
                 return "Completed “\(task.displayTitle)” · next \(CompactText.day(next, now: clock.now))"
             }
             return "Completed “\(task.displayTitle)”"
@@ -476,16 +476,14 @@ final class PhoneActions {
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
         changes.registerUndo(withTarget: store) { store in
-            MainActor.assumeIsolated {
-                let blocks = ids.compactMap { store.block(id: $0) }
-                if !blocks.isEmpty { _ = store.trashBlocks(blocks, puttingBack: recoveries) }
-                for list in ids.compactMap({ store.list(id: $0) }) { _ = store.trashList(list) }
-                for (id, data) in metadata {
-                    if let block = store.blockIncludingTrash(id: id), block.trashID != nil { block.trashMetadataData = data }
-                    if let list = PhoneActions.trashedLists(in: store).first(where: { $0.id == id }) { list.trashMetadataData = data }
-                }
-                store.save()
+            let blocks = ids.compactMap { store.block(id: $0) }
+            if !blocks.isEmpty { _ = store.trashBlocks(blocks, puttingBack: recoveries) }
+            for list in ids.compactMap({ store.list(id: $0) }) { _ = store.trashList(list) }
+            for (id, data) in metadata {
+                if let block = store.blockIncludingTrash(id: id), block.trashID != nil { block.trashMetadataData = data }
+                if let list = PhoneActions.trashedLists(in: store).first(where: { $0.id == id }) { list.trashMetadataData = data }
             }
+            store.save()
         }
         changes.endUndoGrouping()
         report(restoredLabel(ids), icon: "arrow.uturn.backward", tone: .success, changes: changes)
@@ -567,12 +565,28 @@ final class PhoneActions {
         perform(text, icon: icon == nil ? "paintpalette" : symbol?.systemName ?? "circle", tone: .accent) { [store] changes in
             store.setAppearance(icon: icon, accent: accent, for: list)
             changes.registerUndo(withTarget: store) { store in
-                MainActor.assumeIsolated {
-                    store.setAppearance(icon: icon.map { _ in before.icon }, accent: accent.map { _ in before.accent }, for: list)
-                }
+                store.setAppearance(icon: icon.map { _ in before.icon }, accent: accent.map { _ in before.accent }, for: list)
             }
             return true
         }
+    }
+
+    /// A list's cover photo, chosen or removed, one step with Undo, which puts
+    /// the last one back, its file too.
+    @discardableResult
+    func changeCover(of list: TaskList, _ text: String, failure: String, _ change: (Store) throws -> Void) -> Bool {
+        let before = store.listCoverState(list)
+        return perform(text, icon: "photo", tone: .accent) { [store] changes in
+            do { try change(store) } catch { return false }
+            changes.registerUndo(withTarget: store) { store in
+                MainActor.assumeIsolated {
+                    do { try store.restoreListCover(list, to: before) } catch {
+                        store.actionError = "The photo couldn’t be put back. \(error.localizedDescription)"
+                    }
+                }
+            }
+            return true
+        } failure: { failure }
     }
 
     func setArchived(_ archived: Bool, for list: TaskList) {
@@ -592,6 +606,8 @@ final class PhoneActions {
     func trashList(_ list: TaskList) -> Bool {
         let id = list.id
         store.trashError = nil
+        // A task just ticked goes to Trash done.
+        settleAll()
         return perform("Moved “\(list.displayTitle)” to Trash", icon: "trash", tone: .danger) { [store] changes in
             guard store.trashList(list) else { return false }
             changes.registerUndo(withTarget: store) { store in
@@ -621,9 +637,7 @@ final class PhoneActions {
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
         changes.registerUndo(withTarget: store) { store in
-            MainActor.assumeIsolated {
-                for id in ids.reversed() { _ = store.discardCapturedTask(id: id) }
-            }
+            for id in ids.reversed() { _ = store.discardCapturedTask(id: id) }
         }
         changes.endUndoGrouping()
         guard report(text ?? (blocks.count == 1 ? "Added to \(place)" : "Added \(blocks.count) tasks to \(place)"),
@@ -639,11 +653,9 @@ final class PhoneActions {
         let changes = Self.makeUndoManager()
         changes.beginUndoGrouping()
         changes.registerUndo(withTarget: store) { store in
-            MainActor.assumeIsolated {
-                guard let block = store.block(id: id) else { return }
-                store.deleteBlock(block)
-                store.save()
-            }
+            guard let block = store.block(id: id) else { return }
+            store.deleteBlock(block)
+            store.save()
         }
         changes.endUndoGrouping()
         if report("Added heading “\(heading.displayTitle)”", icon: "number", tone: .accent, changes: changes) {
@@ -699,15 +711,13 @@ final class PhoneActions {
         let tasks = placed.map(\.task)
         changes.beginUndoGrouping()
         changes.registerUndo(withTarget: store) { [calendar, clock] store in
-            MainActor.assumeIsolated {
-                for placement in store.placements() where ids.contains(placement.id) { store.removePlacement(placement) }
-                for task in tasks {
-                    for slot in replaced[task.id] ?? [] {
-                        store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned)
-                    }
+            for placement in store.placements() where ids.contains(placement.id) { store.removePlacement(placement) }
+            for task in tasks {
+                for slot in replaced[task.id] ?? [] {
+                    store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned)
                 }
-                calendar.replan(now: clock.now)
             }
+            calendar.replan(now: clock.now)
         }
         changes.endUndoGrouping()
         let start = first.placement.start
@@ -744,10 +754,8 @@ final class PhoneActions {
             for placement in placements { store.removePlacement(placement) }
             calendar.replan(now: clock.now)
             changes.registerUndo(withTarget: store) { store in
-                MainActor.assumeIsolated {
-                    for slot in saved { store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned) }
-                    calendar.replan(now: clock.now)
-                }
+                for slot in saved { store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned) }
+                calendar.replan(now: clock.now)
             }
             return true
         }
@@ -787,16 +795,14 @@ final class PhoneActions {
             let placed = placement.id
             calendar.replan(now: clock.now)
             changes.registerUndo(withTarget: store) { store in
-                MainActor.assumeIsolated {
-                    for placement in store.placements(taskID: task.id) where placement.id == placed && placed != moved {
-                        store.removePlacement(placement)
-                    }
-                    for slot in saved {
-                        store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned,
-                                           placementID: slot.id == moved ? moved : nil)
-                    }
-                    calendar.replan(now: clock.now)
+                for placement in store.placements(taskID: task.id) where placement.id == placed && placed != moved {
+                    store.removePlacement(placement)
                 }
+                for slot in saved {
+                    store.setPlacement(for: task, start: slot.start, end: slot.end, isPinned: slot.isPinned,
+                                       placementID: slot.id == moved ? moved : nil)
+                }
+                calendar.replan(now: clock.now)
             }
             return true
         } failure: {
@@ -936,7 +942,12 @@ final class PhoneActions {
         let what = open.count == 1 ? "“\(open[0].displayTitle)”" : "\(open.count) tasks"
         let text = label ?? date.map { "\(what) planned for \(CompactText.day($0, now: now, calendar: calendar).lowercasedDay)" }
             ?? "Cleared the date of \(what)"
-        edit(open, text, icon: "calendar") { task in setDue(date, includesTime: includesTime, for: task) }
+        edit(open, text, icon: "calendar") { task in
+            let target = date.map { day in
+                includesTime.map { TaskWhen(date: day, includesTime: $0) } ?? task.when.moved(to: day, calendar: calendar)
+            } ?? .unscheduled
+            store.applyWhen(target, to: task, now: now, calendar: calendar)
+        }
         if store.persistenceError == nil { requestReminderPermissionIfNeeded(for: open) }
     }
 
@@ -1013,15 +1024,22 @@ final class PhoneActions {
         edit([task], text, icon: "repeat") { store.setRecurrence(rule, for: $0) }
     }
 
-    /// A task's reminder, from the date sheet, with Undo.
-    func setReminder(_ date: Date?, for task: Block) {
-        let text = date.map { "Reminds you \(CompactText.captureWhen($0, includesTime: true, now: clock.now, calendar: settings.calendar))" }
-            ?? "No reminder"
-        edit([task], text, icon: "bell") { task in
-            store.setReminder(date, for: task)
-            store.scheduleReminderIfNeeded(for: task)
+    /// Clearing a custom reminder restores the automatic alert on a timed task.
+    @discardableResult
+    func setReminder(_ date: Date?, for task: Block, shown: TaskWhen? = nil) -> Bool {
+        guard date != task.reminderAt || task.recurrence?.reminderBeforeSnooze != nil else { return true }
+        let now = clock.now
+        let active = date ?? task.when.automaticReminder(after: now)
+        let text = if date == nil, let shown, shown != task.when {
+            "Custom reminder removed"
+        } else {
+            active.map { NXFormat.reminds(at: $0, atDueTime: date == nil, now: now) } ?? "No reminder"
         }
-        if date != nil, store.persistenceError == nil { requestReminderPermissionIfNeeded(for: [task]) }
+        let saved = edit([task], text, icon: "bell") { task in
+            store.setReminder(date, for: task)
+        }
+        if saved, active != nil { requestReminderPermissionIfNeeded(for: [task]) }
+        return saved
     }
 
     /// A reminder snoozed from its notification (PhoneNotify): it moves to
@@ -1047,18 +1065,6 @@ final class PhoneActions {
         }
     }
 
-    /// Gives a task a day, or clears it. A timed task keeps its clock when
-    /// only the day is given.
-    private func setDue(_ date: Date?, includesTime: Bool?, for task: Block) {
-        guard var day = date else { return store.setDueDate(nil, for: task, calendar: settings.calendar) }
-        let timed = includesTime ?? task.includesTime
-        if includesTime == nil, timed, let due = task.dueDate {
-            let clock = settings.calendar.dateComponents([.hour, .minute], from: due)
-            day = settings.calendar.date(bySettingHour: clock.hour ?? 9, minute: clock.minute ?? 0, second: 0, of: day) ?? day
-        }
-        store.setDueDate(day, includesTime: timed, for: task, calendar: settings.calendar)
-    }
-
     /// Snoozes tasks until `day`: out of triage, its count and No date until
     /// that morning, when they come back by themselves on every device:
     /// "Snoozed “X” until Mon 28" with Undo. Returns whether they were
@@ -1080,7 +1086,7 @@ final class PhoneActions {
     /// leaves its day as it is. "Moved “X” to Home, for tomorrow", "… for
     /// tonight", "… for tomorrow evening", "… for someday", "… with no date".
     @discardableResult
-    func file(_ task: Block, to list: TaskList?, when: TaskWhen?) -> Bool {
+    func file(_ task: Block, to list: TaskList?, when: TaskWhen?, reminderDays: [Date: TaskWhen] = [:]) -> Bool {
         guard task.isTask, !task.isCompleted, task.trashID == nil else { return false }
         let moves = list.map { $0.id != task.listID } ?? false
         let target = when.flatMap { Self.changesDay($0, of: task) ? $0 : nil }
@@ -1118,6 +1124,13 @@ final class PhoneActions {
                 // saved, it's put back, and the card stays where it was.
                 guard store.commitTaskChange(failure: dateFailure, {
                     store.applyWhen(target, to: moved, now: now, calendar: calendar)
+                    // A reminder picked on this card already used its draft day.
+                    // Only a later change to that day should move the reminder.
+                    if let reminder = before.reminderAt, let shown = reminderDays[reminder],
+                       let from = shown.date, let to = target.date {
+                        moved.reminderAt = ReminderOffset.reminder(reminder, movedFrom: from, timed: shown.includesTime,
+                                                                  to: to, timed: target.includesTime, calendar: calendar)
+                    }
                 }, restoring: {
                     Self.putBack([before], updated: [updated], of: [moved])
                 }) else {
@@ -1203,7 +1216,6 @@ final class PhoneActions {
         for field in fields {
             guard let block = store.block(id: field.id) else { continue }
             field.apply(to: block, replacing: replaced.first { $0.id == field.id })
-            store.scheduleReminderIfNeeded(for: block)
         }
         store.save()
     }
@@ -1294,7 +1306,6 @@ extension PhoneActions: WidgetTaskActions {
     }
 
     func pauseWorkFromWidget(now: Date) {
-        guard calendar.activeSession != nil else { return }
         calendar.pause(now: now)
     }
 

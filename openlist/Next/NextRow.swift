@@ -22,7 +22,8 @@ struct NXRowOptions {
     /// help and VoiceOver name them. The details card shows them all.
     var maxChips = 3
     /// The clock the due and done-ago chips read. Screens on a timeline pass its
-    /// date so rows refresh with it; nil reads the time when the row draws.
+    /// date so rows refresh with it; nil reads the time when the row draws. An
+    /// open task's row gets the day (`NXGroupView`).
     var now: Date?
     /// A done task's time shows among the chips, where its title has no room
     /// beside it on its line for `NXDoneAgo`.
@@ -44,10 +45,10 @@ struct NextTaskRow: View {
     var body: some View {
         let closing = env.workbench.closing[task.id]
         let glyph = NXNoteGlyph.kind(of: task)
+        let suggested = env.handoffs.suggests(task)
         let emphasized = env.navigator.openTaskID == task.id
-        let placement = glyph.map { _ in
-            NXNoteGlyph.placement(afterTitle: task.displayTitle, width: titleWidth, emphasized: emphasized)
-        }
+        let placement = glyph == nil && !suggested ? nil
+            : NXNoteGlyph.placement(afterTitle: task.displayTitle, width: titleWidth, emphasized: emphasized, count: glyph != nil && suggested ? 2 : 1)
         // A done task's time follows its struck title, in the secondary
         // ink, where the line has room for it; otherwise it's a chip.
         let ago = task.isCompleted && closing == nil
@@ -71,6 +72,9 @@ struct NextTaskRow: View {
                     if let glyph, let placement {
                         NXNoteGlyph(kind: glyph, placement: placement) { env.workbench.inspect(task.id) }
                     }
+                }
+                .overlay(alignment: .topLeading) {
+                    if suggested, let placement { NXHandoffMark(task: task, placement: glyph == nil ? placement : placement.next) }
                 }
                 .overlay(alignment: .topLeading) {
                     if let ago, let agoX {
@@ -103,7 +107,6 @@ struct NXDoneAgo: View {
         return leading / 2 + NSFont.systemFont(ofSize: size).ascender.rounded() - NSFont.systemFont(ofSize: NXType.caption).ascender.rounded()
     }()
 
-    /// The text's width.
     static func width(_ text: String) -> CGFloat {
         ceil((text as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: NXType.caption)]).width)
     }
@@ -183,12 +186,14 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         let freshChip = workbench.freshChip.contains(id)
 
         let outlined = opened && !selected
+        let handoff = env.handoffs.item(of: task)
+        let draft = env.handoffs.draft(of: task)
         HStack(alignment: .top, spacing: 0) {
             NXCheckbox(filled: task.isCompleted || closing != nil,
-                       closing: closing, title: task.displayTitle) {
+                       closing: closing, title: task.displayTitle, agent: handoff, draft: draft) {
                 // A line being written is left first, as a click on the box leaves it in the design.
                 NXDocumentEditing.end()
-                workbench.toggle(id)
+                if env.handoffs.isAway(id) { workbench.inspect(id) } else { workbench.toggle(id) }
             }
             // E only completes, as in the design; Task ▸ Reopen takes one back.
             .help(task.isCompleted || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
@@ -208,6 +213,10 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             NXChipFlow(spacing: 6, titleRoom: min(96, NXStrikeText.lineWidth(task.displayTitle, emphasized: opened))) {
                 let chips = NXRowChips.capped(NXRowChips.chips(for: task, options: options, library: library, workbench: workbench),
                                               to: options.maxChips)
+                if let handoff {
+                    if handoff.isYours { NXHandoffSaid(handoff: handoff, size: NXType.callout) }
+                    else { NXHandoffLine(handoff: handoff).font(.system(size: NXType.callout)).foregroundStyle(NX.textSecondary) }
+                } else if let draft { NXDraftSaid(job: draft, size: NXType.callout) }
                 ForEach(leadingChips + chips) { chip in
                     // A change pops every chip but the subtask count and done time; a new
                     // row pops all but those and its list and star.
@@ -311,7 +320,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
             if let onClick { onClick() } else { workbench.click(id, command: NXModifiers.command, shift: NXModifiers.shift) }
         }
         .simultaneousGesture(TapGesture(count: 2).onEnded { workbench.inspect(id) })
-        .contextMenu { NXTaskMenu(ids: workbench.selection.contains(id) ? Array(workbench.selection) : [id]) }
+        .contextMenu { NXTaskMenu(ids: workbench.menuTargets(for: id)) }
         .modifier(NXRowDrag(id: id, isEnabled: draggable))
         // D's date panel hangs from the row it was pressed on.
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
@@ -356,6 +365,7 @@ struct NXTaskRowActions: ViewModifier {
             }
             Button("Move to Trash") { workbench.trash([id]) }
         }
+        .modifier(NXHandoffActions(taskID: id))
     }
 }
 
@@ -566,6 +576,10 @@ struct NXCheckbox: View {
     /// Spoken with the action, e.g. "Complete Buy milk".
     var title = ""
     var size: CGFloat = 16
+    /// The agent that has the task or brought it back. While it works, a click
+    /// opens the task: `action` has to do that instead of ticking it off.
+    var agent: Handoff?
+    var draft: ChatGPTConnection.Handoff?
     var action: () -> Void
 
     var body: some View {
@@ -581,9 +595,14 @@ struct NXCheckbox: View {
                 Circle()
                     .strokeBorder(lineWidth: 1.5)
                     .animation(NX.ease(160)) {
-                        $0.foregroundStyle(filled ? .clear : NX.openRing)
+                        $0.foregroundStyle(filled || agent != nil || draft != nil ? .clear : NX.openRing)
                     }
-                // The design's row tick: a 140ms fade and a spring.
+                if let agent {
+                    NXHandoffRing(handoff: agent, size: size).opacity(filled ? 0 : 1).animation(NX.ease(140), value: filled)
+                } else if let draft {
+                    NXHandoffRing(working: draft.isWorking, yours: !draft.inProgress, size: size)
+                        .opacity(filled ? 0 : 1).animation(NX.ease(140), value: filled)
+                }
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.6, weight: .heavy))
                     .foregroundStyle(NX.onPrimary)
@@ -597,9 +616,9 @@ struct NXCheckbox: View {
         }
         .buttonStyle(NXPressStyle())
         // Filled covers the completion dwell too; clicking then cancels it, so it reads as Reopen.
-        .accessibilityLabel("\(filled ? "Reopen" : "Mark as done"), \(title.isEmpty ? "task" : title)")
+        .accessibilityLabel("\(filled ? "Reopen" : agent.map { !$0.isYours } == true || draft?.inProgress == true ? "Open" : "Mark as done"), \(title.isEmpty ? "task" : title)")
         // Its value says whether it's done: "selected" is for a row's selection.
-        .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : "Open")
+        .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : agent.map { "Open, " + NXHandoffSaid.spoken($0) } ?? draft?.label ?? "Open")
     }
 }
 
@@ -955,11 +974,14 @@ struct NXGroupView: View {
     let group: NXGroup
     var options = NXRowOptions()
 
-    /// The screen's row options, with what this group's heading already says.
-    private var rowOptions: NXRowOptions {
+    /// The screen's row options for `task`, with what this group's heading
+    /// already says. Only a done task's "5 min ago" needs the time: the others
+    /// take the day, so a tick of the page's clock leaves them be.
+    private func rowOptions(for task: Block) -> NXRowOptions {
         var options = options
         options.dayInHeading = options.dayInHeading || group.dayInHeading
         options.starInHeading = options.starInHeading || group.starInHeading
+        if !task.isCompleted { options.now = options.now.map(env.day.date(for:)) }
         return options
     }
 
@@ -974,7 +996,7 @@ struct NXGroupView: View {
                     ForEach(group.rows, id: \.id) { task in
                         // Rows come and go at once, as the design's, however the
                         // change was animated: only a fresh row plays its own rowIn.
-                        NextTaskRow(task: task, options: rowOptions, depth: group.rowDepths[task.id] ?? 0)
+                        NextTaskRow(task: task, options: rowOptions(for: task), depth: group.rowDepths[task.id] ?? 0)
                             .transition(.identity)
                     }
                     if group.rows.isEmpty, !group.emptyText.isEmpty {
@@ -1074,120 +1096,4 @@ struct NXGroupView: View {
     }
 
     private func toggle() { group.toggle(in: env.workbench) }
-}
-
-/// What a task's details change in their own ⋯ menu: no Open Details,
-/// their planning after Find a Slot, and the note written in them.
-struct NXTaskMenuDetails {
-    let place: NXDetailsPlace
-    var planning: AnyView
-    /// Edit Note and Add Note: the details' own note takes the keyboard.
-    var writeNote: () -> Void
-}
-
-/// Right-click actions for a row or the current selection, and a task's
-/// details' ⋯ (`NXTaskMenuDetails`).
-struct NXTaskMenu: View {
-    @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextLibrary) private var library
-    let ids: [UUID]
-    /// The details' own menu, for the task they show.
-    var details: NXTaskMenuDetails?
-    /// Before what shows in the main window (a task's details, Focus, a
-    /// copy, Use as Template…): from a task's own window, the main window
-    /// comes forward, opened again if it was closed.
-    var showMain: (() -> Void)?
-    /// Where Change Date… and Deadline… hang the date panel when it isn't
-    /// the row's place in the main window: a step in its task's details.
-    var dateAnchor: String?
-
-    var body: some View {
-        let workbench = env.workbench
-        let tasks = workbench.tasks(ids)
-        // A task in the completion dwell isn't completed yet; Reopen cancels the pending completion.
-        let pending = tasks.filter { workbench.closing[$0.id] != nil }.map(\.id)
-        let completed = tasks.filter(\.isCompleted).map(\.id)
-        if tasks.count > pending.count + completed.count {
-            Button("Mark as Done", systemImage: "checkmark.circle") { workbench.complete(ids) }
-        }
-        if !pending.isEmpty || !completed.isEmpty {
-            Button("Reopen", systemImage: "arrow.uturn.backward.circle") {
-                if !pending.isEmpty { workbench.cancelClosing(pending) }
-                // One Undo step for the whole selection.
-                workbench.reopen(completed)
-            }
-        }
-        // A done task has no date to change, as the date panel says: off
-        // when every target is done.
-        let state = NXCommandState(env: env, targets: tasks)
-        ForEach(NXCommandAction.dates, id: \.self) { action in
-            Button(action.menuTitle(state), systemImage: action.symbol) {
-                if let dateAnchor, action == .changeDate || action == .deadline {
-                    workbench.openDatePanel(ids, anchor: dateAnchor, hangsFromRow: false, deadline: action == .deadline)
-                } else if let details, let task = tasks.first, action == .changeDate || action == .deadline {
-                    let part = action == .changeDate ? "date" : task.deadline == nil ? "add" : "deadline"
-                    let anchor = NXDatePanelAnchor.details(task.id, part, in: details.place)
-                    workbench.openDatePanel(ids, anchor: anchor, hangsFromRow: false, deadline: action == .deadline)
-                } else {
-                    NXCommandPanel.perform(action, on: ids, env: env)
-                }
-            }
-            .disabled(!action.isEnabled(state))
-        }
-        // Both skip completed tasks, so they're off when every target is done,
-        // as Task ▸'s items are.
-        let plans = workbench.canPlan(tasks)
-        Button("Plan for Today", systemImage: "calendar.badge.clock") { workbench.plan(ids) }
-            .disabled(!plans)
-        Button("Find a Slot", systemImage: "sparkles") { workbench.fit(ids) }
-            .disabled(!plans)
-        if let details { details.planning }
-        // The one flag toggles, so it reads every target as Task ▸ does: all flagged unflags them.
-        let unflags = !tasks.isEmpty && tasks.allSatisfy(\.isFlagged)
-        Button(unflags ? "Unflag" : "Flag", systemImage: unflags ? "flag.slash" : "flag") { workbench.star(ids) }
-        // The palette's subdirectory_arrow_right.
-        Menu("Move To", systemImage: "arrow.turn.down.right") {
-            ForEach(library.lists, id: \.id) { list in
-                NXListMenuButton(list: list) { workbench.move(ids, to: list.id) }
-            }
-        }
-        Divider()
-        if ids.count == 1 {
-            if details == nil {
-                Button("Open Details", systemImage: "sidebar.right") {
-                    showMain?()
-                    workbench.inspect(ids[0])
-                }
-            }
-            // Written in the details, never in the row.
-            Button(tasks.first?.note.isEmpty == false ? "Edit Note" : "Add Note", systemImage: "text.alignleft") {
-                if let details {
-                    details.writeNote()
-                } else {
-                    showMain?()
-                    workbench.writeNote(ids[0])
-                }
-            }
-            // Off where work can't start, a done task included, as Task ▸'s is.
-            Button("Start Focus", systemImage: "play") {
-                showMain?()
-                workbench.openFocus(on: ids[0])
-            }
-                .disabled(tasks.first.flatMap { env.calendar.validWorkTask(WorkTaskReference($0)) } == nil)
-            CopyItemLinkButton(target: .task(ids[0]), iconed: true)
-            Button("Copy Text", systemImage: "doc.on.clipboard") { workbench.copyText(ids[0]) }
-            Button("Copy Content and Subtasks", systemImage: "list.bullet.clipboard") { workbench.copyContent(ids[0]) }
-            Divider()
-            Button("Duplicate", systemImage: "plus.square.on.square") {
-                showMain?()
-                workbench.duplicate(ids[0])
-            }
-            Button("Use as Template…", systemImage: "doc.on.doc") {
-                showMain?()
-                env.templateCopyRequest = TemplateCopyRequest(source: .task(ids[0]))
-            }
-        }
-        Divider()
-        Button("Move to Trash", systemImage: "trash", role: .destructive) { workbench.trash(ids) }
-    }
 }

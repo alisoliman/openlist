@@ -103,7 +103,6 @@ struct NextListsGallery: View {
         let labelled = shelves.filter { $0.id != "archived" }.count > 1
         NXPageScroll {
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 NXBarePageHeader(title: "Lists") {
                     Button { workbench.createList() } label: { NXRoundGlyph(symbol: "plus") }
                         .buttonStyle(NXPressable(.dim))
@@ -125,10 +124,9 @@ struct NextListsGallery: View {
                     }
                     .padding(.top, labelled || shelf.id == "archived" ? 22 : 12)
                 }
-                if library.destinations.isEmpty {
-                    Text("No lists yet. + makes one.")
-                        .font(.system(size: NXType.subhead))
-                        .foregroundStyle(NX.textSecondary)
+                if shelves.isEmpty {
+                    EmptyPage.lists { workbench.createList() }
+                        .modifier(NXWaitForFirstImport())
                         .padding(.top, 18)
                 }
                 if !library.tasks.isEmpty || !library.archived.isEmpty {
@@ -188,7 +186,6 @@ private struct NXListTileCard: View {
     }
 }
 
-/// Done under the lists.
 private struct NXChipLink: View {
     @Environment(AppEnvironment.self) private var env
     let title: String
@@ -225,16 +222,15 @@ struct NextResultsScreen: View {
     let kind: Kind
 
     var body: some View {
-        // The design's 20s clock: done-ago chips move on, and Today moves at midnight.
-        TimelineView(.periodic(from: .now, by: 20)) { context in
-            page(now: context.now)
-        }
+        // Done-ago chips move on with the page's clock, and Today moves at midnight.
+        NXPageClock { page(now: $0) }
     }
 
     private func page(now: Date) -> some View {
         let workbench = env.workbench
         let tasks = library.tasksInOutlineOrder(blocks: blocks)
-        let groups = Self.groups(kind, tasks: tasks, closing: { workbench.closing[$0.id] != nil }, now: now, library: library)
+        let groups = Self.groups(kind, tasks: tasks, closing: { workbench.closing[$0.id] != nil }, now: now,
+                                 library: library, slots: env.calendar.visibleBlocks)
         let title: String = switch kind {
         case .done: "Done"
         case let .query(text): NXTaskSearch(text, library: library).title
@@ -242,23 +238,33 @@ struct NextResultsScreen: View {
         let count = groups.reduce(0) { $0 + $1.rows.count }
         return NXPageScroll(rowIDs: NXGroupsStack.rowIDs(groups, workbench: workbench)) {
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 // How many, once there are any; the empty page says why it's empty.
                 NXBarePageHeader(title: title,
                                  subtitle: count == 0 ? nil : kind == .done ? "\(count) done" : "\(count) \(count == 1 ? "task" : "tasks")")
-                NXGroupsStack(groups: groups, options: NXRowOptions(showList: kind == .done, now: now))
-                    .padding(.top, 18)
+                if count == 0 {
+                    if kind == .done {
+                        EmptyPage(scene: .welcome(checked: true), title: "No completed tasks yet",
+                                  message: "Check off a task to see it here.",
+                                  action: .init(title: "Go to Today") { workbench.go(.today) })
+                    } else {
+                        EmptyPage(scene: .search, title: "No matching tasks",
+                                  message: "Press ⌘K to try another search.")
+                    }
+                } else {
+                    NXGroupsStack(groups: groups, options: NXRowOptions(showList: kind == .done, now: now))
+                        .padding(.top, 18)
+                }
             }
             .nxBarePage()
         }
         .modifier(NXPageEntrance())
     }
 
-    /// Done by completion date, keeping Earlier folded.
     static func groups(_ kind: Kind, tasks: [Block], closing: (Block) -> Bool, now: Date,
-                       calendar: Calendar = NXFormat.calendar, library: NextLibrary) -> [NXGroup] {
+                       calendar: Calendar = NXFormat.calendar, library: NextLibrary, slots: [PlannedBlock] = []) -> [NXGroup] {
         switch kind {
-        case let .query(text): return NXTaskSearch(text, library: library).groups(tasks: tasks, library: library, now: now)
+        case let .query(text):
+            return NXTaskSearch(text, library: library, slots: slots).groups(tasks: tasks, library: library, now: now)
         case .done:
             let done = tasks.filter { $0.isCompleted && !closing($0) }.sorted(by: Block.byCompletionDate)
             guard !done.isEmpty else { return [NXGroup(id: "done", rows: [], showHead: false, emptyText: "Nothing done yet.")] }
@@ -299,7 +305,6 @@ struct NextTrashScreen: View {
         let matches = TrashEntry.matching(query, in: rows)
         NXPageScroll {
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear.frame(height: 0).id(ContentReveal.Anchor.pageHeader)
                 // How much is here, then the fact that matters about it:
                 // nothing is erased on a timer. The iPhone's words.
                 NXBarePageHeader(title: "Trash",
@@ -340,11 +345,7 @@ struct NextTrashScreen: View {
                 }
                 .padding(.top, 18)
                 if matches.isEmpty && !rows.isEmpty {
-                    NXCentredEmpty(icon: "magnifyingglass", title: "No matches in Trash",
-                                   detail: "Try the task name or its original list.")
-                    Button("Clear search") { query = "" }
-                        .buttonStyle(NXPanelButtonStyle(kind: .secondary))
-                        .frame(maxWidth: .infinity)
+                    EmptyPage.trashSearch { query = "" }
                         .padding(.top, 10)
                 }
                 // Only a read that worked can say it's empty; the notice says why one didn't.
@@ -355,8 +356,7 @@ struct NextTrashScreen: View {
                             Button("Try Again", action: reload)
                                 .buttonStyle(NXPanelButtonStyle(kind: .secondary))
                         } else {
-                            NXCentredEmpty(icon: "trash", title: "Nothing in Trash",
-                                           detail: "Tasks and lists you delete wait here until you empty it. ⌘Z puts back what you just deleted.")
+                            EmptyPage.trash
                                 // The page's middle, as a Mac window shows a
                                 // view with nothing in it, not a strip at its top.
                                 .containerRelativeFrame(.vertical, alignment: .center) { height, _ in max(280, height - 300) }

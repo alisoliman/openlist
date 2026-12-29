@@ -117,12 +117,11 @@ extension Store {
         if let cover = try list.validatedCover(), list.coverData == nil {
             let bytes = try MediaStore.shared.readFile(filename: cover.filename)
             guard bytes.count == cover.metadata.byteCount else { throw ListCoverError.unavailable }
-            trashMediaRollbacks.append { list.coverData = nil }
+            trashMediaRollbacks.append { if list.coverData != nil { list.coverData = nil } }
             list.coverData = bytes
         }
     }
 
-    /// What a Recovered items list says of itself.
     static let recoveredItemsSummary = "Content restored from Trash after its list, or the task it was under, was gone."
 
     /// The Recovered items list a restore puts a task in: the one there is,
@@ -172,14 +171,19 @@ extension Store {
     /// or erasure; a failed read/save leaves all source records intact.
     @discardableResult
     func reconcileRetainedListDescendants() -> Bool {
-        let lists: [TaskList], blocks: [Block]
+        let lists: [TaskList], arrivingBlocks: [Block]
+        let hierarchy: ListHierarchy, retainedLists: [TaskList]
         do {
             lists = try context.fetch(FetchDescriptor<TaskList>())
-            blocks = try context.fetch(FetchDescriptor<Block>())
+            hierarchy = ListHierarchy(lists)
+            // In Trash, or under a list that is. Every sync comes here, so
+            // read only the blocks these hold.
+            retainedLists = lists.filter { hierarchy.retainedGroup(for: $0.id) != nil }
+            let ids: [UUID?] = retainedLists.map(\.id)
+            arrivingBlocks = try ids.isEmpty ? [] : context.fetch(FetchDescriptor<Block>(
+                predicate: #Predicate { $0.trashID == nil && ids.contains($0.listID) }))
         } catch { trashError = error.localizedDescription; return false }
-        let hierarchy = ListHierarchy(lists)
-        let arrivingLists = lists.filter { !$0.isTrashed && hierarchy.retainedGroup(for: $0.id) != nil }
-        let arrivingBlocks = blocks.filter { !$0.isTrashed && $0.listID.flatMap { hierarchy.retainedGroup(for: $0) } != nil }
+        let arrivingLists = retainedLists.filter { !$0.isTrashed }
         guard !arrivingLists.isEmpty || !arrivingBlocks.isEmpty else { return true }
         let groups = Set(arrivingLists.compactMap { hierarchy.retainedGroup(for: $0.id) }
             + arrivingBlocks.compactMap { $0.listID.flatMap { hierarchy.retainedGroup(for: $0) } })
@@ -213,12 +217,12 @@ extension Store {
         for block in members {
             if let name = block.mediaFilename, block.mediaData == nil {
                 let bytes = try MediaStore.shared.readFile(filename: name)
-                trashMediaRollbacks.append { block.mediaData = nil }
+                trashMediaRollbacks.append { if block.mediaData != nil { block.mediaData = nil } }
                 block.mediaData = bytes
             }
             for attachment in attachments(for: block.id) where attachment.contentData == nil {
                 let bytes = try MediaStore.shared.readFile(filename: attachment.filename)
-                trashMediaRollbacks.append { attachment.contentData = nil }
+                trashMediaRollbacks.append { if attachment.contentData != nil { attachment.contentData = nil } }
                 attachment.contentData = bytes
             }
             pauseWorkSessions(for: block, reason: "Moved to Trash")
@@ -278,7 +282,6 @@ extension Store {
         return Dictionary(blocks.filter { !$0.isDeleted }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 
-    /// The block with `id`, in the library or in Trash.
     func blockIncludingTrash(id: UUID?) -> Block? {
         id.flatMap { blocksIncludingTrash(ids: [$0])[$0] }
     }
@@ -293,7 +296,6 @@ extension Store {
         guard reconcileRetainedListDescendants() else { return nil }
         var recoveries: [TrashRecovery] = []
         let restored = trashTransaction("Content could not be restored; it remains in Trash", scope: .groups(Set(ids))) {
-            recoveries = []
             var recovery: (list: TaskList, made: Bool)?
             let allBlocks = try context.fetch(FetchDescriptor<Block>())
             let allLists = try context.fetch(FetchDescriptor<TaskList>())
@@ -352,6 +354,8 @@ extension Store {
                         metadata.recoveryNote = "Recovered from \(metadata.formerLocation). The original parent or list is unavailable."
                     }
                 }
+                // An id whose label was deleted elsewhere has no record. It stays,
+                // as it would on a task never deleted, and shows nowhere.
                 var labels = allLabels()
                 for record in metadata.labels where members.contains(where: { $0.labelIDs.contains(record.id) }) {
                     if let resolved = resolvedLabelIDs([record.id]).first, labels.contains(where: { $0.id == resolved }) {
@@ -366,8 +370,6 @@ extension Store {
                         labels.append(label)
                     }
                 }
-                let availableLabels = Set(labels.map(\.id))
-                guard members.allSatisfy({ Set($0.labelIDs).isSubset(of: availableLabels) }) else { throw TrashError.invalidRetention }
                 for member in members {
                     if let filename = member.mediaFilename {
                         _ = try MediaStore.shared.materialize(filename: filename, data: member.mediaData)
@@ -530,7 +532,8 @@ struct TrashRecovery {
 }
 
 /// SwiftData rollback can leave retained view instances with attempted values.
-/// Restore every field this transaction owns on those same objects as well.
+/// Only repair fields that still differ. Writing an already restored value
+/// marks the model as edited and can block the next decision in Filing.
 private enum TrashMutationScope {
     case subtrees(Set<UUID>), lists(Set<UUID>), groups(Set<UUID>), all
 }
@@ -565,17 +568,32 @@ private struct TrashMutationSnapshot {
         let blocks = affected.map { block in
             let id = block.trashID, metadata = block.trashMetadataData, list = block.listID, parent = block.parentID
             let labels = block.labelIDs
-            return { block.trashID = id; block.trashMetadataData = metadata; block.listID = list
-                block.parentID = parent; block.labelIDs = labels }
+            return {
+                if block.trashID != id { block.trashID = id }
+                if block.trashMetadataData != metadata { block.trashMetadataData = metadata }
+                if block.listID != list { block.listID = list }
+                if block.parentID != parent { block.parentID = parent }
+                if block.labelIDs != labels { block.labelIDs = labels }
+            }
         }
         let lists = affectedLists.map { list in
             let id = list.trashID, metadata = list.trashMetadataData, section = list.sectionID, pinned = list.isPinned, parent = list.parentListID
-            return { list.trashID = id; list.trashMetadataData = metadata; list.sectionID = section; list.isPinned = pinned; list.parentListID = parent }
+            return {
+                if list.trashID != id { list.trashID = id }
+                if list.trashMetadataData != metadata { list.trashMetadataData = metadata }
+                if list.sectionID != section { list.sectionID = section }
+                if list.isPinned != pinned { list.isPinned = pinned }
+                if list.parentListID != parent { list.parentListID = parent }
+            }
         }
         let taskIDs = Set(affected.map(\.id))
         let sessions = try context.fetch(FetchDescriptor<WorkSession>()).filter { taskIDs.contains($0.taskID) }.map { session in
             let end = session.endedAt, heartbeat = session.lastHeartbeatAt, reason = session.pauseReason
-            return { session.endedAt = end; session.lastHeartbeatAt = heartbeat; session.pauseReason = reason }
+            return {
+                if session.endedAt != end { session.endedAt = end }
+                if session.lastHeartbeatAt != heartbeat { session.lastHeartbeatAt = heartbeat }
+                if session.pauseReason != reason { session.pauseReason = reason }
+            }
         }
         restoreModels = { for restore in blocks + lists + sessions { restore() } }
     }

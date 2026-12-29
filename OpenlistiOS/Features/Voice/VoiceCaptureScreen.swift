@@ -256,7 +256,7 @@ struct VoiceCaptureScreen: View {
                 .padding(.vertical, 9)
                 .contentShape(.rect)
             }
-            .buttonStyle(OLPressStyle())
+            .olShapeButton(Capsule(style: .continuous), inset: 9, edges: .vertical)
             .padding(.vertical, -9)
             .padding(.top, 4)
             .accessibilityLabel("List, \(list?.displayTitle ?? "Inbox")")
@@ -267,11 +267,11 @@ struct VoiceCaptureScreen: View {
                     ForEach(card.steps, id: \.self) { step in
                         HStack(spacing: 10) {
                             Circle().strokeBorder(OL.lineStrong, lineWidth: 1.5).frame(width: 14, height: 14)
-                            Text(step)
+                            Text(step.title)
                                 .font(.subheadline)
                                 .foregroundStyle(OL.mutedStrong)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            removeButton("Remove step “\(step)”", small: true) { preview.removedSteps.insert(step) }
+                            removeButton("Remove step “\(step.title)”", small: true) { preview.removedSteps.insert(step) }
                         }
                         .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
                         .accessibilityIdentifier("voice.step")
@@ -322,7 +322,7 @@ struct VoiceCaptureScreen: View {
                 .font(.system(size: small ? 11 : 14, weight: .medium))
                 .foregroundStyle(OL.muted)
                 .frame(width: small ? 28 : 32, height: small ? 28 : 32)
-                .contentShape(.circle)
+                .contentShape([.interaction, .hoverEffect], .circle)
         }
         .buttonStyle(OLPressStyle())
         .accessibilityLabel(label)
@@ -330,8 +330,6 @@ struct VoiceCaptureScreen: View {
 
     // MARK: When it can't listen
 
-    /// Whether the mic can listen again: unless it failed in a way trying
-    /// again can't help.
     private var canListenAgain: Bool {
         if case let .failed(failure) = voice.phase { return Self.canRetry(failure) }
         return true
@@ -391,7 +389,7 @@ struct VoiceCaptureScreen: View {
                 .padding(.vertical, 4)
                 .contentShape(Capsule(style: .continuous))
         }
-        .buttonStyle(OLPressStyle())
+        .olShapeButton(Capsule(style: .continuous), inset: 4, edges: .vertical)
         .accessibilityIdentifier(identifier)
     }
 
@@ -412,9 +410,7 @@ struct VoiceCaptureScreen: View {
                     .background(OL.sunken, in: .circle)
                     .contentShape(.circle)
             }
-            .buttonStyle(OLPressStyle())
-            // Listening again can't help without a microphone, the leave to
-            // use it, or the language.
+            .olShapeButton(.circle)
             .disabled(!listening && !canListenAgain)
             .accessibilityLabel(listening ? "Stop listening" : "Listen again")
             .accessibilityIdentifier("voice.stop")
@@ -431,7 +427,7 @@ struct VoiceCaptureScreen: View {
                     .shadow(color: OL.Pair.ink.color.opacity(0.18), radius: 12, y: 10)
                     .contentShape(Capsule(style: .continuous))
             }
-            .buttonStyle(OLPressStyle())
+            .olShapeButton(Capsule(style: .continuous), color: OL.onAccent.opacity(0.14))
             // Once Add has gone, it's gone: the page is on its way out.
             .disabled(cards.isEmpty || preview.hasAdded)
             .animation(style.fading(OLStyle.snappy), value: title)
@@ -464,7 +460,6 @@ struct VoiceCaptureScreen: View {
     /// Adds what was heard (`read`, just now), as the preview shows it:
     /// stops listening first, and adds once it's read. Once only.
     private func add(_ read: [SpokenTask]? = nil) {
-        guard !preview.hasAdded else { return }
         guard let heard = read ?? heard else {
             preview.addsWhenRead = true
             if voice.phase == .listening { voice.stop() } else if voice.phase == .understanding { voice.skipReading() }

@@ -45,13 +45,11 @@ final class LibraryMaintenance {
         self.storage = storage
         self.startup = startup
         self.defaults = defaults
-        hasPendingRestore = (try? storage.pending()) != nil
         status = startup.selection?.recoveryWarning
     }
 
     /// Writes a backup where the panel says. The new backup's name once it's
     /// written, for the tray to say too.
-    @discardableResult
     func exportBackup() async -> String? {
         let panel = NSSavePanel()
         panel.title = "Back up library"

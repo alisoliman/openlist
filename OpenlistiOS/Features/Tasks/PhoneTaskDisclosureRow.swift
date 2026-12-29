@@ -50,6 +50,7 @@ struct PhoneTaskDisclosureRow<Content: View>: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
             .background(OL.sunken, in: .capsule)
+            .contentShape(.hoverEffect, .capsule)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(.rect)
         }

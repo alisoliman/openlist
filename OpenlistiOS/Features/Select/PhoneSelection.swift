@@ -37,7 +37,6 @@ final class PhoneSelection {
         ids = id.map { [$0] } ?? []
     }
 
-    /// Picks `id`, or drops it.
     func toggle(_ id: UUID) {
         if let index = ids.firstIndex(of: id) { ids.remove(at: index) } else { ids.append(id) }
     }
@@ -50,7 +49,6 @@ final class PhoneSelection {
         return true
     }
 
-    /// Leaves selection.
     func end() {
         scope = nil
         ids = []

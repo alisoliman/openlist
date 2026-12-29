@@ -21,20 +21,9 @@ import UserNotifications
 @Observable
 @MainActor
 final class PhoneEnvironment {
-    /// Moments in the app's life a feature can follow (see `on(_:_:)`).
-    enum Lifecycle: Hashable {
-        /// The library is open and reconciled, the calendar running.
-        case bootstrapped
-        /// The scene came to the front.
-        case becameActive
-        /// The scene is about to leave the front; drafts are committed after this.
-        case willResignActive
-        /// Another device's changes were merged in.
-        case remoteChange
-    }
-
     let store: Store
     let settings: AppSettings
+    let chatGPT: ChatGPTConnection
     let taskSwipes: TaskSwipePreferences
     let sync: ICloudSyncMonitor
     /// Edits another device's wrote over, and those not yet gone up to iCloud.
@@ -61,8 +50,6 @@ final class PhoneEnvironment {
     var now: Date { clock.now }
 
     private(set) var hasBootstrapped = false
-    /// Whether the scene is in front.
-    private(set) var isActive = false
     /// Whether the window has shown, its saved place put back: links wait
     /// for it, so one that launched the app lands on top of that place.
     private(set) var hasShownWindow = false
@@ -70,8 +57,6 @@ final class PhoneEnvironment {
     private(set) var showsWelcome = false
     /// How many remote changes have been merged in, for diagnostics and tests.
     private(set) var remoteChangeCount = 0
-    /// How many times the app has saved on its way to the background.
-    private(set) var backgroundSaveCount = 0
 
     @ObservationIgnored private let platform: PhonePlatform
     @ObservationIgnored private let widgetPublisher: WidgetSnapshotPublisher
@@ -81,7 +66,6 @@ final class PhoneEnvironment {
     @ObservationIgnored private let presence: WorkPresenceHook
     @ObservationIgnored private let seedsReviewFixture: Bool
     @ObservationIgnored private let restoresPlacesOverride: Bool?
-    @ObservationIgnored private var handlers: [Lifecycle: [() -> Void]] = [:]
     @ObservationIgnored private var pendingSave: Task<Void, Never>?
     /// The work Live Activity, for the app's own environment only.
     @ObservationIgnored private var liveActivity: PhoneLiveActivity?
@@ -106,6 +90,8 @@ final class PhoneEnvironment {
         let store = Store(context: context, commitContext: commitContext)
         let presence = WorkPresenceHook()
         self.store = store
+        chatGPT = ChatGPTConnection(journal: platform.installsProcessHooks ? .local(library: libraryID) : nil,
+                                     storage: platform.installsProcessHooks && ReviewSession.identifier == nil ? ChatGPTKeychain() : nil)
         self.settings = settings
         taskSwipes = TaskSwipePreferences(defaults: calendarDefaults)
         self.sync = sync
@@ -118,16 +104,26 @@ final class PhoneEnvironment {
         store.willCommit = { [weak conflicts] in conflicts?.willCommit($0) }
         store.didCommit = { [weak conflicts] in conflicts?.didCommit($0) }
         store.stampEdit = { [weak conflicts] in conflicts?.stamp($0) }
+        store.savesWhileTyping = sync.state.isEnabled
         sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0, container: container) }
-        sync.onImported = { [weak conflicts] in
-            guard let conflicts, conflicts.isWatching else { return }
-            conflicts.readHistory(container)
+        let unread = OutsideWrites(apartFrom: context, pause: 0)
+        sync.onImported = { [weak conflicts, weak store] in
+            if let conflicts, conflicts.isWatching { conflicts.readHistory(container) }
+            if unread.arrived() { store?.readAgain() }
         }
+        let outside = OutsideWrites(apartFrom: context)
+        sync.hasNews = { [weak store] in outside.arrived() || store?.awaitsRefresh != false }
         self.clock = clock
         self.libraryID = libraryID
         self.platform = platform
         self.presence = presence
+        #if DEBUG
+        // Exercise genuine first launch and relaunch in the isolated review store.
+        let emptyReview = ReviewSession.identifier != nil && ProcessInfo.processInfo.environment["OpenlistReviewEmpty"] == "1"
+        self.seedsReviewFixture = seedsReviewFixture && !emptyReview
+        #else
         self.seedsReviewFixture = seedsReviewFixture
+        #endif
         self.restoresPlacesOverride = restoresPlacesOverride
         // Before any task changes: it gives the Store this device's ID, the
         // day's planned slots and the default estimate, which completions and
@@ -135,7 +131,7 @@ final class PhoneEnvironment {
         // works, so a gap in the clock is no reason to pause.
         // A review session's calendar is the fixture's: the mockups' meetings,
         // never the Mac's or the simulator's own calendars.
-        let meetings = seedsReviewFixture ? Self.reviewMeetings(defaults: calendarDefaults, now: clock.now) : nil
+        let meetings = self.seedsReviewFixture ? Self.reviewMeetings(defaults: calendarDefaults, now: clock.now) : nil
         calendar = CalendarCoordinator(store: store, defaults: calendarDefaults, externalCalendars: meetings,
                                        presence: WorkPresencePolicy(pausesAfterClockGap: false,
                                                                     adoptsOpenSession: { [presence] session in presence.adopts(session) }))
@@ -172,15 +168,6 @@ final class PhoneEnvironment {
         }
     }
 
-    /// Runs `handler` at each `moment`, after the environment's own work.
-    func on(_ moment: Lifecycle, _ handler: @escaping () -> Void) {
-        handlers[moment, default: []].append(handler)
-    }
-
-    private func notify(_ moment: Lifecycle) {
-        for handler in handlers[moment] ?? [] { handler() }
-    }
-
     // MARK: Wiring
 
     private func wire() {
@@ -211,7 +198,7 @@ final class PhoneEnvironment {
             // Work recorded or corrected elsewhere (sync) moves Focus's round too.
             self?.focus.sync()
         }
-        sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange() }
+        sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange(hasNews: $0) }
         links.acceptsOtherLibraries = { [weak sync] in sync?.state.isEnabled == true }
         links.unavailable = { [weak self] message in
             self?.tray.show(message, icon: "link", tone: .danger, seconds: 6)
@@ -252,6 +239,12 @@ final class PhoneEnvironment {
     }
 
     private func installNotificationDelegate() {
+        chatGPT.wireNotices(delegate: notificationDelegate) { [weak self] taskID in
+            guard let self else { return }
+            bootstrap()
+            chatGPT.revealTaskID = taskID
+            navigator.show(.handoffs)
+        }
         notificationDelegate.onTaskResponse = { [weak self] response in await self?.handleTaskNotification(response) }
         NotificationService.shared.install(delegate: notificationDelegate)
     }
@@ -342,6 +335,7 @@ final class PhoneEnvironment {
         focus.restore()
         // After the calendar, so the first snapshot has the day's plan.
         widgetPublisher.refreshNow(now: clock.now)
+        store.connectHandoffs(chatGPT)
         links.storeReady()
         if platform.installsProcessHooks { TaskIntentHost.listsChanged() }
         #if DEBUG
@@ -362,7 +356,6 @@ final class PhoneEnvironment {
         #if DEBUG
         openLaunchRoute()
         #endif
-        notify(.bootstrapped)
     }
 
     /// First launch (`PhoneWelcome`) once, on a library that's new: nothing
@@ -403,11 +396,14 @@ final class PhoneEnvironment {
             && (try? store.context.fetchCount(FetchDescriptor<Block>())) == 0
     }
 
-    /// Start: the welcome hands over to Today, for good.
-    func finishWelcome() {
+    /// Only the standard editor can save a real first task. Cancelling it
+    /// leaves an empty Today and the introduction stays dismissed.
+    func finishWelcome(addingTask: Bool = false) {
+        guard showsWelcome else { return }
         settings.hasWelcomed = true
         navigator.show(.today)
         showsWelcome = false
+        if addingTask { navigator.open(.capture(navigator.captureRequest)) }
     }
 
     /// The Mac's rule for sample data: only an isolated review session's
@@ -488,22 +484,34 @@ final class PhoneEnvironment {
     /// Merges another device's changes in, as the Mac does after each import:
     /// system records reconciled (a second Inbox becomes an alias of the
     /// first), reminders, plan and widgets refreshed, and screens on something
-    /// that's gone or merged moved on.
-    func refreshAfterRemoteChange() {
+    /// that's gone or merged moved on. With no news, only this app has
+    /// written since the last time and its saves did the rest, so only the
+    /// screens are checked.
+    func refreshAfterRemoteChange(hasNews: Bool = true) {
         guard hasBootstrapped else { return }
-        remoteChangeCount += 1
-        store.context.processPendingChanges()
-        // An account change can empty the local mirror; only bootstrap makes
-        // an Inbox, and it's a no-op while one exists.
-        if store.inboxList() == nil || store.defaultSection() == nil { store.bootstrap() }
-        // Its save refreshes reminders, so they need no second pass here.
-        store.prepareForSync()
-        // A synced Inbox from another device can win the merge and take over.
-        navigator.inboxListID = store.inboxList()?.id
+        if hasNews {
+            remoteChangeCount += 1
+            store.context.processPendingChanges()
+            // An account change can empty the local mirror; only bootstrap makes
+            // an Inbox, and it's a no-op while one exists.
+            if store.inboxList() == nil || store.defaultSection() == nil { store.bootstrap() }
+            // Its save refreshes reminders and the calendar, so neither needs a
+            // second pass here; if it failed, the calendar still takes what came in.
+            store.prepareForSync()
+            // Imports don't emit local capture events. Retire work for
+            // changed tasks without classifying the incoming titles.
+            if chatGPT.hasWork { chatGPT.reconcileWorkspace?() }
+            if store.awaitsRefresh { calendar.storeDidChange(now: clock.now) }
+            // A synced Inbox from another device can win the merge and take over.
+            navigator.inboxListID = store.inboxList()?.id
+            widgetPublisher.refreshNow(now: clock.now)
+        } else {
+            // Work under way saves each minute and tells no one: the Live
+            // Activity goes on to its next round from here.
+            liveActivity?.sync()
+        }
         // The library arriving puts First launch away, for good.
         settleWelcome()
-        calendar.storeDidChange(now: clock.now)
-        widgetPublisher.refreshNow(now: clock.now)
         let shown = navigator.visibleRoute
         navigator.repair(list: { [store] in store.list(id: $0)?.id },
                          taskExists: { [store] in store.block(id: $0).map { $0.isTask && $0.trashID == nil } ?? false })
@@ -512,7 +520,6 @@ final class PhoneEnvironment {
         if navigator.visibleRoute != shown, let gone = removedPage(shown) {
             tray.show("The \(gone) you had open was removed on another device.", icon: "icloud", tone: .neutral, seconds: 5)
         }
-        notify(.remoteChange)
     }
 
     /// What `route` showed, if that's gone from the library: "task" or "list".
@@ -538,7 +545,6 @@ final class PhoneEnvironment {
     /// widget taps made while suspended applied, and the snapshot refreshed.
     /// (The sync monitor checks the account and imports on its own.)
     func sceneBecameActive() {
-        isActive = true
         if hasShownWindow { links.windowReady(true) }
         guard hasBootstrapped else { return }
         store.refreshAllReminders()
@@ -549,7 +555,6 @@ final class PhoneEnvironment {
         liveActivity?.sync()
         // A phase that ended while the app was away is only read again.
         focus.sync()
-        notify(.becameActive)
     }
 
     /// What the Share sheet's Add to Openlist (`PhoneShare`) left while the
@@ -617,8 +622,7 @@ final class PhoneEnvironment {
     /// background time to finish reminders. Going to the background also
     /// writes the widget snapshot at once.
     func sceneWillResignActive(toBackground: Bool) {
-        isActive = false
-        notify(.willResignActive)
+        chatGPT.checkpoint()
         commitDrafts()
         actions.settleAll()
         guard hasBootstrapped else { return }
@@ -627,7 +631,6 @@ final class PhoneEnvironment {
         // showing Listening, whatever was left behind.
         if toBackground { SayTasksState.set(listening: false) }
         if toBackground {
-            backgroundSaveCount += 1
             saveWithBackgroundTime()
             widgetPublisher.refreshNow(now: clock.now)
         } else if store.context.hasChanges {
@@ -749,6 +752,7 @@ final class PhoneEnvironment {
         case .today: "Today"
         case .calendar, .timeline: "Calendar"
         case .activity: "Activity"
+        case .handoffs: "Handoffs"
         case .upcoming: "Upcoming"
         case let .taskDetail(id): store.block(id: id)?.displayTitle ?? "Task"
         case .taskHistory: "History"

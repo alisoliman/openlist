@@ -75,7 +75,6 @@ struct NXListPageHeader: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            // New task (⌘N), then MacList's share, link and ⋯, in one capsule.
             NXListPageControls(list: list, addsTasks: !list.isEffectivelyArchived)
         }
         .padding(.bottom, NXShellMetrics.titleOffset)
@@ -98,6 +97,7 @@ struct NXListPageControls: View {
     @Environment(AppEnvironment.self) private var env
     let list: TaskList
     var addsTasks = false
+    var showsInboxShortcuts = false
 
     var body: some View {
         // A compact header has its own row for these controls. With
@@ -113,6 +113,7 @@ struct NXListPageControls: View {
                 .accessibilityLabel("New task")
                 .accessibilityHint("Opens a new task row where you are. Command-N, or Space.")
             }
+            if showsInboxShortcuts { NXInboxShortcutsButton() }
             if roomy {
                 Button { NXListShare.share(list, store: env.store) } label: {
                     Image(systemName: "square.and.arrow.up").font(.system(size: NXGlyph.row, weight: .medium))
@@ -257,6 +258,13 @@ enum NXListRowRole: Equatable {
     case step(level: Int, last: Bool)
 
     var inCard: Bool { self != .plain }
+    /// Both the text view and the surrounding SwiftUI row use these tools.
+    func menuSurface(for task: Block, narrow: Bool) -> NXTaskMenu.Surface {
+        if case .head = self { return .listCard }
+        let hasMeta = !task.isCompleted && (task.deadline != nil || task.when.hasDay || task.when.isSomeday || task.isFlagged)
+        return isStep || (narrow && !hasMeta) ? .compact : .row
+    }
+
     var isStep: Bool { if case .step = self { true } else { false } }
     var isLast: Bool {
         switch self {
@@ -309,7 +317,9 @@ struct NXListTaskRow<Title: View>: View {
     let depth: Int
     let role: NXListRowRole
     let editing: Bool
-    let now: Date
+    let revealed: Bool
+    /// The day it's drawn for. Its words change only with the day.
+    let day: Date
     let onClick: () -> Void
     @ViewBuilder var title: () -> Title
     @State private var hovering = false
@@ -324,23 +334,30 @@ struct NXListTaskRow<Title: View>: View {
         let closing = workbench.closing[id]
         let focused = workbench.focusID == id
         let selected = workbench.selection.contains(id)
-        let fresh = workbench.fresh.contains(id) || workbench.restored.contains(id)
+        let fresh = revealed || workbench.fresh.contains(id) || workbench.restored.contains(id)
         let ring: CGFloat = role.isStep ? 16 : 18
         let line = NXListRowMetrics.line
         let height = role.isStep ? NXListRowMetrics.step : NXListRowMetrics.row
+        let rowInset = (height - line) / 2
+        let head = role.inCard && !role.isStep
+        let vertical = head ? 6 : rowInset
+        let side: CGFloat = role.inCard ? 8 : 10
+        let indent = CGFloat(depth) * 26 + NXListRowMetrics.shift(role)
         let open = workbench.datePanel?.anchor == NXDatePanelAnchor.row(id)
         // Its details are on show beside the page (MacTask): white, ringed
         // in the ink and set in 28pt, keeping its day at the end.
         let opened = env.navigator.openTaskID == id && !role.inCard && !editing
         let outlined = opened && !selected
         let tools = (hovering || (focused && workbench.selection.isEmpty && !opened)) && !open && !editing && !role.inCard
-        let hasMeta = !task.isCompleted && (task.deadline != nil || task.when.hasDay || task.when.isSomeday || task.isFlagged)
-        let menuOnly = narrow && !role.inCard && !hasMeta
+        let handoff = role.inCard ? nil : env.handoffs.item(of: task)
+        let draft = role.inCard ? nil : env.handoffs.draft(of: task)
+        let menuOnly = handoff == nil && !role.inCard && role.menuSurface(for: task, narrow: narrow) == .compact
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: role.isStep ? 10 : 12) {
                 NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing,
-                           title: task.displayTitle, size: ring) {
+                           title: task.displayTitle, size: ring, agent: handoff, draft: draft) {
                     NXDocumentEditing.end()
+                    if env.handoffs.isAway(id) { return workbench.inspect(id) }
                     workbench.toggle(id)
                 }
                 .help(task.isCompleted || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
@@ -353,7 +370,11 @@ struct NXListTaskRow<Title: View>: View {
                     ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
                     : AnyLayout(HStackLayout(alignment: .top, spacing: role.isStep ? 10 : 12))
                 columns {
-                    title()
+                    VStack(alignment: .leading, spacing: 1) {
+                        title().opacity(handoff.map { !$0.isYours } == true ? 0.62 : 1)
+                        if let handoff { NXHandoffSaid(handoff: handoff) }
+                        else if let draft { NXDraftSaid(job: draft) }
+                    }
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     if menuOnly {
                         // With no date line to swap out, keep the actions in
@@ -373,32 +394,35 @@ struct NXListTaskRow<Title: View>: View {
             }
             if case .head = role { note }
         }
-        .padding(.top, (height - line) / 2 + (role == .head(last: true) || role == .head(last: false) ? NXListRowMetrics.cardTop - 10 : 0))
-        .padding(.bottom, (height - line) / 2 + (role.isLast ? NXListRowMetrics.cardBottom - (height - line) / 2 : 0))
-        .padding(.leading, 10 + CGFloat(depth) * 26 + NXListRowMetrics.shift(role) + (outlined ? NXListRowMetrics.openInset : 0))
-        .padding(.trailing, role.inCard ? NXListRowMetrics.cardSide : 10)
+        .padding(.vertical, vertical)
+        .padding(.horizontal, side)
+        .padding(.leading, role.inCard ? 0 : indent + (outlined ? NXListRowMetrics.openInset : 0))
         .background {
-            if !role.inCard {
-                let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-                ZStack {
-                    shape.fill(fresh ? NX.highlightFill : .clear).animation(NX.ease(700), value: fresh)
-                    shape.fill(!selected && (hovering || focused || open) && !opened ? NX.hoverWell : .clear)
-                        .animation(NXMotion.hover, value: hovering || focused)
-                    RoundedRectangle(cornerRadius: NXRowWell.radius, style: .continuous)
-                        .fill(selected ? NX.selectedRow : .clear)
-                        .animation(NXMotion.hover, value: selected)
-                    NXOpenRowBackground(radius: 11, shown: outlined)
-                }
+            let shape = RoundedRectangle(cornerRadius: role.isStep ? 8 : NXRowWell.radius, style: .continuous)
+            ZStack {
+                shape.fill(fresh && !selected ? NX.highlightFill : .clear).animation(NX.ease(700), value: fresh)
+                shape.fill(!selected && !fresh && (hovering || focused || open) && !opened ? NX.hoverWell : .clear)
+                    .animation(NXMotion.hover, value: hovering || focused)
+                shape.fill(selected ? NX.selectedRow : .clear)
+                    .animation(NXMotion.hover, value: selected)
+                NXOpenRowBackground(radius: NXRowWell.radius, shown: outlined)
             }
         }
         .animation(NXMotion.layout(style), value: opened)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .onTapGesture(perform: onClick)
+        .contextMenu { if !editing { taskMenu } }
         .modifier(NXDatePanelAnchorReport(anchor: NXDatePanelAnchor.row(id)))
+        .modifier(NXHandoffAnchor(id: id))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .modifier(NXTaskRowActions(task: task))
+        // Keep the card's margins and the step indent outside the row's highlight and hit area.
+        .padding(.leading, role.inCard ? indent + 10 - side : 0)
+        .padding(.trailing, role.inCard ? NXListRowMetrics.cardSide - side : 0)
+        .padding(.top, head ? NXListRowMetrics.cardTop - vertical : 0)
+        .padding(.bottom, (role.isLast ? NXListRowMetrics.cardBottom : rowInset) - vertical)
     }
 
     /// The card's note, in the strong secondary ink, under the title.
@@ -430,10 +454,15 @@ struct NXListTaskRow<Title: View>: View {
         layout {
             if case .head = role {
                 // A done task's date stays as it was done, as its deadline does.
-                if !task.isCompleted { NXListDateChip(task: task, now: now) }
-                NXRowDeadline(task: task, now: now, pill: true)
+                if !task.isCompleted { NXListDateChip(task: task, day: day) }
+                NXRowDeadline(task: task, now: day, pill: true)
+            } else if let handoff = env.handoffs.item(of: task), !role.inCard {
+                NXHandoffRowEnd(handoff: handoff, tools: tools)
+                // What's back keeps its day, as any row does at rest.
+                if tools { more } else if handoff.isYours { meta }
             } else if tools {
-                NXRowDeadline(task: task, now: now)
+                NXHandoffRowTool(task: task, size: 28)
+                NXRowDeadline(task: task, now: day)
                 // As Today's: a done task's date stays as it was done.
                 if !task.isCompleted {
                     Button { workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id)) } label: {
@@ -463,11 +492,12 @@ struct NXListTaskRow<Title: View>: View {
         .transition(.opacity)
     }
 
+    private var taskMenu: some View {
+        NXTaskMenu(ids: env.workbench.menuTargets(for: task.id), surface: role.menuSurface(for: task, narrow: narrow))
+    }
+
     private var more: some View {
-        let selection = env.workbench.selection
-        return Menu {
-            NXTaskMenu(ids: selection.contains(task.id) ? Array(selection) : [task.id])
-        } label: {
+        Menu { taskMenu } label: {
             Image(systemName: "ellipsis").font(.system(size: NXGlyph.row))
         }
         .menuStyle(.button)
@@ -481,15 +511,15 @@ struct NXListTaskRow<Title: View>: View {
     /// At rest: a red deadline, the day in the secondary ink, the flag.
     @ViewBuilder private var meta: some View {
         if !task.isCompleted {
-            NXRowDeadline(task: task, now: now)
+            NXRowDeadline(task: task, now: day)
             let when = task.when
             if when.hasDay || when.isSomeday {
-                Text(when.label(now: now))
+                Text(when.label(now: day))
                     .font(.system(size: NXType.body))
                     .foregroundStyle(NX.textSecondary)
                     .monospacedDigit()
                     .contentTransition(NXMotion.number(style))
-                    .animation(NXMotion.state(style), value: when.label(now: now))
+                    .animation(NXMotion.state(style), value: when.label(now: day))
             }
             // In the secondary ink, as Today's: a deadline is the only red in a row.
             if task.isFlagged {
@@ -506,13 +536,13 @@ private struct NXListDateChip: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     let task: Block
-    let now: Date
+    let day: Date
 
     var body: some View {
         let workbench = env.workbench
         let open = workbench.datePanel?.anchor == NXDatePanelAnchor.chip(task.id)
         let when = task.when
-        let label = when.hasDay || when.isSomeday ? when.label(now: now) : "No date"
+        let label = when.hasDay || when.isSomeday ? when.label(now: day) : "No date"
         Button { workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.chip(task.id)) } label: {
             HStack(spacing: 6) {
                 Image(systemName: "calendar").font(.system(size: NXGlyph.chip))

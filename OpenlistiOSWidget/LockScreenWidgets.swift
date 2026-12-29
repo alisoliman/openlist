@@ -55,8 +55,6 @@ struct UpNextLockView: View {
                             .widgetFont(15, .semibold)
                             .lineLimit(2)
                             .minimumScaleFactor(0.85)
-                            // A task's name on the Lock Screen: hidden while
-                            // the phone is locked if widget data is private.
                             .privacySensitive()
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -84,7 +82,7 @@ private struct LockLine {
         let state = entry.state
         let next = DayNext(state: state)
         let upNext = state.upNext
-        if [.working, .paused, .now].contains(next.phase), let later = upNext.later.first {
+        if [.working, .paused, .now].contains(next.phase), let later = upNext.later {
             eyebrow = "Next · \(later.time)"
             title = later.title
         } else {

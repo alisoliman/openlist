@@ -5,6 +5,14 @@
 
 import SwiftUI
 
+extension TaskWhen {
+    /// With no custom reminder the store uses the task's own time.
+    func automaticReminder(after now: Date) -> Date? {
+        guard includesTime, let date, date > now else { return nil }
+        return date
+    }
+}
+
 /// Repeat and remind (`PhoneRepeat`): Repeat and Remind as two segments.
 /// Repeat: Never, Every day, Weekdays, Every week (on the days picked below)
 /// or Every month (on its day), the picked one on a well with a ✓; the
@@ -81,45 +89,49 @@ struct RepeatRemindSheet: View {
                   detail: "on the \((rule?.dayOfMonth ?? calendar.component(.day, from: day)).ordinalString)"),
         ]
         if kind(of: rule) == .yearly {
+            let anniversary = rule?.scheduledDate?.intended ?? rule?.scheduledDate?.date ?? day
             let formatter = DateFormatter()
             formatter.calendar = calendar
             formatter.locale = calendar.locale ?? .current
             formatter.setLocalizedDateFormatFromTemplate("dMMMM")
-            choices.append(.init(value: .yearly, title: "Every year", detail: "on \(formatter.string(from: day))"))
+            choices.append(.init(value: .yearly, title: "Every year", detail: "on \(formatter.string(from: anniversary))"))
         }
         return choices
     }
 
-    /// The rule a choice sets in place of `current`: nil for Never. Every
-    /// week starts on the task's own weekday; a rule changed keeps where
-    /// its next one counts from, and its pause.
+    /// The date sheet names a specific weekday and month day. A moved
+    /// occurrence may no longer match either of those shortcuts.
+    static func quickChoice(for rule: Recurrence?, day: Date, calendar: Calendar) -> Kind? {
+        guard let rule else { return .never }
+        guard rule.interval == 1 else { return nil }
+        let kind = Self.kind(of: rule)
+        if kind == .weekly, !rule.weekdays.isEmpty, rule.weekdays != [calendar.component(.weekday, from: day)] { return nil }
+        if kind == .monthly, let saved = rule.dayOfMonth, saved != calendar.component(.day, from: day) { return nil }
+        return kind
+    }
+
+    /// Both menus start a weekly or monthly rule on the day they show,
+    /// which in Filing can differ from the task's saved day.
     static func rule(for kind: Kind, replacing current: Recurrence?, due: Date?, now: Date, calendar: Calendar) -> Recurrence? {
-        var rule: Recurrence? = switch kind {
-        case .never: nil
-        case .daily: .daily
-        case .weekdays: .weekdaysOnly
-        case .weekly: .weekly
-        case .monthly: .monthly
-        case .yearly: .yearly
+        let day = due ?? now
+        let rule: Recurrence
+        switch kind {
+        case .never: return nil
+        case .daily: rule = .daily
+        case .weekdays: rule = .weekdaysOnly
+        case .weekly: rule = Recurrence(frequency: .weekly, weekdays: [calendar.component(.weekday, from: day)])
+        case .monthly: rule = Recurrence.monthly.anchored(to: day, calendar: calendar)
+        case .yearly: rule = .yearly
         }
-        if kind == .weekly {
-            rule?.weekdays = [calendar.component(.weekday, from: due ?? now)]
-        }
-        if let current, rule != nil {
-            rule?.anchor = current.anchor
-            rule?.isPaused = current.isPaused
-        }
-        return rule
+        return current?.replacingCadence(with: rule) ?? rule
     }
 
     /// `current` (or Every week) on `days`, keeping where its next one
     /// counts from and its pause.
     static func weekly(on days: Set<Int>, replacing current: Recurrence?) -> Recurrence {
-        var rule = current.flatMap { $0.frequency == .weekly ? $0 : nil } ?? .weekly
-        rule.weekdays = days
-        rule.anchor = current?.anchor ?? .dueDate
-        rule.isPaused = current?.isPaused ?? false
-        return rule
+        var rule = Recurrence(frequency: .weekly, weekdays: days)
+        if let current, current.frequency == .weekly { rule.interval = current.interval }
+        return current?.replacingCadence(with: rule) ?? rule
     }
 
     private var repeats: some View {
@@ -147,7 +159,9 @@ struct RepeatRemindSheet: View {
                 .padding(.top, 16)
             OLSegments([(Recurrence.Anchor.dueDate, "The schedule"), (.completionDate, "When I finish")],
                        selection: Binding(get: { rule.anchor }, set: { anchor in
-                           change("Counts from \(anchor == .dueDate ? "the schedule" : "when it’s done")") { $0.anchor = anchor }
+                           var updated = rule
+                           updated.anchor = anchor
+                           save(updated, "Counts from \(anchor == .dueDate ? "the schedule" : "when it’s done")")
                        }), identifier: "repeat.anchor")
                 .padding(.top, 8)
             next(rule: rule)
@@ -176,6 +190,7 @@ struct RepeatRemindSheet: View {
                         .frame(width: large ? nil : 36)
                         .frame(minHeight: large ? 44 : 36)
                         .background(isOn ? OL.accent : OL.sunken, in: .capsule)
+                        .contentShape(.hoverEffect, .capsule)
                         .frame(maxWidth: large ? nil : .infinity, minHeight: 44)
                         .contentShape(.rect)
                 }
@@ -235,7 +250,9 @@ struct RepeatRemindSheet: View {
         let next: Date? = if let due = task.dueDate, calendar.startOfDay(for: due) >= today {
             due
         } else {
-            RecurrenceEngine.nextDate(rule: rule, dueDate: task.dueDate, completedAt: now, calendar: calendar)
+            // As in Store.toggleCompletion, the region's week boundaries
+            // determine the cadence. The displayed week start is a preference.
+            RecurrenceEngine.nextDate(rule: rule, dueDate: task.dueDate, completedAt: now)
         }
         guard let next else { return Text("It doesn’t come again.") }
         let offset = TaskWhen.dayOffset(from: now, to: next, calendar: calendar)
@@ -258,12 +275,13 @@ struct RepeatRemindSheet: View {
         let current = task.recurrence
         // The choice on show again changes nothing, unless it's every few
         // days, weeks or months, which it brings back to every one.
-        guard kind != Self.kind(of: current) || (current?.interval ?? 1) > 1 else { return }
-        let rule = Self.rule(for: kind, replacing: current, due: task.dueDate, now: env.now, calendar: calendar)
-        let text = rule.map { "Repeats \($0.displayText.prefix(1).lowercased() + $0.displayText.dropFirst()) · “\(task.displayTitle)”" }
-            ?? "Stopped repeating “\(task.displayTitle)”"
-        _ = withAnimation(style.fading(OLStyle.snappy)) {
-            env.actions.edit([task], text, icon: "arrow.2.squarepath") { env.store.setRecurrence(rule, for: $0) }
+        if kind == Self.kind(of: current) {
+            guard var rule = current, rule.interval > 1 else { return }
+            rule.interval = 1
+            rule.scheduledDate = nil
+            save(rule)
+        } else {
+            save(Self.rule(for: kind, replacing: current, due: task.dueDate, now: env.now, calendar: calendar))
         }
     }
 
@@ -272,20 +290,14 @@ struct RepeatRemindSheet: View {
         if days.contains(weekday) { days.remove(weekday) } else { days.insert(weekday) }
         // The last day off ends weekly repeats at the due day's, not none.
         guard !days.isEmpty else { return }
-        let rule = Self.weekly(on: days, replacing: task.recurrence)
-        let shown = rule.displayText.prefix(1).lowercased() + rule.displayText.dropFirst()
-        _ = withAnimation(style.fading(OLStyle.snappy)) {
-            env.actions.edit([task], "Repeats \(shown) · “\(task.displayTitle)”", icon: "arrow.2.squarepath") {
-                env.store.setRecurrence(rule, for: $0)
-            }
-        }
+        save(Self.weekly(on: days, replacing: task.recurrence))
     }
 
-    private func change(_ text: String, _ edit: (inout Recurrence) -> Void) {
-        guard var rule = task.recurrence else { return }
-        edit(&rule)
+    private func save(_ rule: Recurrence?, _ message: String? = nil) {
+        let summary = message ?? rule.map(RecurrenceWording.summary)
+        let text = summary.map { "\($0) · “\(task.displayTitle)”" } ?? "Stopped repeating “\(task.displayTitle)”"
         _ = withAnimation(style.fading(OLStyle.snappy)) {
-            env.actions.edit([task], "\(text) · “\(task.displayTitle)”", icon: "arrow.2.squarepath") {
+            env.actions.edit([task], text, icon: "arrow.2.squarepath") {
                 env.store.setRecurrence(rule, for: $0)
             }
         }
@@ -311,15 +323,15 @@ struct RepeatRemindSheet: View {
         let date: Date?
     }
 
-    static func reminders(for task: Block, calendar: Calendar) -> [Reminder] {
-        var choices = [Reminder(title: "None", date: nil)]
+    static func reminders(for task: Block, now: Date, calendar: Calendar) -> [Reminder] {
+        let automatic = task.when.automaticReminder(after: now)
+        var choices = [Reminder(title: automatic == nil ? "None" : "At the time", date: nil)]
         guard let due = task.dueDate else { return choices }
         func at(_ hour: Int, daysBefore: Int) -> Date? {
             let day = calendar.date(byAdding: .day, value: -daysBefore, to: calendar.startOfDay(for: due)) ?? due
             return calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)
         }
         if task.includesTime {
-            choices.append(Reminder(title: "At the time", date: due))
             choices.append(Reminder(title: "15 minutes before", date: due.addingTimeInterval(-15 * 60)))
             choices.append(Reminder(title: "1 hour before", date: due.addingTimeInterval(-3600)))
             choices.append(Reminder(title: "The day before", date: calendar.date(byAdding: .day, value: -1, to: due)))
@@ -329,13 +341,13 @@ struct RepeatRemindSheet: View {
                                     date: at(18, daysBefore: 0)))
             choices.append(Reminder(title: "The day before, 18:00", date: at(18, daysBefore: 1)))
         }
-        return choices
+        return choices.filter { $0.date.map { $0 > now } ?? true }
     }
 
     @ViewBuilder private var remind: some View {
-        let choices = Self.reminders(for: task, calendar: calendar)
-        let current = task.reminderAt
-        let matched = choices.first { $0.date == current }
+        let choices = Self.reminders(for: task, now: env.now, calendar: calendar)
+        let automatic = task.when.automaticReminder(after: env.now)
+        let current = task.reminderAt == automatic ? nil : task.reminderAt
         if task.dueDate == nil {
             Text("Give it a day first, and choose when to be reminded of it.")
                 .font(.subheadline)
@@ -344,21 +356,18 @@ struct RepeatRemindSheet: View {
                 .padding(.top, 16)
                 .padding(.horizontal, 4)
         }
-        let list = matched == nil && current != nil
-            ? choices + [Reminder(title: CompactText.captureWhen(current!, includesTime: true, now: env.now, calendar: calendar),
-                                  date: current)]
-            : choices
+        let selection = choices.first { $0.date == current } ?? Reminder(
+            title: current.map { CompactText.captureWhen($0, includesTime: true, now: env.now, calendar: calendar) } ?? "None",
+            date: current)
+        let list = choices.contains(selection) ? choices : choices + [selection]
         OLChoiceList(choices: list.map { .init(value: $0, title: $0.title) },
-                     selection: matched ?? list.last { $0.date == current } ?? list[0],
+                     selection: selection,
                      pick: { setReminder($0) }, identifier: "remind.choice")
             .padding(.top, 12)
     }
 
     private func setReminder(_ choice: Reminder) {
-        guard choice.date != task.reminderAt else { return }
-        let text = choice.date == nil ? "No reminder · “\(task.displayTitle)”"
-            : "Reminder \(choice.title.prefix(1).lowercased() + choice.title.dropFirst()) · “\(task.displayTitle)”"
-        env.actions.edit([task], text, icon: "bell") { env.store.setReminder(choice.date, for: $0) }
-        if let date = choice.date, date > env.now { env.actions.onFutureReminderSaved?() }
+        guard choice.date.map({ $0 > env.now }) ?? true else { return }
+        env.actions.setReminder(choice.date, for: task)
     }
 }

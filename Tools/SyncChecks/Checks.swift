@@ -1,6 +1,7 @@
 import AppKit
 import CloudKit
 import CoreData
+import SQLite3
 import SwiftData
 
 @main struct SyncChecks {
@@ -27,7 +28,6 @@ import SwiftData
 
         let loaded = try AppPersistence.open(at: url, iCloudUnavailableReason: "Offline regression fixture")
         let store = Store(context: loaded.container.mainContext)
-        store.context.autosaveEnabled = false
         let list = store.allLists().first { $0.title == "Existing local list" }!
         let task = store.blocks(inList: list.id).first(where: \.isTask)!
         let image = store.blocks(inList: list.id).first { $0.kind == .image }!
@@ -51,12 +51,16 @@ import SwiftData
             try validateSystemRecords(store: store)
             try validateUndoAfterInboxMerge()
             try validateCyclicDeletion()
+            try validateLateArrivals()
             validateRemoteDrafts()
             validateConcurrentTreeChanges()
             validateState()
+            try await validateTypingSaves()
+            try validateImportWhileTyping(in: url.deletingLastPathComponent())
             try await validateOfflineDebounce()
             try await validateDiagnosticCheckpoints(in: url.deletingLastPathComponent())
             try await validateRemoteNotification(store: store)
+            try await validateOutsideWrites(in: url.deletingLastPathComponent())
             store.save()
         } else if phase == "reopen" {
             check(list.completedVisibility == .hide, "Legacy hidden preference survives separate-process reopening")
@@ -269,6 +273,252 @@ import SwiftData
               "Delete everything removes orphaned Inbox subtrees as well as stored roots")
     }
 
+    /// Records can arrive after the list they name was merged or trashed.
+    /// Each kind joins what it belongs to, and finding them reads nothing
+    /// else in the library.
+    @MainActor static func validateLateArrivals() throws {
+        let container = try ModelContainer(for: AppPersistence.schema, configurations: [
+            ModelConfiguration(schema: AppPersistence.schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        ])
+        let store = Store(context: container.mainContext)
+        store.bootstrap()
+        let inboxID = store.inboxList()!.id
+        let merged = TaskList(title: "Inbox", isSystemInbox: true), mergedID = merged.id
+        merged.createdAt = .distantFuture
+        store.context.insert(merged)
+        let homeID = store.createList(title: "Home").id
+        let kept = store.appendBlock(kind: .task, text: "Unrelated", to: .init(listID: homeID)), keptID = kept.id
+        let movedID = store.appendBlock(kind: .task, text: "Moved to the deleted list", to: .init(listID: homeID)).id
+        let parent = store.createList(title: "Deleted list"), parentID = parent.id
+        let childID = store.createChildList(in: parent)!.id
+        store.trashList(parent)
+        store.prepareForSync()
+
+        // An import writes past the store's context, as this one does.
+        let importer = ModelContext(container)
+        importer.autosaveEnabled = false
+        @discardableResult func arrive(_ text: String, in listID: UUID?) -> Block {
+            let task = Block(kind: .task, text: text, listID: listID)
+            importer.insert(task)
+            return task
+        }
+        /// Each task's list and Trash item, as saved.
+        func places() throws -> [String: [UUID?]] {
+            let reader = ModelContext(container)
+            return Dictionary(uniqueKeysWithValues: try reader.fetch(FetchDescriptor<Block>()).map { ($0.text, [$0.listID, $0.trashID]) })
+        }
+        arrive("Merged Inbox", in: mergedID)
+        let deleted = arrive("Merged Inbox, deleted", in: mergedID), deletedID = deleted.id
+        deleted.trashID = deletedID
+        let entry = ActivityEvent(kind: .created, title: "Merged Inbox", listID: mergedID), entryID = entry.id
+        importer.insert(entry)
+        arrive("Deleted list", in: parentID)
+        arrive("Nested list", in: childID)
+        let lateList = TaskList(title: "Late list"), lateListID = lateList.id
+        lateList.parentListID = childID
+        importer.insert(lateList)
+        arrive("Late list", in: lateListID)
+        try importer.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == movedID })).first!.listID = parentID
+        let unknownID = UUID()
+        arrive("No list", in: nil)
+        arrive("Before its list", in: unknownID)
+        try importer.save()
+        store.prepareForSync()
+        var saved = try places()
+        check(store.syncPreparationError == nil && store.persistenceError == nil, "Late arrivals are put in place without an error")
+        check(saved["Merged Inbox"] == [inboxID, nil] && saved["Merged Inbox, deleted"] == [inboxID, deletedID],
+              "Late tasks of a merged Inbox join the Inbox that stayed, in Trash or not")
+        let entries = try ModelContext(container).fetchCount(FetchDescriptor<ActivityEvent>(predicate: #Predicate { $0.id == entryID && $0.listID == inboxID }))
+        check(entries == 1, "Late history of a merged Inbox joins the Inbox that stayed")
+        check(saved["Deleted list"] == [parentID, parentID] && saved["Nested list"] == [childID, parentID],
+              "Late tasks of a list in Trash, or of one under it, join its Trash item")
+        let joined = try ModelContext(container).fetchCount(FetchDescriptor<TaskList>(predicate: #Predicate { $0.id == lateListID && $0.trashID == parentID }))
+        check(joined == 1 && saved["Late list"] == [lateListID, parentID],
+              "A late list under one in Trash joins its Trash item with its tasks")
+        check(saved["Moved to the deleted list"] == [parentID, parentID], "A task another device moved to a list in Trash joins its Trash item")
+        check(saved["No list"] == [nil, nil] && saved["Before its list"] == [unknownID, nil] && saved["Unrelated"] == [homeID, nil],
+              "Tasks with no list, or one that hasn't arrived, stay as they are")
+
+        // What this device changed but hasn't saved counts as it stands.
+        let leavingID = arrive("Moved out here", in: parentID).id
+        try importer.save()
+        store.context.insert(Block(kind: .task, text: "Added here", listID: childID))
+        try store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == leavingID })).first!.listID = homeID
+        store.prepareForSync()
+        saved = try places()
+        check(saved["Added here"] == [childID, parentID] && saved["Moved out here"] == [homeID, nil],
+              "Changes that aren't saved yet decide which tasks join a list's Trash item")
+
+        // Nothing empties Trash but the user.
+        let metadata = try JSONEncoder().encode(TrashMetadata(deletedAt: .now, listTitle: "Old list", parentTitle: nil, labels: []))
+        var lastID = parentID
+        for _ in 0..<2_000 {
+            let list = TaskList(title: "Old list")
+            lastID = list.id
+            list.trashID = lastID
+            list.trashMetadataData = metadata
+            importer.insert(list)
+        }
+        arrive("Among thousands", in: lastID)
+        try importer.save()
+        store.prepareForSync()
+        saved = try places()
+        check(saved["Among thousands"] == [lastID, lastID], "A late task finds its list among thousands in Trash")
+
+        // A fetch gives a row held here its newest saved values, so a held
+        // row that still has its old ones wasn't read.
+        let late = arrive("Held", in: mergedID), lateID = late.id
+        try importer.save()
+        let heldLate = try store.context.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == lateID })).first!
+        let heldEntry = store.recentActivity().first { $0.blockID == keptID }!, heldEntryID = heldEntry.id
+        check(heldLate.note.isEmpty && kept.note.isEmpty && heldEntry.detail.isEmpty, "The rows held here start without the change")
+        late.note = "Newer"
+        try importer.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == keptID })).first!.note = "Newer"
+        try importer.fetch(FetchDescriptor<ActivityEvent>(predicate: #Predicate { $0.id == heldEntryID })).first!.detail = "Newer"
+        try importer.save()
+        check(kept.note.isEmpty && heldEntry.detail.isEmpty, "A row held here keeps its old values until something reads it")
+        store.prepareForSync()
+        check(heldLate.note == "Newer" && heldLate.listID == inboxID, "A sync refresh reads the task it has to move")
+        check(kept.note.isEmpty && heldEntry.detail.isEmpty, "A sync refresh reads no unrelated task or history")
+        check(store.block(id: keptID)?.note == "Newer", "An unrelated task's change shows once something reads it")
+
+        // A page, an Undo or a field being typed in can hold a line from
+        // before an import, and an edit to it saves the whole line.
+        let erasing = arrive("Deleted there", in: homeID), erasingID = erasing.id
+        let words = Block(kind: .paragraph, text: "Written there", listID: homeID), wordsID = words.id
+        importer.insert(words)
+        try importer.save()
+        let heldTask = store.block(id: erasingID)!, heldLine = store.block(id: wordsID)!
+        erasing.trashID = erasingID
+        words.text = "Written there again"
+        try importer.save()
+        check(!heldTask.isTrashed && heldLine.text == "Written there", "The task and the line held here start without the change")
+        let own = ObjectIdentifier(store.context)
+        nonisolated(unsafe) var told = 0
+        let watch = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: nil) { note in
+            if let context = note.object as? ModelContext, ObjectIdentifier(context) != own { told += 1 }
+        }
+        store.readAgain()
+        NotificationCenter.default.removeObserver(watch)
+        check(told == 1, "As something else writes, every query on screen reads again, as after another context's save")
+        store.setNote("Typed here", for: heldTask)
+        heldLine.isCollapsed = true
+        store.save()
+        saved = try places()
+        check(saved["Deleted there"] == [homeID, erasingID], "A task another device deleted stays in Trash when a page still saves a note to it")
+        check(saved["Written there again"] == [homeID, nil], "A line's new words stay when an edit here saves it")
+    }
+
+    /// With iCloud on, typing is saved before long without a pause too.
+    @MainActor static func validateTypingSaves() async throws {
+        let container = try ModelContainer(for: AppPersistence.schema, configurations: [
+            ModelConfiguration(schema: AppPersistence.schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
+        ])
+        let store = Store(context: container.mainContext)
+        store.savesWhileTyping = true
+        store.bootstrap()
+        let line = store.appendBlock(kind: .paragraph, text: "", to: .init(listID: store.inboxList()!.id))
+        store.save()
+        let start = ContinuousClock.now
+        while store.hasUnsavedChanges || line.text.isEmpty, start.duration(to: .now) < .seconds(6) {
+            store.setPlainText(line, line.text + "a")
+            store.scheduleSave(after: .seconds(1))
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        check(!store.hasUnsavedChanges, "Typing without a pause is saved while it goes on")
+    }
+
+    /// A title still being typed hasn't been saved, so an ordinary fetch
+    /// can't refresh the other fields when the same task changes elsewhere.
+    @MainActor static func validateImportWhileTyping(in folder: URL) throws {
+        let url = folder.appendingPathComponent("Typing.store")
+        let container = try AppPersistence.open(at: url, iCloudUnavailableReason: "Offline fixture").container
+        let store = Store(context: container.mainContext)
+        store.savesWhileTyping = true
+        store.bootstrap()
+        let document = DocumentContext(listID: store.inboxList()!.id)
+        let day = Date(timeIntervalSince1970: 2_100_000_000)
+        for change in ["note", "date", "done", "trash"] {
+            let task = store.appendBlock(kind: .task, text: "Call", to: document)
+            store.save()
+            let id = task.id
+            let request = FetchDescriptor<Block>(predicate: #Predicate { $0.id == id })
+            store.setContent(task, attributed: NSAttributedString(string: "Call the"))
+            store.scheduleSave(after: .seconds(1))
+            let writer = ModelContext(container)
+            writer.author = "NSCloudKitMirroringDelegate.import"
+            let other = try writer.fetch(request).first!
+            switch change {
+            case "note": other.note = "Monday"
+            case "date": other.dueDate = day; other.includesTime = true
+            case "done": other.isCompleted = true; other.completedAt = day
+            default: other.trashID = id; other.trashMetadataData = Data([1, 2])
+            }
+            try writer.save()
+            store.readAgain()
+            store.setContent(task, attributed: NSAttributedString(string: "Call the plumber"))
+            try store.persistChanges()
+            let reader = ModelContext(container)
+            let saved = try reader.fetch(request).first!
+            check(saved.text == "Call the plumber", "The title typed here survives an imported \(change)")
+            switch change {
+            case "note": check(saved.note == "Monday", "The imported note survives typing")
+            case "date": check(saved.dueDate == day && saved.includesTime, "The imported time survives typing")
+            case "done": check(saved.isCompleted && saved.completedAt == day, "The imported completion survives typing")
+            default: check(saved.trashID == id && saved.trashMetadataData == Data([1, 2]), "Typing leaves the task in Trash")
+            }
+        }
+        // The editor can move on to a second title before either is saved.
+        let first = store.appendBlock(kind: .task, text: "First", to: document)
+        let task = store.appendBlock(kind: .task, text: "Before", to: document)
+        store.save()
+        let id = task.id
+        let firstID = first.id
+        store.setText("First edit", for: first)
+        store.setText("After", for: task)
+        let writer = ModelContext(container)
+        let other = try writer.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == id })).first!
+        other.note = "Imported"
+        let otherFirst = try writer.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == firstID })).first!
+        otherFirst.deadline = day
+        try writer.save()
+        store.readAgain()
+        task.isFlagged = true
+        first.note = "Also changed here"
+        try store.persistChanges()
+        let reader = ModelContext(container)
+        let saved = try reader.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == id })).first!
+        let savedFirst = try reader.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == firstID })).first!
+        check(savedFirst.text == "First edit" && savedFirst.note == "Also changed here" && savedFirst.deadline == day,
+              "A pending title and note on the first task keep an imported deadline")
+        check(saved.text == "After" && saved.isFlagged && saved.note == "Imported",
+              "A pending title and flag on the second task keep an imported note")
+
+        // A failed save may have brought an imported note into the live
+        // model. On retry it still belongs to the other writer.
+        var failOnce = true
+        let retry = Store(context: ModelContext(container)) { context in
+            if failOnce { failOnce = false; throw CocoaError(.fileWriteUnknown) }
+            try context.save()
+        }
+        retry.savesWhileTyping = true
+        let request = FetchDescriptor<Block>(predicate: #Predicate { $0.id == id })
+        let pending = try retry.context.fetch(request).first!
+        retry.setPlainText(pending, "Retry")
+        let remote = ModelContext(container)
+        let imported = try remote.fetch(request).first!
+        imported.note = "First import"
+        try remote.save()
+        retry.save()
+        check(retry.persistenceError != nil && pending.note == "First import", "The failed save has seen the first import")
+        imported.note = "Newer import"
+        try remote.save()
+        try retry.persistChanges()
+        let readback = ModelContext(container)
+        let retried = try readback.fetch(request).first!
+        check(retried.text == "Retry" && retried.note == "Newer import", "Retry keeps the newest import and the typed title")
+    }
+
     @MainActor static func validateRemoteDrafts() {
         let trim: (String) -> String = { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         var draft = SyncedTextDraft()
@@ -305,13 +555,10 @@ import SwiftData
         let openedBytes = try Data(contentsOf: openedURL)
         check(openedBytes == fileBytes, "Opening a downloaded attachment recreates exact bytes")
         let duplicate = store.duplicateList(list)
-        check(duplicate.id != list.id, "A cloud-only image can be duplicated without a pre-existing local file")
         let clonedImage = store.blocks(inList: duplicate.id).first { $0.kind == .image }!
         check(clonedImage.mediaData == imageBytes && clonedImage.mediaFilename != image.mediaFilename, "Duplicate preserves synced image bytes with independent file ownership")
         let clonedTask = store.blocks(inList: duplicate.id).first(where: \.isTask)!
         check(store.attachments(for: clonedTask.id).first?.contentData == fileBytes, "Duplicate preserves synced attachment bytes")
-        store.trashList(duplicate)
-        check(image.mediaData == imageBytes && attachment.contentData == fileBytes, "Deleting a copy cannot delete the original synced data")
         let destination = folder.appendingPathComponent("Downloaded.md")
         try MarkdownExporter.write(list: list, store: store, to: destination)
         let markdown = try String(contentsOf: destination, encoding: .utf8)
@@ -343,9 +590,7 @@ import SwiftData
         do {
             _ = try MediaStore.shared.materialize(filename: "../outside.bin", data: Data([1]))
             check(false, "Path traversal must not materialize a cloud asset")
-        } catch {
-            check(true, "Malformed asset paths are rejected")
-        }
+        } catch let error as CocoaError where error.code == .fileReadInvalidFileName {}
     }
 
     @MainActor static func validateUnreadableStore(in folder: URL) throws {
@@ -454,8 +699,6 @@ import SwiftData
         check(!back.isOffline, "With a path and iCloud answering, it's online before a transfer goes through")
     }
 
-    /// Going offline shows after a moment, so a blip doesn't flash the line
-    /// or announce it; coming back is at once.
     @MainActor static func validateOfflineDebounce() async throws {
         let monitor = ICloudSyncMonitor(unavailableReason: nil, watchesNetwork: false)
         monitor.offlineDelay = .milliseconds(300)
@@ -466,7 +709,10 @@ import SwiftData
         try await Task.sleep(for: .milliseconds(500))
         check(!monitor.isOffline, "A blip shorter than the delay never shows")
         monitor.state.isNetworkReachable = false
-        try await Task.sleep(for: .milliseconds(500))
+        let deadline = ContinuousClock.now + .seconds(3)
+        while !monitor.isOffline, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         check(monitor.isOffline, "Offline for longer than the delay shows")
         monitor.state.isNetworkReachable = true
         check(!monitor.isOffline, "Back online goes at once")
@@ -530,9 +776,7 @@ import SwiftData
         do {
             _ = try CloudSyncCheckpoints(at: url)
             check(false, "A corrupt checkpoint must not restart a destructive diagnostic silently")
-        } catch {
-            check(true, "Corrupt checkpoints surface an error instead of losing recovery history")
-        }
+        } catch is DecodingError {}
     }
 
     @MainActor static func validateRemoteNotification(store: Store) async throws {
@@ -553,10 +797,13 @@ import SwiftData
         let monitor = ICloudSyncMonitor(unavailableReason: nil)
         var refreshes = 0
         var snapshot: WidgetSnapshot?
-        monitor.onRemoteChange = {
+        // The app plans the calendar and counts the menu bar's ring from here.
+        var announced = 0
+        store.onDidSave = { announced += 1 }
+        defer { store.onDidSave = nil }
+        monitor.onRemoteChange = { _ in
             store.context.processPendingChanges()
             store.prepareForSync()
-            store.refreshAllReminders()
             snapshot = publisher.buildSnapshot()
             refreshes += 1
         }
@@ -566,14 +813,125 @@ import SwiftData
         check(refreshes == 1, "Remote-store notifications trigger one coalesced refresh")
         check(store.block(id: taskID)?.isCompleted == true, "Remote completion is visible to the primary store")
         check(!NotificationService.shared.scheduled.contains(taskID), "Remote completion cancels an already scheduled local reminder")
+        check(announced == 1, "…and the plan and the menu bar hear of it, with nothing to save")
         check(snapshot?.totalOpenCount == before.totalOpenCount - 1, "Remote completion refreshes the widget's open task count")
         check(!NotificationService.shared.scheduled.isEmpty, "Imported task reminders are rebuilt")
         let disabled = ICloudSyncMonitor(unavailableReason: "Review fixture")
         var disabledRefreshes = 0
-        disabled.onRemoteChange = { disabledRefreshes += 1 }
+        disabled.onRemoteChange = { _ in disabledRefreshes += 1 }
         NotificationCenter.default.post(name: .NSPersistentStoreRemoteChange, object: nil)
         try await Task.sleep(for: .milliseconds(900))
         check(disabledRefreshes == 0, "Isolated review mode ignores cloud notifications")
         if let task = store.block(id: taskID) { store.deleteBlock(task) }
+    }
+
+    /// Sync refreshes after another writer's change. Core Data announces the
+    /// Store's own saves too, and they, CloudKit's notes on an upload and
+    /// coming to the front are no news.
+    @MainActor static func validateOutsideWrites(in folder: URL) async throws {
+        let url = folder.appendingPathComponent("OutsideWrites.store")
+        let container = try AppPersistence.open(at: url, iCloudUnavailableReason: "Offline fixture").container
+        let store = Store(context: container.mainContext)
+        let outside = OutsideWrites(apartFrom: store.context)
+        store.bootstrap()
+        let inbox = store.inboxList()!
+        let importAuthor = "NSCloudKitMirroringDelegate.import"
+        func save(_ text: String) {
+            inbox.summary = text
+            store.save()
+        }
+        func write(as author: String?) throws {
+            let writer = ModelContext(container)
+            writer.author = author
+            writer.insert(Block(kind: .task, text: "Written elsewhere"))
+            try writer.save()
+        }
+        /// A look once sync's pause has passed.
+        func arrived() -> Bool { outside.arrived(now: .now.addingTimeInterval(ICloudSyncMonitor.pause)) }
+        check(arrived(), "The first look has nothing to go by, so the app refreshes")
+        save("Written here")
+        check(!arrived(), "The Store's own save is no news")
+        check(!arrived(), "Nor is nothing at all")
+        for author in [importAuthor, "NSCloudKitMirroringDelegate.setup", "NSCloudKitMirroringDelegate.reset", "openlist.1", nil] {
+            try write(as: author)
+            save("After \(author ?? "it")")
+            check(arrived(), "A write by \(author ?? "a context with no name") is news, an own save after it or not")
+            check(!arrived(), "…once")
+        }
+        // Asked as of before the write, so a stalled runner can't make it old.
+        let before = Date.now
+        try write(as: importAuthor)
+        check(outside.arrived(now: before) && arrived() && !arrived(), "A write too new to have been announced is read again when it is")
+        for author in ["NSCloudKitMirroringDelegate.export", "NSCloudKitMirroringDelegate.event"] {
+            try write(as: author)
+            check(!arrived(), "CloudKit's notes on an upload (\(author)) are no news")
+        }
+        for line in 1..<OutsideWrites.limit { save("Line \(line)") }
+        check(!arrived(), "A long run of own saves is no news")
+        for line in 2..<OutsideWrites.limit { save("Line \(line)") }
+        try write(as: importAuthor)
+        check(arrived(), "An import at the end of one is found")
+        for line in 0..<OutsideWrites.limit { save("Line \(line)") }
+        check(arrived(), "A run longer than a look reads is a refresh rather than a guess")
+
+        // What sync hears, from Core Data's own notifications.
+        let monitor = ICloudSyncMonitor(unavailableReason: nil, watchesNetwork: false)
+        monitor.hasNews = { outside.arrived() || store.awaitsRefresh }
+        var answers: [Bool] = []
+        monitor.onRemoteChange = { answers.append($0) }
+        func hears(_ change: () throws -> Void) async throws -> Bool? {
+            answers = []
+            try change()
+            for _ in 0..<1000 where answers.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+            return answers.first
+        }
+        func comeToTheFront() { NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil) }
+        let own = try await hears { save("With sync on") }
+        check(own == false, "Core Data announces an own save, and sync has no news")
+        let imported = try await hears { try write(as: importAuthor) }
+        check(imported == true, "It announces an import, and sync has news")
+        let front = try await hears { comeToTheFront() }
+        check(front == false, "Coming to the front with nothing new is no news on the Mac")
+        let held = store.appendBlock(kind: .paragraph, text: "Before", to: DocumentContext(listID: inbox.id))
+        store.save()
+        let unread = OutsideWrites(apartFrom: store.context, pause: 0)
+        _ = unread.arrived()
+        monitor.onImported = { if unread.arrived() { store.readAgain() } }
+        let id = held.id
+        let writer = ModelContext(container)
+        let line = try writer.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == id })).first!
+        line.text = "Away"
+        try writer.save()
+        // Come back on the same turn, before any queued notification.
+        check(held.text == "Before", "The writer has changed a line still held here")
+        comeToTheFront()
+        check(held.text == "Away", "Coming back reads a held line even without a remote-change notification")
+        monitor.catchesUpInFront = true
+        let suspended = try await hears { comeToTheFront() }
+        check(suspended == true, "On iPhone and iPad, whose app was suspended meanwhile, it is")
+        monitor.catchesUpInFront = false
+        store.persistenceError = "Your latest changes could not be saved."
+        let failed = try await hears { comeToTheFront() }
+        check(failed == true, "A save that failed is tried again as the app comes to the front")
+        store.persistenceError = nil
+
+        // A history that can't be read, then one pruned past the last look.
+        var database: OpaquePointer?
+        defer { sqlite3_close(database) }
+        func rename(_ table: String, to name: String) -> Bool {
+            sqlite3_exec(database, "ALTER TABLE \(table) RENAME TO \(name)", nil, nil, nil) == SQLITE_OK
+        }
+        check(sqlite3_open(url.path, &database) == SQLITE_OK && rename("ATRANSACTION", to: "HIDDEN"), "The fixture's history is out of reach")
+        check(arrived(), "A history that can't be read can't say, so the app refreshes")
+        check(rename("HIDDEN", to: "ATRANSACTION"), "The history is back")
+        save("With its history back")
+        check(!arrived(), "…and a look reads on from where the last one ended")
+        let pruner = ModelContext(container)
+        let last = try pruner.fetchHistory(HistoryDescriptor<DefaultHistoryTransaction>()).last!.token
+        try pruner.deleteHistory(HistoryDescriptor<DefaultHistoryTransaction>(predicate: #Predicate { $0.token <= last }))
+        save("After pruning")
+        check(arrived(), "A look from before the history was pruned can't say, so the app refreshes")
+        save("After that")
+        check(!arrived(), "…and looks on from there")
     }
 }

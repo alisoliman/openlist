@@ -7,7 +7,6 @@ import SwiftUI
 import SwiftData
 import UIKit
 
-/// A task's page (`PhoneTask`).
 struct TaskDetailScreen: View {
     let taskID: UUID
     @Environment(PhoneEnvironment.self) private var env
@@ -30,7 +29,7 @@ struct TaskDetailScreen: View {
     }
 }
 
-/// The task as the design canvas draws it (`PhoneTask`): ⌄ and ⋯ in glass
+/// The task as the design canvas draws it (`PhoneTask`): ‹ and ⋯ in glass
 /// circles; its ring and 28 pt title; its properties as chips in wells (its
 /// day, its list with its ring, its labels, where it came from, Flagged,
 /// and + for another); its note; its steps, each with its ring, and Add a
@@ -48,13 +47,15 @@ struct TaskDetailPage: View {
     @State private var newStep = ""
     /// The step field is up, from Add a step.
     @State private var addsStep = false
+    @State private var revealedStep: UUID?
+    @State private var expandedSteps: Set<UUID> = []
     @State private var sheet: DetailSheet?
     @FocusState private var focus: Field?
 
     private enum Field: Hashable { case title, note, step }
 
     enum DetailSheet: Hashable, Identifiable {
-        case date, deadline, labels, planAt
+        case date, deadline, labels, planAt, handoff
         case repeats(RepeatRemindSheet.Part)
         var id: Self { self }
     }
@@ -71,15 +72,30 @@ struct TaskDetailPage: View {
                     .padding(.top, 18)
                     .padding(.horizontal, 4)
                 parentLink
+                if let job = env.chatGPT.handoffs[task.id] {
+                    HandoffTicketRow(ticket: HandoffTicket(job), compact: true, open: openHandoff)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 16)
+                } else if let entry = env.chatGPT.planner.entries[task.id] {
+                    HandoffTicketRow(ticket: HandoffTicket(entry), compact: true, open: openHandoff)
+                        .padding(.horizontal, 4)
+                        .padding(.top, 16)
+                }
                 noteField
                     .padding(.top, 18)
                     .padding(.horizontal, 4)
                 TaskSuggestedSteps(task: task)
-                steps(done: done)
+                steps
                     .padding(.top, 20)
                     .padding(.horizontal, 4)
             }
         }
+        .swipeActionsContainer()
+        // A pushed task can always go back. In a column only an open
+        // subtask has a parent to return to. Don't interrupt text selection.
+        .gesture(HorizontalTaskPan(changed: swipeBack,
+                                   isEnabled: (!inColumn || task.parentID != nil) && revealedStep == nil && focus == nil,
+                                   navigatesBack: true))
         // Its own foot in the dock's place.
         .environment(\.olDockRoom, 0)
         .safeAreaInset(edge: .bottom, spacing: 12) {
@@ -99,6 +115,12 @@ struct TaskDetailPage: View {
         }
         // Somewhere else taking the screen takes this page's sheet with it.
         .onChange(of: env.navigator.arrivals) { sheet = nil }
+        .onChange(of: env.navigator.handoffRequest, initial: true) { _, id in
+            if id == task.id {
+                env.navigator.handoffRequest = nil
+                openHandoff()
+            }
+        }
         .onAppear {
             title.reset(to: task.text)
             note.reset(to: task.note)
@@ -129,6 +151,8 @@ struct TaskDetailPage: View {
         case .labels: FlagLabelsSheet(task: task)
         case let .repeats(part): RepeatRemindSheet(task: task, part: part)
         case .planAt: PlanAtSheet(task: task)
+        case .handoff:
+            TaskHandoffSheet(taskID: task.id)
         }
     }
 
@@ -138,9 +162,19 @@ struct TaskDetailPage: View {
     /// from: it closes with × rather than going back.
     private var inColumn: Bool { sidebarTopBar?.closesColumn == true }
 
+    private func swipeBack(_ state: UIGestureRecognizer.State, translation: CGFloat, velocity: CGFloat) {
+        guard state == .ended, translation >= TaskSwipeMotion.threshold,
+              env.navigator.visibleRoute == .taskDetail(task.id), SwipeBack.suspensions.isEmpty else { return }
+        // The iPad column replaces its parent. A pushed step has the previous page underneath.
+        if inColumn {
+            TaskDetailContext.openParent(of: task, in: env)
+        } else {
+            env.navigator.pop()
+        }
+    }
+
     private var topBar: some View {
         OLPageBar {
-            // ⌄, named for where it goes; in the iPad's column, × closes it.
             if inColumn {
                 // Marked as the page's way back, so the compact bar keeps × as
                 // the page scrolls.
@@ -148,7 +182,7 @@ struct TaskDetailPage: View {
                                   identifier: "column.close") { env.navigator.closeTaskColumn() }
                     .keyboardShortcut(.cancelAction)
             } else {
-                OLRoundBackButton(env.backTitle(for: .taskDetail(task.id)), symbol: "chevron.down") { env.navigator.pop() }
+                OLRoundBackButton(env.backTitle(for: .taskDetail(task.id))) { env.navigator.pop() }
                     .keyboardShortcut(.cancelAction)
             }
         } trailing: {
@@ -157,14 +191,14 @@ struct TaskDetailPage: View {
             if focus == .title || focus == .note {
                 Button("Done") { focus = nil }
                     .buttonStyle(.olLink(strong: true))
-                    .accessibilityIdentifier("detail.doneEditing")
+            } else if env.chatGPT.connected, env.store.canHandOff(task), env.chatGPT.handoffs[task.id] == nil,
+                   env.chatGPT.planner.entries[task.id] == nil {
+                HandoffButton(open: openHandoff)
             }
             moreMenu
         }
     }
 
-    /// The ring and the title: the ring as the task's row draws it, 26 pt,
-    /// beside the 28 pt title that wraps under itself.
     private func header(done: Bool, closing: Bool) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             OLCheckbox(PhoneTaskRow.check(for: task, closing: closing, now: env.now, calendar: env.settings.calendar),
@@ -216,8 +250,6 @@ struct TaskDetailPage: View {
         }
     }
 
-    /// The note in the strong secondary ink, 16 pt with room between its
-    /// lines; the prompt for one in the secondary grey.
     private var noteField: some View {
         TextField("Note", text: $note.value, prompt: Text("Add a note").foregroundStyle(OL.muted), axis: .vertical)
             .font(.callout)
@@ -236,23 +268,39 @@ struct TaskDetailPage: View {
     /// which stays open for the next: Return adds one, an empty Return or
     /// leaving the field ends, and words left in it are added, not lost.
     /// Steps come and go without the page jumping; a tick lands as a row's.
-    private func steps(done: Bool) -> some View {
-        let children = library.subtasks(of: task).sorted { $0.sortIndex < $1.sortIndex }
+    private var steps: some View {
+        let outline = PhoneTaskOutline(library: library, listIDs: task.listID.map { [$0] } ?? [])
+        let children = outline.children[task.id] ?? []
         let completed = children.count { $0.isCompleted || env.actions.isClosing($0.id) }
+        let rows = outline.rows(for: children, expanded: expandedSteps, closing: env.actions.closing)
         return VStack(alignment: .leading, spacing: 0) {
-            ForEach(children) { child in
-                TaskStepRow(step: child)
+            ForEach(rows) { row in
+                if let parentID = row.task.parentID {
+                    PhoneTaskDisclosureRow(taskTitle: row.task.displayTitle, separator: .none, progress: row.progress,
+                                           isExpanded: row.isExpanded, identifier: "detail.disclosure.\(row.id)",
+                                           toggle: row.progress == nil ? nil : { toggleSteps(row.id) }) {
+                        TaskStepRow(step: row.task, parentID: parentID, revealedStep: $revealedStep)
+                    }
+                    .padding(.leading, OLMetrics.taskIndent(row.depth))
                     .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                }
             }
             if !task.isCompleted {
                 addStepRow
             }
         }
         .overlay(alignment: .top) { Rectangle().fill(OL.rowLine).frame(height: 1) }
-        .animation(style.fading(OLStyle.snappy), value: children.map(\.id))
+        .animation(style.fading(OLStyle.snappy), value: rows.map(\.id))
+        .onChange(of: rows.map(\.id)) { _, visible in
+            if let revealedStep, !visible.contains(revealedStep) { self.revealedStep = nil }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(children.isEmpty ? "Steps" : "Steps, \(completed) of \(children.count) done")
         .accessibilityIdentifier("detail.steps")
+    }
+
+    private func toggleSteps(_ id: UUID) {
+        if !expandedSteps.insert(id).inserted { expandedSteps.remove(id) }
     }
 
     private var addStepRow: some View {
@@ -333,7 +381,6 @@ struct TaskDetailPage: View {
                 .foregroundStyle(OL.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.leading, 6)
-                .accessibilityIdentifier("detail.created")
             OLWellCircle(symbol: "trash", label: "Move to Trash", identifier: "detail.trash") {
                 env.haptics.play(.warning)
                 if env.actions.trash([task]) { env.navigator.closeTrashedPage(of: task.id) }
@@ -411,6 +458,12 @@ struct TaskDetailPage: View {
         navigator.open(.taskDetail(copy.id))
     }
 
+    private func openHandoff() {
+        focus = nil
+        commitDrafts()
+        sheet = .handoff
+    }
+
     private var moreMenu: some View {
         let now = env.now
         let calendar = env.settings.calendar
@@ -421,10 +474,8 @@ struct TaskDetailPage: View {
             Section {
                 if planned {
                     Button("Take off Today", systemImage: "sun.max") { TaskDetailContext.setPlanned(false, for: task, in: env) }
-                        .accessibilityIdentifier("detail.plan")
                 } else if plannable {
                     Button("Plan for today", systemImage: "sun.max") { TaskDetailContext.setPlanned(true, for: task, in: env) }
-                        .accessibilityIdentifier("detail.plan")
                 }
                 if !task.isCompleted {
                     Button(placed ? "Move to another slot" : "Find a slot", systemImage: "calendar.badge.plus") {
@@ -449,7 +500,6 @@ struct TaskDetailPage: View {
                     Button("Add a step", systemImage: "text.badge.plus", action: startStep)
                 }
                 Button("Task history", systemImage: "clock.arrow.circlepath") { env.navigator.open(.taskHistory(task.id)) }
-                    .accessibilityIdentifier("detail.history")
                 Button("Duplicate", systemImage: "plus.square.on.square", action: duplicate)
                 if let libraryID = env.libraryID {
                     Button("Copy link", systemImage: "link") {
@@ -479,27 +529,37 @@ struct TaskDetailPage: View {
         addStep()
     }
 
+    /// The task as it is saved now, in Trash too: the one held here can be
+    /// from before another device moved it there, and saving that would bring
+    /// it back.
+    private var savedTask: Block? { env.store.blockIncludingTrash(id: task.id) }
+
     private func commitTitle() {
-        guard let text = title.editedValue(normalize: { $0.replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespaces) }), !text.isEmpty else { return }
-        env.store.setText(text, for: task)
-        title.reset(to: text)
+        guard title.value != title.original, let task = savedTask else { return }
+        if let text = title.editedValue(normalize: { $0.replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespaces) }), !text.isEmpty { env.store.setText(text, for: task) }
+        // A title left blank, or a note with only spaces added, saves nothing.
+        // It still ends the draft, which would stop following the task.
+        title.reset(to: task.text)
     }
 
     private func commitNote() {
-        guard let text = note.editedValue(normalize: { $0.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) })
-        else { return }
-        env.store.setNote(text, for: task)
-        note.reset(to: text)
+        guard note.value != note.original, let task = savedTask else { return }
+        if let text = note.editedValue(normalize: { $0.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) }) {
+            env.store.setNote(text, for: task)
+        }
+        note.reset(to: task.note)
     }
 }
 
 /// One of a task's steps (`PhoneTask`): its 20 pt ring, which ticks as a
 /// row's does (the fill, the tick's spring, the dwell with Undo), and its
 /// words, muted and struck through once done. The words open the step's
-/// own page.
+/// own page. A left swipe reveals Trash, or moves the step there in one swipe.
 struct TaskStepRow: View {
     let step: Block
+    let parentID: UUID
+    @Binding var revealedStep: UUID?
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
 
@@ -517,14 +577,33 @@ struct TaskStepRow: View {
                     .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                     .contentShape(.rect)
             }
-            .buttonStyle(OLRowPressStyle())
+            .olTaskRowButton()
             .accessibilityHint("Opens the step")
         }
+        .olTaskHighlight(false)
+        // Keep the entire rounded hover inside the swipe action's clipped bounds.
+        .padding(.horizontal, OLTaskRowMetrics.highlightOutset)
         .animation(style.fading(OLStyle.snappy), value: done)
         .contextMenu {
-            Button("Move to Trash", systemImage: "trash", role: .destructive) { env.actions.trash([step]) }
+            Button("Move to Trash", systemImage: "trash", role: .destructive, action: trashStep)
         }
         .accessibilityElement(children: .contain)
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            Button(role: .destructive, action: trashStep) {
+                Image(systemName: "trash")
+            }
+            .accessibilityLabel("Move to Trash")
+        } onPresentationChanged: { shown in
+            if shown { revealedStep = step.id }
+            else if revealedStep == step.id { revealedStep = nil }
+        }
+        .padding(.horizontal, -OLTaskRowMetrics.highlightOutset)
+    }
+
+    private func trashStep() {
+        if revealedStep == step.id { revealedStep = nil }
+        guard step.parentID == parentID else { return }
+        if env.actions.trash([step]) { env.haptics.play(.warning) }
     }
 }
 

@@ -31,7 +31,6 @@ final class PhoneFocus {
     /// The phase the timer is set for, as last read.
     @ObservationIgnored private var reading: Pomodoro?
     @ObservationIgnored private var phaseEnd: Task<Void, Never>?
-    @ObservationIgnored private var watching = false
 
     static let savedKey = "focus.phone.task"
 
@@ -57,10 +56,11 @@ final class PhoneFocus {
         let now = clock.now
         guard pomodoro(for: id, at: now) != nil else { return }
         if taskID != id {
+            phaseEnd?.cancel()
+            phaseEnd = nil
             taskID = id
             defaults.set(id.uuidString, forKey: Self.savedKey)
         }
-        watch()
         sync(now: now)
     }
 
@@ -87,7 +87,9 @@ final class PhoneFocus {
     func sync(now: Date? = nil) {
         guard let id = taskID else { return }
         let now = now ?? clock.now
-        guard let current = pomodoro(for: id, at: now) else { return close() }
+        guard let work = WidgetSnapshotSources.work(at: now, coordinator: calendar), work.taskID == id else { return close() }
+        if phaseEnd != nil, let reading, work.isEndingRound(reading, at: now) { return }
+        let current = work.pomodoro(at: now)
         reading = current
         schedule(current, taskID: id, now: now)
     }
@@ -165,25 +167,12 @@ final class PhoneFocus {
             guard self.taskID == taskID, let current = self.reading, current.round == phase.round,
                   current.phase == phase.phase, !current.isPaused else { return }
             self.phaseEnd = nil
-            if phase.phase == .rest { self.breakEnded(phase, now: self.clock.now) } else { self.roundEnded(phase, now: self.clock.now) }
-        }
-    }
-
-    /// Reads the work again whenever the calendar's work changes, while
-    /// Focus is on.
-    private func watch() {
-        guard !watching else { return }
-        watching = true
-        _ = withObservationTracking {
-            (calendar.activeSession?.id, calendar.activeSession?.endedAt, calendar.resumableTask?.id)
-        } onChange: { [weak self] in
-            Task { @MainActor in
-                guard let self else { return }
-                self.watching = false
-                guard self.taskID != nil else { return }
-                self.watch()
-                self.sync()
-            }
+            let now = self.clock.now
+            if phase.phase == .rest { return self.breakEnded(phase, now: now) }
+            // A correction can have landed before the calendar reports it.
+            guard let work = WidgetSnapshotSources.work(at: now, coordinator: self.calendar),
+                  work.taskID == taskID, work.isEndingRound(phase, at: now) else { return self.sync(now: now) }
+            self.roundEnded(phase, now: now)
         }
     }
 }

@@ -3,7 +3,7 @@ import EventKit
 import Foundation
 import Observation
 
-struct ExternalCalendarDescriptor: Identifiable {
+struct ExternalCalendarDescriptor: Identifiable, Equatable {
     var id: String
     var title: String
     var source: String
@@ -23,13 +23,17 @@ final class ExternalCalendarSource {
     private(set) var busyTimes: [FixedBusyTime] = []
     private(set) var isConnected: Bool
     private(set) var isAuthorized = false
-    private(set) var authorizationDescription = "Connect calendars to avoid meetings."
+    private(set) var authorizationDescription = "Plan around events without changing them."
     private(set) var error: String?
     var onChange: (() -> Void)?
-    /// Bumped on every reload, so readers of `busyTimes(in:)` can keep what
-    /// they read until the calendars reload, and observers of it see changes
-    /// `busyTimes` doesn't show, like a meeting renamed or one earlier in the week.
+    /// Bumped each time the calendars may have changed, so readers of
+    /// `busyTimes(in:)` can keep what they read until then, and observers of
+    /// it see changes `busyTimes` doesn't show, like a meeting earlier in the
+    /// week. A `refresh` that finds nothing new leaves it alone.
     private(set) var revision = 0
+    /// The week before Plan's range, only for `refresh` to compare: the
+    /// widgets and the Calendar still show it.
+    @ObservationIgnored private var weekBefore: [FixedBusyTime] = []
 
     init(defaults: UserDefaults = ReviewSession.defaults, fixtureBusyTimes: [FixedBusyTime]? = nil) {
         self.fixtureBusyTimes = fixtureBusyTimes
@@ -85,7 +89,6 @@ final class ExternalCalendarSource {
     /// Allow calendar: asks for access and connects this device's calendars,
     /// or just connects them where access was given before. Returns whether
     /// the calendar can show now; turned down, the caller opens Settings.
-    @discardableResult
     func allow() async -> Bool {
         guard access != .allowed else { return true }
         guard access != .denied else { return false }
@@ -94,8 +97,8 @@ final class ExternalCalendarSource {
     }
 
     /// A fixture's meetings edited, as in Calendar, for the checks. Like an
-    /// edit there, it leaves `revision` alone until the calendars reload, so
-    /// readers that keep what they read see it only then.
+    /// edit there, it leaves `revision` alone until the calendars are read
+    /// again, so readers that keep what they read see it only then.
     func editFixture(_ busyTimes: [FixedBusyTime]) {
         guard fixtureBusyTimes != nil else { return }
         fixtureBusyTimes = busyTimes
@@ -105,9 +108,13 @@ final class ExternalCalendarSource {
     /// session, rather than the Mac's calendars: Today shows them as connected.
     var isFixture: Bool { fixtureBusyTimes != nil }
 
+    /// Looks at the calendars again, over Plan's range and the week before it.
+    /// When they are as they were, nothing is published and `revision` stays,
+    /// so whoever shows them has nothing to read or draw again.
     func refresh(start: Date, end: Date) {
         range = DateInterval(start: start, end: end)
-        reload()
+        let found = read()
+        if found != published { publish(found) }
     }
 
     func setCalendarEnabled(_ id: String, enabled: Bool) {
@@ -122,6 +129,7 @@ final class ExternalCalendarSource {
         defaults.set(false, forKey: "calendar.connected")
         calendars = []
         busyTimes = []
+        weekBefore = []
         error = nil
         updateAuthorization()
         onChange?()
@@ -143,50 +151,77 @@ final class ExternalCalendarSource {
         defaults.set(selectedCalendarIDs.sorted(), forKey: "calendar.selectedIDs")
     }
 
-    private func updateAuthorization() {
-        let status = EKEventStore.authorizationStatus(for: .event)
-        isAuthorized = isConnected && status == .fullAccess
-        if !isConnected { authorizationDescription = "Connect calendars to avoid meetings." }
-        else if isAuthorized { authorizationDescription = "External events are fixed busy time. Openlist never changes them." }
-        else { authorizationDescription = "Calendar access is unavailable. Your schedule cannot account for meetings." }
+    private func authorization() -> (isAuthorized: Bool, description: String) {
+        guard isConnected else { return (false, "Plan around events without changing them.") }
+        guard EKEventStore.authorizationStatus(for: .event) == .fullAccess else {
+            return (false, "Calendar access is off. Planning ignores events.")
+        }
+        return (true, "Events block time and stay read-only.")
     }
 
-    private func reload() {
+    private func updateAuthorization() {
+        (isAuthorized, authorizationDescription) = authorization()
+    }
+
+    /// Everything one look at the calendars finds, to tell whether it differs
+    /// from what's published.
+    private struct Reading: Equatable {
+        var isAuthorized = false
+        var authorizationDescription: String
+        var error: String?
+        var calendars: [ExternalCalendarDescriptor] = []
+        var busyTimes: [FixedBusyTime] = []
+        var weekBefore: [FixedBusyTime] = []
+    }
+
+    private var published: Reading {
+        Reading(isAuthorized: isAuthorized, authorizationDescription: authorizationDescription, error: error,
+                calendars: calendars, busyTimes: busyTimes, weekBefore: weekBefore)
+    }
+
+    /// Reads the calendars again and always counts as a change. EventKit says
+    /// that something changed, not what, so it may be on a day `refresh`
+    /// doesn't look at; and ticking a calendar changes every day.
+    func reload() { publish(read()) }
+
+    private func publish(_ found: Reading) {
         revision &+= 1
-        if let fixtureBusyTimes {
-            busyTimes = fixtureBusyTimes
-            authorizationDescription = "Isolated calendar fixture"
-            onChange?()
-            return
-        }
-        updateAuthorization()
-        guard isAuthorized else {
-            error = isConnected ? "Calendar access is unavailable. Allow access in System Settings to include meetings in this plan." : nil
-            calendars = []
-            busyTimes = []
-            onChange?()
-            return
-        }
-        error = nil
-        let sources = eventStore.calendars(for: .event)
-        calendars = sources.map { ExternalCalendarDescriptor(id: $0.calendarIdentifier, title: $0.title, source: $0.source.title) }
-            .sorted { ($0.source, $0.title) < ($1.source, $1.title) }
-        let selected = sources.filter(isSelected)
-        let unavailable = Self.choosesCalendars ? selectedCalendarIDs.subtracting(Set(sources.map(\.calendarIdentifier))) : []
-        if !unavailable.isEmpty { error = "Some selected calendars are unavailable. Check the connected calendar selection; their busy time is missing from this plan." }
-        guard let range, !selected.isEmpty else {
-            busyTimes = []
-            onChange?()
-            return
-        }
-        let predicate = eventStore.predicateForEvents(withStart: range.start, end: range.end, calendars: selected)
-        busyTimes = busy(eventStore.events(matching: predicate))
+        isAuthorized = found.isAuthorized
+        authorizationDescription = found.authorizationDescription
+        error = found.error
+        calendars = found.calendars
+        busyTimes = found.busyTimes
+        weekBefore = found.weekBefore
         onChange?()
     }
 
+    private func read() -> Reading {
+        if let fixtureBusyTimes {
+            return Reading(authorizationDescription: "Isolated calendar fixture", busyTimes: fixtureBusyTimes)
+        }
+        let access = authorization()
+        var found = Reading(isAuthorized: access.isAuthorized, authorizationDescription: access.description)
+        guard access.isAuthorized else {
+            if isConnected { found.error = "Calendar access is unavailable. Allow access in System Settings to include meetings in this plan." }
+            return found
+        }
+        let sources = eventStore.calendars(for: .event)
+        found.calendars = sources.map { ExternalCalendarDescriptor(id: $0.calendarIdentifier, title: $0.title, source: $0.source.title) }
+            .sorted { ($0.source, $0.title, $0.id) < ($1.source, $1.title, $1.id) }
+        let selected = sources.filter(isSelected)
+        let unavailable = Self.choosesCalendars ? selectedCalendarIDs.subtracting(Set(sources.map(\.calendarIdentifier))) : []
+        if !unavailable.isEmpty { found.error = "Some selected calendars are unavailable. Check the connected calendar selection; their busy time is missing from this plan." }
+        guard let range, !selected.isEmpty else { return found }
+        let predicate = eventStore.predicateForEvents(withStart: range.start.addingTimeInterval(-7 * 86_400), end: range.end, calendars: selected)
+        let events = busy(eventStore.events(matching: predicate))
+        found.busyTimes = events.filter { $0.end > range.start }
+        found.weekBefore = events.filter { $0.end <= range.start }
+        return found
+    }
+
     /// The selected calendars' busy time in `interval`, read without changing
-    /// what the planner uses. The widget's week starts before today, where the
-    /// planner's range doesn't reach.
+    /// what Plan uses. The widget's week starts before today, where Plan's
+    /// range doesn't reach.
     func busyTimes(in interval: DateInterval) -> [FixedBusyTime] {
         if let fixtureBusyTimes { return fixtureBusyTimes.filter { $0.end > interval.start && $0.start < interval.end } }
         guard isConnected, EKEventStore.authorizationStatus(for: .event) == .fullAccess else { return [] }
@@ -209,7 +244,9 @@ final class ExternalCalendarSource {
                                  colorHex: event.calendar?.cgColor.flatMap(Self.hex),
                                  // A free/busy calendar shares no title, or only "Busy".
                                  isBusyOnly: title.isEmpty || title.caseInsensitiveCompare("Busy") == .orderedSame)
-        }.sorted { $0.start < $1.start }
+        // Ties by id: EventKit returns events in no set order, and the same
+        // events have to read the same each time.
+        }.sorted { $0.start == $1.start ? $0.id < $1.id : $0.start < $1.start }
     }
 
     /// A calendar's colour as 0xRRGGBB in sRGB.

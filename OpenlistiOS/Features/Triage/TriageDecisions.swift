@@ -12,7 +12,17 @@ struct TriageDraft: Equatable {
     /// at a time, Tonight or Someday.
     var when: TaskWhen?
 
-    var isEmpty: Bool { listID == nil && when == nil }
+    /// Reminders are saved immediately, relative to the day the card showed
+    /// at the time. Keep each pick in case Undo brings an earlier one back.
+    var reminderDays: [Date: TaskWhen] = [:]
+
+    var isEmpty: Bool { listID == nil && when == nil && reminderDays.isEmpty }
+
+    /// Undo may bring a filed card back. Its reminder was already saved.
+    mutating func changeCard(from old: UUID?, to new: UUID?, reminders: inout [UUID: [Date: TaskWhen]]) {
+        if let old { reminders[old] = reminderDays.isEmpty ? nil : reminderDays }
+        self = TriageDraft(reminderDays: new.flatMap { reminders[$0] } ?? [:])
+    }
 }
 
 /// What each decision on a Filing card does. Each is one step with Undo in
@@ -37,6 +47,16 @@ struct TriageDecider {
         return true
     }
 
+    /// Move the card and its subtasks together. Only a saved move advances
+    /// the pass. Undo restores the branch and its place in the queue.
+    @discardableResult
+    func trash(_ task: Block) -> Bool {
+        guard env.actions.trash([task]) else { return false }
+        env.haptics.play(.warning)
+        session.finish(task.id)
+        return true
+    }
+
     /// Files an Inbox card as `draft` picks it: moved to its list, dated (or
     /// its day taken off, "none" typed), or both, as one step. Moved, it
     /// leaves the Inbox; only dated, it waits there aside.
@@ -53,7 +73,7 @@ struct TriageDecider {
             env.triage.keep(task.id)
             return true
         }
-        guard env.actions.file(task, to: list, when: dates ? draft.when : nil) else { return false }
+        guard env.actions.file(task, to: list, when: dates ? draft.when : nil, reminderDays: draft.reminderDays) else { return false }
         if moves {
             env.triage.finish(task.id)
         } else if let due = env.store.block(id: task.id)?.dueDate ?? draft.when?.date {
@@ -69,8 +89,8 @@ struct TriageDecider {
     /// Returns whether it was dated; false when it couldn't be, and the card
     /// stays.
     @discardableResult
-    func date(_ task: Block, as when: TaskWhen) -> Bool {
-        guard when.hasDay || when.isSomeday, env.actions.file(task, to: nil, when: when) else { return false }
+    func date(_ task: Block, as when: TaskWhen, reminderDays: [Date: TaskWhen] = [:]) -> Bool {
+        guard when.hasDay || when.isSomeday, env.actions.file(task, to: nil, when: when, reminderDays: reminderDays) else { return false }
         env.haptics.play(.selection)
         env.undatedTriage.finish(task.id)
         return true
@@ -91,7 +111,6 @@ struct TriageSheets: ViewModifier {
     let shownWhen: TaskWhen?
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
-    @Environment(\.olStyle) private var style
     /// The card on show, so a day picked for one never lands on the next.
     @State private var shownCard: UUID?
 
@@ -101,13 +120,13 @@ struct TriageSheets: ViewModifier {
             .sheet(isPresented: $picksDate) {
                 if let card {
                     let id = card.id
-                    FilingDateSheet(card: card, shown: shownWhen) { when in
+                    FilingDateSheet(card: card, shown: shownWhen, reminderPicked: { date in
+                        guard shownCard == id, let shownWhen, shownWhen.hasDay else { return }
+                        draft.reminderDays[date] = shownWhen == card.when ? nil : shownWhen
+                    }) { when in
                         guard shownCard == id else { return }
                         draft.when = when
                     }
-                    .environment(env)
-                    .environment(\.olStyle, style)
-                    .environment(\.appClock, env.clock)
                 }
             }
             .sheet(isPresented: $picksList) {
@@ -128,30 +147,25 @@ struct TriageSheets: ViewModifier {
     }
 }
 
-/// The day a Filing card files on, in the date sheet as drawn
-/// (`PhoneSwipeDate`): Today, Tonight, Tomorrow and Someday, the two weeks
-/// with what's on each, the Deadline, and the typed box with repeat and
-/// reminder. One tap closes it, and the card's day chip cross-fades to what
-/// was picked; File files it there. A day tapped keeps a timed card's time.
+/// The shared calendar stages the planned day on the Filing card until
+/// File is tapped. Picking a different day keeps a timed card's time.
 /// The deadline, repeat and reminder are the task's own, so they change it
 /// at once, with Undo, as from any row.
 struct FilingDateSheet: View {
     let card: Block
     let shown: TaskWhen?
+    let reminderPicked: (Date) -> Void
     let pick: (TaskWhen) -> Void
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dismiss) private var dismiss
-    @State private var meetings = WidgetSnapshotSources.MeetingCache()
     @State private var followUp = DateSheetFollowUp()
 
     var body: some View {
         let now = env.now
         let calendar = env.settings.calendar
         DatePanel(title: card.displayTitle,
-                  current: (shown ?? .unscheduled).label(now: now, calendar: calendar),
-                  when: shown, deadline: card.deadline,
-                  busy: PhoneDateSheet.busy(env: env, meetings: meetings, now: now, calendar: calendar),
-                  now: now, calendar: calendar, repeatTask: card) { change in
+                  selection: TaskDateSelection(when: shown ?? .unscheduled, deadline: card.deadline, calendar: calendar),
+                  now: now, calendar: calendar, repeatTask: card, reminderPicked: reminderPicked) { change in
             let actions = env.actions
             // As a row's date does: the chip changes once the sheet has gone;
             // nothing, if it has gone already.

@@ -203,6 +203,14 @@ struct AppCommands: Commands {
             Button("Complete Current Task") { env.workbench.finishWork() }
                 .disabled(waits || env.workbench.workTask == nil)
 
+            if env.showsAgents {
+                Divider()
+                taskItem(.handOff, state) { act { env.handOffSelection($0) } }
+                if env.handoffs.isOn {
+                    taskItem(.handOffHow, state) { act { env.handOffSelection($0, choosing: true) } }
+                }
+            }
+
             Divider()
 
             // As the row menu's, for the inspected task too, whose row may be

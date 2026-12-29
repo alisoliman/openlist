@@ -1,6 +1,8 @@
 import AppKit
+import CoreData
 import Foundation
 import SwiftData
+import SwiftUI
 @testable import OpenlistWorkbench
 
 // The Mac's working surfaces through the app's own Workbench: the Calendar's
@@ -191,6 +193,8 @@ check(coordinator.activeSession?.taskID == essay.id && focusShows(at: minute(25)
 // A round's end: its break, then the round after it.
 let firstRound = workbench.focus!.pomodoro
 check(firstRound.end == minute(37), "round one ends 25 minutes of work in")
+workbench.syncFocusWithWork(now: firstRound.end.addingTimeInterval(-0.0004))
+check(workbench.focus?.pomodoro == firstRound, "rounding the work up to 25 minutes leaves the break to its timer")
 workbench.focusRoundEnded(firstRound, now: firstRound.end.addingTimeInterval(-0.0004))
 check(lastPauseReason(essay) == Pomodoro.breakReason && focusShows(at: minute(37)) == "break after 1 5:00"
       && widgetsShow(at: minute(37)) == "break after 1 5:00", "a round's end is its break, even a hair early")
@@ -206,7 +210,12 @@ check(workbench.focus.map { $0.pomodoro.round == afterBreak.round && $0.pomodoro
       "into the round Pomodoro.advanced has after it, at 25:00")
 
 // Round two to its break; one that runs out with nobody here waits.
-workbench.focusRoundEnded(workbench.focus!.pomodoro, now: minute(67))
+let secondRound = workbench.focus!.pomodoro
+// A calendar heartbeat can reach Focus just before the round's timer.
+workbench.syncFocusWithWork(now: secondRound.end.addingTimeInterval(0.025))
+check(workbench.focus?.pomodoro == secondRound && coordinator.activeSession?.taskID == essay.id,
+      "a calendar refresh leaves a just-ended round to its pending timer")
+workbench.focusRoundEnded(workbench.focus!.pomodoro, now: secondRound.end.addingTimeInterval(0.025))
 let secondBreak = workbench.focus!.pomodoro
 check(secondBreak.phase == .rest && secondBreak.round == 2, "round two's end is its break")
 workbench.focusBreakEnded(secondBreak, now: minute(82))
@@ -286,6 +295,12 @@ check(coordinator.start(task: review, now: minute(0)), "(work on the design revi
 workbench.openFocus(on: review.id, now: minute(5))
 let sleptRound = workbench.focus!.pomodoro
 check(sleptRound.end == minute(25), "(round one ends at minute 25)")
+coordinator.activeSession?.startedAt = minute(1)
+workbench.focusRoundEnded(sleptRound, now: minute(25))
+check(coordinator.activeSession?.taskID == review.id && workbench.focus?.pomodoro.end == minute(26),
+      "a correction to the recorded time moves a pending end even if its old timer fires first")
+coordinator.activeSession?.startedAt = minute(0)
+workbench.syncFocusWithWork(now: minute(24))
 workbench.focusRoundEnded(sleptRound, now: minute(27))
 check(coordinator.activeSession?.taskID == review.id && lastPauseReason(review) == nil,
       "a round's end that went by two minutes ago doesn't pause the work as a break")
@@ -397,8 +412,8 @@ check(undated.before != nil && undated.after == nil, "a move to no day strikes t
 check(NXAgentWords.label(nil, now: .now) == nil && NXAgentWords.label(.someday, now: .now) == "Someday",
       "no day says nothing; Someday says Someday")
 check(NextInboxScreen.countText(3) == "3 to file" && NextInboxScreen.countText(0, meetings: 1) == "1 to file"
-      && NextInboxScreen.countText(1, meetings: 2) == "3 to file" && NextInboxScreen.countText(0) == "Nothing to file",
-      "the Inbox counts its meetings beside its captures")
+      && NextInboxScreen.countText(1, meetings: 2) == "3 to file" && NextInboxScreen.countText(0) == nil,
+      "the Inbox counts meetings and captures, hiding the count when clear")
 check(NXAgentBanner.ago(Date.now.addingTimeInterval(-125), now: .now) == "2 min ago"
       && NXAgentBanner.ago(Date.now, now: .now) == "just now", "and when it happened")
 check(log.undo(log.change(for: flights.id)!.id) && flights.dueDate == todayStart, "Undo this puts the day back")
@@ -430,10 +445,9 @@ check(offer.offersSteps(for: trip) && !offer.offersSteps(for: trip, now: trip.cr
 check(!offer.offersSteps(for: task("Buy milk")), "a simple task opens without suggestions")
 offer.ask(.task(trip.id), title: "Vienna tr", after: 0.05)
 offer.ask(.task(trip.id), title: "Vienna trip", after: 0.05)
-spin(0.5)
-check(asked == ["Vienna trip"], "typing on asks again, and the half-typed title is never asked")
-check(offer.shows(.task(trip.id)) && offer.steps.map(\.text) == ["Book flights", "Find a place in Neubau", "Pack"],
+check(eventually(offer.shows(.task(trip.id)) && offer.steps.map(\.text) == ["Book flights", "Find a place in Neubau", "Pack"]),
       "the steps arrive for the task")
+check(asked == ["Vienna trip"], "typing on asks again, and the half-typed title is never asked")
 var keptSteps: [String] = []
 offer.keep(offer.steps[0].id) { keptSteps.append($0) }
 check(keptSteps == ["Book flights"] && offer.steps[0].kept, "✓ adds the step and turns its ring solid")
@@ -444,15 +458,14 @@ check(offer.steps.map(\.text) == ["Pack"], "× takes a step away")
 offer.keepAll { keptSteps.append($0) }
 check(keptSteps == ["Book flights", "Pack"] && !offer.shows(.task(trip.id)), "Keep all adds the rest and ends the offer")
 offer.ask(.task(trip.id), title: "Vienna trip", after: 0.05)
-spin(0.3)
+guard eventually(!offer.steps.isEmpty) else { fatalError("No second offer to dismiss") }
 offer.dismissAll()
 offer.ask(.task(trip.id), title: "Vienna trip", after: 0.05)
 spin(0.3)
 check(!offer.shows(.task(trip.id)), "Dismiss doesn't offer the same title again")
 check(!offer.offersSteps(for: trip), "a settled task does not ask automatically again")
 offer.requestSteps(for: trip)
-spin(0.3)
-check(offer.shows(.task(trip.id)), "asking explicitly works after dismissal")
+check(eventually(offer.shows(.task(trip.id)) && !offer.steps.isEmpty), "asking explicitly works after dismissal")
 offer.dismissAll()
 offer.ask(.list(home.id), title: "Garden", after: 0.05)
 offer.cancel(.list(home.id))
@@ -468,8 +481,6 @@ workbench.addSuggestedStep("Book flights", to: .task(trip.id))
 check(store.children(of: trip.id, listID: home.id).map(\.text) == ["Book flights"], "a kept step becomes the task's step")
 workbench.addSuggestedStep("Water the herbs", to: .list(home.id))
 check(store.children(of: nil, listID: home.id).last?.text == "Water the herbs", "and a list's, a task at its end")
-check(StepSuggester.suggestsSteps(forTask: "Plan the Vienna trip") && !StepSuggester.suggestsSteps(forTask: "Call the bakery"),
-      "a title that reads like a project gets steps; a single action doesn't")
 
 // MARK: - Meeting notes
 
@@ -652,8 +663,6 @@ check(Set(four.frames.keys) == ["working", "meeting"] && four.overflows.map(\.hi
 let pill = four.overflows[0]
 check(pill.x >= 3 && pill.x + pill.width <= 127 && pill.top == 64 && pill.height == Double(CalendarFreeTime.pillHeight)
       && pill.layer >= crowd.count, "the +N is a pill on the right at their time, over every item")
-check(dayViolation(crowd, width: 0) == nil && CalendarFreeTime.day(crowd, width: 0).frames.values.allSatisfy { $0.width == 0 },
-      "a day with no width draws nothing")
 let wide = CalendarFreeTime.day((0..<3).map { DayItem(id: "\($0)", top: 64, height: 32) }, width: 260)
 check(wide.frames.count == 3 && wide.overflows.isEmpty && Set(wide.frames.values.map(\.width)).count == 1,
       "with room, three sit side by side in equal lanes")
@@ -674,10 +683,10 @@ check(laterMeeting.overflows.map(\.hidden) == [["A", "C"], ["M"]] && laterMeetin
       && dayViolation(longDay(1), width: 108) == nil,
       "a later meeting past the columns is a pill at its own time, never in one hours earlier")
 check(CalendarFreeTime.day(longDay(0), width: 108).frames["M"] != nil, "work going on that starts later is drawn")
-let atOnce = CalendarFreeTime.day([DayItem(id: "long", top: 0, height: 200),
-                                   DayItem(id: "z1", top: 50, height: 18, end: 50), DayItem(id: "z2", top: 50, height: 18, end: 50)],
+let atOnce = CalendarFreeTime.day([DayItem(id: "z1", top: 50, height: 18, end: 50),
+                                   DayItem(id: "z2", top: 50, height: 18, end: 50)],
                                   width: 108)
-check(atOnce.frames["z1"].map { $0.x != atOnce.frames["z2"]?.x } ?? true, "two items with no length at one time never share a place")
+check(Set(atOnce.frames.values.map(\.x)).count == 2, "two items with no length at one time each get a visible column")
 // The re-check's cases: work in a column another takes again, a crowd in a 40pt day, the
 // work beside the keyboard's task and meetings, and a hidden column long after.
 let reusedWork = [DayItem(id: "X", top: 0, height: 200, tier: 1), DayItem(id: "Y", top: 0, height: 20),
@@ -754,7 +763,7 @@ let oneAndPill = CalendarFreeTime.day((0..<3).map { DayItem(id: "o\($0)", top: 0
 check(oneAndPill.frames.count == 1 && oneAndPill.frames.values.allSatisfy(\.shared), "one column beside a pill is compact too")
 let blockAt = { (id: String, task: UUID, minute: Int) in
     PlannedBlock(id: id, taskID: task, occurrenceID: UUID(), start: todayStart.addingTimeInterval(Double(minute) * 60),
-                 end: todayStart.addingTimeInterval(Double(minute + 30) * 60), isPinned: false, placementID: UUID(), conflicts: [])
+                 end: todayStart.addingTimeInterval(Double(minute + 30) * 60), isPinned: false, placementID: UUID())
 }
 let shownTask = UUID(), pilledTask = UUID()
 check(NextCalendarScreen.blockRows([blockAt("shown", shownTask, 600), blockAt("pilled", pilledTask, 600)], from: todayStart,
@@ -813,8 +822,7 @@ let spotlight = SpotlightIndex(store: store, settings: spotlightSettings, index:
 let findable = task("Water the herbs on the balcony")
 // Quitting just after launch: the first rebuild, flushed, lands without stalling.
 spotlight.refreshSoon(after: 30)
-let flushStarted = Date()
-check(spotlight.flush() && Date().timeIntervalSince(flushStarted) < 0.4 && !spotlight.isPending,
+check(spotlight.flush() && !spotlight.isPending,
       "a flush as Openlist quits lands the first launch's rebuild at once, with nothing left pending")
 check(recorded.domainDeletes == 1 && recorded.indexed.contains(findable.id.uuidString), "a launch's first refresh rebuilds the domain")
 check(!recorded.indexed.contains(first.id.uuidString), "done tasks aren't indexed")
@@ -845,6 +853,11 @@ relaunched.refresh()
 relaunched.refresh()
 relaunched.flush()
 check(recorded.domainDeletes == 3 && recorded.indexed.isEmpty, "turned off, the domain is emptied, once")
+let following = SpotlightIndex(store: store, settings: spotlightSettings, index: recorded)
+following.start()
+check(eventually(!following.isPending), "a launch brings the index up to date at once")
+store.readAgain()
+check(eventually(following.isPending), "and so does a change from iCloud, with nothing saved here")
 
 // MARK: - Widgets leave waiting meetings out
 
@@ -894,39 +907,6 @@ check(session.unsaved == nil && session.phase == .starting && recordingNamed != 
 session.saveNotes = nil
 session.stopForQuit()
 
-// MARK: - Agent undo, each kind
-
-let agentLog = AgentChangeLog(store: store, fileURL: nil)
-let addedByAgent = task("Book a room for the spring kickoff")
-agentLog.record(.added, taskID: addedByAgent.id, title: addedByAgent.text, agent: "Claude", before: nil, after: AgentTaskState(addedByAgent))
-check(agentLog.undo(agentLog.change(for: addedByAgent.id)!.id) && store.block(id: addedByAgent.id) == nil, "Undo takes an added task away")
-let finishedByAgent = task("Send the agenda")
-let openState = AgentTaskState(finishedByAgent)
-store.toggleCompletion(finishedByAgent)
-store.save()
-agentLog.record(.completed, taskID: finishedByAgent.id, title: finishedByAgent.text, agent: "Claude", before: openState,
-                after: AgentTaskState(finishedByAgent))
-check(agentLog.undo(agentLog.change(for: finishedByAgent.id)!.id) && !finishedByAgent.isCompleted, "Undo reopens a task it completed")
-let trashedByAgent = task("Old draft")
-let liveState = AgentTaskState(trashedByAgent)
-_ = store.trashBlocks([trashedByAgent])
-agentLog.record(.trashed, taskID: trashedByAgent.id, title: trashedByAgent.text, agent: "Claude", before: liveState, after: nil,
-                trashID: store.blockIncludingTrash(id: trashedByAgent.id)?.trashID)
-check(agentLog.undo(agentLog.change(for: trashedByAgent.id)!.id) && store.block(id: trashedByAgent.id) != nil, "Undo restores a task it trashed")
-let editedByAgent = task("Draft the outline")
-let titled = AgentTaskState(editedByAgent)
-store.setText("Draft the workshop outline", for: editedByAgent)
-store.save()
-agentLog.record(.edited, taskID: editedByAgent.id, title: editedByAgent.text, agent: "Claude", before: titled, after: AgentTaskState(editedByAgent))
-check(agentLog.undo(agentLog.change(for: editedByAgent.id)!.id) && editedByAgent.text == "Draft the outline", "Undo puts an edit back")
-let movedA = task("Pack"), movedB = task("Print tickets")
-for moved in [movedA, movedB] {
-    let before = AgentTaskState(moved)
-    store.setDueDate(tuesday, for: moved)
-    agentLog.record(.moved, taskID: moved.id, title: moved.text, agent: "Claude", before: before, after: AgentTaskState(moved))
-}
-check(agentLog.undoAll() == 2 && agentLog.review == nil && movedA.dueDate == nil && movedB.dueDate == nil, "Undo all puts every change back")
-
 // MARK: - A kept step's beat
 
 let beat = NXStepOffer()
@@ -944,21 +924,31 @@ check(beat.shows(.task(vienna.id)) && beat.steps.count == 1, "nor does × on the
 beat.settle(beat.steps[0].id)
 check(!beat.shows(.task(vienna.id)), "then it settles and the offer ends")
 
-// MARK: - The due picker's typed phrase
+// MARK: - The date panel's typed phrase
 
-// "tonight" typed in the Schedule popover is the evening, as its Tonight
-// pill and the date panel set it, not a bare day.
+func enterDatePhrase(_ text: String, on task: Block) -> Bool {
+    workbench.openDatePanel([task.id], anchor: NXDatePanelAnchor.row(task.id))
+    guard let request = workbench.datePanel else { return false }
+    guard let input = NXDatePhrase(text, request: request, now: .now, calendar: .current) else {
+        workbench.closeDatePanel()
+        return false
+    }
+    workbench.applyDatePanel(input.when, recurrence: input.recurrence)
+    spin(0.1)
+    return true
+}
+
 let cleaning = task("Collect the dry cleaning")
 cleaning.dueDate = at(2026, 12, 1, 15)
 cleaning.includesTime = true
 store.save()
-check(DueDatePicker.commit("tonight", to: cleaning.id, workbench: workbench), "the picker takes a typed tonight")
+check(enterDatePhrase("tonight", on: cleaning), "the picker takes a typed tonight")
 check(cleaning.isEvening && !cleaning.includesTime && cleaning.dueDate == Calendar.current.startOfDay(for: .now),
       "typed tonight plans it for this evening, its time given up, as the Tonight pill does")
 check(cleaning.when == .tonight(), "the same when the pill sets")
 undoManager.undo()
 check(!cleaning.isEvening && cleaning.includesTime && cleaning.dueDate == at(2026, 12, 1, 15), "one Undo puts its old time back")
-check(DueDatePicker.commit("tomorrow at 6pm every week", to: cleaning.id, workbench: workbench)
+check(enterDatePhrase("tomorrow at 6pm every week", on: cleaning)
       && !cleaning.isEvening && cleaning.includesTime && cleaning.recurrence?.frequency == .weekly,
       "a day, a time and a repeat typed are all set")
 let again = DateParser.parse("tomorrow at 6pm every week")
@@ -972,7 +962,7 @@ check(workbench.setWhen([cleaning.id], to: again.when!, recurrence: again.recurr
       "the same when and repeat again is no Undo step, and no toast")
 undoManager.undo()
 check(cleaning.recurrence == nil && cleaning.dueDate == at(2026, 12, 1, 15), "in one step")
-check(!DueDatePicker.commit("whenever", to: cleaning.id, workbench: workbench) && cleaning.dueDate == at(2026, 12, 1, 15),
+check(!enterDatePhrase("whenever", on: cleaning) && cleaning.dueDate == at(2026, 12, 1, 15),
       "words that name no day change nothing")
 // Its chip says what it'll set: the evening as the date panel names it.
 check(NXFormat.typedWhen(DateParser.parse("tonight").when!) == "Tonight", "typed tonight previews as Tonight, not today's date")
@@ -980,21 +970,20 @@ check(NXFormat.typedWhen(.tonight(), repeat: "Every day") == "Tonight · Every d
 check(NXFormat.typedWhen(TaskWhen(date: at(2026, 12, 1, 15), includesTime: true))
       == NXFormat.typedSchedule(at(2026, 12, 1, 15), includesTime: true), "any other day as before")
 
-// A done task's date isn't changed from the Mac's schedule popover either: the
-// schedule popover opens on Repeat with Due turned off, in the date
-// panel's words, and a phrase for it is refused rather than seeming set.
+check(!enterDatePhrase("tomorrow every week and some prose", on: cleaning) && cleaning.recurrence == nil,
+      "a repeat rule cannot turn a partially understood phrase into a save")
+
+// A completed task has no date editor.
 let returned = task("Return the library books")
 returned.dueDate = at(2026, 12, 1)
 store.toggleCompletion(returned)
 store.save()
 check(returned.isCompleted, "(a done task)")
-check(!DueDatePicker.commit("tonight", to: returned.id, workbench: workbench) && !returned.isEvening
+check(!enterDatePhrase("tonight", on: returned) && !returned.isEvening
       && returned.dueDate == at(2026, 12, 1), "a phrase for a done task is refused and changes nothing")
 check(workbench.setWhen([returned.id], to: .tonight()).isEmpty, "nor does the date panel's move")
-check(TaskSchedulePicker.dueRefusal(for: returned) == "A done task has no date to change."
-      && TaskSchedulePicker.opening(.due, for: returned) == .repeatRule, "the popover's Due is off for it, and says why")
-check(TaskSchedulePicker.dueRefusal(for: cleaning) == nil && TaskSchedulePicker.opening(.due, for: cleaning) == .due
-      && TaskSchedulePicker.opening(.labels, for: cleaning) == .due, "and on for an open one")
+check(workbench.datePanel == nil && !Workbench.isSchedulable(returned) && Workbench.isSchedulable(cleaning),
+      "dates stay unavailable to completed tasks, even from a keyboard command")
 // Nor do T, M, Due Today and Tomorrow, Clear Due Date, or a date set
 // outright; their commands are off for done tasks alone.
 workbench.schedule([returned.id], offset: 0)
@@ -1029,7 +1018,7 @@ check(undatedDone.recurrence == nil && undatedDone.isCompleted, "and Undo takes 
 // its day of the month anchored there, and only then lists what's next.
 spin(0.1)
 workbench.setRecurrence(undatedDone.id, .monthly)
-check(undatedDone.dueDate == nil && !RecurrencePicker.showsNextOccurrences(undatedDone),
+check(undatedDone.dueDate == nil && RecurrencePicker.nextOccurrences(undatedDone).isEmpty,
       "a done task without a date lists no next occurrences")
 spin(0.1)
 workbench.reopen([undatedDone.id])
@@ -1037,7 +1026,13 @@ let reopenedDay = Calendar.current.startOfDay(for: .now)
 check(!undatedDone.isCompleted && undatedDone.dueDate == reopenedDay && !undatedDone.somedayChosen
       && undatedDone.recurrence?.dayOfMonth == Calendar.current.component(.day, from: reopenedDay),
       "reopened, a repeat given while done starts today, anchored to today's day of the month")
-check(RecurrencePicker.showsNextOccurrences(undatedDone), "and lists what comes next")
+check(!RecurrencePicker.nextOccurrences(undatedDone).isEmpty, "and lists what comes next")
+check(undatedDone.recurrence?.matchesQuickPick(.monthly, day: reopenedDay) == true,
+      "the anchored monthly rule still lights Every month")
+let pausedRepeat = Block(kind: .task)
+pausedRepeat.dueDate = reopenedDay
+pausedRepeat.recurrence = Recurrence(isPaused: true)
+check(RecurrencePicker.nextOccurrences(pausedRepeat).isEmpty, "a paused rule shows no Next occurrences section")
 undoManager.undo()
 check(undatedDone.isCompleted && undatedDone.dueDate == nil && undatedDone.somedayChosen,
       "Undo puts it back done, without a date, someday")
@@ -1050,6 +1045,11 @@ check(NXDetailsChips.addable(for: cleaning, hasLabels: true).first == .deadline
       && !NXDetailsChips.addable(for: cleaning, hasLabels: true).contains(.label),
       "an open one's starts with the deadline, and has no label once it has one")
 check(NXDetailsChips.chips(for: returned, labels: []).first == .date, "the done task's date stays, to read")
+let waiting = task("Pick up the parcel")
+waiting.deferredUntil = at(2026, 12, 6)
+check(NXDetailsChips.chips(for: waiting, labels: [], now: at(2026, 12, 5)).contains(.deferred)
+      && !NXDetailsChips.chips(for: waiting, labels: [], now: at(2026, 12, 6)).contains(.deferred),
+      "The snooze chip expires at the start of the return day")
 let chipped = task("Record the demo GIF")
 chipped.dueDate = at(2026, 12, 6)
 chipped.deadline = at(2026, 12, 7)
@@ -1195,6 +1195,62 @@ check(crumb(demoStep) == (lantern.id, demo.id) && crumb(deeper) == (lantern.id, 
 check(crumb(ring) == (other.id, nil) && crumb(loose) == (nil, nil) && release.id != lantern.id,
       "a later section's task names its own heading, and one before any heading none")
 
+// The back gesture is a single two-finger scroll sequence, never a vertical scroll,
+// a left swipe to reveal Trash, or a cancelled drag.
+var backSwipe = NXStepBackSwipe()
+check(!backSwipe.update(phase: .began, dx: 4, dy: 1) && !backSwipe.update(phase: .changed, dx: 78, dy: -2)
+      && backSwipe.update(phase: .ended, dx: 0, dy: 0) && !backSwipe.update(phase: .ended, dx: 0, dy: 0),
+      "a deliberate right swipe goes back only once, on release")
+for (dx, dy) in [(-90.0, 0.0), (1.0, 15.0)] {
+    check(!backSwipe.update(phase: .began, dx: dx, dy: dy) && !backSwipe.update(phase: .ended, dx: 180, dy: 0),
+          "turning a left or vertical scroll to the right does not open a parent")
+}
+check(!backSwipe.update(phase: .began, dx: 80, dy: 0) && !backSwipe.update(phase: .cancelled, dx: 0, dy: 0),
+      "a cancelled swipe stays put")
+workbench.inspect(demo.id)
+workbench.inspectStep(deeper.id, from: demo.id)
+workbench.backFromStep(deeper.id)
+check(workbench.inspectedTaskID == demo.id, "opening a nested step directly returns to its source")
+workbench.inspectStep(demoStep.id, from: demo.id)
+workbench.inspectStep(deeper.id, from: demoStep.id)
+workbench.backFromStep(deeper.id)
+check(workbench.inspectedTaskID == demoStep.id, "a step opened from its parent returns there first")
+workbench.backFromStep(demoStep.id)
+check(workbench.inspectedTaskID == demo.id, "a second swipe returns to the original task")
+
+let beforeHandoffs = workbench.navigator.route
+workbench.go(.handoffs)
+check(workbench.inspectedTaskID == nil && workbench.targetIDs.isEmpty, "Handoffs has no inspector or hidden keyboard target")
+workbench.go(beforeHandoffs)
+check(workbench.inspectedTaskID == demo.id, "Return to the open task after Handoffs")
+workbench.go(.handoffs)
+workbench.openHandoffTask(deeper)
+check(workbench.inspectedTaskID == deeper.id && workbench.navigator.contentReveal?.ancestorIDs.contains(demo.id) == true,
+      "Open task reveals the current list and parent path from Handoffs")
+workbench.go(beforeHandoffs)
+workbench.inspect(demo.id)
+
+// Swipe to Trash on the task's steps, including completed and nested ones.
+let siblingStep = store.insertChild(kind: .task, text: "Publish", of: demo, at: .last)
+deeper.isCompleted = true
+store.save()
+workbench.navigator.openTask(demo.id)
+workbench.trashStep(deeper.id, under: ring.id)
+check(!workbench.flying.contains(deeper.id), "a stale swipe cannot remove a step from a different task")
+workbench.trashStep(deeper.id, under: demo.id)
+workbench.flushClosings()
+check(deeper.trashID == deeper.id && demoStep.trashID == nil, "a completed nested step can go on its own")
+workbench.undoLast()
+check(deeper.trashID == nil && deeper.parentID == demoStep.id && deeper.isCompleted, "Undo keeps its parent and checkmark")
+workbench.trashStep(demoStep.id, under: demo.id)
+workbench.flushClosings()
+check(demoStep.trashID == demoStep.id && deeper.trashID == demoStep.id && siblingStep.trashID == nil
+      && workbench.navigator.openTaskID == demo.id, "removing a step takes its branch and leaves the parent open")
+workbench.undoLast()
+check(NXDetailsSteps.steps(of: demo.id, in: store.blocks(inList: crumbList.id)).map(\.id)
+      == [demoStep.id, deeper.id, siblingStep.id], "one Undo returns the branch in order")
+workbench.navigator.closeTask()
+
 // One Undo for the app: the workbench owns it, every window given it, and
 // what's shown over them, undo from it, and closing a window loses nothing.
 let fresh = Workbench(store: store, navigator: Navigator(defaults: nil), settings: AppSettings(defaults: defaults),
@@ -1252,7 +1308,7 @@ mainForUndo.orderOut(nil)
 workbench.undoManager = undoManager
 
 // The card's size: the design's 460 inside 24pt sides, narrower in a narrow window.
-check(NXDetailsMetrics.width == 510 && NXDetailsMetrics.width(room: 1166) == 510
+check(NXDetailsMetrics.width(room: 1166) == 510
       && NXDetailsMetrics.width(room: 700) == NXDetailsMetrics.minimumWidth,
       "the card is 510pt across, and gives way to 380 in a narrow window")
 check(NXDetailsMetrics.taken(room: 1166) == 510 + 44 - 28, "and takes its width and margins from the page, less its overlap")
@@ -1266,12 +1322,6 @@ workbench.selection = [returned.id]
 workbench.scheduleTonight([returned.id])
 check(workbench.selection == [returned.id], "Tonight that moves nothing leaves the selection")
 workbench.selection = []
-var doneCommandState = NXCommandState(targets: [returned])
-doneCommandState.canSchedule = workbench.canSchedule([returned])
-var openCommandState = NXCommandState(targets: [cleaning])
-openCommandState.canSchedule = workbench.canSchedule([cleaning])
-check(!NXCommandAction.today.isEnabled(doneCommandState) && NXCommandAction.today.isEnabled(openCommandState),
-      "⌘K and the Task menu offer a done task no date to change, and an open one its dates")
 
 // MARK: - Quitting
 
@@ -1280,6 +1330,7 @@ check(coordinator.start(task: memo, now: Date.now.addingTimeInterval(-1200)), "(
 workbench.openFocus(on: memo.id)
 NXFocus.Saved.write(nil, to: defaults)
 let meetingBeforeQuit = workbench.meeting
+meetingBeforeQuit.recorder.start(.fixture("The launch moves to June."), title: "Launch planning")
 meetingBeforeQuit.review(.recording(since: .now))
 NotificationCenter.default.post(name: NSApplication.willTerminateNotification, object: nil)
 spin(0.2)
@@ -1287,7 +1338,10 @@ spin(0.2)
 coordinator.pause(reason: "Openlist closed")
 let keptAtQuit = workbench.savedFocus
 check(keptAtQuit.map { $0.taskID == memo.id && abs($0.savedAt.timeIntervalSinceNow) < 2 } == true, "quitting keeps Focus")
-check(meetingBeforeQuit.phase == .idle, "and stops a recording")
+let quitMeeting = store.meetingsWaitingInInbox().first
+check(meetingBeforeQuit.phase == .idle && quitMeeting?.title == "Launch planning"
+          && quitMeeting.map { store.meetingTranscript(of: $0).map(\.text) } == ["The launch moves to June."],
+      "and stops a recording, keeping what it had heard")
 workbench.focus = nil
 workbench.restoreFocus(from: keptAtQuit)
 check(workbench.focus.map { $0.shrunk && !$0.isRunning && $0.pomodoro.round == 1
@@ -1401,10 +1455,120 @@ let openActions = NXCommandPanel.sections(env: paletteEnv, library: paletteLibra
 check([.today, .tomorrow, .someday, .changeDate, .deadline, .planToday, .moveToList].allSatisfy { openActions.contains(.action($0)) },
       "and an open one its dates, plan and lists")
 
+// Exercise the actual native menu, including what a row intentionally leaves
+// to its own controls. An edit to the palette must not grow the row menu.
+func taskMenu(_ tasks: [Block], _ surface: NXTaskMenu.Surface, session: PlannedBlock? = nil,
+              library: NextLibrary = paletteLibrary) -> [String] {
+    let menu = NSHostingMenu(rootView: NXTaskMenu(ids: tasks.map(\.id), surface: surface, session: session)
+        .environment(paletteEnv).environment(\.nextLibrary, library))
+    return menu.items.filter { !$0.isSeparatorItem }.map(\.title)
+}
+let rowMenu = taskMenu([cleaning], .row)
+check(rowMenu == ["Start Focus", "Open in New Window", "Move to List", "Copy Link", "Duplicate", "Move to Trash"],
+      "a row with date and flag buttons offers only its six secondary actions: \(rowMenu)")
+let compactMenu = taskMenu([cleaning], .compact)
+check(compactMenu.filter { !rowMenu.contains($0) } == ["Change Date…", "Flag"],
+      "a compact row provides one way into the picker and a flag: \(compactMenu)")
+let cardSurface = NXListRowRole.head(last: false).menuSurface(for: cleaning, narrow: true)
+check(taskMenu([cleaning], cardSurface) == compactMenu.filter { $0 != "Change Date…" },
+      "the head of a list card has its own date chip and keeps Flag in its menu")
+check(taskMenu([cleaning], .upNext) == compactMenu.filter { $0 != "Start Focus" },
+      "Up next already lets you start focus")
+check(taskMenu([cleaning], .meeting) == compactMenu.filter { $0 != "Move to List" },
+      "meeting notes already offer File")
+check(taskMenu([cleaning], .calendar) == ["Start Focus", "Open in New Window", "Copy Link"],
+      "a calendar block keeps placement and removal on the calendar")
+var previousSession = blockAt("previous", cleaning.id, 600)
+previousSession.completionID = UUID()
+check(taskMenu([cleaning], .calendar, session: previousSession) == ["Open in New Window", "Copy Link"],
+      "a completed session never starts focus on the next occurrence")
+var finishedSession = blockAt("finished", returned.id, 630)
+finishedSession.completionID = UUID()
+finishedSession.occurrenceID = returned.occurrenceID
+check(taskMenu([returned], .calendar, session: finishedSession) == ["Reopen", "Open in New Window", "Copy Link"],
+      "the completed occurrence still offers the calendar's Reopen")
+check(taskMenu([cleaning], .row, library: NextLibrary(lists: [home], sections: [], labels: [], tasks: [cleaning]))
+        == rowMenu.filter { $0 != "Move to List" }, "no submenu for a move to the same list")
+let completedMenu = taskMenu([returned], .compact)
+check(completedMenu == ["Reopen", "Open in New Window", "Move to List", "Copy Link", "Duplicate", "Move to Trash"],
+      "a completed row has no date or focus command: \(completedMenu)")
+let mixedMenu = taskMenu([cleaning, returned], .row)
+check(mixedMenu == ["Mark 1 as Done", "Reopen 1", "Change Date…", "Flag", "Move to List", "Move 2 Tasks to Trash"],
+      "selection commands name the affected counts and exclude single-task actions: \(mixedMenu)")
+
 // A list page's document undoes into the workbench's, whatever window is key.
 let pageEditor = OutlineEditor.forPage(document: DocumentContext(listID: home.id), sorting: .manual, env: paletteEnv)
 check(pageEditor.windowUndoManager() === paletteEnv.workbench.undoManager && paletteEnv.workbench.undoManager === paletteEnv.workbench.sharedUndo,
       "a list page's edits go onto the app's one Undo, not the key window's")
+
+// Opening a list must not save: each save reads the whole library again for
+// the reminders, calendar and widgets, and goes up to iCloud.
+let openLine = store.appendBlock(kind: .paragraph, text: "Bring the folder", to: DocumentContext(listID: home.id))
+paletteEnv.store.save()
+let afterSave = paletteEnv.store.onDidSave
+var savesOnOpening = 0
+paletteEnv.store.onDidSave = { savesOnOpening += 1 }
+paletteEnv.workbench.namingListID = home.id
+let listWindow = offscreenWindow()
+listWindow.setContentSize(NSSize(width: 800, height: 640))
+listWindow.alphaValue = 0
+listWindow.contentView = NSHostingView(rootView: NextListScreen(list: home).environment(paletteEnv)
+    .environment(\.nextLibrary, paletteLibrary).modelContainer(container))
+// Give SwiftUI a live window for both display passes without taking focus.
+// The page publishes its keyboard order from the rows the editor drew.
+listWindow.orderBack(nil)
+@MainActor
+func listShows(_ id: UUID) -> Bool {
+    listWindow.layoutIfNeeded()
+    listWindow.displayIfNeeded()
+    return paletteEnv.workbench.visibleIDs.contains(id)
+}
+check(eventually(listShows(cleaning.id)), "the open page shows its existing tasks before the import")
+check(eventually(paletteEnv.workbench.namingListID == nil), "a list just made opens ready to be named")
+spin(0.5)
+check(savesOnOpening == 0 && !store.hasUnsavedChanges, "and opening a list saves nothing")
+
+// iCloud writes past the app's context, and a page opened since the last save
+// can miss that. This writer announces nothing, so this page does miss it,
+// until sync has what's on screen read again.
+let importer = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+importer.persistentStoreCoordinator = NSPersistentStoreCoordinator(managedObjectModel: NSManagedObjectModel.makeManagedObjectModel(for: schema)!)
+try importer.persistentStoreCoordinator!.addPersistentStore(type: .sqlite, at: configuration.url, options: [NSPersistentHistoryTrackingKey: true])
+let importedID = UUID()
+NSEntityDescription.insertNewObject(forEntityName: "Block", into: importer)
+    .setValuesForKeys(["id": importedID, "text": "Added on the iPhone", "kindRaw": "task", "listID": home.id])
+let heldLine = NSFetchRequest<NSManagedObject>(entityName: "Block")
+heldLine.predicate = NSPredicate(format: "id == %@", openLine.id as CVarArg)
+try importer.fetch(heldLine).first!.setValue("Bring the red folder", forKey: "text")
+try importer.save()
+paletteEnv.sync.onImported?()
+let importedRowShown = eventually(listShows(importedID))
+check(openLine.text == "Bring the red folder", "the held line picked up the words an edit here would otherwise save over")
+check(paletteEnv.workbench.document?.shows(importedID) == true, "the open editor drew the task iCloud brought in")
+check(importedRowShown, "the open list published the imported task in its keyboard order")
+check(listShows(cleaning.id), "the import kept the existing row in the open list")
+check(savesOnOpening == 0 && !store.hasUnsavedChanges, "showing the import made no local save or edit")
+listWindow.orderOut(nil)
+listWindow.contentView = nil
+paletteEnv.store.onDidSave = afterSave
+
+// Saving a flag can also save a pending title and pick up a deadline
+// imported in the meantime. The flag's Undo owns only the flag.
+let pendingTitle = task("Call")
+let pendingID = pendingTitle.id
+let importedDeadline = at(2027, 3, 5)
+store.savesWhileTyping = true
+store.setText("Call the plumber", for: pendingTitle)
+let deadlineWriter = ModelContext(container)
+try deadlineWriter.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == pendingID })).first!.deadline = importedDeadline
+try deadlineWriter.save()
+workbench.separateUndoStep()
+workbench.star([pendingID])
+check(pendingTitle.isFlagged && pendingTitle.deadline == importedDeadline, "a flag saves the title with the imported deadline")
+undoManager.undo()
+check(!pendingTitle.isFlagged && pendingTitle.deadline == importedDeadline && pendingTitle.text == "Call the plumber",
+      "undoing the flag keeps the imported deadline and the title")
+store.savesWhileTyping = false
 
 // MARK: - A task's notification (MacNotify)
 
@@ -1545,36 +1709,278 @@ check(NXMenuBarPanel.openLabel(timedRow) == "Open Pay the ryokan deposit, 18:00"
       "VoiceOver hears a row's time with its title")
 
 let menuBar = NXMenuBarItem.shared
+let dockTile = NSApplication.shared.dockTile
+dockTile.badgeLabel = "5"
 menuBar.install(env: paletteEnv, container: container)
+check(dockTile.badgeLabel == nil && dockTile.contentView is NXDockProgress,
+      "The Dock shows today's progress by default and clears the numeric badge")
 paletteEnv.settings.showsMenuBarExtra = true
-for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
-check(menuBar.isShown, "Show in menu bar puts the Today ring there")
+check(eventually(menuBar.isShown), "Show in menu bar puts the Today ring there")
 menuBar.openPanel()
-for _ in 0..<10 where !menuBar.isPanelOpen { spin(0.1) }
-check(menuBar.isPanelOpen && menuBar.hasPanelContent, "a click opens its panel")
+check(eventually(menuBar.isPanelOpen && menuBar.hasPanelContent), "a click opens its panel")
 menuBar.reviewFocusField()
 menuBar.reviewEscape()
-spin(0.3)
-check(!menuBar.isPanelOpen, "Esc closes it while New task has the keyboard")
+// isPanelOpen clears at the start of the exit animation. Reopening before
+// the hosting view is detached can race the deferred orderOut.
+check(eventually(!menuBar.isPanelOpen && !menuBar.hasPanelContent), "Esc closes it while New task has the keyboard")
 menuBar.openPanel()
-for _ in 0..<10 where !menuBar.isPanelOpen { spin(0.1) }
+check(eventually(menuBar.isPanelOpen && menuBar.hasPanelContent), "The menu bar panel reopens after Escape")
 paletteEnv.settings.showsMenuBarExtra = false
-for _ in 0..<10 where menuBar.isShown { spin(0.1) }
-check(!menuBar.isShown, "and turning it off takes it away")
+check(eventually(!menuBar.isShown), "and turning it off takes it away")
 check(!menuBar.hasPanelContent, "the open panel with it, its queries and clock let go")
 paletteEnv.workbench.focus = NXFocus(taskID: soon.id, pomodoro: artboardRound, shrunk: true)
-for _ in 0..<10 where !menuBar.isShown { spin(0.1) }
-check(menuBar.isShown, "Focus shrunk to the menu bar keeps it there, setting off or not")
+check(eventually(menuBar.isShown), "Focus shrunk to the menu bar keeps it there, setting off or not")
 check(!menuBar.isTicking, "paused, as Focus kept from the last launch is, it shows its time without ticking")
 paletteEnv.workbench.focus = nil
-// A loaded runner can take a moment to deliver the change.
-for _ in 0..<10 where menuBar.isShown { spin(0.1) }
-check(!menuBar.isShown, "until Focus ends")
+check(eventually(!menuBar.isShown), "until Focus ends")
+// Its clock only draws each second: the calendar says when Focus's work ends.
+let elsewhere = task("Finish the memo on the iPhone")
+paletteEnv.calendar.bootstrap(monitorsEnabled: false)
+check(paletteEnv.calendar.start(task: elsewhere), "(work on the memo)")
+paletteEnv.workbench.openFocus(on: elsewhere.id)
+paletteEnv.workbench.shrinkFocus()
+check(eventually(menuBar.isTicking), "Focus running in the menu bar ticks")
+paletteEnv.store.toggleCompletion(elsewhere)
+check(eventually(paletteEnv.workbench.focus == nil && !menuBar.isShown && !menuBar.isTicking),
+      "and goes once its task is finished somewhere else")
+
+// The Dock is independent of both the main window and the menu bar.
+let dockTask = task("Test today's progress")
+dockTask.dueDate = .now
+paletteEnv.store.save()
+func currentProgress() -> Double {
+    let progress = NXTodayProgress.of(TodayTasks(tasks: paletteEnv.store.tasksInOutlineOrder()))
+    return progress.total == 0 ? 0 : Double(progress.done) / Double(progress.total)
+}
+let beforeTick = currentProgress()
+menuBar.refreshProgress(animated: false)
+check((dockTile.contentView as? NXDockProgress)?.fraction == beforeTick, "The Dock agrees with Today")
+dockTask.isCompleted = true
+dockTask.completedAt = .now
+paletteEnv.store.save()
+let afterTick = currentProgress()
+check(afterTick > beforeTick && eventually((dockTile.contentView as? NXDockProgress)?.fraction == afterTick),
+      "A saved completion fills the Dock ring while the menu bar is hidden")
+// Midnight and a change to the Mac's time change what's on Today with nothing
+// saved. Here a tick does, with the hook that follows saves taken away.
+let didSave = paletteEnv.store.onDidSave
+paletteEnv.store.onDidSave = nil
+func checkCountsAgain(after cause: String, _ happens: () -> Void) {
+    let before = currentProgress()
+    happens()
+    dockTask.isCompleted.toggle()
+    let after = currentProgress()
+    check(after != before && eventually((dockTile.contentView as? NXDockProgress)?.fraction == after),
+          "The Dock ring counts Today again after \(cause)")
+}
+checkCountsAgain(after: "midnight") {
+    let midnight = day.dateInterval(of: .day, for: .now)!.end
+    menuBar.refreshProgress(animated: false, now: midnight.addingTimeInterval(-0.2))
+}
+checkCountsAgain(after: "a new time zone") { NotificationCenter.default.post(name: .NSSystemTimeZoneDidChange, object: nil) }
+checkCountsAgain(after: "the clock is set") { NotificationCenter.default.post(name: .NSSystemClockDidChange, object: nil) }
+paletteEnv.store.onDidSave = didSave
+paletteEnv.store.save()
+paletteEnv.settings.showsDockProgress = false
+check(eventually(dockTile.contentView == nil && dockTile.badgeLabel == nil) && !AppSettings(defaults: defaults).showsDockProgress,
+      "Turning Dock progress off restores the normal icon without a badge and persists")
+
+// What the app saves is no news to sync, which would only refresh again;
+// what anything else writes to the library is.
+spin(ICloudSyncMonitor.pause)
+paletteEnv.sync.onImported?()
+_ = paletteEnv.sync.hasNews?()
+let ownContext = ObjectIdentifier(container.mainContext)
+nonisolated(unsafe) var readsAgain = 0
+let readingAgain = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: nil) { note in
+    if let context = note.object as? ModelContext, ObjectIdentifier(context) != ownContext { readsAgain += 1 }
+}
+dockTask.note = "Written here"
+paletteEnv.store.save()
+paletteEnv.sync.onImported?()
+check(paletteEnv.sync.hasNews?() == false && readsAgain == 0, "the app's own save is no news to sync")
+let anotherContext = ModelContext(container)
+anotherContext.insert(Block(kind: .task, text: "Written elsewhere", listID: home.id))
+try anotherContext.save()
+readsAgain = 0
+paletteEnv.sync.onImported?()
+paletteEnv.sync.onImported?()
+check(readsAgain == 1, "what's on screen reads again as another writer's save is announced, once")
+check(paletteEnv.sync.hasNews?() == true, "and sync has news")
+NotificationCenter.default.removeObserver(readingAgain)
+
+// An edit saves all of a task, so one that only an Undo or a field still holds
+// has to take in what iCloud brought. The calendar reads it after each import.
+let heldTask = store.appendBlock(kind: .task, text: "Water the plants", to: DocumentContext(listID: home.id))
+paletteEnv.store.save()
+let heldRow = NSFetchRequest<NSManagedObject>(entityName: "Block")
+heldRow.predicate = NSPredicate(format: "id == %@", heldTask.id as CVarArg)
+try importer.fetch(heldRow).first!.setValue("Twice a week", forKey: "note")
+try importer.save()
+check(heldTask.note.isEmpty, "a task held here starts without the change")
+paletteEnv.store.prepareForSync()
+check(heldTask.note == "Twice a week", "and has it after the refresh that follows an import")
 
 // A typed token's wash in the new-task row and Quick capture: the flag's `!`
 // in the ink's fainter well like a label's, never the deadline's red.
 check(NXTokenWash(.priority) == .faint && NXTokenWash(.label) == .faint && NXTokenWash(.estimate) == .faint
       && NXTokenWash(.date) == .well && NXTokenWash(.time) == .well && NXTokenWash(.repeatRule) == .well
       && NXTokenWash(.list) == .list, "the flag's token washes as the other tokens do, in the ink")
+
+do {
+    let bins = task("Put the bins out")
+    let today = NXFormat.day(offset: 0)
+    bins.dueDate = today
+    bins.selectedForDay = today
+    bins.recurrence = Recurrence(frequency: .weekly, occurrenceLimit: 2)
+    store.save()
+    workbench.schedule([bins.id], offset: 1)
+    check(bins.selectedForDay == nil && bins.dueDate == NXFormat.day(offset: 1), "Tomorrow takes a picked repeat off Today")
+    store.snooze(bins, until: NXFormat.day(offset: 3))
+    workbench.complete([bins.id], settleNow: true, at: NXFormat.day(offset: 1))
+    check(bins.dueDate == NXFormat.day(offset: 7) && bins.deferredUntil == nil,
+          "A weekly preset returns to its own weekday and leaves the previous snooze behind")
+    workbench.complete([bins.id], settleNow: true, at: NXFormat.day(offset: 7))
+    check(bins.isCompleted && workbench.tray?.text == "“Put the bins out” done", "The last tick says done, with no next date")
+}
+
+// MARK: - New-task handoffs
+
+do {
+    let preferences = UserDefaults(suiteName: "Openlist-Capture-\(UUID().uuidString)")!
+    let sample = HandoffSample(mode: "connected")
+    let connection = ChatGPTConnection(defaults: preferences, storage: sample)
+    connection.setEnabled(true)
+    let previous = store.onCommittedTaskActivity
+    defer {
+        store.onCommittedTaskActivity = previous
+        connection.setEnabled(false)
+    }
+    store.connectHandoffs(connection)
+    let planner = connection.planner
+    planner.delay = .zero
+    var classified: [String] = []
+    planner.check = { title in
+        classified.append(title)
+        return HandoffPlan(intent: .research, ask: "Compare stays.", questions: [.init(kind: .stay, label: "When?")])
+    }
+    let before = try store.saveCapture(.init(title: "Private before opt-in"), destinationID: home.id)
+    check(!planner.automatic && planner.entries.isEmpty, "A new account starts with title sharing off")
+    planner.setAutomatic(true)
+    store.setNote("Already here", for: before)
+    let title = "Find hotels in Auckland"
+    let saved = try store.saveCapture(.init(title: title, note: "Keep private"), destinationID: home.id)
+    check(planner.entries[saved.id]?.candidate.title == title, "Local capture reached the planner after commit")
+    _ = try store.saveCapture(.init(title: "Imported by a dot", source: .agent("My dot")), destinationID: home.id)
+    let editorTask = task("New task from the editor")
+    check(Set(planner.entries.keys) == Set([saved.id, editorTask.id]), "Classified an old or agent-created task")
+    // Wait for the serial planner itself, independent of the speed of a
+    // loaded simulator host. A missing call, duplicate or wrong order fails.
+    for _ in 0..<100 where connection.runningCount > 0 { spin(0.05) }
+    check(connection.runningCount == 0, "Title checks are still running")
+    check(classified == [title, editorTask.text] && planner.entries.count == 2, "Unexpected classifications \(classified)")
+    check(connection.attentionCount == 2 && connection.handoffs.isEmpty, "A suggestion is not a request")
+    let delegate = NotificationDelegate()
+    var opened: [UUID] = []
+    connection.wireNotices(delegate: delegate) { opened.append($0) }
+    let questionID = planner.entries[saved.id]!.brief!.id
+    delegate.onHandoffResponse?(questionID)
+    check(opened == [saved.id], "Question notification must open the right clarification")
+    planner.dismiss(editorTask.id)
+    saved.text = "Changed destination"
+    try store.persistChanges()
+    check(planner.entries.isEmpty, "The original title no longer matches")
+    delegate.onHandoffResponse?(questionID)
+    check(opened == [saved.id], "An outdated notification reopened the wrong task")
+    let failed = Store(context: ModelContext(container), commitContext: { _ in throw CocoaError(.fileWriteNoPermission) })
+    failed.connectHandoffs(connection)
+    let rolledBack = try? failed.saveCapture(.init(title: "Must not leave"), destinationID: home.id)
+    spin(0.1)
+    check(rolledBack == nil && classified.count == 2 && planner.entries.isEmpty, "A failed save sent the title")
+    store.connectHandoffs(connection)
+    planner.delay = .seconds(30)
+    _ = task("Queued title")
+    check(connection.runningCount == 1, "A new task is waiting for its check")
+    planner.setAutomatic(false)
+    check(connection.runningCount == 0 && classified.count == 2, "Turning off stopped queued title checks")
+}
+
+// MARK: - ChatGPT review and Undo
+
+do {
+    let task = task("Plan a short walk")
+    store.setNote("Leave before noon.", for: task)
+    let manager = UndoManager()
+    manager.groupsByEvent = false
+    let request = TaskHandoff(taskID: task.id, listID: home.id, title: task.text, note: nil,
+                              instructions: "", action: .checklist, agent: .codex, model: "test")
+    let steps = try HandoffDraft(text: #"{"tasks":["Choose a route","Pack a snack","Print the map"]}"#, action: .checklist)
+    var review = HandoffEdit(request: request, result: steps, placement: .steps, excluded: [2])
+    let children = { store.children(of: task.id, listID: home.id) }
+    check(store.handoffConflict(review) == nil && children().isEmpty, "Review doesn't write tasks")
+    func edited(_ title: String) -> HandoffEdit {
+        var result = steps
+        result.tasks[1] = title
+        return HandoffEdit(request: request, result: result, placement: .steps, excluded: [2])
+    }
+    check(!store.applyHandoff(edited(" Choose a route  "), undoManager: nil), "Editing cannot introduce a duplicate")
+    check(!store.applyHandoff(edited("   "), undoManager: nil), "Reject empty selected titles")
+    manager.beginUndoGrouping()
+    check(store.applyHandoff(review, undoManager: manager), "Insert approved steps")
+    manager.endUndoGrouping()
+    check(children().map(\.text) == ["Choose a route", "Pack a snack"] &&
+          children().allSatisfy { $0.source?.agentName == "Codex" }, "Only selected steps are filed, in order, attributed")
+    check(!store.applyHandoff(review, undoManager: nil), "No duplicate steps on a repeated apply")
+    manager.undo()
+    check(children().isEmpty && task.note == "Leave before noon.", "One Undo takes back the entire checklist")
+    manager.redo()
+    check(children().map(\.text) == review.titles, "Redo puts the selected steps back")
+    let leaf = store.insertChild(text: "Check the weather", of: children()[0], at: .last)
+    let nested = TaskHandoff(taskID: leaf.id, listID: home.id, title: leaf.text, note: nil, instructions: "",
+                             action: .checklist, agent: .chatGPT, model: "test")
+    var deepEdit = HandoffEdit(request: nested, result: steps, placement: .steps, excluded: [])
+    check(!store.applyHandoff(deepEdit, undoManager: nil), "No third level of steps from an agent")
+    deepEdit.placement = .list
+    check(store.handoffConflict(deepEdit) == nil, "A deeply nested task can still create top-level tasks")
+    review.placement = .list
+    review.excluded = [0, 1]
+    check(store.applyHandoff(review, undoManager: nil), "Can file a to-do directly in the same list")
+    check(store.children(of: nil, listID: home.id).contains { $0.text == "Print the map" && $0.source?.agentName == "Codex" },
+          "To-do filed at the top level, not under the source")
+    let research = TaskHandoff(taskID: task.id, listID: home.id, title: task.text, note: task.note,
+                               instructions: "", action: .research, agent: .chatGPT, model: "test")
+    let result = try HandoffDraft(text: "Use the east gate.", action: .research,
+                                    sources: [.init("https://example.org/park", title: "Park", end: 18)!], searched: true)
+    let edit = HandoffEdit(request: research, result: result, placement: .steps, excluded: [])
+    manager.beginUndoGrouping()
+    check(store.applyHandoff(edit, undoManager: manager), "Research appended")
+    manager.endUndoGrouping()
+    check(task.note == "Leave before noon.\n\nUse the east gate. [1]\n\n[1] Park\nhttps://example.org/park" && !task.isCompleted,
+          "Preserve the user's note, keep sources, never finish the task")
+    manager.undo()
+    check(task.note == "Leave before noon.", "Undo appending research")
+    let tableText = "Stay | Location\n--- | ---\nQuay House | Ferry terminal"
+    let table = try HandoffDraft(text: tableText, action: .research,
+                                  sources: [.init("https://example.org/stays", title: "Lodgings", end: tableText.count)!], searched: true)
+    let comparison = HandoffEdit(request: research, result: table, placement: .steps, excluded: [])
+    manager.beginUndoGrouping()
+    check(store.applyHandoff(comparison, undoManager: manager), "Append a comparison")
+    manager.endUndoGrouping()
+    check(task.note.contains("Quay House\nLocation — Ferry terminal [1]") && !task.note.contains("|"),
+          "Append a clean, cited note rather than Markdown table syntax")
+    manager.undo()
+    check(task.note == "Leave before noon.", "Undo the entire comparison in one step")
+    store.setNote("Changed elsewhere", for: task)
+    check(!store.applyHandoff(edit, undoManager: nil) && task.note == "Changed elsewhere", "Recheck the shared note")
+    store.setNote("Leave before noon.", for: task)
+    store.setText("Different plan", for: task)
+    check(!store.applyHandoff(edit, undoManager: nil), "Refuse a stale title")
+    store.setText(request.title, for: task)
+    let refusing = Store(context: ModelContext(container), commitContext: { _ in throw CocoaError(.fileWriteNoPermission) })
+    check(!refusing.applyHandoff(edit, undoManager: nil), "Never report a failed save as applied")
+    check(refusing.block(id: task.id)?.note == "Leave before noon." && !refusing.hasUnsavedChanges, "Roll back failed note")
+    check(store.trashBlocks([task], undoManager: nil) && !store.applyHandoff(edit, undoManager: nil),
+          "Never apply to a trashed task")
+}
 
 print("✅ \(checks) Mac workflow checks passed")

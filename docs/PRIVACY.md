@@ -1,11 +1,11 @@
 # Privacy policy
 
-Updated 22 December 2026. This policy covers Openlist for Mac, iPhone and iPad,
+Updated 26 December 2026. This policy covers Openlist for Mac, iPhone and iPad,
 maintained by Ali Soliman.
 
-**In short:** your tasks stay on your devices and in your own iCloud. Openlist has no
-server, no account, no advertising, no analytics and no tracking. The developer can't
-see your library.
+Openlist stores your library on your devices and in your own iCloud. You can
+choose to share tasks with an AI service. Openlist has no hosted server,
+advertising, analytics or tracking. The developer can't see your library.
 
 ## What Openlist stores
 
@@ -50,7 +50,76 @@ models may be downloaded from Apple the first time you use a language.
 ## AI features
 
 Suggested steps, spoken tasks, answers in Ask Openlist and meeting notes use Apple
-Intelligence on your device. Nothing is sent to an AI service.
+Intelligence on your device.
+
+### ChatGPT handoff (beta)
+
+Handoff starts off on each device. If you turn it on and continue with ChatGPT,
+OpenAI signs you in through a browser and asks for permission to use your plan.
+Openlist saves your account and workspace registration, email if supplied,
+sign-in tokens and model choice in this device's Keychain. It asks OpenAI
+which models are available to that account.
+
+Choosing **Suggest a handoff** sends that task's title to OpenAI. A separate
+setting, **Suggest handoffs on new tasks**, sends the title of each new task
+you add on that device to ChatGPT, even when it turns out there is nothing
+to suggest. Web captures, shared or imported tasks and tasks from agents
+are skipped. On Mac it skips lists with a project folder if **Suggest project
+work** is also on. Title checks start off. Turning them on doesn't scan
+your existing tasks.
+Both kinds of suggestion use your ChatGPT allowance. Turn it off to stop
+queued checks. Openlist waits for you to send any proposed work.
+
+When you send work, the request includes the title, instructions, answers
+and, only if you include it, that task's note. OpenAI also receives the
+requested action and model for direct requests. Attachments, calendar events,
+labels and other tasks stay out of the request. Web research can send search
+queries to search providers. On Mac, choosing **Codex draft** passes the request and a
+temporary access token to OpenAI's signed local agent in an isolated session.
+[OpenAI's privacy policy](https://openai.com/policies/privacy-policy/) covers
+how OpenAI handles your data.
+
+On Mac, **My dot** enables a separate private queue. Clients with
+its local token can read assignments sent to **My dot**, ask questions and
+return drafts. The queue has no tools to browse or change your library.
+Sending an update makes your sent messages and the dot’s own last draft
+available with the request. Your edits to that draft, step selection and
+unsent messages stay on this Mac. The next pickup uses a new ID. The old
+one closes, but a dot may already have read the earlier request.
+The pickup message you can paste in chat includes an ID and instructions.
+The separate client configuration contains a private token. Keep that
+configuration out of chat and remove it from clients you stop using.
+If you connect it to OpenAI through a private tunnel, OpenAI carries the
+requests and replies. Automatic pickup also sends the subscribed callback
+a request ID and time. Openlist keeps connection credentials and the
+subscription in Keychain. Turning the queue off revokes local access.
+Access you grant a dot through other apps or the general MCP server is separate.
+
+The optional Openlist Dot Setup utility checks the local tool list and runs
+OpenAI's tunnel client with the queue token and a restricted Platform runtime
+key. It passes both to the client for this session and stores neither on
+disk. Anyone with access to this personal tunnel can pick up requests you
+assign to My dot. Close the setup window to stop its client. Turning off the
+queue in Openlist also revokes the local token. The Platform key and the
+ChatGPT plugin are managed separately in your OpenAI account.
+
+Openlist stores pending handoffs, answers, unsaved drafts and the last 20
+saved handoffs in an encrypted file on this device. The key stays in
+Keychain. These drafts stay out of library sync, exports and backups. You can
+clear recent handoffs without removing anything from the library. While Undo
+is available, it can keep the reviewed draft in memory so you can reopen
+it without another request. Clearing recent handoffs or signing out releases
+those copies.
+Optional system alerts contain a general status and an opaque ID. Changes you
+accept become part of the library and can sync and appear in backups.
+
+Stopping a request can't recall data already sent. To sign out, open the
+account menu in Settings. Switching accounts clears pending work on this
+device. Turning off handoff signs out all connected accounts here. Openlist
+removes their tokens and asks OpenAI to revoke access. Account labels and
+registration IDs stay in Keychain so you can sign back in to the same workspace.
+
+### Local MCP server
 
 On the Mac, you can choose to connect an AI client through Openlist's local server. It's
 off by default. A connected client can read your whole library, including the web
@@ -59,13 +128,32 @@ connected. It can change your library only if you allow that. What the client do
 what it reads, including sending it to its own provider, is covered by that client's
 policy. The tasks it changes are listed on this Mac until you keep or undo them.
 
+### Coding agents on Mac
+
+On the Mac, you can also [hand a task to Claude Code, Codex or T3 Code](HANDOFFS.md). That's
+in beta and off by default. The default harness and enabled choices stay on
+this Mac. Opening the provider app for sign-in sends no task. The agent gets
+a handed-off task's title, note, subtasks, link and files,
+and for a subtask the title of the task it's part of. It gets nothing else from Openlist. What
+it does with them, including sending them to its own provider, is covered by its policy. If you
+turn on **Suggest project work**, the agent you choose reads titles, notes and subtasks
+from eligible open tasks in lists with a folder, up to 20 per day. Files stay out of that
+check. ChatGPT title checks and project suggestions have independent settings.
+Optional coding agent alerts include a general status, the agent's name or a
+count, and an opaque assignment ID. They leave out task text and agent replies.
+
+What an agent is doing, what it brings back, the folders you choose and T3 Code's sign-in stay
+on this Mac. Its steps are deleted when you're done with the task. So is the copy of the task
+it read, in the `.openlist` folder in your home folder. If you finish a task before an agent in
+its own window reports, Openlist waits up to a week for its result.
+
 ## Keeping and deleting
 
 - Deleting a task or list moves it to Trash, where it stays until you erase it.
 - Erasing doesn't remove history that mentions the task's title. On the Mac,
-  **Settings › Data and sync › Clear All Activity History…** clears Activity and each
-  task's history. The calendar's record of finished and timed work keeps titles until you
-  choose **Delete Everything…**.
+  **Settings › Data and sync › Clear All Activity History…** clears Activity, each
+  task's history and what agents brought back for tasks you've finished. The calendar's
+  record of finished and timed work keeps titles until you choose **Delete Everything…**.
 - **Delete Everything…**, in the same place, removes your whole library, on your other
   synced devices too. If iCloud is still downloading, let it finish first. What arrives
   later isn't removed.

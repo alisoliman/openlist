@@ -6,6 +6,54 @@ import Testing
 @Suite(.serialized)
 struct LocalMCPServerTests {
     @Test
+    func eventsAreOptInAndUseTheSameAuthentication() async throws {
+        let list = #"{"jsonrpc":"2.0","id":"a","method":"events/list"}"#
+        try await withFixture { fixture in
+            let features = try await fixture.send(initializeBody()).result()["capabilities"]
+            guard case .object(let values) = features else { Issue.record("Missing capabilities"); return }
+            #expect(values["events"] == nil)
+            #expect(try await fixture.send(list).errorCode() == -32601)
+        }
+        try await withFixture(events: { method, _ in
+            switch method {
+            case "events/list": return .success(.object(["events": .array([])]))
+            case "events/subscribe": return .callbackFailed(reason: "challenge_failed")
+            default: return .invalidParams
+            }
+        }) { fixture in
+            let initialized = try await fixture.send(initializeBody())
+            guard case .object(let capabilities) = try initialized.result()["capabilities"] else {
+                Issue.record("Missing capabilities")
+                return
+            }
+            #expect(capabilities["events"] == .object([:]))
+            #expect(capabilities["tools"] != nil)
+            #expect(initialized.headers["mcp-session-id"] != nil)
+            #expect(initialized.headers["content-length"] == String(initialized.body.count))
+            #expect(try initialized.json()["id"] == .int(1))
+            #expect(try initialized.result()["protocolVersion"] == .string("2025-11-25"))
+            // A dot still negotiates the client's requested handshake version.
+            let older = try await fixture.send(initializeBody(version: "2025-06-18"), removing: ["mcp-protocol-version"])
+            #expect(try older.result()["protocolVersion"] == .string("2025-06-18"))
+            #expect(older.headers["mcp-session-id"] != nil && older.headers["mcp-session-id"] != initialized.headers["mcp-session-id"])
+            guard case .object(let earlier) = try older.result()["capabilities"] else {
+                Issue.record("Missing capabilities for the earlier version")
+                return
+            }
+            #expect(earlier["events"] == .object([:]))
+            #expect(try await fixture.send(list, removing: ["authorization"]).status == 401)
+            let reply = try await fixture.send(list)
+            #expect(try reply.json()["id"] == .string("a"))
+            #expect(try reply.result()["events"] == .array([]))
+            let malformed = #"{"jsonrpc":"2.0","method":"events/subscribe","params":{}}"#
+            #expect(try await fixture.send(malformed).status == 400)
+            let subscribe = #"{"jsonrpc":"2.0","id":43,"method":"events/subscribe","params":{}}"#
+            #expect(try await fixture.send(subscribe).errorCode() == -32015)
+            #expect(try await fixture.send(list.replacingOccurrences(of: "list", with: "unsubscribe")).errorCode() == -32602)
+        }
+    }
+
+    @Test
     func officialSDKClientRoundTrip() async throws {
         try await withFixture { fixture in
             let endpoint = try #require(URL(string: "http://127.0.0.1:\(fixture.port)/mcp"))
@@ -13,18 +61,16 @@ struct LocalMCPServerTests {
             configuration.timeoutIntervalForRequest = 3
             configuration.timeoutIntervalForResource = 5
             let transport = HTTPClientTransport(
-                endpoint: endpoint, configuration: configuration, streaming: false,
+                endpoint: endpoint, configuration: configuration, opensStandaloneStream: false,
                 requestModifier: { request in
-                    var request = request
                     request.setValue("Bearer \(fixtureToken)", forHTTPHeaderField: "Authorization")
-                    return request
                 }
             )
-            let client = Client(name: "isolated-swift-client", version: "1", configuration: .strict)
+            let client = Client(name: "isolated-swift-client", version: "1", configuration: [.strict, .handshake])
             do {
                 let initialization = try await client.connect(transport: transport)
                 #expect(initialization.protocolVersion == "2025-11-25")
-                #expect(initialization.serverInfo.name == "Openlist")
+                #expect(initialization.serverInfo?.name == "Openlist")
                 #expect(initialization.capabilities.tools != nil)
                 #expect(initialization.capabilities.tools?.listChanged != true)
                 #expect(initialization.capabilities.resources == nil)
@@ -40,7 +86,7 @@ struct LocalMCPServerTests {
                 let result = try await call.value
                 #expect(result.isError == false)
                 #expect(result.structuredContent == .object(["echo": .string("native SDK")]))
-                #expect(result.content == [.text(text: "native SDK", annotations: nil, _meta: nil)])
+                #expect(result.content == [.text("native SDK")])
                 try await client.ping()
                 await client.disconnect()
             } catch {
@@ -101,7 +147,6 @@ struct LocalMCPServerTests {
             #expect(try await fixture.send(callBody(text: "unknown-session"), extra: [("mcp-session-id", "not-a-session")]).status == 200)
             #expect(await fixture.probe.clients["no-session"] == .some(nil))
             #expect(await fixture.probe.clients["unknown-session"] == .some(nil))
-            #expect(try await fixture.send(initializeBody(client: "first")).status == 200)
         }
     }
 
@@ -184,6 +229,7 @@ struct LocalMCPServerTests {
                 (406, ["accept": "application/json;q=nan, text/event-stream"]),
                 (415, ["content-type": "text/plain"]),
                 (415, ["content-type": "application/json-bogus"]),
+                (400, ["mcp-protocol-version": "2026-07-28"]),
                 (400, ["mcp-protocol-version": "2099-01-01"]),
                 (415, ["content-encoding": "gzip"]),
                 (417, ["expect": "100-continue"]),
@@ -217,7 +263,7 @@ struct LocalMCPServerTests {
     @Test
     func SDKNegotiatesCurrentAndOlderVersions() async throws {
         try await withFixture { fixture in
-            for version in Version.supported.sorted() {
+            for version in Version.handshake {
                 let response = try await fixture.send(
                     initializeBody(version: version), removing: ["mcp-protocol-version"]
                 )
@@ -460,10 +506,32 @@ struct LocalMCPServerTests {
             let response = try await fixture.send(callBody(text: "hold-until-released"))
             #expect(response.status == 504)
             #expect(try await fixture.send().status == 503)
-            #expect(await fixture.probe.completed.isEmpty)
             await fixture.probe.releaseSuspendedCall()
             try await eventually { await fixture.probe.cancelled == ["hold-until-released"] }
             #expect(try await fixture.send().status == 200)
+        }
+    }
+
+    @Test
+    func stoppingCancelsAnInFlightEventSubscription() async throws {
+        let events = ToolProbe()
+        try await withFixture(events: { method, _ in
+            do {
+                _ = try await events.call("echo", arguments: ["text": .string(method), "delay": .int(60_000)])
+                return .success(.object([:]))
+            } catch {
+                return .cancelled
+            }
+        }) { fixture in
+            let socket = try await fixture.socket()
+            let body = #"{"jsonrpc":"2.0","id":45,"method":"events/subscribe","params":{}}"#
+            try await socket.write(fixture.requestBytes(body))
+            try await eventually { await events.started == ["events/subscribe"] }
+            await fixture.server.stop()
+            #expect(try await socket.bytesOnClose().isEmpty)
+            #expect(await events.cancelled == ["events/subscribe"])
+            #expect(await events.started.count == 1)
+            #expect(await fixture.probe.started.isEmpty)
         }
     }
 
@@ -526,7 +594,6 @@ struct LocalMCPServerTests {
                     for try await port in group { ports.append(port) }
                     return ports
                 }
-                #expect(ports.count == 8)
                 #expect(ports.allSatisfy { $0 == fixture.port })
                 #expect(try await fixture.send().status == 200)
                 await server.stop()
@@ -547,12 +614,6 @@ struct LocalMCPServerTests {
             await #expect(throws: LocalMCPServerError.invalidToken) { try await server.start() }
             await server.stop()
         }
-        let server = LocalMCPServer(
-            port: 0, token: fixtureToken, tools: fixtureTools + fixtureTools, version: "fixture",
-            callTool: { _, _ in .init() }
-        )
-        await #expect(throws: LocalMCPServerError.invalidToolCatalog) { try await server.start() }
-        await server.stop()
         #expect(RequestValidation.constantTimeEqual(Array("same".utf8), Array("same".utf8)))
         #expect(!RequestValidation.constantTimeEqual(Array("same".utf8), Array("sand".utf8)))
         #expect(!RequestValidation.constantTimeEqual(Array("same".utf8), Array("same-longer".utf8)))

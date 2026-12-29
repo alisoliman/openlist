@@ -62,9 +62,13 @@ extension Workbench {
         // After the list document's line being written, as its own step.
         document?.commitLine()
         let before = tasks.map(TaskFields.init)
-        // One save for the whole selection, not one per task.
-        store.batch { for task in tasks { change(task) } }
-        let after = tasks.compactMap { store.block(id: $0.id) }.map(TaskFields.init)
+        // Capture only what the action changed. Saving the batch may also
+        // bring in a deadline or another field edited on a second device.
+        var after: [TaskFields] = []
+        store.batch {
+            for task in tasks { change(task) }
+            after = tasks.map(TaskFields.init)
+        }
         registerUndo(label, undo: { $0.restore(before, over: after) }, redo: { $0.restore(after, over: before) })
         snap(label, icon: icon, tone: tone, ids: tasks.map(\.id), trayText: trayText, dwell: dwell)
         if chip { flash(\.freshChip, tasks.map(\.id), for: 700) }
@@ -76,7 +80,6 @@ extension Workbench {
         for field in fields {
             guard let block = store.block(id: field.id) else { continue }
             field.apply(to: block, replacing: replaced.first { $0.id == field.id })
-            store.scheduleReminderIfNeeded(for: block)
         }
         store.save()
         markRestored(fields.map(\.id))
@@ -135,11 +138,13 @@ extension Workbench {
         // for its next date rather than closing them.
         var rolled: [UUID] = []
         beginClosing(candidates, resuming: resume, settleNow: settleNow, at: date) { rolls, closes in
-            rolled = rolls.map(\.id)
+            rolled = rolls.filter { !$0.isCompleted }.map(\.id)
             let count = rolls.count + closes.count
             if count > 1 { return "\(count) tasks done" }
-            if let roll = rolls.first { return "\(NXFormat.quoted(roll.displayTitle)) rolls to \(NXFormat.dueLabel(roll.dueDate))" }
-            return describe(closes) + " done"
+            if let roll = rolls.first, !roll.isCompleted, let next = roll.dueDate {
+                return "\(NXFormat.quoted(roll.displayTitle)) rolls to \(NXFormat.dayLabel(next))"
+            }
+            return describe(rolls + closes) + " done"
         }
         if !rolled.isEmpty { flash(\.freshChip, rolled, for: 900) }
         if clearsSelection { selection = [] }
@@ -192,9 +197,9 @@ extension Workbench {
         guard !tasks.isEmpty else { return }
         if action.isReopening {
             snap("Reopened \(describe(tasks))", icon: "arrow.uturn.backward", tone: .neutral, ids: ids)
-        } else if tasks.count == 1, let task = tasks.first, !task.isCompleted {
+        } else if tasks.count == 1, let task = tasks.first, !task.isCompleted, let next = task.dueDate {
             // A repeat that rolled on to its next date.
-            snap("\(NXFormat.quoted(task.displayTitle)) rolls to \(NXFormat.dueLabel(task.dueDate))",
+            snap("\(NXFormat.quoted(task.displayTitle)) rolls to \(NXFormat.dayLabel(next))",
                  icon: "repeat", tone: .green, ids: ids)
         } else {
             snap(describe(tasks) + " done", icon: "checkmark.circle", tone: .green, ids: ids)
@@ -229,9 +234,8 @@ extension Workbench {
         let label = offset == nil ? "Cleared date on \(describe(tasks))"
             : "\(describe(tasks)) → \(NXFormat.dueLabel(NXFormat.day(offset: offset!)))"
         edit(tasks, label: label, icon: "calendar", tone: .accent) { task in
-            guard let offset else { store.setDueDate(nil, for: task); return }
-            let due = dueDate(for: task, offset: offset)
-            store.setDueDate(due.date, includesTime: due.includesTime, for: task)
+            let target = offset.map { task.when.moved(to: NXFormat.day(offset: $0)) } ?? .unscheduled
+            store.applyWhen(target, to: task)
         }
         if offset != nil { onScheduleReminders?(tasks.map(\.id)) }
         selection = []
@@ -283,9 +287,7 @@ extension Workbench {
         return tasks
     }
 
-    /// Whether `task`'s date can be changed: an open task's. A done task has
-    /// no date to change, as the date panel and the schedule popover's Due say
-    /// (`doneTaskSchedule`).
+    /// Completed tasks keep the date they had at completion.
     static func isSchedulable(_ task: Block) -> Bool { task.isTask && !task.isCompleted }
 
     /// Whether any of `tasks` can be given a date: what turns the date
@@ -305,7 +307,6 @@ extension Workbench {
         let words = deadline.map { TaskDeadline.label($0) } ?? "No deadline"
         edit(tasks, label: "\(describe(tasks)) → \(words)", icon: "flag", tone: .red,
              trayText: deadline == nil ? "Deadline cleared" : words, dwell: NXMotion.toastDwell) { task in
-            guard task.deadline != deadline else { return }
             task.deadline = deadline
             task.touch()
         }
@@ -322,7 +323,6 @@ extension Workbench {
     /// T, M and D on done tasks alone, whose dates can't change: a beep, as
     /// the Mac answers a key it refuses, and the date panel's reason in the
     /// tray. True when it refused.
-    @discardableResult
     func refusesDates(_ ids: [UUID]) -> Bool {
         let targets = tasks(ids)
         guard !targets.isEmpty, !canSchedule(targets) else { return false }
@@ -331,26 +331,16 @@ extension Workbench {
         return true
     }
 
-    /// `task` moved to the day `offset` from today. A timed task keeps its time
-    /// of day, as the design moves `due` and leaves `time` alone.
-    private func dueDate(for task: Block, offset: Int) -> (date: Date, includesTime: Bool) {
-        let day = NXFormat.day(offset: offset)
-        guard task.includesTime, let due = task.dueDate else { return (day, false) }
-        return (NXFormat.day(day, at: due), true)
-    }
-
     /// F, the row's Flag and Task ▸ Flag: the one flag (`Block.isFlagged`).
     /// Unflagging clears an old priority with the star, so a task with a
     /// priority can be unflagged too.
     func star(_ ids: [UUID]) {
         let targets = tasks(ids).filter(\.isTask)
-        guard !targets.isEmpty else { return }
         let on = !targets.allSatisfy(\.isFlagged)
         // Only those the flag changes, so a no-op makes no Undo step.
         let tasks = targets.filter { $0.isFlagged != on }
         guard !tasks.isEmpty else { return }
         edit(tasks, label: (on ? "Flagged " : "Unflagged ") + describe(tasks), icon: "flag", tone: .red) { task in
-            guard task.isFlagged != on else { return }
             task.isFlagged = on
             task.touch()
         }
@@ -360,8 +350,7 @@ extension Workbench {
         task.isPlanned(on: .now)
     }
 
-    /// Whether Plan for Today and Find a Slot reach any of `tasks`: both skip
-    /// completed tasks, so the row menu and Task ▸ turn them off for those alone.
+    /// Plan for Today and Find a Slot both skip completed tasks.
     func canPlan(_ tasks: [Block]) -> Bool { tasks.contains { !$0.isCompleted } }
 
     func plan(_ ids: [UUID]) {
@@ -386,10 +375,6 @@ extension Workbench {
         selection = []
     }
 
-    // The plan card's Clear, like its Defer work (`deferWork`, with the
-    // calendar's slots below), is a native extra that changes what plan
-    // does, so it snaps as plan does, with its tray, Undo and chip flash.
-
     /// "Deferred until …"'s Clear: the task stops waiting for that day; see
     /// `Store.clearDeferral`.
     func clearDeferral(_ id: UUID) {
@@ -409,9 +394,6 @@ extension Workbench {
         }
     }
 
-    // The Schedule and label popovers are native extras; their changes go
-    // through here like the design's pills, each with its tray and Undo.
-
     /// A day picked in the month, a time, or a typed phrase, which may also
     /// set the repeat. Named for where the task lands, as `schedule` is, and
     /// by the rule Changes names the saved change with after a relaunch.
@@ -420,13 +402,14 @@ extension Workbench {
         let label = "\(describe([task])) → "
             + NXFormat.dueChange(date, includesTime: includesTime, from: task.dueDate, oldIncludesTime: task.includesTime)
         edit([task], label: label, icon: "calendar", tone: .accent) { task in
-            store.setDueDate(date, includesTime: includesTime, for: task)
+            store.applyWhen(TaskWhen(date: date, includesTime: includesTime), to: task)
         }
         onScheduleReminders?([id])
     }
 
     func setReminder(_ id: UUID, at date: Date?) {
-        guard let task = store.block(id: id), task.isTask, task.reminderAt != date else { return }
+        guard let task = store.block(id: id), task.isTask,
+              task.reminderAt != date || task.recurrence?.reminderBeforeSnooze != nil else { return }
         let label = date.map { "Reminder \(NXFormat.dueLabel($0)) \(NXFormat.clock($0)) · \(describe([task]))" }
             ?? "Removed reminder · \(describe([task]))"
         edit([task], label: label, icon: "bell", tone: .accent) { task in
@@ -457,10 +440,6 @@ extension Workbench {
     func addLabel(named name: String, to id: UUID) {
         let name = TaskLabel.normalize(name)
         guard !name.isEmpty, let task = store.block(id: id), task.isTask else { return }
-        if let existing = store.matchingLabels(named: name).first {
-            if !task.labelIDs.contains(existing.id) { toggleLabel(id, labelID: existing.id) }
-            return
-        }
         document?.commitLine()
         let label = "Added #\(name) · \(describe([task]))"
         let add = {
@@ -617,7 +596,6 @@ extension Workbench {
                 else { store.actionError = error.localizedDescription }
                 return
             }
-            undoManager?.setActionName(label)
             snap(label, icon: "folder", tone: .accent, ids: moving.map(\.id), destination: destination)
         } else {
             showTray(label, icon: "folder", tone: .accent, destination: destination)
@@ -940,7 +918,6 @@ extension Workbench {
     /// Settings' Add: a label on nothing yet, as one change the tray can
     /// undo, which takes it off whatever has it by then. A name another
     /// label already has says so instead. True once the name is dealt with.
-    @discardableResult
     func createLabel(named rawName: String) -> Bool {
         let name = TaskLabel.normalize(rawName)
         guard !name.isEmpty else { return false }
@@ -1031,10 +1008,6 @@ extension Workbench {
     }
 
     // MARK: Capture
-
-    // Reading and saving a capture draft (`captureParse`, `capturePreview`,
-    // `saveCapture`, `addCapture`) is `NXCaptureDraft`'s, the Quick Add
-    // panel's; new tasks in the window are the new-task row's (`NextNewTask`).
 
     /// A task Quick Add saved, over this window or another app, taken in as
     /// the window's own capture is: a window Undo entry that takes it back and
@@ -1196,7 +1169,6 @@ extension Workbench {
         after(400 + Double(placed.count) * 140, key: "freshBlockQueue") { $0.freshBlockQueue = [] }
     }
 
-    /// The Calendar's hour height within its bounds.
     static func clampHourHeight(_ height: CGFloat) -> CGFloat {
         min(NXCal.hourHeights.upperBound, max(NXCal.hourHeights.lowerBound, height))
     }
@@ -1223,7 +1195,6 @@ extension Workbench {
         CalendarWeek.start(anchor: calendarAnchor, setAt: calendarAnchorSetAt, now: now, calendar: settings.calendar)
     }
 
-    /// Whether the Calendar's range at `now` has `day` in it.
     func calendarShows(_ day: Date, now: Date = .now) -> Bool {
         CalendarWeek.shows(day, count: calendarDays, from: calendarStart(now: now), calendar: settings.calendar)
     }
@@ -1370,11 +1341,9 @@ extension Workbench {
             workbench.calendar.deferTask(task: task, to: day)
         })
         snap(label, icon: "arrow.uturn.forward", tone: .accent, ids: [id])
-        // As plan's, the row's chips flash.
         flash(\.freshChip, [id], for: 700)
     }
 
-    /// Replaces the occurrence's placements with `spans`, in one save.
     private func setPlacements(of id: UUID, occurrenceID: UUID, to spans: [PlacementSpan]) {
         guard let task = store.block(id: id), task.occurrenceID == occurrenceID else { return }
         store.batch {

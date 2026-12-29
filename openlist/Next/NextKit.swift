@@ -192,44 +192,6 @@ struct NXKey: View {
     }
 }
 
-/// A shortcut as keycaps, as the menus and System Settings show one: each
-/// key in its own rounded cap, at 11pt in the secondary label colour, so it
-/// reads at a glance. `onPrimary` sets it on a filled button.
-struct NXKeycap: View {
-    @Environment(\.nextStyle) private var style
-    let keys: [String]
-    var onPrimary = false
-
-    /// "G I" is two keys pressed in turn; "⌘Z" one chord, in one cap.
-    init(_ shortcut: String, onPrimary: Bool = false) {
-        keys = shortcut.split(separator: " ").map(String.init)
-        self.onPrimary = onPrimary
-    }
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
-                Text(key)
-                    .font(.system(size: NXType.caption, weight: .medium))
-                    .monospacedDigit()
-                    .foregroundStyle(onPrimary ? style.onAccent.opacity(0.85) : NX.textSecondary)
-                    .frame(minWidth: 12)
-                    .padding(.horizontal, 4)
-                    .padding(.vertical, 1)
-                    .background(onPrimary ? style.onAccent.opacity(0.18) : NX.ink(0.06),
-                                in: RoundedRectangle(cornerRadius: 4, style: .continuous))
-                    .overlay {
-                        if !onPrimary {
-                            RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(NX.ink(0.1), lineWidth: 0.5)
-                        }
-                    }
-            }
-        }
-        .fixedSize()
-        .accessibilityHidden(true)
-    }
-}
-
 /// The design's 34×20 switch, for `NXSwitchToggleStyle`: the design's
 /// `background 180ms ease` on the track and 200ms spring on the knob, at
 /// those speeds whatever the Motion setting. On, its track is the accent as
@@ -437,28 +399,22 @@ struct NXTightLabel: LabelStyle {
     }
 }
 
-/// Segmented control used by Calendar's range picker, the Schedule popover's
-/// Due, Repeat and Reminder tabs and Work history's tabs. The white pill
-/// moves at once, as the design's.
+/// The date panel's When and Deadline tabs and Work history's tabs.
 struct NXSegmented<Value: Hashable>: View {
     let options: [(Value, String)]
     let selection: Value
-    /// Options that can't be chosen, each with why, which its help and
-    /// VoiceOver say.
-    var disabled: [Value: String] = [:]
+    var unselected: Color = NX.textTertiary
     var onSelect: (Value) -> Void
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(options, id: \.0) { value, label in
-                let reason = disabled[value]
-                // One that can't be chosen is never drawn as chosen.
-                let isSelected = selection == value && reason == nil
+                let isSelected = selection == value
                 Button { onSelect(value) } label: {
                     // The design's 500 12/1, so the control is its 28pt: 2 + 6 + 12 + 6 + 2.
                     Text(label)
                         .font(.system(size: NXType.callout, weight: .medium))
-                        .foregroundStyle(reason != nil ? NX.textQuaternary : isSelected ? NX.ink : NX.textTertiary)
+                        .foregroundStyle(isSelected ? NX.ink : unselected)
                         .padding(.vertical, (NXType.callout - NX.lineHeight(NXType.callout)) / 2)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
@@ -471,9 +427,6 @@ struct NXSegmented<Value: Hashable>: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(NXPressStyle())
-                .disabled(reason != nil)
-                .help(reason ?? "")
-                .accessibilityHint(reason ?? "")
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
@@ -482,7 +435,6 @@ struct NXSegmented<Value: Hashable>: View {
     }
 }
 
-/// Modifiers for current keyboard state.
 enum NXModifiers {
     static var command: Bool { NSEvent.modifierFlags.contains(.command) }
     static var shift: Bool { NSEvent.modifierFlags.contains(.shift) }

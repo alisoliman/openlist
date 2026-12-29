@@ -10,8 +10,8 @@ import SwiftUI
 /// ⋯ in glass circles; its progress ring in its colour beside its name; its
 /// summary; then its document straight on the page, headings and tasks with
 /// subtasks under their task, the done ones folded under "N done", and the
-/// lists inside it as white cards; empty, where its first task goes
-/// (`PhoneEmptyList`, `ListEmptyState`). ⋯ selects many, renames, sorts,
+/// lists inside it as white cards. An empty list offers its first task.
+/// ⋯ selects many, renames, sorts,
 /// archives or trashes it, trashing at once with Undo, as its long-press
 /// menu on Lists does. The ring, like the menu's Icon & colour, changes the
 /// list's colour.
@@ -31,6 +31,9 @@ struct ListPageScreen: View {
     @State private var sectionDrafts: [UUID: String] = [:]
     @State private var addedTask: UUID?
     @State private var sharing: ShareItem?
+    // Keep the same section controls as an iPad window narrows to the dock.
+    private let usesHeadingActions = UIDevice.current.userInterfaceIdiom == .pad
+    @ScaledMetric(relativeTo: .body) private var entryTrayRoom: CGFloat = 56
 
     init(listID: UUID) {
         self.listID = listID
@@ -51,7 +54,8 @@ struct ListPageScreen: View {
         let page = document.page
         let isSelecting = env.selection.isSelecting(in: selectionScope)
         let allowsTaskEntry = list?.isEffectivelyArchived == false && !isSelecting
-        let items = document.items(allowsTaskEntry: allowsTaskEntry)
+        let entry: ListDocument.Entry = usesHeadingActions ? .heading(active: activeSection) : .footer
+        let items = document.items(entry: allowsTaskEntry ? entry : .hidden)
         let activeEntryVisible = activeSection.map { section in items.contains { $0.id == .taskEntry(section) } } ?? false
         let addedTaskIsVisible = addedTask.map { id in page.rows.contains { $0.id == id } } ?? false
         let children = list.map(library.children(of:)) ?? []
@@ -63,13 +67,16 @@ struct ListPageScreen: View {
         let offersSteps = list.map { ListSuggestedSteps.offers($0, env: env, library: library) } ?? false
         return OLScreen(identifier: PhoneRoute.list(listID).screenIdentifier) {
             VStack(alignment: .leading, spacing: 0) {
-                OLPageBar {
-                    // Opened from an iPad's sidebar, which shows where it is
-                    // and is the way back, the page has no way back of its own.
-                    if !env.isSidebarPlace(.list(listID), showsSidebar: showsSidebar) {
-                        OLRoundBackButton(env.backTitle(for: .list(listID))) { navigator.pop() }
+                let back = env.isSidebarPlace(.list(listID), showsSidebar: showsSidebar) ? nil
+                    : OLRoundBackButton(env.backTitle(for: .list(listID))) { navigator.pop() }
+                OLPageHeading(back: back, titleSpacing: 18) {
+                    HStack(alignment: .center, spacing: 12) {
+                        tile(list, progress: progress)
+                        OLTitle(list?.displayTitle ?? "List", size: 32)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                } trailing: {
+                    .padding(.horizontal, OLMetrics.contentInset)
+                } actions: {
                     if let list {
                         // Nothing to share yet on an empty list (`PhoneEmptyList`).
                         if !isEmpty {
@@ -80,13 +87,6 @@ struct ListPageScreen: View {
                         menu(list, document: document) { OLRoundGlyph(symbol: "ellipsis") }
                     }
                 }
-                HStack(alignment: .center, spacing: 12) {
-                    tile(list, progress: progress)
-                    OLTitle(list?.displayTitle ?? "List", size: 32)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.horizontal, OLMetrics.contentInset)
-                .padding(.top, 18)
                 if let summary = list?.summary.trimmingCharacters(in: .whitespacesAndNewlines), !summary.isEmpty {
                     Text(summary)
                         .font(.callout)
@@ -96,9 +96,7 @@ struct ListPageScreen: View {
                         .padding(.top, 14)
                         .accessibilityIdentifier("list.summary")
                 } else if !offersSteps, !isEmpty || list?.isEffectivelyArchived == true {
-                    // While steps are on offer the offer says what's here
-                    // (`PhoneDraft`), and an empty list's page says so under
-                    // its New task row (`PhoneEmptyList`).
+                    // Suggestions or the empty page already explain what's here.
                     Text(Self.figuresLine(open: page.openCount, total: figures.total,
                                           archived: list?.isEffectivelyArchived == true))
                         .font(OLFont.meta)
@@ -112,19 +110,21 @@ struct ListPageScreen: View {
             if let list, offersSteps {
                 ListSuggestedSteps(list: list)
             }
-            if isEmpty && !offersSteps {
-                if list?.isEffectivelyArchived == true {
-                    // Archived, it offers its way back; a list archived with
-                    // its parent comes back with the parent, as on the Mac.
-                    OLSkeletonState(.rows(3), title: "Nothing here yet", message: "This list is archived.",
-                                    actionTitle: list?.isArchived == true ? "Unarchive" : nil) {
-                        if let list { env.actions.setArchived(false, for: list) }
-                    }
-                    .padding(.top, 28)
-                } else {
-                    // Where its first task goes (`PhoneEmptyList`).
-                    ListEmptyState { navigator.open(.capture(CaptureRequest(listID: listID))) }
+            if isEmpty, let list {
+                if list.isEffectivelyArchived {
+                    // An inherited archive can only be undone from the parent.
+                    EmptyPage.archivedList(unarchive: list.isArchived ? { env.actions.setArchived(false, for: list) } : nil)
                         .padding(.top, 24)
+                } else {
+                    let add = { navigator.open(.capture(CaptureRequest(listID: listID))) }
+                    if offersSteps {
+                        Button(EmptyPage.addTask, systemImage: "plus", action: add)
+                            .buttonStyle(.olLink(strong: true))
+                            .accessibilityIdentifier("list.newTask")
+                    } else {
+                        EmptyPage.list(add: add)
+                            .padding(.top, 24)
+                    }
                 }
             }
             if !items.isEmpty {
@@ -151,6 +151,9 @@ struct ListPageScreen: View {
             }
         }
         .environment(\.olRowDensity, .list)
+        // The last editor needs to clear Undo as well as the keyboard.
+        .safeAreaPadding(.bottom, usesHeadingActions && activeEntryVisible ? entryTrayRoom : 0)
+        .preference(key: PadInlineEntryKey.self, value: usesHeadingActions && activeEntryVisible)
         // A row coming or going moves the page in one animation, its
         // collapse (`olRow`) and everything under it together.
         .animation(style.fading(OLStyle.snappy),
@@ -184,6 +187,11 @@ struct ListPageScreen: View {
         .onChange(of: activeEntryVisible) { _, visible in
             if !visible { activeSection = nil }
         }
+        .onChange(of: activeSection) { _, section in
+            // Reveal a distant editor without moving an already visible one.
+            guard usesHeadingActions, let section else { return }
+            scroll.scrollTo(ListDocument.Item.ID.taskEntry(section))
+        }
         .onChange(of: addedTaskIsVisible) { _, visible in
             guard visible else { return }
             addedTask = nil
@@ -191,10 +199,9 @@ struct ListPageScreen: View {
             // The entry moves with the new row. Keep it above the Undo tray
             // that appears at the bottom of the keyboard's safe area.
             withAnimation(style.animation(OLStyle.press)) {
-                scroll.scrollTo(ListDocument.Item.ID.taskEntry(activeSection), anchor: .center)
+                scroll.scrollTo(ListDocument.Item.ID.taskEntry(activeSection), anchor: usesHeadingActions ? nil : .center)
             }
         }
-        .onAppear { list.map(env.store.markOpened) }
         .onDisappear { activeSection = nil }
     }
 
@@ -211,13 +218,15 @@ struct ListPageScreen: View {
         LazyVStack(spacing: 0) {
             ForEach(items) { item in
                 switch item {
-                case let .block(row, _):
+                case let .block(row, offersAdd):
                     Group {
                         if row.block.isTask {
                             ListDocumentTaskRow(row: row, separator: .none,
                                                 canDisclose: document.canDisclose(row), progress: document.progress(for: row.block))
                         } else {
-                            ListDocumentTextRow(row: row, canDisclose: document.canDisclose(row))
+                            ListDocumentTextRow(row: row, canDisclose: document.canDisclose(row),
+                                                hasDraft: sectionDrafts[row.id]?.contains { !$0.isWhitespace } == true,
+                                                addTask: offersAdd ? { activeSection = row.id } : nil)
                         }
                     }
                     // A row leaving collapses, the rest closing up with it.
@@ -225,6 +234,7 @@ struct ListPageScreen: View {
                 case let .taskEntry(heading):
                     let headingID = heading.id
                     ListSectionTaskEntry(headingID: headingID, headingTitle: heading.displayTitle,
+                                         usesHeadingActions: usesHeadingActions,
                                          activeSection: $activeSection, draft: draft(for: headingID)) { title in
                         addTask(title, under: headingID)
                     }
@@ -280,7 +290,9 @@ struct ListPageScreen: View {
             let task = try env.store.saveCapture(.init(title: title), destinationID: listID, headingID: headingID,
                                                  calendar: env.settings.calendar)
             addedTask = task.id
-            env.actions.reportCapture(task)
+            // The destination is already on screen. A long list name would
+            // turn Undo into a multi-line panel over the next task.
+            env.actions.reportCapture([task], text: usesHeadingActions ? "Task added" : nil)
             return true
         } catch {
             env.tray.show("Couldn’t add the task. Try again.", icon: "exclamationmark.circle", tone: .danger, seconds: 5)
@@ -401,7 +413,7 @@ struct ListChildCard: View {
             .padding(.horizontal, 14)
             .frame(minHeight: 52)
             .background(OL.Tint.pill.color, in: .rect(cornerRadius: OLMetrics.noteRadius, style: .continuous))
-            .contentShape(.rect(cornerRadius: OLMetrics.noteRadius, style: .continuous))
+            .contentShape([.interaction, .hoverEffect], .rect(cornerRadius: OLMetrics.noteRadius, style: .continuous))
         }
         .buttonStyle(OLPressStyle())
         .contextMenu { ListMenuItems(list: list) }

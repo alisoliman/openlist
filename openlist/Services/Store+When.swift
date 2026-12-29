@@ -32,27 +32,6 @@ extension Store {
         }
     }
 
-    /// One task's `setWhen`, without its save or Undo. `calendar` says where
-    /// today ends: the person's own, as the app's settings keep it.
-    func applyWhen(_ when: TaskWhen, to task: Block, now: Date = .now, calendar: Calendar = .current) {
-        let previousDue = task.dueDate, wasTimed = task.includesTime
-        task.when = when
-        if when.hasDay {
-            shiftReminder(on: task, fromDue: previousDue, timed: wasTimed, calendar: calendar)
-        } else {
-            task.reminderAt = nil
-        }
-        let today = calendar.startOfDay(for: now)
-        let staysToday = when.day(calendar: calendar).map { $0 <= today } ?? false
-        if !when.hasDay {
-            // No day at all (none, or Someday): no pick for a day either.
-            task.selectedForDay = nil
-        } else if !staysToday, let selected = task.selectedForDay, calendar.startOfDay(for: selected) <= today {
-            task.selectedForDay = nil
-        }
-        task.touch()
-    }
-
     // MARK: - Deadline
 
     /// Gives `tasks` a deadline on `day` (kept as the day's start), or clears it.
@@ -127,12 +106,7 @@ extension Store {
         guard task.isTask, !task.isCompleted, target.hasDay else { return false }
         let changed = changeFields(of: [task], undoManager: undoManager,
                                    actionName: fromNowOn ? "Change Repeat" : "Move Occurrence") { task in
-            if let rule = task.recurrence, let original = task.dueDate, let targetDay = target.date {
-                task.recurrence = fromNowOn
-                    ? rule.movingSchedule(from: original, to: targetDay, calendar: calendar) ?? rule
-                    : rule.keepingSchedule(of: original, calendar: calendar)
-            }
-            applyWhen(target, to: task, now: now, calendar: calendar)
+            applyWhen(target, to: task, now: now, calendar: calendar, fromNowOn: fromNowOn)
         }
         return !changed.isEmpty
     }
@@ -151,6 +125,25 @@ extension Store {
     /// Today: the main section, Tonight, and what was done today (`TodayTasks`).
     func todayTasks(now: Date = .now, calendar: Calendar = .current) -> TodayTasks {
         TodayTasks(tasks: tasksInOutlineOrder(), now: now, calendar: calendar)
+    }
+
+    /// What's done today of everything Today holds, the same as counting
+    /// `todayTasks`. The menu bar and Dock rings ask after every save, so it
+    /// reads only the tasks whose dates can put them on Today, not every line
+    /// of every list.
+    func todayProgress(now: Date = .now, calendar: Calendar = .current) -> (done: Int, total: Int) {
+        // Two days either way hold today in any calendar, even one the
+        // clocks make longer. `TodayTasks` decides what's on it.
+        let from = now.addingTimeInterval(-2 * 86_400), until = now.addingTimeInterval(2 * 86_400)
+        let past = Date.distantPast, never = Date.distantFuture
+        let tasks = (try? context.fetch(FetchDescriptor<Block>(predicate: #Predicate {
+            $0.trashID == nil && $0.kindRaw == "task"
+                && ($0.isCompleted ? ($0.completedAt ?? past) > from
+                    : ($0.dueDate ?? never) < until || ($0.deadline ?? never) < until || ($0.selectedForDay ?? never) < until)
+        }))) ?? []
+        let active = listHierarchy().activeIDs
+        let today = TodayTasks(tasks: tasks.filter { $0.listID.map(active.contains) == true }, now: now, calendar: calendar)
+        return (today.doneToday.count, today.doneToday.count + today.openCount)
     }
 
     /// The morning prompt's tasks left from earlier days (`TodayTasks.leftovers`).
@@ -176,7 +169,8 @@ extension Store {
 
     /// Open Someday tasks in the lists' outline order.
     func somedayTasks() -> [Block] {
-        TodayTasks.someday(in: tasksInOutlineOrder())
+        let scheduled = Set(placements().lazy.filter { $0.end > $0.start }.map(\.occurrenceID))
+        return TodayTasks.someday(in: tasksInOutlineOrder(), scheduled: scheduled)
     }
 
     /// How busy each of the next `days` days is, today first: open tasks

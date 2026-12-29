@@ -10,7 +10,6 @@
 import AppKit
 import SwiftUI
 
-/// Settings' panes, the window's sidebar.
 enum NXSettingsTab: String, CaseIterable, Identifiable {
     case general, hours, notifications, labels, agents, data
 
@@ -45,7 +44,8 @@ enum NXSettingsTab: String, CaseIterable, Identifiable {
 struct NextSettingsWindow: View {
     @Environment(AppEnvironment.self) private var env
     /// The pane last shown, which the window opens on again.
-    @AppStorage("settings.pane", store: ReviewSession.defaults) private var tab: NXSettingsTab = .general
+    @AppStorage(Self.paneKey, store: ReviewSession.defaults) private var tab: NXSettingsTab = .general
+    static let paneKey = "settings.pane"
     @Namespace private var well
 
     var body: some View {
@@ -89,11 +89,6 @@ struct NextSettingsWindow: View {
         }
         .onChange(of: env.libraryMaintenance?.revealsSnapshotSetting, initial: true) { _, reveals in
             if reveals == true { tab = .data }
-        }
-        .onChange(of: env.workbench.settingsPane, initial: true) { _, pane in
-            guard let pane else { return }
-            tab = pane
-            env.workbench.settingsPane = nil
         }
     }
 
@@ -160,7 +155,6 @@ extension NX {
     static let settingsWindow = dynamic(light: 0xFAF9F8, dark: 0x0E0F12, increasedLight: 0xFFFFFF, increasedDark: 0x16171B)
 }
 
-/// One of Settings' panes: its title and rows, scrolling in the pane.
 struct NextSettingsPane: View {
     let tab: NXSettingsTab
 
@@ -191,7 +185,7 @@ struct NextSettingsPane: View {
 struct NextSettingsScreen: View {
     var body: some View {
         NXPage {
-            NXScreenHeader(tile: .icon("gearshape.fill"), title: "Settings", subtitle: "Preferences for this Mac")
+            NXScreenHeader(tile: .icon("gearshape.fill"), title: "Settings", subtitle: "This Mac")
             NXSettingsGroups(tabs: NXSettingsTab.allCases)
                 .frame(maxWidth: 640, alignment: .leading)
                 .padding(.top, 20)
@@ -200,7 +194,6 @@ struct NextSettingsScreen: View {
     }
 }
 
-/// The groups of the panes asked for.
 private struct NXSettingsGroups: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -213,50 +206,53 @@ private struct NXSettingsGroups: View {
         @Bindable var settings = env.settings
         VStack(alignment: .leading, spacing: 0) {
             if tabs.contains(.general) {
-                NXSettingsGroup(title: tabs.count > 1 ? "General" : "") {
-                    NXSettingRow(label: "Appearance", hint: "") {
+                NXSettingsGroup(title: groupTitle(.general)) {
+                    NXSettingRow(label: "Appearance") {
                         NXAppearanceSegments(selection: $settings.appearance)
                     }
                     NXQuickCaptureSetting()
                     NXVoiceShortcutSetting()
                     NXFnHoldSetting()
                     NXSettingToggle(label: "Save spoken tasks without review",
-                                    hint: "Off lets you edit the transcript before adding tasks",
                                     isOn: Binding(get: { settings.afterVoiceCapture == .saveAutomatically },
                                                   set: { settings.afterVoiceCapture = $0 ? .saveAutomatically : .reviewBeforeSaving }))
+                        .help("Turn off to review the transcript before saving.")
                         .accessibilityIdentifier("settings.afterVoiceCapture")
-                    NXSettingToggle(label: "Events on Today", hint: "Show upcoming meetings above your tasks",
-                                    isOn: $showsTodayEvents)
-                    NXSettingToggle(label: "Show in menu bar", hint: "", isOn: $settings.showsMenuBarExtra)
-                    NXSettingToggle(label: "Show tasks in Spotlight and Siri",
-                                    hint: "Indexed on this Mac only. Turn off to keep tasks out of system search",
-                                    isOn: $settings.indexesTasksInSpotlight)
+                    NXSettingToggle(label: "Events on Today", isOn: $showsTodayEvents)
+                        .help("Show calendar events above today’s tasks.")
+                    NXSettingToggle(label: "Show Today’s progress in the Dock", isOn: $settings.showsDockProgress)
+                        .help("Fill the Dock icon as you finish tasks.")
+                    NXSettingToggle(label: "Show in menu bar", isOn: $settings.showsMenuBarExtra)
+                    NXSettingToggle(label: "Show tasks in Spotlight and Siri", isOn: $settings.indexesTasksInSpotlight)
+                        .help("Indexes open tasks on this Mac only.")
                 }
             }
             if tabs.contains(.hours) {
                 // A list's Edit Hours in Settings… lands on its hours, open and in view.
                 ScrollViewReader { proxy in
-                    NXSettingsGroup(title: tabs.count > 1 ? "Hours" : "") {
+                    NXSettingsGroup(title: groupTitle(.hours)) {
                         let preferences = env.calendar.preferences
                         ForEach(AvailabilityCategory.allCases) { category in
                             let detail = NXSettingsDetail.hours(category)
                             NXSettingValue(label: "\(category.title) hours",
-                                           hint: "Plan places \(category.title.lowercased()) tasks inside these hours",
                                            value: NXHours.summary(preferences.profile(for: category), calendar: settings.calendar),
                                            isExpanded: expanded == detail) { toggle(detail) }
+                                .help("Plan \(category.title.lowercased()) tasks during these hours.")
                                 .id(detail)
                             if expanded == detail { NXHoursEditor(category: category) }
                         }
-                        NXSettingMenu(label: "Week starts on", hint: "Upcoming, Calendar and Activity",
+                        NXSettingMenu(label: "Week starts on",
                                       value: AppSettings.weekStartName(settings.firstWeekday),
                                       entries: nxChoices(AppSettings.weekStartOptions, selection: $settings.firstWeekday) {
                                           AppSettings.weekStartName($0)
                                       })
-                        NXSettingMenu(label: "Default estimate", hint: "For tasks without their own",
+                            .help("Applies to Upcoming, Calendar and Activity.")
+                        NXSettingMenu(label: "Default estimate",
                                       value: Self.estimate(env.workbench.defaultEstimate),
                                       entries: nxChoices(nxPresets([15, 30, 45, 60, 90], including: env.workbench.defaultEstimate),
                                                          selection: defaultEstimate, title: Self.estimate),
                                       custom: customEstimate)
+                            .help("Used for tasks without an estimate.")
                     }
                     .onChange(of: env.workbench.settingsHours, initial: true) { _, category in
                         guard let category else { return }
@@ -271,16 +267,16 @@ private struct NXSettingsGroups: View {
                 NXPlanningSettings()
             }
             if tabs.contains(.notifications) {
-                NXNotificationSettings()
+                NXNotificationSettings(title: groupTitle(.notifications))
             }
             if tabs.contains(.labels) {
-                NXLabelSettings()
+                NXLabelSettings(title: groupTitle(.labels))
             }
             if tabs.contains(.agents) {
-                NXAgentSettings()
+                NXAgentSettings(title: "Local MCP server")
             }
             if tabs.contains(.data) {
-                NXSettingsGroup(title: "iCloud and backups") {
+                NXSettingsGroup(title: groupTitle(.data)) {
                     let sync = env.sync.state
                     // "Last synced …" keeps up while the page stays open, as Trash's times do.
                     TimelineView(.periodic(from: .now, by: 30)) { context in
@@ -292,7 +288,7 @@ private struct NXSettingsGroups: View {
                         let daily = settings.takesDailySnapshots
                         NXSettingMenu(label: "Back up library",
                                       hint: maintenance.snapshotError
-                                          ?? (daily ? "Keeps \(LibrarySnapshots.retained) daily snapshots" : "Daily snapshots are off"),
+                                          ?? (daily ? "Keeps the last \(LibrarySnapshots.retained) snapshots" : ""),
                                       isError: maintenance.snapshotError != nil,
                                       value: daily ? "Daily" : "Off",
                                       entries: nxChoices([true, false], selection: $settings.takesDailySnapshots) { $0 ? "Daily" : "Off" } + [
@@ -316,11 +312,15 @@ private struct NXSettingsGroups: View {
         .animation(NXMotion.state(style), value: expanded)
     }
 
+    /// A pane already has its title. The combined screen needs one per section.
+    private func groupTitle(_ tab: NXSettingsTab) -> String {
+        tabs.count > 1 ? tab.title : ""
+    }
+
     private func toggle(_ detail: NXSettingsDetail) {
         expanded = expanded == detail ? nil : detail
     }
 
-    /// Planning's estimate for tasks without their own.
     private var defaultEstimate: Binding<Int> {
         Binding(get: { env.workbench.defaultEstimate }, set: { minutes in
             var updated = env.calendar.preferences
@@ -351,22 +351,19 @@ private struct NXSettingsGroups: View {
         guard state.isEnabled else { return "Off" }
         if state.isOffline { return "Offline" }
         if state.hasProblem { return "Needs attention" }
-        if case .available = state.account {
-            return state.title == "Syncing with iCloud" ? "Syncing…" : "Up to date"
-        }
-        return state.title
+        if state.account == .checking { return "Checking…" }
+        if !state.activeOperations.isEmpty { return "Syncing…" }
+        return "On"
     }
 
     private func syncHint(_ state: ICloudSyncState, now: Date) -> String {
-        if state.isOffline { return ICloudSyncState.offlineLine }
-        guard state.isEnabled, case .available = state.account, !state.hasProblem else { return state.title }
+        if state.isOffline { return "Changes sync when you’re back online." }
+        if state.hasProblem { return state.title }
         let last = [state.lastUpload, state.lastDownload].compactMap { $0 }.max()
-        return last.map { "Last synced \(NXFormat.relative($0, now: now))" } ?? "Syncs privately through your Apple Account"
+        return last.map { "Last synced \(NXFormat.relative($0, now: now))" } ?? ""
     }
 }
 
-/// Light, Dark and Auto, the design's segments: the one chosen on white
-/// with a shadow, sliding to the next.
 private struct NXAppearanceSegments: View {
     @Environment(\.nextStyle) private var style
     @Binding var selection: AppSettings.Appearance
@@ -408,7 +405,6 @@ extension NX {
     static let segmentThumb = dynamic(light: 0xFFFFFF, dark: 0x3A3B41, increasedLight: 0xFFFFFF, increasedDark: 0x4A4B51)
 }
 
-/// A shortcut as the design's key cap: 28pt on a well, 600 13.
 struct NXKeyCap: View {
     let text: String
     var dimmed = false
@@ -424,7 +420,7 @@ struct NXKeyCap: View {
     }
 }
 
-/// Quick capture "From any app": its key cap, which turns the shortcut on
+/// Quick capture from any app: its key cap, which turns the shortcut on
 /// and off; on but not registered, it says why.
 private struct NXQuickCaptureSetting: View {
     @Environment(AppEnvironment.self) private var env
@@ -433,7 +429,7 @@ private struct NXQuickCaptureSetting: View {
         @Bindable var settings = env.settings
         let failure = settings.quickCaptureHotKeyEnabled ? QuickCaptureHotKey.shared.failure : nil
         let key = CaptureShortcut.typedQuickAdd.display
-        NXSettingRow(label: "Quick capture", hint: Self.hint(failure), hintColor: failure != nil ? NX.redText : NX.textSecondary) {
+        NXSettingRow(label: "Quick capture shortcut", hint: Self.hint(failure), hintColor: NX.redText) {
             Menu {
                 Toggle("On", isOn: $settings.quickCaptureHotKeyEnabled)
             } label: {
@@ -443,22 +439,22 @@ private struct NXQuickCaptureSetting: View {
             .menuIndicator(.hidden)
             .buttonStyle(NXPressable(.dim))
             .fixedSize()
-            .help(settings.quickCaptureHotKeyEnabled ? "\(key) opens capture over any app" : "Off")
             .accessibilityLabel("Quick capture shortcut")
             .accessibilityValue(settings.quickCaptureHotKeyEnabled ? key : "Off")
         }
+        .help("Open Quick capture from any app with \(key).")
         .onChange(of: settings.quickCaptureHotKeyEnabled) { _, enabled in
             if enabled { QuickCaptureHotKey.shared.register() } else { QuickCaptureHotKey.shared.unregister() }
         }
     }
 
-    /// The design's "From any app", or why the key does nothing.
+    /// Only a shortcut that failed needs an explanation beside it.
     private static func hint(_ failure: QuickCaptureHotKey.Failure?) -> String {
         let key = CaptureShortcut.typedQuickAdd.display
         switch failure {
-        case nil: return "From any app"
-        case .taken: return "\(key) is in use by another app. Free it there, then turn this off and on again."
-        case .failed: return "\(key) could not be turned on. Turn this off and on again to retry."
+        case nil: return ""
+        case .taken: return "Free \(key) in the other app, then turn this shortcut off and on."
+        case .failed: return "Couldn’t register \(key). Turn the shortcut off and on to retry."
         case let .invalid(reason): return reason.message
         }
     }
@@ -625,7 +621,7 @@ private enum NXSettingType {
 /// A label and its hint, with the row's control on the trailing edge.
 struct NXSettingRow<Accessory: View>: View {
     let label: String
-    let hint: String
+    var hint = ""
     var hintColor = NX.textSecondary
     /// Lets the hint be selected and copied, for errors and addresses.
     var selectable = false
@@ -708,7 +704,7 @@ extension NXSettingRow where Accessory == EmptyView {
 struct NXSettingToggle: View {
     @Environment(\.isEnabled) private var isEnabled
     let label: String
-    let hint: String
+    var hint = ""
     /// Shows the hint as a failure, like a hot key another app holds.
     var isError = false
     @Binding var isOn: Bool
@@ -827,6 +823,7 @@ struct NXSettingStatus: View {
     var body: some View {
         Text(text)
             .font(.system(size: NXType.callout, weight: .medium))
+            .monospacedDigit()
             .foregroundStyle(NX.textSecondary)
             .lineLimit(1)
     }
@@ -834,7 +831,7 @@ struct NXSettingStatus: View {
 
 struct NXSettingValue: View {
     let label: String
-    let hint: String
+    var hint = ""
     let value: String
     /// Set when the row opens details beneath it rather than acting.
     var isExpanded: Bool?
@@ -1057,7 +1054,7 @@ func nxChoices<Value: Hashable>(_ values: [Value], selection: Binding<Value>,
 /// it, and so does Space once Tab has reached the pill.
 struct NXSettingMenu: View {
     let label: String
-    let hint: String
+    var hint = ""
     /// Shows the hint as a failure, like a backup that could not be written.
     var isError = false
     let value: String
@@ -1070,7 +1067,7 @@ struct NXSettingMenu: View {
     @State private var customText: String?
 
     var body: some View {
-        let hintColor = isError ? NX.redText : NX.textTertiary
+        let hintColor = isError ? NX.redText : NX.textSecondary
         if let custom, customText != nil {
             NXSettingRow(label: label, hint: hint, hintColor: hintColor) {
                 NXCustomValueField(custom: custom, text: $customText)

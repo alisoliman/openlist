@@ -15,15 +15,16 @@ import SwiftUI
 /// chips, which a tap changes; at its foot ‹ Snooze, "Tap to change" and
 /// File ›. The card follows a swipe: right files it, left snoozes it until
 /// tomorrow. The filed card leaves toward its list and the next comes up
-/// from the stack; once the last has gone, "Everything's filed" fades in.
+/// from the stack. Once the last has gone, "All clear!" fades in.
 ///
 /// The suggestion is the Mac Inbox's (`NextLibrary.inboxSuggestion`): the
 /// list its words point to, else the one captures are most often filed
 /// into, and the day it has or its words say. Each filing is one step with
 /// Undo in the tray; File all files them one after another as one step.
 ///
-/// No date (the lists' tasks without a day, from the Inbox's ⋯) deals the
-/// same card: its list stays, and File gives it the day picked.
+/// No date reviews undated tasks in their own lists. File gives a task the
+/// day picked. Pulling down on the card or tapping its trash button moves
+/// it to Trash with Undo, without applying the draft day.
 struct FilingScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
@@ -33,20 +34,17 @@ struct FilingScreen: View {
     @Query(filter: #Predicate<Block> { $0.trashID == nil }) private var blocks: [Block]
     /// The list and day changed on the card on show, over its suggestion.
     @State private var draft = TriageDraft()
+    @State private var reminderDaysByCard: [UUID: [Date: TaskWhen]] = [:]
     @State private var picksDate = false
     @State private var picksList = false
-    /// Which way the card on show leaves: toward its list, or back for later.
-    @State private var exit = Exit.file
-    /// How far the card is dragged, and whether it's past where letting go acts.
-    @State private var drag: CGFloat = 0
+    /// Which way the card leaves when a decision is saved.
+    @State private var exit = FilingCardDrag.Decision.file
+    @State private var drag: FilingCardDrag?
+    @State private var pageAtTop = true
+    @State private var deciding = false
     @State private var filingAll = false
     /// File all at work, which stops with the screen.
     @State private var filingAllTask: Task<Void, Never>?
-
-    enum Exit { case file, snooze }
-
-    /// How far a swipe goes before letting go files or snoozes.
-    static let threshold: CGFloat = 110
 
     var body: some View {
         let navigator = env.navigator
@@ -99,7 +97,7 @@ struct FilingScreen: View {
             ZStack(alignment: .top) {
                 if let card {
                     stack(card, mode: mode)
-                        .disabled(filingAll)
+                        .disabled(filingAll || deciding)
                         .id(card.id)
                         .transition(cardTransition)
                 } else {
@@ -111,11 +109,14 @@ struct FilingScreen: View {
         }
         .animation(style.fading(OLStyle.smooth), value: card?.id)
         .animation(style.fading(OLStyle.snappy), value: offersBatch)
-        .onChange(of: card?.id, initial: true) { _, _ in
-            draft = TriageDraft()
-            drag = 0
+        .onChange(of: card?.id, initial: true) { old, new in
+            draft.changeCard(from: old, to: new, reminders: &reminderDaysByCard)
+            drag = nil
         }
-        .olHaptic(.selection, trigger: abs(drag) >= Self.threshold) { old, new in !old && new }
+        .onScrollGeometryChange(for: Bool.self) { geometry in
+            geometry.contentOffset.y + geometry.contentInsets.top <= 0.5
+        } action: { _, atTop in pageAtTop = atTop }
+        .olHaptic(.selection, trigger: drag?.decision != nil) { old, new in !old && new }
         .modifier(TriageSheets(card: card, draft: $draft, picksDate: $picksDate, picksList: $picksList,
                                shownWhen: card.flatMap { filing($0, mode: mode).when }))
         .onAppear {
@@ -126,13 +127,15 @@ struct FilingScreen: View {
         .onDisappear { filingAllTask?.cancel() }
     }
 
-    /// The card coming up from the stack, and the one going: toward its list
-    /// (right and up), or back for later (left). With Reduce Motion, fades.
+    /// Keep a card moving in the direction of the decision.
+    /// With Reduce Motion, cards fade.
     private var cardTransition: AnyTransition {
         guard !style.reduceMotion else { return .opacity }
-        let removal: AnyTransition = exit == .file
-            ? .offset(x: 420, y: -80).combined(with: .scale(scale: 0.8)).combined(with: .opacity)
-            : .offset(x: -420).combined(with: .opacity)
+        let removal: AnyTransition = switch exit {
+        case .file: .offset(x: 420, y: -80).combined(with: .scale(scale: 0.8)).combined(with: .opacity)
+        case .snooze: .offset(x: -420).combined(with: .opacity)
+        case .trash: .offset(y: 180).combined(with: .scale(scale: 0.9)).combined(with: .opacity)
+        }
         return .asymmetric(insertion: .scale(scale: 0.95, anchor: .top).combined(with: .offset(y: 14)).combined(with: .opacity),
                            removal: removal)
     }
@@ -149,29 +152,50 @@ struct FilingScreen: View {
         let (list, when) = filing(card, mode: mode)
         let changesDay = when.map { PhoneActions.changesDay($0, of: card) } ?? false
         let canFile = (mode == .inbox && list != nil) || changesDay
+        let trash = {
+            decide(.trash) {
+                // A sync or another window can change the queue during a pull.
+                guard mode == .undated, !card.isDeleted, card.trashID == nil,
+                      library.undatedQueue(blocks: blocks, triage: env.undatedTriage, closing: env.actions.closing,
+                                           now: env.now).first?.id == card.id else { return false }
+                return TriageDecider(env: env, mode: mode).trash(card)
+            }
+        }
+        let offset = drag?.offset ?? .zero
         return FilingCard(task: card, mode: mode, draft: draft, now: env.now,
                           list: list, when: when, canFile: canFile, picksDate: $picksDate,
-                          picksList: $picksList, snooze: { snooze(card, mode: mode) }, file: { file(card, mode: mode) })
-            .offset(x: drag)
-            .rotationEffect(.degrees(style.reduceMotion ? 0 : Double(drag / 24)), anchor: .bottom)
-            .gesture(
-                DragGesture(minimumDistance: 12)
-                    .onChanged { value in
-                        // Sideways only; a scroll keeps the page's.
-                        guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                        drag = value.translation.width
-                    }
-                    .onEnded { value in
-                        let width = value.translation.width
-                        if width > Self.threshold, canFile {
-                            file(card, mode: mode)
-                        } else if width < -Self.threshold {
-                            snooze(card, mode: mode)
-                        } else {
-                            withAnimation(style.fading(OLStyle.snappy)) { drag = 0 }
-                        }
-                    }
-            )
+                          picksList: $picksList, snooze: { snooze(card, mode: mode) },
+                          file: { file(card, mode: mode) }, trash: trash)
+            // A button moving along with the finger must not also receive
+            // a tap when a pull ends, even if the pull falls short.
+            .disabled(drag != nil)
+            .offset(offset)
+            .rotationEffect(.degrees(style.reduceMotion ? 0 : Double(offset.width / 24)), anchor: .bottom)
+            .background(alignment: .top) {
+                if offset.height > 0 {
+                    let armed = drag?.decision == .trash
+                    Label(armed ? "Release to move to Trash" : "Pull down to move to Trash",
+                          systemImage: armed ? "trash.fill" : "arrow.down")
+                        .font(OLFont.buttonSmall)
+                        .foregroundStyle(armed ? OL.danger : OL.muted)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, minHeight: offset.height)
+                        .opacity(min(1, offset.height / 80))
+                        .accessibilityHidden(true)
+                }
+            }
+            .gesture(FilingCardPan(canPullDown: mode == .undated && pageAtTop) { value, state in
+                if state == .changed || state == .began {
+                    drag = value
+                    return
+                }
+                switch state == .ended ? value?.decision : nil {
+                case .file where canFile: file(card, mode: mode)
+                case .snooze: snooze(card, mode: mode)
+                case .trash where mode == .undated && drag?.decision == .trash: trash()
+                default: withAnimation(style.fading(OLStyle.snappy)) { drag = nil }
+                }
+            })
             .background(alignment: .bottom) {
                 // The two still to come, peeking under it.
                 ZStack(alignment: .bottom) {
@@ -190,6 +214,7 @@ struct FilingScreen: View {
             .padding(.bottom, 24)
             .accessibilityActions {
                 if canFile { Button("File") { file(card, mode: mode) } }
+                if mode == .undated { Button("Move to Trash", role: .destructive, action: trash) }
             }
             .accessibilityAction(named: "Snooze until tomorrow") { snooze(card, mode: mode) }
     }
@@ -217,40 +242,35 @@ struct FilingScreen: View {
 
     private func file(_ card: Block, mode: TriageMode) {
         let (list, when) = filing(card, mode: mode)
+        let reminderDays = draft.reminderDays
         let decider = TriageDecider(env: env, mode: mode)
-        exit = .file
-        Task { @MainActor in
-            // The card leaves toward its list once it knows which way.
-            try? await Task.sleep(for: .milliseconds(16))
-            var filed = false
-            withAnimation(style.fading(OLStyle.smooth)) {
-                switch mode {
-                case .inbox:
-                    filed = decider.file(card, as: TriageDraft(listID: list?.id, when: when))
-                case .undated:
-                    filed = when.map { decider.date(card, as: $0) } ?? false
-                }
-            }
-            if filed {
-                env.haptics.play(.success)
-            } else {
-                // Not filed (a failed save says why): the card springs back.
-                withAnimation(style.fading(OLStyle.snappy)) { drag = 0 }
+        decide(.file) {
+            switch mode {
+            case .inbox: decider.file(card, as: TriageDraft(listID: list?.id, when: when, reminderDays: reminderDays))
+            case .undated: when.map { decider.date(card, as: $0, reminderDays: reminderDays) } ?? false
             }
         }
     }
 
     private func snooze(_ card: Block, mode: TriageMode) {
         let tomorrow = Store.snoozeDays(from: env.now, calendar: env.settings.calendar)[0].day
-        exit = .snooze
+        decide(.snooze) { TriageDecider(env: env, mode: mode).snooze(card, until: tomorrow) }
+    }
+
+    private func decide(_ direction: FilingCardDrag.Decision, action: @escaping @MainActor () -> Bool) {
+        guard !deciding else { return }
+        deciding = true
+        exit = direction
         Task { @MainActor in
+            defer { deciding = false }
+            // Let the card take its removal transition before it leaves.
             try? await Task.sleep(for: .milliseconds(16))
-            var snoozed = false
-            withAnimation(style.fading(OLStyle.smooth)) {
-                snoozed = TriageDecider(env: env, mode: mode).snooze(card, until: tomorrow)
+            let saved = withAnimation(style.fading(OLStyle.smooth)) { action() }
+            if !saved {
+                withAnimation(style.fading(OLStyle.snappy)) { drag = nil }
+            } else if direction == .file {
+                env.haptics.play(.success)
             }
-            // Not snoozed (a failed save says why): the card springs back.
-            if !snoozed { withAnimation(style.fading(OLStyle.snappy)) { drag = 0 } }
         }
     }
 
@@ -265,16 +285,12 @@ struct FilingScreen: View {
     /// where it got to.
     private func fileAll(_ queue: [Block]) {
         guard !filingAll, Self.canFileAll(queue, draft: draft, library: library) else { return }
-        let calendar = env.settings.calendar
-        let plans = queue.compactMap { task in
-            library.inboxSuggestion(for: task, now: env.now, calendar: calendar).map { (task.id, $0) }
-        }
-        guard !plans.isEmpty else { return }
+        let suggestions = library.inboxSuggestions(for: queue, now: env.now, calendar: env.settings.calendar)
+        let plans = queue.compactMap { task in suggestions[task.id].map { (task.id, $0) } }
         filingAll = true
         exit = .file
         let env = env
         let style = style
-        filingAllTask?.cancel()
         filingAllTask = Task { @MainActor in
             let changes = PhoneActions.partsUndoManager()
             let result = await Self.file(plans, env: env, changes: changes, animation: style.fading(OLStyle.smooth)) {
@@ -346,14 +362,17 @@ struct FilingScreen: View {
                 .foregroundStyle(OL.ink)
                 .frame(width: 64, height: 64)
                 .background(OL.sunken, in: .circle)
-            Text(mode == .inbox ? "Everything’s filed" : "Every task has a day")
+                .accessibilityHidden(true)
+            Text(mode == .inbox ? "All clear!" : "Review complete")
                 .font(.title3.weight(.bold))
                 .foregroundStyle(OL.ink)
-            Text(reviewed == 0 ? (mode == .inbox ? "Nothing is waiting in the Inbox." : "Every open task in your lists has a day.")
-                 : "You went through \(reviewed == 1 ? "1 task" : "\(reviewed) tasks").")
-                .font(.subheadline)
-                .foregroundStyle(OL.muted)
-                .multilineTextAlignment(.center)
+            if mode == .undated {
+                Text(reviewed == 0 ? "No undated tasks to review."
+                     : "You went through \(reviewed == 1 ? "1 task" : "\(reviewed) tasks").")
+                    .font(.subheadline)
+                    .foregroundStyle(OL.muted)
+                    .multilineTextAlignment(.center)
+            }
             Button(mode == .inbox ? "Back to Inbox" : "Done", action: close)
                 .buttonStyle(.olPill(.ink))
                 .padding(.top, 8)
@@ -395,7 +414,6 @@ struct FilingDashes: View {
                             .frame(width: showsCurrent && index == done ? 14 : 5, height: 5)
                     }
                 }
-                .accessibilityHidden(true)
             }
             Text("\(position) of \(total)")
                 .font(OLFont.meta.weight(.semibold).monospacedDigit())
@@ -423,6 +441,7 @@ private struct FilingCard: View {
     @Binding var picksList: Bool
     let snooze: () -> Void
     let file: () -> Void
+    let trash: () -> Void
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
     @Environment(\.olStyle) private var style
@@ -431,10 +450,22 @@ private struct FilingCard: View {
         let calendar = env.settings.calendar
         let changed = !draft.isEmpty
         VStack(alignment: .leading, spacing: 0) {
-            Text(eyebrow(calendar: calendar))
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-                .accessibilityIdentifier("triage.source")
+            HStack(spacing: 8) {
+                Text(eyebrow(calendar: calendar))
+                    .font(OLFont.meta)
+                    .foregroundStyle(OL.muted)
+                    .accessibilityIdentifier("triage.source")
+                if mode == .undated {
+                    let commands = undatedCardCommands
+                    Spacer(minLength: 0)
+                    OLIconButton("trash", label: "Move to Trash", kind: .bare, iconSize: 17, tint: OL.danger, action: trash)
+                        .accessibilityIdentifier("triage.trash")
+                        .accessibilityHint("Moves the task and any steps to Trash.")
+                        .keyboardShortcut(PhoneCommands.usesMenuBar ? nil : commands?.shortcut)
+                        .focusedSceneValue(\.undatedCard, commands)
+                        .help("Move to Trash")
+                }
+            }
             // The task's page opens over the card, and Back comes back to it.
             Button { env.navigator.open(.taskDetail(task.id)) } label: {
                 Text(task.displayTitle)
@@ -447,7 +478,7 @@ private struct FilingCard: View {
                     .contentShape(.rect)
             }
             .buttonStyle(OLRowPressStyle())
-            .padding(.top, 12)
+            .padding(.top, mode == .undated ? 0 : 12)
             .accessibilityHint("Opens the task")
             .accessibilityIdentifier("triage.title")
             if !task.note.isEmpty {
@@ -500,7 +531,7 @@ private struct FilingCard: View {
             footer(canFile: canFile)
                 .padding(.top, 18)
         }
-        .padding(.top, 24)
+        .padding(.top, mode == .undated ? 12 : 24)
         .padding(.horizontal, 22)
         .padding(.bottom, 20)
         .frame(maxWidth: .infinity, minHeight: 400, alignment: .topLeading)
@@ -513,10 +544,26 @@ private struct FilingCard: View {
         .accessibilityIdentifier("triage.card")
     }
 
-    /// "From Share sheet · 2 h ago"; with no source, "Added 2 h ago". No
-    /// date names the task's list.
+    /// The date picker and any task opened over the card own the keyboard.
+    private var undatedCardCommands: UndatedCardCommands? {
+        let navigator = env.navigator
+        guard navigator.visibleRoute == .triage(.undated), !picksDate, !navigator.layerIsUp,
+              !navigator.windowIsCovered else { return nil }
+        return UndatedCardCommands {
+            guard !navigator.usesSidebar || !PadWindowState.isCovered(PadWindowState.keyWindow) else { return }
+            trash()
+        }
+    }
+
+    /// No date shows the same step count as task details, since the steps
+    /// move to Trash with the task.
     private func eyebrow(calendar: Calendar) -> String {
-        if mode == .undated { return library.list(task.listID)?.displayTitle ?? "No date" }
+        if mode == .undated {
+            let name = list?.displayTitle ?? "No date"
+            let steps = library.subtasks(of: task).count
+            guard steps > 0 else { return name }
+            return "\(name) · \(steps == 1 ? "1 step" : "\(steps) steps")"
+        }
         let line = InboxCaptureText.sourceLine(for: task, now: now, calendar: calendar)
         return task.inlineSource == nil ? "Added \(line.prefix(1).lowercased() + line.dropFirst())" : "From \(line)"
     }
@@ -571,14 +618,13 @@ private struct FilingCard: View {
         .transition(.opacity)
     }
 
-    /// ‹ Snooze, "Tap to change", File ›; where the words are too large for
-    /// all three, the hint goes rather than a word breaking.
+    /// The gesture hint fits between Snooze and File when space allows.
     private func footer(canFile: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 8) {
                 snoozeMenu
                 Spacer(minLength: 4)
-                Text("Tap to change")
+                Text(mode == .undated ? "↓ Trash" : "Tap to change")
                     .foregroundStyle(OL.muted)
                     .fixedSize()
                     .accessibilityHidden(true)

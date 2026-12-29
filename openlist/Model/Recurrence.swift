@@ -53,6 +53,20 @@ nonisolated struct Recurrence: Codable, Hashable, Sendable {
     var occurrenceLimit: Int?
     /// How many times this rule has already fired.
     var completedOccurrences: Int = 0
+    /// Present only when the day on the task cannot describe the whole
+    /// schedule. A 29 February series may have its 28 February occurrence
+    /// moved one day early. Both dates matter on completion.
+    struct ScheduledDate: Codable, Hashable, Sendable {
+        var date: Date
+        var intended: Date?
+    }
+    var scheduledDate: ScheduledDate?
+    /// A nil date means the task's automatic due-time alert. No snapshot
+    /// means this occurrence hasn't been snoozed.
+    struct Reminder: Codable, Hashable, Sendable {
+        var date: Date?
+    }
+    var reminderBeforeSnooze: Reminder?
     /// Paused: completing the task makes no next occurrence, and the rule
     /// stays on it for when it resumes. Absent from rules saved before it.
     var isPaused: Bool = false
@@ -81,9 +95,20 @@ nonisolated struct Recurrence: Codable, Hashable, Sendable {
         return end.addingTimeInterval(-1)
     }
 
-    var isFinished: Bool {
-        if let occurrenceLimit, completedOccurrences >= occurrenceLimit { return true }
-        return false
+    /// Completing the current occurrence counts towards the limit too.
+    var isLastOccurrence: Bool {
+        guard let occurrenceLimit else { return false }
+        return occurrenceLimit <= 1 || completedOccurrences >= occurrenceLimit - 1
+    }
+
+    func replacingCadence(with rule: Recurrence) -> Recurrence {
+        var copy = self
+        copy.frequency = rule.frequency
+        copy.interval = rule.interval
+        copy.weekdays = rule.weekdays
+        copy.dayOfMonth = rule.dayOfMonth
+        copy.scheduledDate = nil
+        return copy
     }
 
     // MARK: - Moving one occurrence
@@ -95,6 +120,7 @@ nonisolated struct Recurrence: Codable, Hashable, Sendable {
     /// moved one lands back on the schedule.
     func keepingSchedule(of originalDue: Date, calendar: Calendar = .current) -> Recurrence {
         var copy = self
+        if scheduledDate == nil { copy.scheduledDate = ScheduledDate(date: originalDue) }
         switch frequency {
         case .weekly where weekdays.isEmpty: copy.weekdays = [calendar.component(.weekday, from: originalDue)]
         case .monthly where dayOfMonth == nil: copy.dayOfMonth = calendar.component(.day, from: originalDue)
@@ -110,6 +136,7 @@ nonisolated struct Recurrence: Codable, Hashable, Sendable {
     /// on several days, just move the one occurrence.
     func movingSchedule(from originalDue: Date, to newDay: Date, calendar: Calendar = .current) -> Recurrence? {
         var copy = self
+        copy.scheduledDate = nil
         switch frequency {
         case .weekly:
             // A rule with no days of its own repeats on the occurrence's weekday.
@@ -203,6 +230,8 @@ nonisolated struct Recurrence: Codable, Hashable, Sendable {
         endDate = try container.decodeIfPresent(Date.self, forKey: .endDate)
         occurrenceLimit = try container.decodeIfPresent(Int.self, forKey: .occurrenceLimit)
         completedOccurrences = try container.decode(Int.self, forKey: .completedOccurrences)
+        scheduledDate = try container.decodeIfPresent(ScheduledDate.self, forKey: .scheduledDate)
+        reminderBeforeSnooze = try container.decodeIfPresent(Reminder.self, forKey: .reminderBeforeSnooze)
         isPaused = try container.decodeIfPresent(Bool.self, forKey: .isPaused) ?? false
     }
 

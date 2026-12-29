@@ -7,7 +7,9 @@ import Foundation
 
 /// One render pass's view of the library, built from the shell's queries so
 /// every screen reads the same lists, labels and tasks. UI-free, so the
-/// phone builds the same view from its own queries.
+/// phone builds the same view from its own queries. It's built again for
+/// every letter typed: with an object of its own it would never equal the
+/// last one, and SwiftUI would draw every view that reads it again.
 struct NextLibrary {
     /// Active lists in sidebar order: Inbox, each section's lists, then the
     /// rest, with nested lists straight after their parent.
@@ -65,6 +67,10 @@ struct NextLibrary {
     func label(_ id: UUID) -> TaskLabel? { labelsByID[id] }
 
     var inbox: TaskList? { lists.first(where: \.isSystemInbox) }
+
+    /// The automatic Inbox alone doesn't mean a library has arrived from iCloud.
+    var isEmptyLibrary: Bool { tasks.isEmpty && archived.isEmpty && lists.allSatisfy(\.isSystemInbox) }
+
     /// Lists you can file into: everything except Inbox.
     var destinations: [TaskList] { lists.filter { !$0.isSystemInbox } }
 
@@ -158,13 +164,6 @@ extension NextLibrary {
             .sorted { $0.createdAt < $1.createdAt }
     }
 
-    /// Open Inbox tasks set aside for later, oldest first; snoozed ones are
-    /// `snoozedInbox`'s.
-    func keptInbox(kept: Set<UUID>, now: Date = .now) -> [Block] {
-        tasks.filter { isInbox($0) && !$0.isCompleted && kept.contains($0.id) && !InboxPolicy.isSnoozed($0, now: now) }
-            .sorted { $0.createdAt < $1.createdAt }
-    }
-
     /// Inbox tasks snoozed past `now`'s day, the soonest back first. A
     /// subtask goes with the open task above it, as in the queue.
     func snoozedInbox(now: Date = .now) -> [Block] {
@@ -230,7 +229,8 @@ extension NextLibrary {
     /// one whose name its title says, else the one whose tasks share most of
     /// its words, a word few lists use counting for more than a common one.
     /// Nil when no list stands out, or the title says too little to tell.
-    func suggestedDestination(for task: Block) -> TaskList? {
+    /// Asked for several tasks with one `filing`, it reads each list once.
+    func suggestedDestination(for task: Block, reading filing: FilingIndex = FilingIndex()) -> TaskList? {
         let words = Set(Self.filingWords(in: task.displayTitle))
         let candidates = destinations.filter { $0.id != task.listID }
         guard !words.isEmpty, candidates.count > 1 else { return nil }
@@ -238,13 +238,17 @@ extension NextLibrary {
         var named: [UUID: Int] = [:]
         var listsUsing: [String: Int] = [:]
         for list in candidates {
+            let used = filing.words(of: list, in: self)
+            // Moved since the library was built, a task is still counted in
+            // the list it left, but not for itself.
+            let own = used.tasks.contains(task.id) ? 1 : 0
             var counts: [String: Int] = [:]
-            // The newest few hundred say enough about a long list.
-            for other in tasks(in: list.id).suffix(400) where other.id != task.id {
-                for word in Set(Self.filingWords(in: other.displayTitle)) where words.contains(word) { counts[word, default: 0] += 1 }
+            for word in words {
+                let count = (used.counts[word] ?? 0) - own
+                if count > 0 { counts[word] = count }
             }
             shared[list.id] = counts
-            named[list.id] = Set(Self.filingWords(in: list.displayTitle)).intersection(words).count
+            named[list.id] = used.name.intersection(words).count
             for word in counts.keys { listsUsing[word, default: 0] += 1 }
         }
         let scores = candidates.map { list -> (list: TaskList, score: Double) in
@@ -273,7 +277,7 @@ extension NextLibrary {
 
     /// An English plural's singular, near enough to match the two:
     /// "berries" "berry", "tomatoes" "tomato", "boxes" "box", "seeds" "seed".
-    private static func singular(_ word: String) -> String {
+    static func singular(_ word: String) -> String {
         guard word.count > 3, word.hasSuffix("s") else { return word }
         if word.hasSuffix("ies"), word.count > 4 { return String(word.dropLast(3)) + "y" }
         if ["oes", "ches", "shes", "xes", "zes", "sses"].contains(where: word.hasSuffix) { return String(word.dropLast(2)) }
@@ -288,4 +292,53 @@ extension NextLibrary {
         "some", "more", "most", "new", "get", "got", "make", "made", "take", "put", "set", "use", "via", "per",
         "next", "week", "today", "tomorrow", "tonight", "day", "days", "back", "again", "also", "need", "needs", "todo",
     ]
+}
+
+/// What the filing suggestions read from the lists' tasks: each list the first
+/// time it's asked about, so that a page's captures share its counts. It lasts
+/// one draw or one action, as it never sees a title edited since.
+final class FilingIndex {
+    struct Words {
+        /// How many of the list's newest tasks use each word.
+        var counts: [String: Int] = [:]
+        /// The tasks counted.
+        var tasks: Set<UUID> = []
+        /// The words of the list's name.
+        var name: Set<String> = []
+    }
+
+    private var lists: [UUID: Words] = [:]
+    private var captured: [UUID: Int]?
+    /// How many titles were split into words, which the check suites count.
+    private(set) var titlesSplit = 0
+
+    func words(of list: TaskList, in library: NextLibrary) -> Words {
+        if let known = lists[list.id] { return known }
+        var words = Words()
+        // The newest few hundred say enough about a long list.
+        for task in library.tasks(in: list.id).suffix(400) {
+            for word in split(task.displayTitle) { words.counts[word, default: 0] += 1 }
+            words.tasks.insert(task.id)
+        }
+        words.name = split(list.displayTitle)
+        lists[list.id] = words
+        return words
+    }
+
+    /// How many of each list's tasks came from a capture: they keep their source.
+    func captures(in library: NextLibrary) -> [UUID: Int] {
+        if let captured { return captured }
+        var counts: [UUID: Int] = [:]
+        for task in library.tasks where task.sourceData != nil {
+            guard let id = task.listID, !library.inboxIDs.contains(id) else { continue }
+            counts[id, default: 0] += 1
+        }
+        captured = counts
+        return counts
+    }
+
+    private func split(_ title: String) -> Set<String> {
+        titlesSplit += 1
+        return Set(NextLibrary.filingWords(in: title))
+    }
 }

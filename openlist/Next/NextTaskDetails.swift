@@ -88,6 +88,25 @@ extension NX {
 }
 
 extension Workbench {
+    /// A step can be opened from any ancestor's card, including a grandparent's.
+    func inspectStep(_ id: UUID, from source: UUID) {
+        let trail = navigator.openTaskID == source ? navigator.stepOrigins : []
+        inspect(id)
+        navigator.stepOrigins = trail + [source]
+    }
+
+    func backFromStep(_ id: UUID) {
+        guard inspectedTaskID == id, let step = store.block(id: id), let listID = step.listID,
+              step.parentID != nil else { return }
+        let ancestors = BlockTree.ancestors(of: step, in: store.blocks(inList: listID)).filter(\.isTask)
+        // A step moved or restored since it opened follows its current branch.
+        let trail = navigator.stepOrigins.filter { origin in ancestors.contains { $0.id == origin } }
+        guard let target = trail.last ?? ancestors.first?.id else { return }
+        NotificationCenter.default.post(name: .commitPendingEditorDrafts, object: nil)
+        inspect(target)
+        navigator.stepOrigins = Array(trail.dropLast())
+    }
+
     /// The details' Open in new window, and Task ▸ Open in New Window
     /// (⇧⌘↩): the task in a window of its own, what was being typed in it
     /// saved first, and the card beside the page closed, its room the page's.
@@ -104,6 +123,8 @@ extension Workbench {
 /// its right, and 24pt clear of the page's rows, which end 52pt before their
 /// own edge.
 enum NXDetailsMetrics {
+    /// Space inside the row highlight, beyond the aligned checkbox and deadline.
+    static let stepInset: CGFloat = 9
     static let content: CGFloat = 460
     static let side: CGFloat = 24
     static let width: CGFloat = content + side * 2 + 2
@@ -179,6 +200,7 @@ struct NXTaskDetails: View {
     @State private var title = SyncedTextDraft()
     @State private var note = SyncedTextDraft()
     @State private var clicks = NXTaskDetailsClicks()
+    @State private var revealedStep: UUID?
     @State private var fields: NXTaskFields
     /// The field being written, as its text view reports it.
     @State private var focus: NXTaskText.Role?
@@ -189,6 +211,7 @@ struct NXTaskDetails: View {
     @State private var dropTargeted = false
     @State private var deferring = false
     @State private var showsCalendarHistory = false
+    @State private var showsHandoff = false
     /// The chips' popover on show: labels, repeat, reminder or estimate.
     @State private var picker: NXDetailsPicker?
 
@@ -223,13 +246,22 @@ struct NXTaskDetails: View {
                         VStack(alignment: .leading, spacing: 10) {
                             NXDetailsChips(task: task, place: place, picker: $picker)
                             TaskReminderStatus(block: task, attentionOnly: true)
+                            if let job = env.chatGPT.handoffs[task.id] {
+                                HandoffTicketRow(ticket: HandoffTicket(job), compact: true, open: openHandoff)
+                            } else if let entry = env.chatGPT.planner.entries[task.id] {
+                                HandoffTicketRow(ticket: HandoffTicket(entry), compact: true, open: openHandoff)
+                            }
                         }
                         .padding(.top, -6)
-                        noteBox
-                            .id(ContentReveal.Anchor.taskNote(task.id))
-                            // Its `/` menu draws over what's under it.
-                            .zIndex(1)
-                        NXDetailsSteps(task: task, place: place)
+                        // An empty note asks for nothing while an agent has the task.
+                        if !(task.note.isEmpty && env.handoffs.item(of: task) != nil) {
+                            noteBox
+                                .id(ContentReveal.Anchor.taskNote(task.id))
+                                // Its slash menu draws over what's under it.
+                                .zIndex(1)
+                        }
+                        NXHandoffDetails(task: task)
+                        NXDetailsSteps(task: task, place: place, revealedStep: $revealedStep)
                         NXDetailsFiles(task: task)
                         Spacer(minLength: 0)
                         NXDetailsHistory(task: task)
@@ -237,9 +269,13 @@ struct NXTaskDetails: View {
                     .padding(.top, 20)
                     .padding(.bottom, 20)
                     .frame(maxWidth: .infinity, minHeight: viewport, alignment: .topLeading)
+                    // Keep the step highlights inside the scroll view's clip, with the text aligned to the header.
+                    .padding(.horizontal, NXDetailsMetrics.stepInset)
                 }
+                .swipeActionsContainer()
                 .scrollIndicators(.automatic)
                 .scrollClipDisabled(false)
+                .padding(.horizontal, -NXDetailsMetrics.stepInset)
                 .onGeometryChange(for: CGFloat.self, of: \.size.height) { viewport = $0 }
                 .task(id: readyRevealID) {
                     // A match brings its field into view.
@@ -251,7 +287,26 @@ struct NXTaskDetails: View {
                                    anchor: reveal.field == .note ? .center : .top)
                 }
             }
-            footer
+            if let handoff = env.handoffs.item(of: task) {
+                NXHandoffFooter(task: task, handoff: handoff).id(handoff.id)
+                    .disabled(workbench.closing[task.id] != nil)
+                    .opacity(workbench.closing[task.id] != nil ? 0.4 : 1)
+                    .animation(NXMotion.fade, value: workbench.closing[task.id] != nil)
+            } else if let job = env.chatGPT.handoffs[task.id], job.dot != nil,
+                      DotInbox(connection: env.chatGPT).canUpdate(job) {
+                HStack(spacing: 8) {
+                    NXDotMessage(job: job, inspector: place == .card).id(job.id)
+                    if ReviewSession.identifier == nil, DotInbox(connection: env.chatGPT).pickup(for: job) == .prompt {
+                        NXDotPickup(job: job, compact: true)
+                    }
+                    NXHandoffButton(title: job.inProgress ? "Details" : "Review", action: openHandoff)
+                }
+                .padding(.top, 12)
+                .overlay(alignment: .top) { NXHairline(NX.border) }
+                .disabled(workbench.closing[task.id] != nil)
+            } else {
+                footer
+            }
         }
         .background(NXTaskDetailsMark(role: .panel, clicks: clicks))
         // Files dropped anywhere on the details are kept with the task.
@@ -267,6 +322,15 @@ struct NXTaskDetails: View {
             }
         }
         .sheet(isPresented: $showsCalendarHistory) { CalendarHistoryView(taskID: task.id).environment(env) }
+        .sheet(isPresented: $showsHandoff) {
+            TaskHandoffSheet(taskID: task.id).environment(env)
+        }
+        .onChange(of: workbench.handoffRequest, initial: true) { _, id in
+            if place == .card, id == task.id {
+                workbench.handoffRequest = nil
+                openHandoff()
+            }
+        }
         .onAppear {
             load()
             let env = env
@@ -275,6 +339,8 @@ struct NXTaskDetails: View {
             if place == .card {
                 let workbench = env.workbench
                 clicks.onKeys = { inside in if workbench.detailsHaveKeys != inside { workbench.detailsHaveKeys = inside } }
+                clicks.onSwipeBack = { [id = task.id] in workbench.backFromStep(id) }
+                clicks.canSwipeBack = { revealedStep == nil && picker == nil && !showsCalendarHistory }
             }
             takeNoteRequest()
             adoptRequestedPicker()
@@ -370,8 +436,12 @@ struct NXTaskDetails: View {
 
     // MARK: Header
 
-    /// The crumb to the task's list and heading, and Open in new window,
-    /// the task's menu and Close.
+    private func openHandoff() {
+        commitTitle()
+        commitNote()
+        showsHandoff = true
+    }
+
     private var header: some View {
         HStack(spacing: 2) {
             NXDetailsCrumb(task: task, place: place)
@@ -385,12 +455,8 @@ struct NXTaskDetails: View {
                 .accessibilityLabel("Open in new window")
             }
             Menu {
-                let fields = fields
-                NXTaskMenu(ids: [task.id], details: NXTaskMenuDetails(
-                    place: place, planning: AnyView(NXDetailsPlanningItems(task: task, place: place, deferring: $deferring,
-                                                             showsHistory: $showsCalendarHistory)),
-                    // Once the menu has closed, so the note keeps the keyboard.
-                    writeNote: { DispatchQueue.main.async { fields.write(.note) } }),
+                NXDetailsPlanningItems(task: task, place: place, deferring: $deferring, showsHistory: $showsCalendarHistory)
+                NXTaskMenu(ids: [task.id], surface: .details,
                     showMain: { [place, env] in NXDetailsPlace.showMain(from: place, env: env) })
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: NXGlyph.bar, weight: .medium))
@@ -417,15 +483,16 @@ struct NXTaskDetails: View {
 
     // MARK: Title
 
-    /// The 24pt ring, which completes the task with the rows' tick, and the
-    /// 700 26/1.2 title, written in place.
     private var titleRow: some View {
         let workbench = workbench
         let closing = workbench.closing[task.id]
         let done = task.isCompleted || closing != nil
         let line = NXTaskTextView.metrics(.title).line
         return HStack(alignment: .top, spacing: 14) {
-            NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 24) {
+            NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 24,
+                       agent: env.handoffs.item(of: task), draft: env.handoffs.draft(of: task)) {
+                // While an agent's on it, a click on its arc does nothing by accident.
+                if env.handoffs.isAway(task.id) { return }
                 workbench.toggle(task.id)
             }
             .help(done ? "Reopen  ⌘↵" : "Complete  ⌘↵")
@@ -439,8 +506,6 @@ struct NXTaskDetails: View {
 
     // MARK: Note
 
-    /// The task's body: 400 15/1.6 in the strong secondary ink, written in
-    /// place, with "Add a note…" while there's none.
     private var noteBox: some View {
         NXTaskText(role: .note, text: $note.value, caretColor: env.settings.accent.editorColor, fields: fields,
                    onFocus: { focused(.note, $0) },
@@ -461,7 +526,6 @@ struct NXTaskDetails: View {
 
     // MARK: Footer
 
-    /// The keys the card answers, Move to Trash, and the ink Focus.
     private var footer: some View {
         let workbench = workbench
         let startable = !task.isCompleted && env.calendar.validWorkTask(WorkTaskReference(task)) != nil
@@ -471,7 +535,12 @@ struct NXTaskDetails: View {
             (.date, "D date", "D changes the date"),
             (.trash, "⌫ delete", "Delete moves to Trash"),
         ]
-        let shown = hints.filter { workbench.hints.shows($0.0, in: scope) }
+        // A single handoff entry point. Once there is work to review, the
+        // live row above takes its place.
+        let occupied = env.handoffs.hasDraft(task.id)
+        let draft = !occupied && env.offersDraft(task)
+        let coding = !occupied && env.handoffs.offers(task)
+        let shown = Array(hints.filter { workbench.hints.shows($0.0, in: scope) }.prefix(draft || coding ? 1 : 3))
         let words = shown.map { $0.1 }.joined(separator: " · ")
         return HStack(spacing: 8) {
             Text(words)
@@ -494,6 +563,12 @@ struct NXTaskDetails: View {
             .buttonStyle(NXIconButtonStyle(size: 36, radius: 12))
             .help("Move to Trash  ⌫")
             .accessibilityLabel("Move to Trash")
+            if draft {
+                HandoffButton {
+                    if env.opensProjectChooser(task) { env.handoffs.choose([task.id], above: true) }
+                    else { openHandoff() }
+                }
+            } else if coding { NXHandButton(task: task) }
             Button { startFocus() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "play.fill").font(.system(size: NXGlyph.sparkle))
@@ -564,7 +639,6 @@ struct NXDetailsCrumb: View {
             if let parent {
                 separator
                 part(parent.displayTitle) {
-                    // From a task's own window, its details open in the main window.
                     NXDetailsPlace.showMain(from: place, env: env)
                     env.workbench.inspect(parent.id)
                 }
@@ -612,8 +686,6 @@ struct NXDetailsCrumb: View {
     }
 }
 
-/// A crumb's words: the secondary ink, the ink under the pointer, and the
-/// shared press.
 private struct NXCrumbButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration) }
 
@@ -631,7 +703,29 @@ private struct NXCrumbButtonStyle: ButtonStyle {
     }
 }
 
-// MARK: - Clicks
+// MARK: - Pointer input
+
+/// One deliberate two-finger right swipe. Ignore momentum and any gesture that
+/// started as a vertical scroll or a left swipe to reveal a row action.
+struct NXStepBackSwipe {
+    private var travel: CGSize?
+
+    mutating func update(phase: NSEvent.Phase, dx: CGFloat, dy: CGFloat) -> Bool {
+        if phase.contains(.began) { travel = .zero }
+        guard var delta = travel else { return false }
+        delta.width += dx
+        delta.height += dy
+        if phase.contains(.cancelled) || delta.width < -5 || abs(delta.height) > max(6, delta.width * 0.6) {
+            travel = nil
+        } else if phase.contains(.ended) {
+            travel = nil
+            return delta.width >= 70
+        } else {
+            travel = delta
+        }
+        return false
+    }
+}
 
 /// Ends the title's or note's editing when the mouse goes down off the field,
 /// as a browser blurs an input on a click elsewhere. AppKit leaves a text field
@@ -653,11 +747,14 @@ final class NXTaskDetailsClicks {
     private var covered: () -> Bool = { false }
     /// Told when a click lands on the card, or off it.
     var onKeys: ((Bool) -> Void)?
+    var onSwipeBack: (() -> Void)?
+    var canSwipeBack: () -> Bool = { false }
+    private var swipe = NXStepBackSwipe()
 
     func install(covered: @escaping () -> Bool) {
         self.covered = covered
         guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .scrollWheel]) { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
             return event
         }
@@ -666,6 +763,9 @@ final class NXTaskDetailsClicks {
     func uninstall() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        onSwipeBack = nil
+        canSwipeBack = { false }
+        covered = { false }
     }
 
     fileprivate func mark(_ view: NSView, as role: NXTaskDetailsMark.Role) {
@@ -680,6 +780,18 @@ final class NXTaskDetailsClicks {
     /// the edit be. One in the box around a field puts the caret there;
     /// anywhere else it ends the edit.
     private func handle(_ event: NSEvent) {
+        if event.type == .scrollWheel {
+            guard let panel, let window = panel.window, event.window === window, window.isKeyWindow,
+                  event.hasPreciseScrollingDeltas, event.momentumPhase.isEmpty, !event.phase.isEmpty,
+                  Self.shownFrame(of: panel).contains(event.locationInWindow), !covered(), canSwipeBack() else {
+                swipe = NXStepBackSwipe()
+                return
+            }
+            if swipe.update(phase: event.phase, dx: event.scrollingDeltaX, dy: event.scrollingDeltaY) {
+                onSwipeBack?()
+            }
+            return
+        }
         guard let window = panel?.window, event.window === window, !covered() else { return }
         let point = event.locationInWindow
         if let panel { onKeys?(panel.convert(panel.bounds, to: nil).contains(point)) }

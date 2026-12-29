@@ -130,7 +130,7 @@ struct OLSelectionHeader: View {
                     .padding(.horizontal, 16)
                     .frame(minHeight: 44)
                     .background { OLGlassCapsule(shadow: nil) }
-                    .contentShape(.capsule)
+                    .contentShape([.interaction, .hoverEffect], .capsule)
             }
             .buttonStyle(OLPressStyle())
             .accessibilityIdentifier("select.done")
@@ -148,6 +148,5 @@ struct OLSelectionHint: View {
             .padding(.horizontal, OLMetrics.contentInset)
             .padding(.top, 18)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityIdentifier("select.hint")
     }
 }

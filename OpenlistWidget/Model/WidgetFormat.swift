@@ -13,27 +13,6 @@ import Foundation
 nonisolated enum WidgetFormat {
     // MARK: - Due dates
 
-    /// "3d late", "10:00", "Repeats", "Today", "Tomorrow", "Sat 26", "3 Oct"
-    /// ("3 Oct 2027" in another year), or "Done". Empty when the task has no
-    /// date.
-    static func dueText(for item: WidgetSnapshot.Item, now: Date, calendar: Calendar = .current) -> String {
-        if item.isCompleted { return "Done" }
-        guard let due = item.dueDate else { return "" }
-        let offset = dayOffset(from: now, to: due, calendar: calendar)
-        if offset < 0 { return "\(-offset)d late" }
-        switch offset {
-        case 0:
-            if item.includesTime { return clock(due, calendar: calendar) }
-            return item.hasRepeat ? "Repeats" : "Today"
-        case 1:
-            return "Tomorrow"
-        case 2...6:
-            return dayLabel(due, calendar: calendar)
-        default:
-            return dayAndMonth(due, now: now, calendar: calendar)
-        }
-    }
-
     /// The medium column uses weekdays for today and tomorrow, and a
     /// date for yesterday so it can't be mistaken for next week.
     static func deadlineText(_ deadline: Date, now: Date, calendar: Calendar = .current, compact: Bool = false) -> String {
@@ -104,16 +83,6 @@ nonisolated enum WidgetFormat {
         "\(clock(start, calendar: calendar))–\(clock(end, calendar: calendar))"
     }
 
-    /// "50 min left". Never says zero while the block is still running.
-    static func minutesLeft(until end: Date, now: Date) -> String {
-        "\(max(1, minutes(from: now, to: end))) min left"
-    }
-
-    /// "in 50 min".
-    static func minutesUntil(_ start: Date, now: Date) -> String {
-        "in \(max(1, minutes(from: now, to: start))) min"
-    }
-
     /// How long ago an Inbox capture arrived: "now", "15m", "2h", "1d", in
     /// five-minute steps a timeline can keep up with (`CompactText.age`,
     /// which the phone's Inbox rows share).
@@ -124,22 +93,16 @@ nonisolated enum WidgetFormat {
 
     // MARK: - Labels
 
-    /// "🗻 Weekend in Kyoto". Vibrant rendering drops the emoji, which would
-    /// otherwise turn into a grey smudge.
-    static func listLine(icon: String, name: String, includesIcon: Bool = true) -> String {
+    /// "🗻 Weekend in Kyoto" in the List widget's configuration picker.
+    static func listLine(icon: String, name: String) -> String {
         // A list icon naming an SF Symbol, from synced or older data, is left
         // out of a line of text rather than printed as its name.
-        guard includesIcon, !icon.isEmpty, !ListIcon.isSymbolName(icon) else { return name }
+        guard !icon.isEmpty, !ListIcon.isSymbolName(icon) else { return name }
         return name.isEmpty ? icon : "\(icon) \(name)"
     }
 
     /// "1 meeting", "4 meetings".
     static func count(_ value: Int, _ singular: String, _ plural: String? = nil) -> String {
         "\(value) \(value == 1 ? singular : plural ?? singular + "s")"
-    }
-
-    /// Rounded to the nearest minute, as the design's "50 min left" is.
-    private static func minutes(from start: Date, to end: Date) -> Int {
-        Int((end.timeIntervalSince(start) / 60).rounded())
     }
 }

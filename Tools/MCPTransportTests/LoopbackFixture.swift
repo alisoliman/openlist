@@ -30,7 +30,6 @@ enum FixtureError: Error {
 
 actor ToolProbe {
     private(set) var started: [String] = []
-    private(set) var completed: [String] = []
     private(set) var cancelled: [String] = []
     /// The calling client's name (`MCPClient.name`) for each call's text.
     private(set) var clients: [String: String?] = [:]
@@ -57,12 +56,11 @@ actor ToolProbe {
             throw FixtureError.privateAdapterFailure
         }
         if text == "expected-tool-error" {
-            return .init(content: [.text(text: "Expected fixture failure", annotations: nil, _meta: nil)],
+            return .init(content: [.text("Expected fixture failure")],
                          isError: true)
         }
-        completed.append(text)
         return .init(
-            content: [.text(text: text, annotations: nil, _meta: nil)],
+            content: [.text(text)],
             structuredContent: .object(["echo": .string(text)]),
             isError: false
         )
@@ -131,12 +129,13 @@ struct LoopbackFixture: Sendable {
 
 func withFixture(
     limits: TransportLimits = TransportLimits(),
+    events: LocalMCPServer.EventHandler? = nil,
     _ operation: @Sendable (LoopbackFixture) async throws -> Void
 ) async throws {
     let probe = ToolProbe()
     let server = LocalMCPServer(
         port: 0, token: fixtureToken, tools: fixtureTools, version: "fixture-1",
-        limits: limits, callTool: { try await probe.call($0, arguments: $1) }
+        limits: limits, events: events, callTool: { try await probe.call($0, arguments: $1) }
     )
     let port = try await server.start()
     let group = MultiThreadedEventLoopGroup(numberOfThreads: 1)
@@ -169,9 +168,9 @@ func initializeBody(client: String = "fixture", version: String = "2025-11-25") 
 
 func callBody(text: String, delay: Int = 0) throws -> String {
     let data = try JSONEncoder().encode(CallTool.request(
-        id: .number(1), .init(name: "echo", arguments: [
+        .init(name: "echo", arguments: [
             "text": .string(text), "delay": .int(delay),
-        ])
+        ]), id: .number(1)
     ))
     return String(decoding: data, as: UTF8.self)
 }
@@ -262,7 +261,6 @@ struct WireResponse: Sendable {
     let status: Int
     let headers: [String: String]
     let body: Data
-    let bytes: Data
 
     init(bytes: Data) throws {
         guard let boundary = bytes.range(of: Data("\r\n\r\n".utf8)) else {
@@ -284,7 +282,6 @@ struct WireResponse: Sendable {
         self.status = status
         self.headers = headers
         self.body = Data(bytes[boundary.upperBound...])
-        self.bytes = bytes
     }
 
     func json() throws -> [String: MCPValue] {

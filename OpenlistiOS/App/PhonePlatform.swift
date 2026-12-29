@@ -18,7 +18,7 @@ struct PhonePlatform {
     /// centre's delegate, the widget intents' router and the widget signal.
     /// Only the app's own environment does; a test's never.
     var installsProcessHooks: Bool
-    /// Whether the calendar runs its 15-second clock.
+    /// Whether the calendar runs its clock.
     var runsCalendarClock: Bool
     /// Whether the app is in front, for the widget snapshot's reload budget.
     var isAppActive: @MainActor @Sendable () -> Bool
@@ -48,7 +48,6 @@ struct PhonePlatform {
 
 /// One stretch of background time, ended once whichever comes first, the
 /// save finishing or the time running out.
-@MainActor
 private final class BackgroundTask {
     var identifier = UIBackgroundTaskIdentifier.invalid
 

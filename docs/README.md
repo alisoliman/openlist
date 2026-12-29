@@ -11,6 +11,8 @@
 - [Selecting and dragging](BLOCK_SELECTION.md): change several tasks at once
 - [Lists inside lists](NESTED_LISTS.md) and [links to tasks](LOCAL_LINKS.md)
 - [Task history](TASK_ACTIVITY.md) and [the activity heatmap](ACTIVITY_HEATMAP.md)
+- [Research and drafts with ChatGPT and Dots](CHATGPT.md) (beta)
+- [Project work with Claude Code, Codex or T3 Code](HANDOFFS.md) (Mac beta)
 - [Backups](LIBRARY_BACKUP.md)
 
 ## Help and privacy

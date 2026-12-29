@@ -70,7 +70,7 @@ final class CaptureGalleryUITests: XCTestCase {
     func test55_row_deadline() {
         let app = open(nil, screen: "screen.today")
         app.buttons["task.due.Reserve the Nishiki market tour"].tap()
-        expect(app.buttons["dateSheet.day.0"], "The two weeks")
+        expect(app.buttons["dateSheet.day.0"], "The month")
         snap(app, settle: 1)
     }
 
@@ -82,13 +82,6 @@ final class CaptureGalleryUITests: XCTestCase {
         tick.tap()
         require(app.buttons["row.undo"].waitForExistence(timeout: 5), "Ticking a task showed no countdown with Undo")
         snap(app, settle: 0.6)
-    }
-
-    /// Everything done, Working's task first.
-    func test03_today_clear() {
-        let app = open("working", screen: "screen.working")
-        app.finishTodayFromFocus()
-        snap(app, settle: 2)
     }
 
     func test04_timeline() {
@@ -205,7 +198,7 @@ final class CaptureGalleryUITests: XCTestCase {
     // MARK: Triage states
 
     /// A pass through the Inbox filed: snoozed, filed as suggested, and
-    /// the rest filed all at once, then Everything's filed.
+    /// the rest filed all at once, then the clear state.
     func test23_triage_finished() {
         let app = open("triage", screen: "screen.triage")
         let position = app.descendants(matching: .any)["triage.position"]
@@ -219,7 +212,7 @@ final class CaptureGalleryUITests: XCTestCase {
         app.buttons["triage.next"].tap()
         card(3)
         app.buttons["triage.fileAll"].tap()
-        require(app.staticTexts["Everything’s filed"].waitForExistence(timeout: 15), "Filing didn't finish")
+        require(app.staticTexts["All clear!"].waitForExistence(timeout: 15), "Filing didn't finish")
         if app.trays.allElementsBoundByIndex.contains(where: \.isHittable) {
             app.dismissTray()
         }
@@ -370,44 +363,41 @@ final class CaptureGalleryUITests: XCTestCase {
         snap(app, settle: 1)
     }
 
-    /// The task page's + Deadline: the date sheet with its Deadline row on.
+    /// The task page's + menu opens the date sheet on Deadline.
     func test38_date_sheet_deadline() {
         let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
         app.pickFromMenu("detail.add", "Deadline")
-        expect(app.buttons["dateSheet.deadline"], "The Deadline row")
+        expect(app.buttons["dateSheet.deadline"], "The Deadline tab")
         revealDeadline(in: app)
         snap(app, settle: 1)
     }
 
-    /// The Deadline row on with today the deadline: today chosen in the
-    /// ink, in light, dark and with Increase Contrast.
+    /// Today selected as a deadline in light, dark and Increase Contrast.
     func test47_deadline_today() {
         let app = open("task:Reserve the Nishiki market tour", screen: "screen.taskDetail")
         app.buttons["detail.deadline"].tap()
-        expect(app.buttons["dateSheet.day.0"], "The two weeks")
+        expect(app.buttons["dateSheet.day.0"], "The month")
         snap(app, settle: 1)
     }
 
-    /// The Deadline row off with a deadline set: its day in red and ×, at
+    /// The planned date alongside its deadline in red, at
     /// every size (stacked at the accessibility sizes).
     func test48_deadline_set() {
         let app = open("task:Reserve the Nishiki market tour", screen: "screen.taskDetail")
         app.buttons["detail.when"].tap()
-        expect(app.buttons["dateSheet.clearDeadline"], "The deadline's ×")
+        expect(app.buttons["dateSheet.deadline"], "The deadline alongside the planned date")
         revealDeadline(in: app)
         snap(app, settle: 1)
     }
 
-    /// At the accessibility sizes the sheet scrolls: up until its Deadline
-    /// row is in sight, whole.
+    /// At accessibility sizes, bring the full Deadline control into view.
     private func revealDeadline(in app: XCUIApplication) {
         let row = app.buttons["dateSheet.deadline"]
         let foot = app.windows.firstMatch.frame.maxY - 40
         for _ in 0..<6 where row.frame.maxY > foot { app.screen("dateSheet").swipeUp() }
     }
 
-    /// Typing a deadline: the row stays on over the box, which asks for a
-    /// deadline and says a time isn't one.
+    /// The selected Deadline tab and a hint for an invalid timed deadline.
     func test49_deadline_typing() {
         let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
         app.pickFromMenu("detail.add", "Deadline")
@@ -415,7 +405,7 @@ final class CaptureGalleryUITests: XCTestCase {
         expect(field, "The box")
         field.tap()
         field.typeText("fri 3pm")
-        expect(app.staticTexts["A deadline is a whole day: try “fri” or “14 dec”"], "What the box says")
+        expect(app.staticTexts["A deadline is a whole day. Try “Fri” or “14 Dec”."], "What the box says")
         snap(app, settle: 1)
     }
 
@@ -456,81 +446,6 @@ final class CaptureGalleryUITests: XCTestCase {
         app.buttons["dateSheet.tomorrow"].tap()
         expect(app.buttons["repeatMove.once"], "The repeat question")
         snap(app, settle: 1)
-    }
-
-    /// Motion, for the screen recording the run keeps: the task page's date
-    /// set from the sheet (press, tick, close, the chip rolling), its
-    /// deadline with its row on and off, Filing's day cross-fading, and the
-    /// morning card leaving as its titles move into Today. Each ends on a
-    /// screenshot of where it landed.
-    func test43_motion_date_sheet() {
-        let app = open("task:Fix the dripping bathroom tap", screen: "screen.taskDetail")
-        Thread.sleep(forTimeInterval: 1)
-        app.buttons["detail.when"].tap()
-        expect(app.buttons["dateSheet.tomorrow"], "The date sheet")
-        Thread.sleep(forTimeInterval: 1.2)
-        app.buttons["dateSheet.tomorrow"].tap()
-        Thread.sleep(forTimeInterval: 2)
-        // The Deadline row on and off (the mode switch), then on, and a day.
-        app.buttons["detail.when"].tap()
-        let row = app.buttons["dateSheet.deadline"]
-        expect(row, "The date sheet")
-        Thread.sleep(forTimeInterval: 1)
-        row.tap()
-        Thread.sleep(forTimeInterval: 1.2)
-        row.tap()
-        Thread.sleep(forTimeInterval: 1.2)
-        row.tap()
-        Thread.sleep(forTimeInterval: 1)
-        app.buttons["dateSheet.day.7"].tap()
-        Thread.sleep(forTimeInterval: 2)
-        snap(app, settle: 0.5)
-    }
-
-    func test44_motion_filing_day() {
-        let app = open("triage", screen: "screen.triage")
-        Thread.sleep(forTimeInterval: 1)
-        app.buttons["triage.day"].tap()
-        expect(app.buttons["dateSheet.tonight"], "The date sheet")
-        Thread.sleep(forTimeInterval: 1.2)
-        app.buttons["dateSheet.tonight"].tap()
-        Thread.sleep(forTimeInterval: 2)
-        snap(app, settle: 0.5)
-    }
-
-    func test45_motion_morning() {
-        let app = open("today", environment: ["OpenlistMorning": "1"], screen: "screen.today")
-        expect(app.buttons["morning.moveAll"], "The morning card")
-        Thread.sleep(forTimeInterval: 1.5)
-        app.buttons["morning.moveAll"].tap()
-        Thread.sleep(forTimeInterval: 2.5)
-        snap(app, settle: 0.5)
-    }
-
-    func test46_motion_morning_walk_and_repeat() {
-        let app = open("today", environment: ["OpenlistMorning": "1"], screen: "screen.today")
-        expect(app.buttons["morning.oneByOne"], "The morning card")
-        Thread.sleep(forTimeInterval: 1.2)
-        app.buttons["morning.oneByOne"].tap()
-        for tile in ["today", "tomorrow", "today"] {
-            expect(app.buttons["dateSheet.\(tile)"], "A step of the walk")
-            Thread.sleep(forTimeInterval: 1.2)
-            app.buttons["dateSheet.\(tile)"].tap()
-        }
-        Thread.sleep(forTimeInterval: 1.5)
-        let row = app.screen("task.swipe.Ask Mika to water the planters")
-        expect(row, "The planters' row")
-        for _ in 0..<14 where !row.isHittable { app.swipeUp() }
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.22, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)))
-        expect(app.buttons["dateSheet.tomorrow"], "The date sheet")
-        Thread.sleep(forTimeInterval: 1)
-        app.buttons["dateSheet.tomorrow"].tap()
-        expect(app.buttons["repeatMove.once"], "The repeat question")
-        Thread.sleep(forTimeInterval: 1.2)
-        app.buttons["repeatMove.once"].tap()
-        Thread.sleep(forTimeInterval: 2)
-        snap(app, settle: 0.5)
     }
 
     // MARK: Firsts and ends
