@@ -69,6 +69,15 @@ struct TaskHandoffSheet: View {
 
     private var connection: ChatGPTConnection { env.chatGPT }
     private var store: Store { env.store }
+
+    private var sampleStep: ((UUID) -> Void)? {
+        #if DEBUG && os(macOS)
+        (connection.storage as? HandoffSample)?.stepDot
+        #else
+        nil
+        #endif
+    }
+
     private var task: Block? { store.block(id: taskID) }
     private var handoff: ChatGPTConnection.Handoff? { connection.handoffs[taskID] }
     private var shown: ChatGPTConnection.Handoff? { handoff?.id == revising ? nil : handoff }
@@ -620,7 +629,14 @@ struct TaskHandoffSheet: View {
             #if os(iOS)
             HandoffRunningStatus(job: job)
             #else
-            if ReviewSession.identifier == nil, DotInbox(connection: connection).needsPickup(job) {
+            if let sampleStep, !connection.dotSubscribed, job.dot != nil, DotInbox(connection: connection).current(job) {
+                Button { sampleStep(job.id) } label: {
+                    Label(job.dot == .claimed ? "Reply as sample dot" : "Pick up as sample dot", systemImage: "play.circle.fill")
+                        .font(HandoffStyle.label).handoffTarget()
+                }
+                .handoffPress()
+                .accessibilityIdentifier("handoff.stepDot")
+            } else if ReviewSession.identifier == nil, DotInbox(connection: connection).needsPickup(job) {
                 HStack(spacing: 12) {
                     NXDotPickup(job: job)
                     Text("Paste in your dot’s chat.")
@@ -668,7 +684,9 @@ struct TaskHandoffSheet: View {
             .handoffPress()
             if showingRequest {
                 VStack(alignment: .leading, spacing: 8) {
-                    if job.dot != nil {
+                    if sampleStep != nil {
+                        Text("Offline preview")
+                    } else if job.dot != nil {
                         Text("Keep Openlist open on this Mac for replies.")
                     } else {
                         Text("You can close this sheet. Check \(ChatGPTConnection.destinationTitle) for the result.")
@@ -773,7 +791,7 @@ struct TaskHandoffSheet: View {
             }
         }
         return VStack(alignment: .leading, spacing: 8) {
-            if brief?.plan.intent == .research {
+            if brief?.plan.intent == .research, sampleStep == nil {
                 Text("Search providers may receive queries about this task.")
                     .font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -872,10 +890,9 @@ struct TaskHandoffSheet: View {
                     .accessibilityHint("Shows the next unanswered question")
                     .accessibilityIdentifier("handoff.nextQuestion")
                 }
-            } else if agent == .dot {
-                Text(disclosure)
-                if !connection.dotSubscribed { Text("Ask your dot to pick it up on this Mac.") }
-            } else if connection.selectedModel == nil {
+            } else if sampleStep != nil {
+                Text("Sample reply on this Mac")
+            } else if agent != .dot && connection.selectedModel == nil {
                 Text("Loading models…")
             } else {
                 Text(disclosure)
@@ -915,8 +932,8 @@ struct TaskHandoffSheet: View {
                 return
             }
             #if os(macOS)
-            // Without an event subscription, the next step is to copy the ID here.
-            if work.agent == .dot, !connection.dotSubscribed, ReviewSession.identifier == nil {
+            // Keep manual pickup within reach after a new assignment or reply.
+            if work.agent == .dot, !connection.dotSubscribed {
                 field = nil
                 failure = nil
                 revising = nil

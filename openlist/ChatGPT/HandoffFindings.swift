@@ -43,6 +43,16 @@ nonisolated struct HandoffFindings {
 
     let blocks: [Block]
 
+    /// Each option already has a link to every source it cites. Keep
+    /// separate links for the introduction, caveats and other sources.
+    func sourcesOutsideOptions(count: Int) -> [Int] {
+        var linked = Set<Int>()
+        for case .options(let options) in blocks {
+            for option in options { linked.formUnion(option.sourceIndices(count: count)) }
+        }
+        return (0..<count).filter { !linked.contains($0) }
+    }
+
     /// Show the options side by side in the queue. Their fields, caveats
     /// and links stay in the full comparison and saved note.
     var optionSummary: String {

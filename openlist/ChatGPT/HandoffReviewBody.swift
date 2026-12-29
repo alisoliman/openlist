@@ -119,6 +119,9 @@ struct HandoffReviewBody: View {
     }
 
     private var note: some View {
+        let findings = editing ? nil : review.result.findings
+        let sources = review.result.sources
+        let remaining = findings?.sourcesOutsideOptions(count: sources.count) ?? Array(sources.indices)
         let heading = type.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(spacing: 14))
@@ -154,18 +157,19 @@ struct HandoffReviewBody: View {
             .handoffPress()
             .frame(minHeight: HandoffStyle.hit)
             .onChange(of: review.result.note) { copied = false }
-            if !editing, let findings = review.result.findings {
-                HandoffComparison(findings: findings, sources: review.result.sources)
+            if let findings {
+                HandoffComparison(findings: findings, sources: sources)
             } else {
                 noteBody
             }
-            if !review.result.sources.isEmpty {
-                Text("Sources")
+            if !remaining.isEmpty {
+                Text(remaining.count == sources.count ? "Sources" : "Other sources")
                     .font(HandoffStyle.label)
                     .foregroundStyle(HandoffStyle.muted)
                     .padding(.top, 6)
                     .accessibilityAddTraits(.isHeader)
-                ForEach(Array(review.result.sources.enumerated()), id: \.offset) { index, source in
+                ForEach(remaining, id: \.self) { index in
+                    let source = sources[index]
                     Link(destination: source.url) {
                         HStack(spacing: 12) {
                             Text("\(index + 1)")

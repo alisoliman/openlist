@@ -70,7 +70,7 @@ final class Memory: T3CredentialStorage {
                 t3: T3Client(storage: Memory(), ports: []), system: system)
         })
         self.workspace = env
-        guard env.chatGPT.storage is HandoffSample else { throw CocoaError(.featureUnsupported) }
+        guard let sample = env.chatGPT.storage as? HandoffSample else { throw CocoaError(.featureUnsupported) }
         let store = env.store
         store.bootstrap()
         let lantern = store.createList(title: "Lantern", icon: "🏮", accent: .orange, in: store.defaultSection())
@@ -105,8 +105,8 @@ final class Memory: T3CredentialStorage {
             self.desk.hear(.init(at: .now, agent: job.agent.rawValue, code: job.code, kind: .update,
                                  text: "Got it. “\(HandoffText.oneLine(words, 58))”"))
         }
-        env.workbench.dismissTray()
         env.workbench.clearActivityHistory()
+        env.workbench.dismissTray()
         env.workbench.clearSelection()
         chat.setEnabled(true)
         chat.signIn()
@@ -121,6 +121,11 @@ final class Memory: T3CredentialStorage {
         try advanceDot(chat.handoffs[lunch.id]?.id)
         try seed(notes, action: .enrich, request: "Draft a short announcement about label filters.")
         try advanceDot(chat.handoffs[notes.id]?.id)
+        sample.stepDot = { [weak self] id in
+            guard let self, dotPaused else { return }
+            do { try advanceDot(id); failed = false }
+            catch { failed = true }
+        }
         chat.onDotChange = { [weak self] in self?.scheduleDots() }
         chat.planner.setAutomatic(true)
         // Capture through the real save observer. The account, title classifier

@@ -23,6 +23,8 @@ extension ChatGPTChecks {
         require(HandoffReview(result).preview == "Quay Lodge · Park | View [2]", "Queue flattened the comparison fields")
         require(rows.count == 2 && rows[0].fields.count == 2 && rows[1].title == "Park | View [2]", "Comparison rows shifted")
         require(rows[1].sourceIndices(count: 2) == [1] && rows[1].sourceIndices(count: 1).isEmpty, "Wrong source attached to a row")
+        require(layout.sourcesOutsideOptions(count: 2).isEmpty && layout.sourcesOutsideOptions(count: 4) == [2, 3],
+                "Only comparison sources without a row link need a separate entry")
         require(result.editableNote == """
         City stays
 

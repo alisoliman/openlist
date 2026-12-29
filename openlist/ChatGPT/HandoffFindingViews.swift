@@ -86,6 +86,7 @@ struct HandoffComparison: View {
                         .contentShape(.rect)
                     }
                     .handoffPress()
+                    .help(Text(verbatim: source.title))
                     .accessibilityLabel("Source \(index + 1), \(source.title), \(source.url.host ?? "")")
                     .accessibilityIdentifier("handoff.optionSource.\(index)")
                 }

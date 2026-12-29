@@ -63,7 +63,7 @@ Open a running request to follow its progress or stop it. **Request
 details** shows what you sent. A dot waiting for manual pickup offers
 **Copy pickup request**. Closing this sheet leaves the handoff active.
 
-<img src="images/mac-handoff-waiting.png" width="542" alt="A private handoff waiting for a dot with a message field">
+<img src="images/mac-handoff-waiting.png" width="542" alt="Adding a coffee break while waiting for a dot to pick up a handoff">
 
 If you turn on notifications, clicking one opens the relevant handoff.
 The Lock Screen hides the task title and contents. On Mac, **H** returns
@@ -135,6 +135,8 @@ details** shows your sent updates. When a question or draft arrives, the
 history button opens those updates. The status changes when your dot picks
 up the latest version. With on-demand pickup, copy and send the new
 pickup request each time. Only the latest version can return a draft.
+
+<img src="images/mac-dot-message.png" width="820" alt="Sending a message to a working dot from task details">
 
 Use **Ask for a change** in review to send feedback. Your dot gets the
 original assignment, your updates and its own draft. Edits you made in the
@@ -253,7 +255,10 @@ open "build/agents-preview/Openlist Agents Lab.app"
 ~~~
 
 The preview has a separate in-memory library and sample replies. It runs
-in a sandbox without network access. Try all four from the **Agents** page.
+in a sandbox without network access. The **Agents** page brings together
+the five sample tasks.
+
+<img src="images/mac-agents-lab.png" width="820" alt="Offline Agents Lab with two questions, a draft and two tasks in progress">
 
 - **Plan the team welcome** — message the working dot and answer its question.
 - **Organise a team lunch** — choose a place and review the steps.
@@ -263,7 +268,8 @@ in a sandbox without network access. Try all four from the **Agents** page.
 
 For a project, open **Add a filter for labels**, press **H**, type a
 change, then use **Return project result**. **Pause dot** lets you advance
-pickup and replies manually. The reset button starts a fresh preview.
+pickup and replies manually, right inside the handoff. The reset button
+starts a fresh preview.
 
 For automated checks, run the relevant suites.
 

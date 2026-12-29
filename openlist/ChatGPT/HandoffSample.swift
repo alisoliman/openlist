@@ -15,6 +15,11 @@ final class HandoffSample: ChatGPTAccountStorage {
         return HandoffSample(mode: mode)
     }
 
+    #if os(macOS)
+    // Only the offline Agents Lab installs a responder for manual pickup.
+    var stepDot: ((UUID) -> Void)?
+    #endif
+
     private let mode: String
     private var saved: ChatGPTAccounts?
     var connected: Bool { mode != "off" }

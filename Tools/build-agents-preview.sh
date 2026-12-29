@@ -3,7 +3,7 @@
 # with a memory-only library and no network, account or file grants.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-out="$PWD/build/agents-preview"
+out="${OPENLIST_PREVIEW_OUT:-$PWD/build/agents-preview}"
 name="Openlist Agents Lab"
 app="$out/$name.app"
 id="solimanali.openlist.dev.AgentsLab"
