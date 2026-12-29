@@ -193,6 +193,8 @@ check(coordinator.activeSession?.taskID == essay.id && focusShows(at: minute(25)
 // A round's end: its break, then the round after it.
 let firstRound = workbench.focus!.pomodoro
 check(firstRound.end == minute(37), "round one ends 25 minutes of work in")
+workbench.syncFocusWithWork(now: firstRound.end.addingTimeInterval(-0.0004))
+check(workbench.focus?.pomodoro == firstRound, "rounding the work up to 25 minutes leaves the break to its timer")
 workbench.focusRoundEnded(firstRound, now: firstRound.end.addingTimeInterval(-0.0004))
 check(lastPauseReason(essay) == Pomodoro.breakReason && focusShows(at: minute(37)) == "break after 1 5:00"
       && widgetsShow(at: minute(37)) == "break after 1 5:00", "a round's end is its break, even a hair early")
@@ -208,7 +210,12 @@ check(workbench.focus.map { $0.pomodoro.round == afterBreak.round && $0.pomodoro
       "into the round Pomodoro.advanced has after it, at 25:00")
 
 // Round two to its break; one that runs out with nobody here waits.
-workbench.focusRoundEnded(workbench.focus!.pomodoro, now: minute(67))
+let secondRound = workbench.focus!.pomodoro
+// A calendar heartbeat can reach Focus just before the round's timer.
+workbench.syncFocusWithWork(now: secondRound.end.addingTimeInterval(0.025))
+check(workbench.focus?.pomodoro == secondRound && coordinator.activeSession?.taskID == essay.id,
+      "a calendar refresh leaves a just-ended round to its pending timer")
+workbench.focusRoundEnded(workbench.focus!.pomodoro, now: secondRound.end.addingTimeInterval(0.025))
 let secondBreak = workbench.focus!.pomodoro
 check(secondBreak.phase == .rest && secondBreak.round == 2, "round two's end is its break")
 workbench.focusBreakEnded(secondBreak, now: minute(82))
@@ -288,6 +295,12 @@ check(coordinator.start(task: review, now: minute(0)), "(work on the design revi
 workbench.openFocus(on: review.id, now: minute(5))
 let sleptRound = workbench.focus!.pomodoro
 check(sleptRound.end == minute(25), "(round one ends at minute 25)")
+coordinator.activeSession?.startedAt = minute(1)
+workbench.focusRoundEnded(sleptRound, now: minute(25))
+check(coordinator.activeSession?.taskID == review.id && workbench.focus?.pomodoro.end == minute(26),
+      "a correction to the recorded time moves a pending end even if its old timer fires first")
+coordinator.activeSession?.startedAt = minute(0)
+workbench.syncFocusWithWork(now: minute(24))
 workbench.focusRoundEnded(sleptRound, now: minute(27))
 check(coordinator.activeSession?.taskID == review.id && lastPauseReason(review) == nil,
       "a round's end that went by two minutes ago doesn't pause the work as a break")
