@@ -120,6 +120,33 @@ extension ChatGPTChecks {
               let prior = fields["previous_draft"] as? [String: Any], prior["tasks"] as? [String] == review.result.tasks,
               let latest = connection.handoffs[request.taskID], case .result(let changed) = latest.state,
               changed.result.tasks == ["Compare breakfast costs"] else { fatalError("Update through stdio failed") }
+        #if HANDOFF_TRANSPORT_CHECKS
+        // A rejected wake goes quiet. An explicit retry must open a new
+        // pickup window, even though it preserves the occurrence ID.
+        _ = try await stdio(helper: helper, url: address, token: token, messages: [messages[0], messages[1], messages[4]])
+        let standby = LocalQueue.Activity(running: false, subscribed: true)
+        let awake = LocalQueue.Activity(running: true, subscribed: true)
+        try await eventually("Renewal left the tunnel open") { log.states.last == standby }
+        let extra = work(.research, agent: .dot)
+        receiver.respond = 413
+        require(connection.send(extra), "Could not test a rejected wake")
+        try await eventually("A rejected wake left the tunnel open") {
+            connection.handoffs[extra.taskID]?.dot == .retry && log.states.suffix(2) == [awake, standby]
+        }
+        let rejected = connection.handoffs[extra.taskID]!
+        let before = log.states.count
+        receiver.respond = 204
+        service.pickupDuration = .milliseconds(180)
+        connection.notifyAgain(rejected)
+        try await eventually("Manual retry did not reopen and pause the pickup window") {
+            connection.handoffs[extra.taskID]?.dot == .notified && log.states.count >= before + 2
+        }
+        let posted = receiver.deliveries.count
+        try await Task.sleep(for: .milliseconds(360))
+        require(log.states.dropFirst(before) == [awake, standby] &&
+                connection.handoffs[extra.taskID]?.id == rejected.id && receiver.deliveries.count == posted,
+                "An unclaimed retry restarted or lost the assignment")
+        #endif
         require(inbox.update(latest, with: "Return another draft"), "Couldn't request a second revision")
         service.setEnabled(false)
         guard case .result(let saved) = connection.handoffs[request.taskID]?.state,

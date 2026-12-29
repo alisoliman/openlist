@@ -61,7 +61,7 @@ final class DotMCPService {
 
     func attach() {
         connection.onDotChange = { [weak self] in self?.refresh() }
-        events.onSubscriptionChange = { [weak self] in self?.publishActivity() }
+        events.onActivityChange = { [weak self] in self?.publishActivity() }
         refresh()
     }
 
@@ -256,7 +256,7 @@ final class DotMCPService {
     private func publishActivity(adding id: UUID? = nil) {
         guard !listeners.isEmpty else { return }
         let jobs = connection.handoffs.values.filter { inbox.current($0) }
-        let queued = Set(jobs.filter { $0.dot != .claimed }.map(\.id))
+        let queued = Set(jobs.filter { $0.dot == .queued || $0.dot == .notified }.map(\.id))
         if queued.isEmpty {
             pickupWindow?.cancel()
             pickupWindow = nil

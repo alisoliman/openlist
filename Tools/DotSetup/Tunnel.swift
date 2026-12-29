@@ -174,7 +174,8 @@ final class Tunnel {
             if !Task.isCancelled, doctor.process.isRunning { doctor.process.terminate() }
         }
         defer { limit.cancel() }
-        let status = await doctor.exit.first(where: { _ in true })
+        var exit = doctor.exit.makeAsyncIterator()
+        let status = await exit.next()
         try Task.checkCancellation()
         guard status == 0 else { throw ConnectionError.start }
     }
@@ -186,6 +187,9 @@ final class Tunnel {
         runner = Task { [weak self] in
             guard let self else { return }
             do {
+                // Homebrew may have replaced the binary during standby.
+                guard try await Self.executable() == session.binary else { throw ConnectionError.client }
+                try Task.checkCancellation()
                 try? FileManager.default.removeItem(at: session.file)
                 let daemon = try launch("run", session)
                 let deadline = ContinuousClock.now.advanced(by: .seconds(90))
@@ -195,7 +199,8 @@ final class Tunnel {
                         phase = .listening
                         // Process termination and queue activity are the only
                         // things that can change this state. No health timer.
-                        _ = await daemon.exit.first(where: { _ in true })
+                        var exit = daemon.exit.makeAsyncIterator()
+                        _ = await exit.next()
                         throw ConnectionError.unavailable
                     }
                     try await Task.sleep(for: .seconds(1))
