@@ -498,6 +498,9 @@ final class PhoneEnvironment {
             // Its save refreshes reminders and the calendar, so neither needs a
             // second pass here; if it failed, the calendar still takes what came in.
             store.prepareForSync()
+            // Imports don't emit local capture events. Retire work for
+            // changed tasks without classifying the incoming titles.
+            if chatGPT.hasWork { chatGPT.reconcileWorkspace?() }
             if store.awaitsRefresh { calendar.storeDidChange(now: clock.now) }
             // A synced Inbox from another device can win the merge and take over.
             navigator.inboxListID = store.inboxList()?.id

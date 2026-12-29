@@ -621,6 +621,9 @@ final class AppEnvironment {
         if hasNews {
             store.context.processPendingChanges()
             store.prepareForSync()
+            // Imports don't emit local capture events. Retire work for
+            // changed tasks without classifying the incoming titles.
+            if chatGPT.hasWork { chatGPT.reconcileWorkspace?() }
             // A synced Inbox from another Mac can win the merge and take over.
             navigator.inboxListID = store.inboxList()?.id
             // Its save has just refreshed these, unless it failed.

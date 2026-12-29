@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import QuartzCore
+import SwiftData
 import SwiftUI
 @testable import OpenlistWorkbench
 
@@ -203,12 +204,41 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     try checkDotMessages(stage, task: reply, request: request)
     check(desk.refusal(reply) == nil && !desk.isAway(reply.id), "discard releases ownership")
     try checkDotTrip(chat, task: hotel)
+    try checkImportedDotChange(stage, task: reply, request: request)
+    check(titles == [hotel.text], "No classification for an imported task or title change")
     chat.dotAvailable = false
     planner.dismiss(hotel.id)
     chat.setEnabled(false)
     check(env.showsAgents && env.agentTickets.allSatisfy { $0.coding != nil || $0.codingSuggestion },
           "disconnecting ChatGPT preserves project work")
     workbench.go(.today)
+}
+
+/// Another writer changes a title while the dot has the old assignment.
+@MainActor
+private func checkImportedDotChange(_ stage: Stage, task: Block, request: TaskHandoff) throws {
+    let chat = stage.env.chatGPT, inbox = DotInbox(connection: chat)
+    guard chat.send(request), let job = chat.handoffs[task.id] else { return check(false, "No initial assignment") }
+    let id = job.id.uuidString
+    _ = try inbox.call(.claim, arguments: ["handoff_id": id])
+    stage.env.sync.onRemoteChange?(false)
+    check(chat.handoffs[task.id]?.id == job.id, "An own save leaves the claim alone")
+    chat.planner.setAutomatic(true)
+    defer { chat.planner.setAutomatic(false) }
+    let writer = Store(context: ModelContext(stage.store.context.container))
+    guard let remote = writer.block(id: task.id) else { return check(false, "Missing task for sync") }
+    remote.text = "Plan the second welcome"
+    let imported = try writer.saveCapture(.init(title: "Written on another device"), destinationID: request.listID)
+    stage.env.sync.onImported?()
+    stage.env.sync.onRemoteChange?(true)
+    stage.spin(0.35)
+    check(stage.store.block(id: task.id)?.text == remote.text && stage.store.block(id: imported.id) != nil,
+          "The other writer's task and title came through")
+    check(chat.planner.entries[imported.id] == nil && chat.planner.entries[task.id] == nil,
+          "A remote write is never a local capture")
+    check(chat.handoffs[task.id] == nil && !inbox.canUpdate(job), "A changed title retired the old dot from Agents")
+    check((try? inbox.call(.submit, arguments: ["handoff_id": id, "tasks": ["Old task"]])) == nil,
+          "An old reply cannot land on the new title")
 }
 
 /// Use the same brief, sample prices and four tools as the offline tour.
