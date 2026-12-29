@@ -1,10 +1,81 @@
 import CoreGraphics
+import Foundation
 import Testing
 import UIKit
 @testable import OpenlistiOS
 
 @MainActor
 struct VoiceCaptureTests {
+    @Test func voiceOutlineHonoursCorrections() async {
+        let travel = UUID(), home = UUID()
+        let vocabulary = SpokenCapture.Vocabulary(lists: [(travel, "Travel"), (home, "Home")])
+        func cards(_ said: String) async -> [VoicePreview.Card] {
+            let parts = SpokenCorrection.parts(of: said, vocabulary: vocabulary, reference: .now)
+            let heard = await VoiceTaskInterpreter.reading(parts, groupSteps: VoicePreview.groupSteps) { words in
+                // The model heard each step as another task.
+                let tasks = words.components(separatedBy: "\n").flatMap { sentence -> [SpokenTask] in
+                    let outline = SpokenOutline.read(sentence)
+                    let titles = [outline?.title ?? sentence] + (outline?.steps ?? [])
+                    return titles.flatMap { SpokenCapture.fallback($0, vocabulary: vocabulary, reference: .now) }
+                }
+                return VoiceTaskInterpreter.Result(tasks: tasks, usedIntelligence: true)
+            }
+            return VoicePreview().cards(transcript: said, heard: heard.tasks, lists: vocabulary.lists)
+        }
+        let kept = await cards("Plan trip: book flights, pack. Scratch that. Pay rent.")
+        #expect(kept.map(\.title) == ["Pay rent"] && kept.first?.steps.isEmpty == true)
+        let moved = await cards("Plan trip on my Travel list: book flights, pack. Move that to Home.")
+        #expect(moved.first?.listID == home && moved.first?.steps.map(\.title) == ["Book flights", "Pack"])
+        let later = await cards("Plan trip: book flights, pack. Pay rent. Scratch that.")
+        #expect(later.map(\.title) == ["Plan trip"] && later.first?.steps.map(\.title) == ["Book flights", "Pack"])
+    }
+
+    @Test func removingOneDuplicateStepKeepsTheOther() throws {
+        let said = "Morning round: water the plants, feed the cat, water the plants"
+        var preview = VoicePreview()
+        let first = try #require(preview.cards(transcript: said, heard: nil, lists: []).first?.steps.first)
+        preview.removedSteps.insert(first)
+        let heard = SpokenCapture.fallback(said, vocabulary: .init(), reference: .now)
+        let reviewed = preview.cards(transcript: said, heard: heard, lists: [])
+        #expect(reviewed.first?.steps.map(\.title) == ["Feed the cat", "Water the plants"])
+    }
+
+    @Test func voiceKeepsSeparateTasksAroundAnOutline() throws {
+        let phone = try TestPhone(seeded: true)
+        let reading = try #require(phone.list("Reading"))
+        let vocabulary = SpokenCapture.Vocabulary(lists: [reading], labels: [])
+        let said = "Buy oat milk. Tomorrow plan the trip on my Reading list: book flights, pack. Note that Lee is coming. Pay rent."
+        let heard = ["Buy oat milk", "Tomorrow plan the trip on my Reading list", "Book flights", "Pack", "Pay rent"].flatMap {
+            SpokenCapture.fallback($0, vocabulary: vocabulary, reference: phone.env.now)
+        }
+        var preview = VoicePreview()
+        let cards = preview.cards(transcript: said, heard: heard, lists: vocabulary.lists)
+        #expect(cards.map(\.title) == ["Buy oat milk", "Plan the trip", "Pay rent"])
+        let saved = VoicePreview.save(cards, into: phone.store, destinationID: nil, undatedDay: nil)
+        let trip = try #require(saved.tasks.first { $0.displayTitle == "Plan the trip" })
+        #expect(saved.error == nil && saved.tasks.count == 3 && saved.steps == 2)
+        #expect(trip.note == "Lee is coming" && trip.listID == reading.id)
+        #expect(trip.dueDate == TaskWhen.tomorrow(now: phone.env.now).date)
+        #expect(phone.task("Book flights")?.parentID == trip.id)
+        #expect(saved.tasks.first?.dueDate == nil && saved.tasks.last?.note.isEmpty == true)
+
+        preview.removedTasks.insert(try #require(heard.dropFirst().first).id)
+        let remaining = preview.cards(transcript: said, heard: heard, lists: vocabulary.lists)
+        #expect(remaining.map(\.title) == ["Buy oat milk", "Pay rent"])
+    }
+
+    @Test func aVoiceNoteBelongsToTheTaskJustBeforeIt() {
+        let heard = ["Buy milk", "Water the plants"].flatMap {
+            SpokenCapture.fallback($0, vocabulary: .init(), reference: .now)
+        }
+        let said = "Buy milk. Remind me to water the plants. Note that the fern is thirsty."
+        let cards = VoicePreview().cards(transcript: said, heard: heard, lists: [])
+        #expect(cards.map(\.title) == ["Buy milk", "Water the plants"])
+        #expect(cards.first?.note == nil && cards.last?.note == "The fern is thirsty")
+        #expect(SpokenOutline.read("Buy pens, note cards and tape") == nil)
+        #expect(SpokenOutline.read("Buy supplies: pens, note cards, tape")?.steps == ["Pens", "Note cards", "Tape"])
+    }
+
     @Test func dockTouchAndAccessibilityActionsAreDistinct() {
         let control = OLCaptureButton.CaptureControl()
         #expect(control.isAccessibilityElement)

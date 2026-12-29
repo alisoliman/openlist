@@ -277,7 +277,7 @@ extension NextLibrary {
 
     /// An English plural's singular, near enough to match the two:
     /// "berries" "berry", "tomatoes" "tomato", "boxes" "box", "seeds" "seed".
-    private static func singular(_ word: String) -> String {
+    static func singular(_ word: String) -> String {
         guard word.count > 3, word.hasSuffix("s") else { return word }
         if word.hasSuffix("ies"), word.count > 4 { return String(word.dropLast(3)) + "y" }
         if ["oes", "ches", "shes", "xes", "zes", "sses"].contains(where: word.hasSuffix) { return String(word.dropLast(2)) }

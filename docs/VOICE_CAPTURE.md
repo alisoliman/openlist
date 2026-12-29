@@ -37,7 +37,7 @@ You can also dictate one task with subtasks and a note. Try dictating the follow
 
 > Plan the Vienna trip: book tickets, check the route and pack. Note that Robin wants a window seat.
 
-When the transcript contains that structure, Openlist treats the title, three steps and note as one task even if the speech model found several tasks. Check times like "2:30" in the preview. The first colon can turn the rest of the sentence into steps.
+Openlist groups the three steps and the note under “Plan the Vienna trip”. A colon between digits, as in “2:30”, stays part of the time.
 
 If some tasks can't be saved, the cards left are the ones still waiting. Tap add to try them again.
 
@@ -52,13 +52,13 @@ Leaving the mobile app while it's listening or interpreting keeps the result for
 | To set | Try saying |
 | --- | --- |
 | List | "On my Home list" or "add call Robin to Home". A multiword list like "Vienna trip" can match anywhere. "Drive home" keeps "home" in the title. |
-| Day, time or repeat | "The 3rd of October", "at two thirty" or "every Monday". Spoken times from one to six default to the afternoon. Say "5 a.m." for morning. Typed "at 5" means 05:00. |
+| Day, time or repeat | "The 3rd of October", "at two thirty" or "every Monday". Spoken times from one to six default to the afternoon. Say "5 a.m." or "at 5 tomorrow morning" for morning. Typed "at 5" means 05:00. |
 | Deadline | "Due Sunday" or "the deadline is Friday". "By Friday" sets the planned day. |
-| Estimate | "It takes 15 minutes" or "about an hour and a half". "In 15 minutes" sets a time. |
-| Labels | "Tag it travel", "hashtag errands" or "with the errands label". A second label after "and" works if it already exists. |
+| Estimate | "It takes 15 minutes", "about an hour and a half" or "it takes 1 hour and 30 minutes". "In 15 minutes" sets a time. |
+| Labels | "Tag it travel", "hashtag errands" or "with the errands label". You can name an existing multiword label or add a second existing label with "and", as in "tag it deep work and errands". |
 | Flag | "It's urgent", "high priority", "important" on its own or "ASAP". "Not urgent", "no rush" and "low priority" leave it unflagged. |
 
-"Remind me to", "I need to" and fillers like "um" can drop out of the title. A follow-up sentence can add details to the preceding task. Correct the last task with "make that Friday", "move that to Home", "make it urgent" or "actually, not urgent". "Scratch that" or "delete that" drops it from the capture. "Make that cake for Friday" remains a task.
+"Remind me to", "I need to" and fillers like "um" can drop out of the title. A follow-up sentence can add details to the preceding task. Changing the day keeps the time, and changing the time keeps the day. Correct the last task with "make that Friday", "move that to Home", "make it urgent" or "actually, not urgent". "Scratch that" or "delete that" drops it from the capture. "Make that cake for Friday" remains a task.
 
 Apple Intelligence can split several tasks spoken together. If it's off, unavailable, still downloading or too slow, the Mac uses one task per sentence. Mobile normally treats the words as one task. The interpreter reads the first 2,000 characters, so split longer lists into several captures.
 
