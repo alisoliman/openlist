@@ -34,6 +34,7 @@ struct FilingScreen: View {
     @Query(filter: #Predicate<Block> { $0.trashID == nil }) private var blocks: [Block]
     /// The list and day changed on the card on show, over its suggestion.
     @State private var draft = TriageDraft()
+    @State private var reminderDaysByCard: [UUID: [Date: TaskWhen]] = [:]
     @State private var picksDate = false
     @State private var picksList = false
     /// Which way the card leaves when a decision is saved.
@@ -108,8 +109,8 @@ struct FilingScreen: View {
         }
         .animation(style.fading(OLStyle.smooth), value: card?.id)
         .animation(style.fading(OLStyle.snappy), value: offersBatch)
-        .onChange(of: card?.id, initial: true) { _, _ in
-            draft = TriageDraft()
+        .onChange(of: card?.id, initial: true) { old, new in
+            draft.changeCard(from: old, to: new, reminders: &reminderDaysByCard)
             drag = nil
         }
         .onScrollGeometryChange(for: Bool.self) { geometry in
@@ -241,11 +242,12 @@ struct FilingScreen: View {
 
     private func file(_ card: Block, mode: TriageMode) {
         let (list, when) = filing(card, mode: mode)
+        let reminderDays = draft.reminderDays
         let decider = TriageDecider(env: env, mode: mode)
         decide(.file) {
             switch mode {
-            case .inbox: decider.file(card, as: TriageDraft(listID: list?.id, when: when))
-            case .undated: when.map { decider.date(card, as: $0) } ?? false
+            case .inbox: decider.file(card, as: TriageDraft(listID: list?.id, when: when, reminderDays: reminderDays))
+            case .undated: when.map { decider.date(card, as: $0, reminderDays: reminderDays) } ?? false
             }
         }
     }

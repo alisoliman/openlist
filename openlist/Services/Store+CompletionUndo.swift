@@ -16,6 +16,7 @@ struct CompletionTaskState: Equatable {
     var isCompleted: Bool
     var completedAt: Date?
     var dueDate: Date?
+    var deadline: Date?
     var recurrenceData: Data?
     var reminderAt: Date?
     var selectedForDay: Date?
@@ -29,6 +30,7 @@ struct CompletionTaskState: Equatable {
         isCompleted = task.isCompleted
         completedAt = task.completedAt
         dueDate = task.dueDate
+        deadline = task.deadline
         recurrenceData = task.recurrenceData
         reminderAt = task.reminderAt
         selectedForDay = task.selectedForDay
@@ -41,7 +43,30 @@ struct CompletionTaskState: Equatable {
         if isCompleted != source.isCompleted, task.isCompleted == source.isCompleted { task.isCompleted = isCompleted }
         if completedAt != source.completedAt, task.completedAt == source.completedAt { task.completedAt = completedAt }
         if dueDate != source.dueDate, task.dueDate == source.dueDate { task.dueDate = dueDate }
-        if recurrenceData != source.recurrenceData, task.recurrenceData == source.recurrenceData { task.recurrenceData = recurrenceData }
+        if deadline != source.deadline, task.deadline == source.deadline { task.deadline = deadline }
+        if recurrenceData != source.recurrenceData {
+            if task.recurrenceData == source.recurrenceData {
+                task.recurrenceData = recurrenceData
+                if task.reminderAt != source.reminderAt, task.recurrence?.reminderBeforeSnooze != nil {
+                    task.recurrence?.reminderBeforeSnooze = nil
+                }
+            } else if var current = task.recurrence, let previous = Recurrence.decode(source.recurrenceData),
+                      let target = Recurrence.decode(recurrenceData),
+                      current.completedOccurrences == previous.completedOccurrences,
+                      target.completedOccurrences != previous.completedOccurrences {
+                // Keep a later move, but measure the next interval from
+                // the occurrence we are restoring, not the one we undid.
+                if current.frequency == previous.frequency, current.interval == previous.interval,
+                   let scheduled = current.scheduledDate, let dueDate {
+                    var restored = target.scheduledDate ?? .init(date: dueDate)
+                    let clock = TaskWhen(date: scheduled.date, includesTime: task.includesTime)
+                    restored.date = clock.moved(to: restored.date).date ?? restored.date
+                    current.scheduledDate = restored
+                }
+                current.completedOccurrences = target.completedOccurrences
+                task.recurrence = current
+            }
+        }
         if reminderAt != source.reminderAt, task.reminderAt == source.reminderAt { task.reminderAt = reminderAt }
         if selectedForDay != source.selectedForDay, task.selectedForDay == source.selectedForDay { task.selectedForDay = selectedForDay }
         if deferredUntil != source.deferredUntil, task.deferredUntil == source.deferredUntil { task.deferredUntil = deferredUntil }

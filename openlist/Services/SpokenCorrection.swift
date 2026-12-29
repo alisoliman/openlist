@@ -26,11 +26,19 @@ struct SpokenAmendment: Equatable {
     func applied(to task: SpokenTask, calendar: Calendar = .current) -> SpokenTask {
         var task = task
         if let schedule {
-            task.snapshot.date = schedule.date
-            task.snapshot.includesTime = schedule.includesTime
-            task.snapshot.isSomeday = schedule.isSomeday
-            task.snapshot.isEvening = schedule.isEvening
+            var when = schedule.when ?? .unscheduled
+            if let old = task.snapshot.date, let day = schedule.date {
+                // "Weekly" keeps the old day. "Every Monday" supplies its own.
+                let namesWeekday = schedule.recurrence?.weekdays.isEmpty == false && !schedule.inferredWeekday
+                if !namesWeekday, !schedule.consumedParts.contains(.day) {
+                    when = schedule.includesTime ? when.moved(to: old, calendar: calendar)
+                        : TaskWhen(date: old, includesTime: task.snapshot.includesTime, isEvening: task.snapshot.isEvening)
+                } else if task.snapshot.includesTime, !schedule.includesTime, !schedule.isEvening {
+                    when = TaskWhen(date: old, includesTime: true).moved(to: day, calendar: calendar)
+                }
+            }
             if let recurrence = schedule.recurrence { task.snapshot.recurrence = recurrence }
+            task.snapshot.apply(when, over: schedule, calendar: calendar)
         }
         if let deadline { task.snapshot.deadline = calendar.startOfDay(for: deadline) }
         if let listID { task.listID = listID }
@@ -102,6 +110,10 @@ enum SpokenCorrection: Equatable {
         while let comma = sentence[search...].firstIndex(where: { $0 == "," || $0 == "—" || $0 == "–" }) {
             let after = sentence[sentence.index(after: comma)...]
             if let correction = read(String(after), vocabulary: vocabulary, reference: reference) {
+                // “Find the invoice, and delete it” describes the task itself.
+                if correction == .drop, SpokenCapture.matches(#"^\s*and\s+(?:delete|cancel|remove|drop)\s+it\b"#, in: String(after)) {
+                    break
+                }
                 return clauses(in: String(sentence[..<comma]), vocabulary: vocabulary, reference: reference) + [.correction(correction)]
             }
             search = sentence.index(after: comma)
@@ -115,11 +127,11 @@ enum SpokenCorrection: Equatable {
     static func read(_ clause: String, vocabulary: SpokenCapture.Vocabulary, reference: Date) -> SpokenCorrection? {
         var text = clause.trimmingCharacters(in: .whitespacesAndNewlines)
         while let last = text.last, ".!?,;:".contains(last) { text.removeLast() }
-        text = SpokenText.replacing(interjections, in: text, with: "")
+        text = SpokenCapture.replacing(interjections, in: text, with: "")
         guard !text.isEmpty else { return nil }
-        if SpokenText.matches(dropPattern, in: text) { return .drop }
+        if SpokenCapture.matches(dropPattern, in: text) { return .drop }
         for pattern in amendPatterns {
-            guard let groups = SpokenText.groups(pattern, in: text), let body = groups[1] else { continue }
+            guard let groups = SpokenCapture.groups(pattern, in: text), let body = groups[1] else { continue }
             guard let amendment = amendment(in: body, vocabulary: vocabulary, reference: reference) else { return nil }
             return .amend(amendment)
         }
@@ -150,8 +162,7 @@ enum SpokenCorrection: Equatable {
     static func amendment(in body: String, vocabulary: SpokenCapture.Vocabulary, reference: Date) -> SpokenAmendment? {
         // "put it" first, so a list named alone after "to" reads as after "add".
         let cues = SpokenCapture.cues(in: "put it " + body, vocabulary: vocabulary)
-        var rest = SpokenText.replacing(#"^\s*put\s+it\b"#, in: cues.remainder, with: " ")
-        rest = SpokenCapture.spokenTimes(rest)
+        var rest = SpokenCapture.replacing(#"^\s*put\s+it\b"#, in: cues.remainder, with: " ")
         var amendment = SpokenAmendment(listID: cues.listID, priority: cues.priority, labels: cues.labels,
                                         estimateMinutes: cues.estimateMinutes)
         // "make it urgent": the flag, said as the task's own would be.
@@ -159,12 +170,12 @@ enum SpokenCorrection: Equatable {
             let flagged = SpokenCapture.cues(in: "it's " + rest, vocabulary: SpokenCapture.Vocabulary())
             if let priority = flagged.priority {
                 amendment.priority = priority
-                rest = SpokenText.replacing(#"^\s*it'?s\b"#, in: flagged.remainder, with: " ")
+                rest = SpokenCapture.replacing(#"^\s*it'?s\b"#, in: flagged.remainder, with: " ")
             }
         }
-        amendment.deadline = SpokenText.takeDeadline(from: &rest, reference: reference)
+        (rest, amendment.deadline) = SpokenCapture.spokenTimes(rest, reference: reference)
         // "to Friday", "for tomorrow": the day it's moved to.
-        rest = SpokenText.replacing(#"^\s*(?:to|for|until|till|on)\s+"#, in: rest, with: "")
+        rest = SpokenCapture.replacing(#"^\s*(?:to|for|until|till|on)\s+"#, in: rest, with: "")
         let parse = CaptureParse(rest, parsesDates: true, reference: reference)
         amendment.schedule = parse.schedule
         var leftover = SpokenCapture.words(parse.title).filter { !ignorable.contains($0) }
@@ -234,7 +245,7 @@ struct SpokenReading {
 
     /// The sentences in `text` that have ended, at a full stop, question or
     /// exclamation mark, semicolon or new line, and what follows the last.
-    /// "a.m.", "Dr." and "3.5" don't end one.
+    /// Keep abbreviations inside the sentence, as in "9 a.m. tomorrow".
     static func sentences(in text: String) -> (complete: [String], rest: String) {
         var complete: [String] = []
         var start = text.startIndex
@@ -244,7 +255,7 @@ struct SpokenReading {
             let next = text.index(after: index)
             var ends = character.isNewline
             if ".!?;".contains(character), next == text.endIndex || text[next].isWhitespace {
-                ends = character != "." || !isAbbreviation(text[start..<index])
+                ends = character != "." || !isAbbreviation(text[start..<index], followedBy: text[next...])
             }
             if ends {
                 let sentence = String(text[start..<(character.isNewline ? index : next)]).trimmingCharacters(in: .whitespaces)
@@ -256,69 +267,14 @@ struct SpokenReading {
         return (complete, String(text[start...]))
     }
 
-    private static func isAbbreviation(_ before: Substring) -> Bool {
+    private static func isAbbreviation(_ before: Substring, followedBy after: Substring) -> Bool {
         let word = before.split(whereSeparator: { $0.isWhitespace }).last.map { $0.lowercased() } ?? ""
-        return ["a.m", "p.m", "dr", "mr", "mrs", "ms", "st", "vs", "etc", "e.g", "i.e"].contains(word)
-    }
-}
-
-/// The regular expressions spoken reading shares.
-enum SpokenText {
-    private static let cache = RegexCache(options: [.caseInsensitive])
-
-    static func matches(_ pattern: String, in text: String) -> Bool {
-        cache.regex(for: pattern)?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
-    }
-
-    static func replacing(_ pattern: String, in text: String, with template: String) -> String {
-        guard let regex = cache.regex(for: pattern) else { return text }
-        return regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template)
-    }
-
-    /// The groups of the first match of `pattern` in `text` (0 is the whole match).
-    static func groups(_ pattern: String, in text: String) -> [String?]? {
-        guard let regex = cache.regex(for: pattern),
-              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
-        return (0..<match.numberOfRanges).map { index in
-            Range(match.range(at: index), in: text).map { String(text[$0]) }
+        if ["a.m", "p.m", "etc"].contains(word) {
+            let next = after.drop(while: \.isWhitespace).prefix(while: \.isLetter)
+            guard next.first?.isUppercase == true else { return true }
+            // “9 a.m. Monday” still belongs to the same task.
+            return SpokenCapture.matches(#"^(?:\#(DateParser.weekdayNames)|\#(DateParser.monthNames))$"#, in: String(next))
         }
-    }
-
-    private static let deadlineCue = #"(?:^|(?<=[\s,]))(?:(?:it'?s|it\s+is|which\s+is|that'?s|and\s+it'?s|with\s+a)\s+)?(?:due|deadline(?:\s+is)?|the\s+deadline\s+is)\s+(?:on\s+|by\s+|is\s+)?"#
-
-    /// A deadline said ("due Sunday the 28th", "the deadline is Friday"),
-    /// taken out of `text` with its words: the day after "due" or
-    /// "deadline", wherever it is. A "due" with no day after it stays.
-    static func takeDeadline(from text: inout String, reference: Date) -> Date? {
-        guard let regex = cache.regex(for: deadlineCue) else { return nil }
-        let whole = NSRange(text.startIndex..., in: text)
-        for match in regex.matches(in: text, range: whole) {
-            guard let cue = Range(match.range, in: text) else { continue }
-            let after = String(text[cue.upperBound...])
-            let parsed = DateParser.parse(after, reference: reference)
-            guard var date = parsed.date,
-                  let first = zip(parsed.consumedRanges, parsed.consumedParts).filter({ $0.1 == .day || $0.1 == .time })
-                    .map(\.0).min(by: { $0.location < $1.location }),
-                  first.location <= 1 else { continue }
-            // Phrases a word or two on go with it: "Sunday the 28 February"
-            // is the 28th, the date said outright over the weekday.
-            let nsAfter = after as NSString
-            var end = first.location + first.length
-            while end < nsAfter.length {
-                let tail = nsAfter.substring(from: end)
-                let next = DateParser.parse(tail, reference: reference)
-                guard let range = zip(next.consumedRanges, next.consumedParts).filter({ $0.1 == .day || $0.1 == .time })
-                        .map(\.0).min(by: { $0.location < $1.location }),
-                      range.location <= 6,
-                      SpokenCapture.words((tail as NSString).substring(to: range.location)).allSatisfy({ ["the", "of", "on", "at"].contains($0) })
-                else { break }
-                if next.consumedParts.contains(.day), let day = next.date { date = day }
-                end += range.location + range.length
-            }
-            guard let tail = Range(NSRange(location: end, length: nsAfter.length - end), in: after) else { continue }
-            text = String(text[..<cue.lowerBound]) + " " + String(after[tail])
-            return date
-        }
-        return nil
+        return ["dr", "mr", "mrs", "ms", "st", "vs", "e.g", "i.e"].contains(word)
     }
 }

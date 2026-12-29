@@ -32,27 +32,6 @@ extension Store {
         }
     }
 
-    /// One task's `setWhen`, without its save or Undo. `calendar` says where
-    /// today ends: the person's own, as the app's settings keep it.
-    func applyWhen(_ when: TaskWhen, to task: Block, now: Date = .now, calendar: Calendar = .current) {
-        let previousDue = task.dueDate, wasTimed = task.includesTime
-        task.when = when
-        if when.hasDay {
-            shiftReminder(on: task, fromDue: previousDue, timed: wasTimed, calendar: calendar)
-        } else {
-            task.reminderAt = nil
-        }
-        let today = calendar.startOfDay(for: now)
-        let staysToday = when.day(calendar: calendar).map { $0 <= today } ?? false
-        if !when.hasDay {
-            // No day at all (none, or Someday): no pick for a day either.
-            task.selectedForDay = nil
-        } else if !staysToday, let selected = task.selectedForDay, calendar.startOfDay(for: selected) <= today {
-            task.selectedForDay = nil
-        }
-        task.touch()
-    }
-
     // MARK: - Deadline
 
     /// Gives `tasks` a deadline on `day` (kept as the day's start), or clears it.
@@ -127,12 +106,7 @@ extension Store {
         guard task.isTask, !task.isCompleted, target.hasDay else { return false }
         let changed = changeFields(of: [task], undoManager: undoManager,
                                    actionName: fromNowOn ? "Change Repeat" : "Move Occurrence") { task in
-            if let rule = task.recurrence, let original = task.dueDate, let targetDay = target.date {
-                task.recurrence = fromNowOn
-                    ? rule.movingSchedule(from: original, to: targetDay, calendar: calendar) ?? rule
-                    : rule.keepingSchedule(of: original, calendar: calendar)
-            }
-            applyWhen(target, to: task, now: now, calendar: calendar)
+            applyWhen(target, to: task, now: now, calendar: calendar, fromNowOn: fromNowOn)
         }
         return !changed.isEmpty
     }

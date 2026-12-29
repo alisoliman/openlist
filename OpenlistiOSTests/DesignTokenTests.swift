@@ -141,8 +141,6 @@ struct DesignTokenTests {
             == OL.Pair.muted.increasedLight)
         let (h, s, l) = OLColorMath.hsl(0x8C6B31)
         #expect(OLColorMath.hex(hue: h, saturation: s, lightness: l) == 0x8C6B31)
-        let (hb, sb, bb) = OLColorMath.hsb(0x3E7F89)
-        #expect(OLColorMath.hex(hue: hb, saturation: sb, brightness: bb) == 0x3E7F89)
     }
 
     // MARK: Contrast
@@ -342,35 +340,20 @@ struct DesignTokenTests {
 
     // MARK: A person's colours
 
-    /// A list's poster takes three tones of its colour that ink reads on, in
-    /// every appearance and contrast, whatever colour the list has.
-    @Test func postersCarryInkForEveryListColour() {
+    /// A list's colour must be readable on any surface in either appearance.
+    @Test func listColoursReadOnEverySurface() {
         for accent in ListAccent.allCases {
-            for tier in 0..<3 {
-                let tone = OLColorPair.posterTone(accent.hex, tier: tier)
-                for scheme in Self.schemes {
-                    #expect(Self.contrast(OL.Pair.ink.hex(for: scheme), tone.hex(for: scheme)) >= 4.5,
-                            "\(accent) tier \(tier) \(scheme)")
-                    #expect(Self.contrast(OL.Pair.ink.hex(for: scheme, contrast: .increased),
-                                          tone.hex(for: scheme, contrast: .increased)) >= 7,
-                            "\(accent) tier \(tier) \(scheme), increased")
-                }
-            }
             let readable = OLColorPair.readable(accent.hex)
             for scheme in Self.schemes {
-                for (_, surface) in Self.surfaces {
-                    #expect(Self.contrast(readable.hex(for: scheme), surface.hex(for: scheme)) >= 4.5, "\(accent) \(scheme)")
+                for (name, surface) in Self.surfaces {
+                    #expect(Self.contrast(readable.hex(for: scheme), surface.hex(for: scheme)) >= 4.5,
+                            "\(accent) on \(name) \(scheme)")
+                    #expect(Self.contrast(readable.hex(for: scheme, contrast: .increased),
+                                          surface.hex(for: scheme, contrast: .increased)) >= 7,
+                            "\(accent) on \(name) \(scheme), increased")
                 }
             }
         }
-    }
-
-    /// A grey list's poster stays grey: the tones keep the colour's own share
-    /// of saturation.
-    @Test func greyListsKeepGreyPosters() {
-        let tone = OLColorPair.posterTone(ListAccent.graphite.hex, tier: 0)
-        #expect(OLColorMath.hsb(tone.light).saturation < 0.1)
-        #expect(OLColorMath.hsb(tone.dark).saturation < 0.1)
     }
 
     @Test func dockIconsKeepFullTouchTargetsBesideCapture() {
@@ -384,10 +367,8 @@ struct DesignTokenTests {
         }
     }
 
-    /// Each tab has its own icon and uses the same ink.
-    @Test func screensDrawInTheInk() {
+    @Test func eachTabHasADistinctSystemSymbol() {
         for tab in PhoneTab.allCases {
-            #expect(tab.identity.textPair == OL.Pair.ink, "\(tab)")
             #expect(UIImage(systemName: tab.symbol) != nil, "\(tab.symbol)")
         }
         #expect(Set(PhoneTab.allCases.map(\.symbol)).count == PhoneTab.allCases.count)

@@ -469,15 +469,10 @@ enum OLMetrics {
     /// card and smaller rows 16 (`noteRadius`).
     static let cardRadius: CGFloat = 22
     static let noteRadius: CGFloat = 16
-    /// Inside a card (`OLCard`).
+    /// Inside a card.
     static let cardPadding: CGFloat = 16
     /// A list row.
     static let rowHeight: CGFloat = 54
-    /// A monogram or glyph circle in a row, and on a poster.
-    static let monogram: CGFloat = 44
-    static let posterMonogram: CGFloat = 120
-    /// A poster's round action button (call, message).
-    static let posterAction: CGFloat = 58
     /// The dock's bar: 60 high, 28 above the screen's bottom edge; the +
     /// is a 60 pt circle.
     static let dockHeight: CGFloat = 60
@@ -641,25 +636,6 @@ struct OLSidebarTopBar: Hashable {
 extension OLTopBar where Trailing == EmptyView {
     init(@ViewBuilder leading: () -> Leading) {
         self.init(leading: leading, trailing: { EmptyView() })
-    }
-}
-
-/// The top bar's date or count (`.eyebrow`), in the colour of what it's about.
-struct OLEyebrow: View {
-    let text: String
-    var color: Color = OL.muted
-
-    init(_ text: String, color: Color = OL.muted) {
-        self.text = text
-        self.color = color
-    }
-
-    var body: some View {
-        Text(text)
-            .font(OLFont.eyebrow)
-            .foregroundStyle(color)
-            .padding(.horizontal, 10)
-            .contentTransition(.numericText())
     }
 }
 
@@ -843,31 +819,6 @@ extension OLGroupHeader where Accessory == EmptyView {
     init(_ title: String) { self.init(title, accessory: { EmptyView() }) }
 }
 
-/// A group header's trailing action (`.gh .act`): "3 to plan".
-struct OLGroupAction: View {
-    let title: String
-    let action: () -> Void
-
-    init(_ title: String, action: @escaping () -> Void) {
-        self.title = title
-        self.action = action
-    }
-
-    var body: some View {
-        // A 44 pt target that leaves the header its 20 pt line: a button
-        // takes taps within its label, so the room is the label's.
-        Button(action: action) {
-            Text(title)
-                .padding(.vertical, 12)
-                .contentShape(.rect)
-        }
-        .font(OLFont.groupHeader.weight(.medium))
-        .foregroundStyle(OL.accentText)
-        .buttonStyle(OLPressStyle())
-        .padding(.vertical, -12)
-    }
-}
-
 /// A group header that goes somewhere: "2 done today ›", "History ›". The
 /// count is a number with a space before its words, as the design sets it.
 struct OLLinkRow: View {
@@ -903,55 +854,5 @@ struct OLLinkRow: View {
         .buttonStyle(OLPressStyle())
         .padding(.top, topSpacing)
         .accessibilityLabel(count.map { "\($0) \(title)" } ?? title)
-    }
-}
-
-// MARK: - C37 Fold
-
-/// "1 done ›", which shows the done rows under it when open. The chevron
-/// turns a quarter over 160 ms.
-struct OLFold<Content: View>: View {
-    let title: String
-    var count: Int?
-    var identifier: String?
-    @Binding var isExpanded: Bool
-    @ViewBuilder var content: Content
-    @Environment(\.olStyle) private var style
-
-    init(_ title: String, count: Int? = nil, identifier: String? = nil, isExpanded: Binding<Bool>,
-         @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.count = count
-        self.identifier = identifier
-        _isExpanded = isExpanded
-        self.content = content()
-    }
-
-    var body: some View {
-        // The card sits right under the 44 pt header, as the design's.
-        VStack(alignment: .leading, spacing: 0) {
-            Button {
-                withAnimation(style.animation(OLStyle.fold)) { isExpanded.toggle() }
-            } label: {
-                HStack(spacing: 8) {
-                    Text(count.map { "\($0) \(title)" } ?? title)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 14, weight: .semibold))
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                }
-                .font(OLFont.groupHeader)
-                .foregroundStyle(OL.muted)
-                .padding(.horizontal, 4)
-                .frame(minHeight: 44)
-                .contentShape(.rect)
-            }
-            .buttonStyle(OLPressStyle())
-            .accessibilityLabel(count.map { "\($0) \(title)" } ?? title)
-            .accessibilityValue(isExpanded ? "Expanded" : "Collapsed")
-            .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
-            if isExpanded { content }
-        }
-        .padding(.top, 20)
     }
 }

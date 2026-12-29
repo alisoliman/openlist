@@ -176,25 +176,26 @@ final class VoiceCapture {
             failure = .nothingHeard
             return
         }
-        let result: VoiceTaskInterpreter.Result
+        #if os(iOS)
+        let groupSteps: VoiceTaskInterpreter.GroupSteps? = VoicePreview.groupSteps
+        #else
+        let groupSteps: VoiceTaskInterpreter.GroupSteps? = nil
+        #endif
         #if DEBUG
         if usesFixture {
             // A line a task, corrections and all, as said.
-            result = await VoiceTaskInterpreter.reading(SpokenCorrection.parts(of: transcript, vocabulary: vocabulary, reference: now)) { said in
+            let parts = SpokenCorrection.parts(of: transcript, vocabulary: vocabulary, reference: now)
+            let result = await VoiceTaskInterpreter.reading(parts, groupSteps: groupSteps) { said in
                 VoiceTaskInterpreter.Result(tasks: said.components(separatedBy: .newlines).flatMap {
                     SpokenCapture.fallback($0, vocabulary: vocabulary, reference: now)
                 }, usedIntelligence: false)
             }
-        } else {
-            reading = Reading(run: run, transcript: transcript, vocabulary: vocabulary, now: now, splitsSentences: splitsSentences)
-            result = await (interpreter ?? VoiceTaskInterpreter()).interpret(transcript, vocabulary: vocabulary, reference: now,
-                                                                             splitsSentences: splitsSentences)
+            return finish(result, run: run)
         }
-        #else
-        reading = Reading(run: run, transcript: transcript, vocabulary: vocabulary, now: now, splitsSentences: splitsSentences)
-        result = await (interpreter ?? VoiceTaskInterpreter()).interpret(transcript, vocabulary: vocabulary, reference: now,
-                                                                         splitsSentences: splitsSentences)
         #endif
+        reading = Reading(run: run, transcript: transcript, vocabulary: vocabulary, now: now, splitsSentences: splitsSentences)
+        let result = await (interpreter ?? VoiceTaskInterpreter()).interpret(transcript, vocabulary: vocabulary, reference: now,
+                                                                             splitsSentences: splitsSentences, groupSteps: groupSteps)
         // Skipped meanwhile: the run is over and this reading is dropped.
         finish(result, run: run)
     }

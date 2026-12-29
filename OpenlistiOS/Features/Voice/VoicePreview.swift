@@ -6,16 +6,21 @@
 import Foundation
 
 /// What voice will make (`PhoneVoice`), as its page previews it, and what
-/// Add saves: the same cards, so nothing shown is dropped and nothing
-/// unshown is added. What's been taken out, the lists picked, and whether
+/// Add saves. What's been taken out, the lists picked, and whether
 /// Add has already gone, so it adds once.
 struct VoicePreview {
+    /// Equal words at two positions are still separate steps.
+    struct Step: Hashable {
+        let position: Int
+        let title: String
+    }
+
     /// A task voice will make.
     struct Card: Identifiable {
         let id: String
         var title: String
         var listID: UUID?
-        var steps: [String]
+        var steps: [Step]
         var note: String?
         /// The heard task it is, once read.
         var task: SpokenTask?
@@ -27,7 +32,7 @@ struct VoicePreview {
     /// as one task.
     static let outlineID = "outline"
 
-    var removedSteps: Set<String> = []
+    var removedSteps: Set<Step> = []
     var removedNote = false
     var removedTasks: Set<UUID> = []
     /// Lists picked over the one said or the capture's, by card.
@@ -61,21 +66,20 @@ struct VoicePreview {
         removedTasks.formUnion(saved)
     }
 
-    /// The preview: while listening, the outline read from the words so far
-    /// (or the words as one task); once read, the outline as it was shown
-    /// when the words make one, whatever the interpreter split them into,
-    /// else each task heard.
     func cards(transcript: String, heard: [SpokenTask]?, lists: [(id: UUID, name: String)]) -> [Card] {
         let outline = SpokenOutline.read(transcript)
         if let heard {
-            if let outline, let task = heard.first {
-                guard !removedTasks.contains(task.id) else { return [] }
-                return [outlineCard(outline, task: task, lists: lists)]
-            }
-            let kept = heard.filter { !removedTasks.contains($0.id) }
-            return kept.map { task in
+            let group = outline == nil ? nil : Self.outlineGroup(
+                SpokenCorrection.parts(of: transcript, vocabulary: .init(lists: lists), reference: .now), heard: heard)
+            let kept = heard.indices.filter { !removedTasks.contains(heard[$0].id) }
+            return kept.compactMap { index in
+                let task = heard[index]
+                if let group, group.range.contains(index) {
+                    guard group.range.lowerBound == index else { return nil }
+                    return outlineCard(group.outline, task: task, lists: lists)
+                }
                 let id = task.id.uuidString
-                let picked = pickedLists[id] ?? (kept.count == 1 ? pickedLists[Self.outlineID] : nil)
+                let picked = pickedLists[id] ?? (group == nil && kept.count == 1 ? pickedLists[Self.outlineID] : nil)
                 return Card(id: id, title: task.snapshot.title, listID: picked ?? task.listID, steps: [], task: task)
             }
         }
@@ -86,12 +90,57 @@ struct VoicePreview {
                      listID: pickedLists[Self.outlineID] ?? parse.listID, steps: [])]
     }
 
+    /// Correct the task the preview shows, even if the interpreter
+    /// returned its steps as separate tasks. Keep any later tasks.
+    static func groupSteps(_ words: String, _ heard: [SpokenTask]) -> [SpokenTask] {
+        guard heard.count > 1, let group = outlineGroup([.said(words)], heard: heard) else { return heard }
+        var tasks = heard
+        tasks.removeSubrange((group.range.lowerBound + 1)..<group.range.upperBound)
+        return tasks
+    }
+
+    private static func outlineGroup(_ parts: [SpokenCorrection.Part], heard: [SpokenTask])
+        -> (outline: SpokenOutline, range: Range<Int>)? {
+        var sentences: [String] = []
+        for part in parts {
+            switch part {
+            case .correction(.drop): _ = sentences.popLast()
+            case .correction(.amend): break
+            case .said(let words):
+                for sentence in words.components(separatedBy: "\n") {
+                    if !sentences.isEmpty, sentence.range(of: SpokenOutline.noteCue, options: [.anchored, .regularExpression, .caseInsensitive]) != nil {
+                        sentences[sentences.count - 1] += " " + sentence
+                    } else {
+                        sentences.append(sentence)
+                    }
+                }
+            }
+        }
+        guard heard.count > 1, sentences.count > 1 else {
+            return SpokenOutline.read(sentences.joined(separator: " ")).map { ($0, heard.indices) }
+        }
+        for (index, sentence) in sentences.enumerated() {
+            guard let outline = SpokenOutline.read(sentence) else { continue }
+            let before = sentences.prefix(index).joined(separator: " ")
+            let start = heard.prefix { SpokenCapture.isGrounded($0.snapshot.title, in: before) }.count
+            guard start < heard.count, SpokenCapture.isGrounded(heard[start].snapshot.title, in: sentence) else { continue }
+            let details = (outline.steps + [outline.note ?? ""]).joined(separator: " ")
+            let after = sentences.dropFirst(index + 1).joined(separator: " ")
+            let end = heard[(start + 1)...].firstIndex {
+                !SpokenCapture.isGrounded($0.snapshot.title, in: details) || SpokenCapture.isGrounded($0.snapshot.title, in: after)
+            }
+            return (outline, start..<(end ?? heard.count))
+        }
+        return nil
+    }
+
     private func outlineCard(_ outline: SpokenOutline, task: SpokenTask?, lists: [(id: UUID, name: String)]) -> Card {
-        let parse = CaptureParse(outline.title, lists: lists)
-        let title = parse.title.isEmpty ? task?.snapshot.title ?? outline.title : parse.title
+        let heading = SpokenCapture.task(from: outline.title, vocabulary: .init(lists: lists), reference: .now)
+        let title = heading?.snapshot.title ?? task?.snapshot.title ?? outline.title
+        let steps = outline.steps.enumerated().map { Step(position: $0.offset, title: $0.element) }
         return Card(id: Self.outlineID, title: title,
-                    listID: pickedLists[Self.outlineID] ?? parse.listID ?? task?.listID,
-                    steps: outline.steps.filter { !removedSteps.contains($0) },
+                    listID: pickedLists[Self.outlineID] ?? task?.listID ?? heading?.listID,
+                    steps: steps.filter { !removedSteps.contains($0) },
                     note: removedNote ? nil : outline.note, task: task)
     }
 
@@ -134,7 +183,7 @@ struct VoicePreview {
         // Those saved before a failure too: they won't be offered again.
         for (card, task) in zip(cards.filter { $0.task != nil }, result.saved) {
             for step in card.steps {
-                saved.made.append(store.insertChild(text: step, of: task, at: .last))
+                saved.made.append(store.insertChild(text: step.title, of: task, at: .last))
             }
             if let note = card.note {
                 task.note = note

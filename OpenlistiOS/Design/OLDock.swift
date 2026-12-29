@@ -384,47 +384,6 @@ struct OLGlassCapsule: View {
     }
 }
 
-// MARK: - C22 Bulk bar
-
-/// Select's actions in the dock's place: a 64 pt `floatingBar` capsule, a
-/// warm dark in both appearances, with five 22 pt white icons.
-struct OLBulkBar: View {
-    struct Action: Identifiable {
-        let symbol: String
-        let label: String
-        var isEnabled = true
-        let perform: () -> Void
-        var id: String { label }
-    }
-
-    let actions: [Action]
-
-    var body: some View {
-        HStack(spacing: 0) {
-            ForEach(actions) { action in
-                Button(action: action.perform) {
-                    Image(systemName: action.symbol)
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(OL.onTray)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                        .contentShape(.rect)
-                }
-                // Disabled, the press style dims it.
-                .buttonStyle(OLPressStyle())
-                .disabled(!action.isEnabled)
-                .accessibilityLabel(action.label)
-            }
-        }
-        .padding(.horizontal, 8)
-        .frame(height: OLMetrics.dockHeight)
-        .background { Capsule(style: .continuous).fill(OL.floatingBar).olShadow(.float) }
-        .padding(.horizontal, OLMetrics.gutter)
-        .frame(maxWidth: OLMetrics.paperWidth)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Actions for selected tasks")
-    }
-}
-
 // MARK: - C23 Sheet chrome
 
 /// The capture sheet's top: Cancel and a primary button. Present with
@@ -443,7 +402,7 @@ struct OLSheetHeader: View {
                 .keyboardShortcut(.cancelAction)
             Spacer()
             Button(confirmTitle, action: confirm)
-                .buttonStyle(.ol(.primary, size: .small))
+                .buttonStyle(OLSheetConfirmStyle())
                 .keyboardShortcut(.return, modifiers: .command)
                 .disabled(!canConfirm)
                 // Back in to the gutter the Cancel link reaches out of.

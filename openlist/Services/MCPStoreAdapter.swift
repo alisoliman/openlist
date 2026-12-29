@@ -249,7 +249,6 @@ final class MCPStoreAdapter {
             }
             try snapshot.checkDestination(list, parent: parent, placing: .task)
             let task = store.appendBlock(kind: .task, text: title, to: .init(listID: list.id, rootBlockID: parent?.id))
-            store.log(.created, title: task.displayTitle, block: task, list: list)
             task.source = .agent(agentName)
             patch.apply(to: task, store: store)
             pendingChange = PendingChange(tool: tool, taskID: task.id, before: nil)
@@ -288,16 +287,13 @@ final class MCPStoreAdapter {
             }
             try snapshot.checkDestination(list, parent: parent, placing: .task, height: snapshot.height(of: task))
             if task.listID != list.id || task.parentID != parent?.id {
-                let descendants = BlockTree.descendants(of: task.id, in: snapshot.blocks(in: task.listID))
                 if parent == nil {
                     store.moveToList(task, list: list)
                 } else {
                     guard store.move(task, toParent: parent?.id, above: nil, in: list.id) else {
                         throw MCPToolFailure.invalid("The task could not be moved to that parent.")
                     }
-                    store.log(.moved, title: task.displayTitle, detail: "to \(list.displayTitle)", block: task, list: list)
                 }
-                for block in [task] + descendants where block.isTask { store.scheduleReminderIfNeeded(for: block) }
             }
             return .object(["task": snapshot.blockValue(task)])
 
@@ -432,7 +428,7 @@ final class MCPStoreAdapter {
             throw MCPToolFailure(code: "result_too_large", message: "This result is too large. Reduce limit, or shorten the content in the app. No requested changes were saved.")
         }
         let response = MCPToolResult(
-            content: [.text(text: String(decoding: encoded, as: UTF8.self), annotations: nil, _meta: nil)],
+            content: [.text(String(decoding: encoded, as: UTF8.self))],
             structuredContent: Optional.some(value),
             isError: false
         )
@@ -631,7 +627,6 @@ private struct TaskPatch {
                 store.clearDeferral(task)
             }
         }
-        store.scheduleReminderIfNeeded(for: task)
     }
 }
 

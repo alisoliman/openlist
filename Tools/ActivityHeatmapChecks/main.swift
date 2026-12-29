@@ -237,13 +237,17 @@ store.onCompletionUndoAvailable = { action in
     manager.endUndoGrouping()
 }
 let finalChildOccurrence = child.occurrenceID
+let finalDue = parent.dueDate
 store.toggleCompletion(parent, now: third)
-check(parent.recurrence == nil, "fixture completes the last parent repeat")
+check(parent.recurrence == nil && parent.isCompleted && parent.completedAt == third && parent.dueDate == finalDue && child.isCompleted,
+      "the last repeat finishes parent and child on their existing occurrence")
 let finalChildEvent = try store.taskActivity(for: child.id).first { $0.change?.completedOccurrenceID == finalChildOccurrence }!
 check(finalChildEvent.change?.completionWasRecurring == true, "final parent cycle retains inherited recurrence after its rule is removed")
 check(try snapshot().total == 5, "ordinary task plus two parent and two child occurrences count independently")
 manager.undo()
 check(try snapshot().total == 3, "completion Undo takes back the final repeat and the subtask it completed")
+check(!parent.isCompleted && !child.isCompleted && parent.recurrence?.completedOccurrences == 1,
+      "undo reopens the final occurrence with its previous count")
 manager.redo()
 check(try snapshot().total == 5, "native Redo does not inflate recurring parent or child counts")
 store.onCompletionUndoAvailable = nil
@@ -393,6 +397,20 @@ func takenBackCount() throws -> Int { try batchStore.activityHeatmap(now: now, c
 func takenBackDay() throws -> Date? {
     try batchStore.activityHeatmap(now: now, calendar: calendar).days.first { $0.completions.contains { $0.taskID == takenBack.id } }?.id
 }
+let finalRepeat = batchStore.appendBlock(kind: .task, text: "Finish the series", to: .init(listID: batchList.id))
+let finalStep = batchStore.insertChild(text: "Check the list", of: finalRepeat)
+batchStore.setDueDate(first, for: finalRepeat)
+batchStore.setRecurrence(Recurrence(frequency: .daily, occurrenceLimit: 2), for: finalRepeat)
+let beforeSeries = try takenBackCount()
+batchStore.toggleCompletion(finalRepeat, now: first)
+batchStore.toggleCompletion(finalRepeat, now: second)
+check(try takenBackCount() == beforeSeries + 4, "Two cycles count both the task and its step")
+batchStore.toggleCompletion(finalRepeat, now: third)
+batchStore.toggleCompletion(finalStep, now: third)
+check(try takenBackCount() == beforeSeries + 2, "Reopening reverses each final cycle after the rule has gone")
+batchStore.toggleCompletion(finalRepeat, now: third)
+check(try takenBackCount() == beforeSeries + 4, "Completing again does not add a third cycle")
+
 let beforeTakenBack = try takenBackCount()
 batchStore.toggleCompletion(takenBack, now: first)
 check(try takenBackCount() == beforeTakenBack + 1, "a settled completion counts")
