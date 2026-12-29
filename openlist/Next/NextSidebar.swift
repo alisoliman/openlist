@@ -73,7 +73,7 @@ struct NextSidebar: View {
     }
 
     var body: some View {
-        let showsAgents = !NXAgentsCorner.ids(env).isEmpty
+        let showsAgents = env.showsAgents
         VStack(alignment: .leading, spacing: 18) {
             topRow
             searchField

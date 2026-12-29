@@ -53,6 +53,11 @@ struct NextShell: View {
         .blur(radius: env.navigator.isSearchOpen && style.slides ? 2 : 0)
         .animation(NX.ease(180), value: env.navigator.isSearchOpen)
         .overlay { NXCommandLayer(overlays: overlays) }
+        .overlay(alignment: .topTrailing) {
+            if env.chatGPT.banner != nil {
+                HandoffBanner(connection: env.chatGPT) { env.workbench.go(.handoffs) }
+            }
+        }
         .environment(\.nextLibrary, library)
         .environment(\.nxMeetingsToFile, meetingsToFile)
         .environment(\.nextStyle, style)
@@ -276,6 +281,7 @@ enum NXCrumb {
         case .done: "Done"
         case let .query(text): NXTaskSearch(text, library: library).title
         case .activity: "Activity"
+        case .handoffs: "Agents"
         case .trash: "Trash"
         case .settings: "Settings"
         }
@@ -336,6 +342,12 @@ private struct NextRoutedScreen: View {
             case .today: NextTodayScreen()
             case .calendar: NextCalendarScreen()
             case .activity: NextActivityScreen()
+            case .handoffs:
+                if env.showsAgents {
+                    HandoffsScreen()
+                } else {
+                    Color.clear.task { env.navigator.replace(with: .today) }
+                }
             case .lists: NextListsGallery()
             case .thisWeek, .thisMonth, .someday: NextUpcomingScreen()
             case .done: NextResultsScreen(kind: .done)

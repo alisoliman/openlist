@@ -3,11 +3,14 @@
 On the Mac, you can hand a task to Claude Code, Codex or T3 Code. The agent does the
 work, and the task comes back to you to check.
 
-This is in beta. Turn on **Hand tasks to agents** in **Settings › Agents**. While it's
-off, nothing about agents shows.
+In **Settings › Agents**, turn on the harnesses you want under **Projects**.
+Each starts off and works independently of [ChatGPT and Dots](CHATGPT.md).
+The library MCP server can stay off. **Default harness** sets your first
+choice for new tasks. **Automatic** reuses the last available project agent.
 
 - [Hand off a task](#hand-off-a-task)
 - [See how it's going](#see-how-its-going)
+- [Steer a task](#steer-a-task)
 - [Check the result](#check-the-result)
 - [Connect an agent](#connect-an-agent)
 - [Get suggestions](#get-suggestions)
@@ -16,7 +19,10 @@ off, nothing about agents shows.
 
 ## Hand off a task
 
-Press **H** on a task, or select several first. It goes the way that list's last one did.
+Press **H** on a task, or select several first. Openlist uses the list's last
+choice. On a single task with an existing handoff, **H** takes you back to
+that work. It also opens any questions ChatGPT has prepared for the task.
+Press **⇧H** to choose a project instead before sending.
 
 The first time, Openlist asks for the folder to work in. It remembers that for the list.
 Tasks in the Inbox are asked about every time.
@@ -29,7 +35,14 @@ Tasks in the Inbox are asked about every time.
 - **From a new task,** type `@claude`, `@codex` or `@t3`. This works only for words you
   type. In pasted text it stays a word.
 
-**Hand to…** is also in a task's details, its menu, the **Task** menu and **⌘K**.
+The **Task** menu and **⌘K** also have handoff commands. If **Hand off**
+opens the draft picker, choose **Work in a project** to select a coding
+agent and folder. **Codex draft** returns text for review and leaves
+your project files alone.
+
+If you turn off the agent saved for a list, Openlist asks you to confirm
+a different one. The new agent needs separate permission to complete
+tasks or open pull requests.
 
 If a task came from a web page, the Share sheet, a meeting or an agent, Openlist shows you
 what the agent will read first, because someone else may have written it. If those words
@@ -38,12 +51,23 @@ change before the agent starts, you see them again.
 ## See how it's going
 
 A task an agent has leaves Today and waits under **Agents**, at the foot of the sidebar.
-In its list it stays where it is, in grey.
+In its list it stays where it is, in grey. Click the **Agents** heading to see all
+active work, questions, results and recent activity. Click a project row to see
+the task, its progress and any branch or pull request.
+
+![Coding and research side by side in the Mac sidebar](images/mac-agents-sidebar.png)
 
 | Its circle | Means |
 | --- | --- |
 | An arc going round | The agent is working. The line beside it says on what |
-| Black | It's your turn. The task is back on Today |
+| Open | Waiting for pickup |
+| Black | It's your turn to answer or review |
+
+For a private alert when you're in another app, turn on **Notify me about
+coding agents** in **Settings › Agents**. Questions come through right away.
+Results that arrive together share an alert. Click to open the task, or
+**Agents** for a group. Task titles, replies and commands stay inside Openlist.
+ChatGPT and dot alerts have their own switch.
 
 Openlist never ticks a task off for an agent, unless you chose **it completes the task**.
 Even then, a task that has changed since you handed it off comes back to you.
@@ -52,6 +76,25 @@ If you complete a task yourself, an agent working on it in the background stops.
 
 Reminders and calendar times you set stay as they are. Today's count leaves out what
 agents have.
+
+## Steer a task
+
+Open a running project in **Agents**. For work running through T3 Code,
+press **H** or click the message field at the bottom of the task. Type
+“Include empty columns” and press **Return** or click the send arrow.
+
+The instruction goes to the same chat. The agent can act on it while it
+works. If it's busy, Openlist shows **Message queued for the next turn**.
+If delivery is unclear, your text stays in the field. Check the chat before
+sending it again.
+
+![Sending an instruction from an active task](images/mac-handoff-steering.png)
+
+**Open chat** takes you to the full thread in the agent's app. Use it
+for projects you started in a separate window and for permissions.
+You can also [message your dot](CHATGPT.md#message-your-dot) while it
+works or ask for a change from review. Your dot picks up the updated
+request. ChatGPT and Codex drafts are single requests.
 
 ## Check the result
 
@@ -63,13 +106,16 @@ Open the task to read what the agent did, with its pull request or branch.
 - **+** adds a task it suggests to your list.
 - **Stop**, or **Take Back**, gives you the task. The work so far stays where it is.
 
-Writing to an agent and stopping it work for the ones Openlist started, in the
-background. For one in its own window, use **Open Chat**.
-
 ## Connect an agent
 
-You can hand tasks off without connecting anything. Openlist opens the agent with your task
-filled in, and you press Return there. Connecting it once lets you follow it from Openlist.
+For Claude Code and Codex, choose **Sign in** to open the provider app.
+For terminal-only Claude Code, Settings shows the sign-in command.
+The provider manages your account. Openlist opens a task there only when
+you hand it off. Press Return in that app to submit it.
+
+Choose **Updates** to follow progress through the Openlist plugin.
+A live connection means the plugin has reported back. It does not verify
+your account.
 
 | Agent | How | What you get |
 | --- | --- | --- |
@@ -77,7 +123,7 @@ filled in, and you press Return there. Connecting it once lets you follow it fro
 | Codex | **Open in Codex**, then **Install**. When Codex asks about Openlist's hooks, trust them | The same |
 | T3 Code | **Connect**, then approve Openlist on its page and choose **Auto** | Agents in the background, for 30 days at a time |
 
-With T3 Code connected, Openlist starts Claude Code and Codex in the background. In a Git
+With T3 Code connected, Openlist can start enabled project agents in the background. In a Git
 project each gets a copy of its own, on a new branch. Changes you haven't committed stay
 behind. If the folder isn't in T3 Code yet, add it there first.
 
@@ -87,7 +133,7 @@ app, install the plugin with the `claude` command.
 ## Get suggestions
 
 An agent can read your tasks ahead of time and mark the ones it could do. Choose which
-agent under **Suggest tasks to hand off** in **Settings › Agents**. It needs T3 Code
+agent under **Suggest project work** in **Settings › Agents**. It needs T3 Code
 connected.
 
 - **A small arrow after a task's title** means an agent could do it. Click it to see the plan
@@ -97,11 +143,13 @@ connected.
   back keeps what you said, and the last question says where the task goes.
 - **Several tasks at once** go without questions. The agent is told which ones you haven't
   decided, and what it suggested.
-- **You always start it.** Nothing is handed off by itself, and suggestions never notify you.
+- **You always start it.** Openlist waits for your handoff. Project suggestions stay quiet.
 
-It reads open tasks in lists that have a folder, up to 20 a day, on that agent's plan. It can't
-change anything. It skips tasks that may be someone else's words. If T3 Code can't start the
-agent you chose, it reads nothing: another one never takes its place.
+It reads titles, notes and subtasks in lists with a folder, up to 20 open tasks a day,
+on that agent's plan. ChatGPT's automatic title checks skip those lists while this
+setting is on. You can still ask ChatGPT about an unassigned task yourself. A project
+suggestion can't change anything. It skips tasks that may be someone else's words. If T3 Code can't start the
+agent you chose, it skips the check.
 
 To drop a suggestion, choose **✕** beside the plan. That task isn't suggested again.
 
@@ -129,4 +177,6 @@ aren't in backups yet, so other devices show the task as any other.
 - **"Its plan is used up":** try again later, or hand the task to another agent.
 - **"Connect T3 Code again":** the 30 days are over. Agents that were working carry on.
 
-To disconnect an agent, open its **Details** in Settings.
+To stop new assignments, turn off that harness in Settings. Existing
+work stays with its agent. To remove the connection, choose **Updates**
+for the project plugin or **Disconnect** for T3 Code.

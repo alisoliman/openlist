@@ -55,6 +55,11 @@ struct TaskNotificationResponse: Equatable {
 /// system to show reminders anyway, and routes a click or a button to the task.
 @MainActor
 final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
+    /// Handoff alerts carry only an opaque assignment ID and open for review.
+    var onHandoffResponse: ((UUID) -> Void)?
+    #if os(macOS)
+    var onProjectResponse: ((UUID, Bool) -> Void)?
+    #endif
     /// A task notification's click or button (a reminder's Done or snooze,
     /// a deadline notice's click), on the main actor; the app has acted by
     /// the time it returns, so a background launch can end.
@@ -69,6 +74,7 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     ) async -> UNNotificationPresentationOptions {
         // Calendar nudges already have an in-app banner. Keep those quiet when
         // Openlist comes forward during delivery, without changing reminders.
+        if notification.request.identifier.hasPrefix("handoff.") { return [] }
         if NotificationService.isCalendarCategory(notification.request.content.categoryIdentifier) { return [] }
         // A reminder is worth showing even while Openlist is in front — the
         // point is that you were doing something else.
@@ -81,6 +87,20 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate {
     ) async {
         let content = response.notification.request.content
         let info = content.userInfo
+        #if os(macOS)
+        if response.notification.request.identifier.hasPrefix("handoff.project.") {
+            guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+                  let key = info["projectHandoffID"] as? String, let id = UUID(uuidString: key),
+                  response.notification.request.identifier == "handoff.project." + id.uuidString else { return }
+            onProjectResponse?(id, info["grouped"] as? Bool == true)
+            return
+        }
+        #endif
+        if let key = info["handoffID"] as? String, let id = UUID(uuidString: key),
+           response.notification.request.identifier == "handoff." + id.uuidString {
+            if response.actionIdentifier == UNNotificationDefaultActionIdentifier { onHandoffResponse?(id) }
+            return
+        }
         if NotificationService.isCalendarCategory(content.categoryIdentifier) {
             guard ReviewSession.identifier == nil,
                   let id = (info["blockID"] as? String).flatMap(UUID.init(uuidString:)),

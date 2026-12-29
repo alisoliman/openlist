@@ -211,6 +211,7 @@ struct NXTaskDetails: View {
     @State private var dropTargeted = false
     @State private var deferring = false
     @State private var showsCalendarHistory = false
+    @State private var showsHandoff = false
     /// The chips' popover on show: labels, repeat, reminder or estimate.
     @State private var picker: NXDetailsPicker?
 
@@ -245,14 +246,19 @@ struct NXTaskDetails: View {
                         VStack(alignment: .leading, spacing: 10) {
                             NXDetailsChips(task: task, place: place, picker: $picker)
                             TaskReminderStatus(block: task, attentionOnly: true)
+                            if let job = env.chatGPT.handoffs[task.id] {
+                                HandoffTicketRow(ticket: HandoffTicket(job), compact: true, open: openHandoff)
+                            } else if let entry = env.chatGPT.planner.entries[task.id] {
+                                HandoffTicketRow(ticket: HandoffTicket(entry), compact: true, open: openHandoff)
+                            }
                         }
                         .padding(.top, -6)
                         // An empty note asks for nothing while an agent has the task.
                         if !(task.note.isEmpty && env.handoffs.item(of: task) != nil) {
-                        noteBox
-                            .id(ContentReveal.Anchor.taskNote(task.id))
-                            // Its `/` menu draws over what's under it.
-                            .zIndex(1)
+                            noteBox
+                                .id(ContentReveal.Anchor.taskNote(task.id))
+                                // Its slash menu draws over what's under it.
+                                .zIndex(1)
                         }
                         NXHandoffDetails(task: task)
                         NXDetailsSteps(task: task, place: place, revealedStep: $revealedStep)
@@ -282,10 +288,22 @@ struct NXTaskDetails: View {
                 }
             }
             if let handoff = env.handoffs.item(of: task) {
-                NXHandoffFooter(task: task, handoff: handoff)
+                NXHandoffFooter(task: task, handoff: handoff).id(handoff.id)
                     .disabled(workbench.closing[task.id] != nil)
                     .opacity(workbench.closing[task.id] != nil ? 0.4 : 1)
                     .animation(NXMotion.fade, value: workbench.closing[task.id] != nil)
+            } else if let job = env.chatGPT.handoffs[task.id], job.dot != nil,
+                      DotInbox(connection: env.chatGPT).canUpdate(job) {
+                HStack(spacing: 8) {
+                    NXDotMessage(job: job, inspector: place == .card).id(job.id)
+                    if ReviewSession.identifier == nil, DotInbox(connection: env.chatGPT).pickup(for: job) == .prompt {
+                        NXDotPickup(job: job, compact: true)
+                    }
+                    NXHandoffButton(title: job.inProgress ? "Details" : "Review", action: openHandoff)
+                }
+                .padding(.top, 12)
+                .overlay(alignment: .top) { NXHairline(NX.border) }
+                .disabled(workbench.closing[task.id] != nil)
             } else {
                 footer
             }
@@ -304,6 +322,15 @@ struct NXTaskDetails: View {
             }
         }
         .sheet(isPresented: $showsCalendarHistory) { CalendarHistoryView(taskID: task.id).environment(env) }
+        .sheet(isPresented: $showsHandoff) {
+            TaskHandoffSheet(taskID: task.id).environment(env)
+        }
+        .onChange(of: workbench.handoffRequest, initial: true) { _, id in
+            if place == .card, id == task.id {
+                workbench.handoffRequest = nil
+                openHandoff()
+            }
+        }
         .onAppear {
             load()
             let env = env
@@ -409,6 +436,12 @@ struct NXTaskDetails: View {
 
     // MARK: Header
 
+    private func openHandoff() {
+        commitTitle()
+        commitNote()
+        showsHandoff = true
+    }
+
     private var header: some View {
         HStack(spacing: 2) {
             NXDetailsCrumb(task: task, place: place)
@@ -457,9 +490,9 @@ struct NXTaskDetails: View {
         let line = NXTaskTextView.metrics(.title).line
         return HStack(alignment: .top, spacing: 14) {
             NXCheckbox(filled: done, closing: closing, title: task.displayTitle, size: 24,
-                       agent: env.handoffs.item(of: task)) {
+                       agent: env.handoffs.item(of: task), draft: env.handoffs.draft(of: task)) {
                 // While an agent's on it, a click on its arc does nothing by accident.
-                if env.handoffs.item(of: task).map({ !$0.isYours }) == true { return }
+                if env.handoffs.isAway(task.id) { return }
                 workbench.toggle(task.id)
             }
             .help(done ? "Reopen  ⌘↵" : "Complete  ⌘↵")
@@ -502,8 +535,12 @@ struct NXTaskDetails: View {
             (.date, "D date", "D changes the date"),
             (.trash, "⌫ delete", "Delete moves to Trash"),
         ]
-        // Beside Hand to there's room for one.
-        let shown = Array(hints.filter { workbench.hints.shows($0.0, in: scope) }.prefix(env.handoffs.offers(task) ? 1 : 3))
+        // A single handoff entry point. Once there is work to review, the
+        // live row above takes its place.
+        let occupied = env.handoffs.hasDraft(task.id)
+        let draft = !occupied && env.offersDraft(task)
+        let coding = !occupied && env.handoffs.offers(task)
+        let shown = Array(hints.filter { workbench.hints.shows($0.0, in: scope) }.prefix(draft || coding ? 1 : 3))
         let words = shown.map { $0.1 }.joined(separator: " · ")
         return HStack(spacing: 8) {
             Text(words)
@@ -526,7 +563,12 @@ struct NXTaskDetails: View {
             .buttonStyle(NXIconButtonStyle(size: 36, radius: 12))
             .help("Move to Trash  ⌫")
             .accessibilityLabel("Move to Trash")
-            NXHandButton(task: task)
+            if draft {
+                HandoffButton {
+                    if env.opensProjectChooser(task) { env.handoffs.choose([task.id], above: true) }
+                    else { openHandoff() }
+                }
+            } else if coding { NXHandButton(task: task) }
             Button { startFocus() } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "play.fill").font(.system(size: NXGlyph.sparkle))

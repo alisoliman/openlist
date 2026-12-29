@@ -1218,6 +1218,18 @@ check(workbench.inspectedTaskID == demoStep.id, "a step opened from its parent r
 workbench.backFromStep(demoStep.id)
 check(workbench.inspectedTaskID == demo.id, "a second swipe returns to the original task")
 
+let beforeHandoffs = workbench.navigator.route
+workbench.go(.handoffs)
+check(workbench.inspectedTaskID == nil && workbench.targetIDs.isEmpty, "Handoffs has no inspector or hidden keyboard target")
+workbench.go(beforeHandoffs)
+check(workbench.inspectedTaskID == demo.id, "Return to the open task after Handoffs")
+workbench.go(.handoffs)
+workbench.openHandoffTask(deeper)
+check(workbench.inspectedTaskID == deeper.id && workbench.navigator.contentReveal?.ancestorIDs.contains(demo.id) == true,
+      "Open task reveals the current list and parent path from Handoffs")
+workbench.go(beforeHandoffs)
+workbench.inspect(demo.id)
+
 // Swipe to Trash on the task's steps, including completed and nested ones.
 let siblingStep = store.insertChild(kind: .task, text: "Publish", of: demo, at: .last)
 deeper.isCompleted = true
@@ -1498,12 +1510,21 @@ var savesOnOpening = 0
 paletteEnv.store.onDidSave = { savesOnOpening += 1 }
 paletteEnv.workbench.namingListID = home.id
 let listWindow = offscreenWindow()
+listWindow.setContentSize(NSSize(width: 800, height: 640))
+listWindow.alphaValue = 0
 listWindow.contentView = NSHostingView(rootView: NextListScreen(list: home).environment(paletteEnv)
     .environment(\.nextLibrary, paletteLibrary).modelContainer(container))
-check(eventually({
-    listWindow.contentView?.layoutSubtreeIfNeeded()
-    return paletteEnv.workbench.namingListID == nil
-}()), "a list just made opens ready to be named")
+// Give SwiftUI a live window for both display passes without taking focus.
+// The page publishes its keyboard order from the rows the editor drew.
+listWindow.orderBack(nil)
+@MainActor
+func listShows(_ id: UUID) -> Bool {
+    listWindow.layoutIfNeeded()
+    listWindow.displayIfNeeded()
+    return paletteEnv.workbench.visibleIDs.contains(id)
+}
+check(eventually(listShows(cleaning.id)), "the open page shows its existing tasks before the import")
+check(eventually(paletteEnv.workbench.namingListID == nil), "a list just made opens ready to be named")
 spin(0.5)
 check(savesOnOpening == 0 && !store.hasUnsavedChanges, "and opening a list saves nothing")
 
@@ -1521,8 +1542,13 @@ heldLine.predicate = NSPredicate(format: "id == %@", openLine.id as CVarArg)
 try importer.fetch(heldLine).first!.setValue("Bring the red folder", forKey: "text")
 try importer.save()
 paletteEnv.sync.onImported?()
-check(eventually(paletteEnv.workbench.visibleIDs.contains(importedID)), "a list open since the last save shows a task iCloud brings in")
-check(openLine.text == "Bring the red folder", "and a line's new words, which an edit here would otherwise save over")
+let importedRowShown = eventually(listShows(importedID))
+check(openLine.text == "Bring the red folder", "the held line picked up the words an edit here would otherwise save over")
+check(paletteEnv.workbench.document?.shows(importedID) == true, "the open editor drew the task iCloud brought in")
+check(importedRowShown, "the open list published the imported task in its keyboard order")
+check(listShows(cleaning.id), "the import kept the existing row in the open list")
+check(savesOnOpening == 0 && !store.hasUnsavedChanges, "showing the import made no local save or edit")
+listWindow.orderOut(nil)
 listWindow.contentView = nil
 paletteEnv.store.onDidSave = afterSave
 
@@ -1816,6 +1842,145 @@ do {
           "A weekly preset returns to its own weekday and leaves the previous snooze behind")
     workbench.complete([bins.id], settleNow: true, at: NXFormat.day(offset: 7))
     check(bins.isCompleted && workbench.tray?.text == "“Put the bins out” done", "The last tick says done, with no next date")
+}
+
+// MARK: - New-task handoffs
+
+do {
+    let preferences = UserDefaults(suiteName: "Openlist-Capture-\(UUID().uuidString)")!
+    let sample = HandoffSample(mode: "connected")
+    let connection = ChatGPTConnection(defaults: preferences, storage: sample)
+    connection.setEnabled(true)
+    let previous = store.onCommittedTaskActivity
+    defer {
+        store.onCommittedTaskActivity = previous
+        connection.setEnabled(false)
+    }
+    store.connectHandoffs(connection)
+    let planner = connection.planner
+    planner.delay = .zero
+    var classified: [String] = []
+    planner.check = { title in
+        classified.append(title)
+        return HandoffPlan(intent: .research, ask: "Compare stays.", questions: [.init(kind: .stay, label: "When?")])
+    }
+    let before = try store.saveCapture(.init(title: "Private before opt-in"), destinationID: home.id)
+    check(!planner.automatic && planner.entries.isEmpty, "A new account starts with title sharing off")
+    planner.setAutomatic(true)
+    store.setNote("Already here", for: before)
+    let title = "Find hotels in Auckland"
+    let saved = try store.saveCapture(.init(title: title, note: "Keep private"), destinationID: home.id)
+    check(planner.entries[saved.id]?.candidate.title == title, "Local capture reached the planner after commit")
+    _ = try store.saveCapture(.init(title: "Imported by a dot", source: .agent("My dot")), destinationID: home.id)
+    let editorTask = task("New task from the editor")
+    check(Set(planner.entries.keys) == Set([saved.id, editorTask.id]), "Classified an old or agent-created task")
+    // Wait for the serial planner itself, independent of the speed of a
+    // loaded simulator host. A missing call, duplicate or wrong order fails.
+    for _ in 0..<100 where connection.runningCount > 0 { spin(0.05) }
+    check(connection.runningCount == 0, "Title checks are still running")
+    check(classified == [title, editorTask.text] && planner.entries.count == 2, "Unexpected classifications \(classified)")
+    check(connection.attentionCount == 2 && connection.handoffs.isEmpty, "A suggestion is not a request")
+    let delegate = NotificationDelegate()
+    var opened: [UUID] = []
+    connection.wireNotices(delegate: delegate) { opened.append($0) }
+    let questionID = planner.entries[saved.id]!.brief!.id
+    delegate.onHandoffResponse?(questionID)
+    check(opened == [saved.id], "Question notification must open the right clarification")
+    planner.dismiss(editorTask.id)
+    saved.text = "Changed destination"
+    try store.persistChanges()
+    check(planner.entries.isEmpty, "The original title no longer matches")
+    delegate.onHandoffResponse?(questionID)
+    check(opened == [saved.id], "An outdated notification reopened the wrong task")
+    let failed = Store(context: ModelContext(container), commitContext: { _ in throw CocoaError(.fileWriteNoPermission) })
+    failed.connectHandoffs(connection)
+    let rolledBack = try? failed.saveCapture(.init(title: "Must not leave"), destinationID: home.id)
+    spin(0.1)
+    check(rolledBack == nil && classified.count == 2 && planner.entries.isEmpty, "A failed save sent the title")
+    store.connectHandoffs(connection)
+    planner.delay = .seconds(30)
+    _ = task("Queued title")
+    check(connection.runningCount == 1, "A new task is waiting for its check")
+    planner.setAutomatic(false)
+    check(connection.runningCount == 0 && classified.count == 2, "Turning off stopped queued title checks")
+}
+
+// MARK: - ChatGPT review and Undo
+
+do {
+    let task = task("Plan a short walk")
+    store.setNote("Leave before noon.", for: task)
+    let manager = UndoManager()
+    manager.groupsByEvent = false
+    let request = TaskHandoff(taskID: task.id, listID: home.id, title: task.text, note: nil,
+                              instructions: "", action: .checklist, agent: .codex, model: "test")
+    let steps = try HandoffDraft(text: #"{"tasks":["Choose a route","Pack a snack","Print the map"]}"#, action: .checklist)
+    var review = HandoffEdit(request: request, result: steps, placement: .steps, excluded: [2])
+    let children = { store.children(of: task.id, listID: home.id) }
+    check(store.handoffConflict(review) == nil && children().isEmpty, "Review doesn't write tasks")
+    func edited(_ title: String) -> HandoffEdit {
+        var result = steps
+        result.tasks[1] = title
+        return HandoffEdit(request: request, result: result, placement: .steps, excluded: [2])
+    }
+    check(!store.applyHandoff(edited(" Choose a route  "), undoManager: nil), "Editing cannot introduce a duplicate")
+    check(!store.applyHandoff(edited("   "), undoManager: nil), "Reject empty selected titles")
+    manager.beginUndoGrouping()
+    check(store.applyHandoff(review, undoManager: manager), "Insert approved steps")
+    manager.endUndoGrouping()
+    check(children().map(\.text) == ["Choose a route", "Pack a snack"] &&
+          children().allSatisfy { $0.source?.agentName == "Codex" }, "Only selected steps are filed, in order, attributed")
+    check(!store.applyHandoff(review, undoManager: nil), "No duplicate steps on a repeated apply")
+    manager.undo()
+    check(children().isEmpty && task.note == "Leave before noon.", "One Undo takes back the entire checklist")
+    manager.redo()
+    check(children().map(\.text) == review.titles, "Redo puts the selected steps back")
+    let leaf = store.insertChild(text: "Check the weather", of: children()[0], at: .last)
+    let nested = TaskHandoff(taskID: leaf.id, listID: home.id, title: leaf.text, note: nil, instructions: "",
+                             action: .checklist, agent: .chatGPT, model: "test")
+    var deepEdit = HandoffEdit(request: nested, result: steps, placement: .steps, excluded: [])
+    check(!store.applyHandoff(deepEdit, undoManager: nil), "No third level of steps from an agent")
+    deepEdit.placement = .list
+    check(store.handoffConflict(deepEdit) == nil, "A deeply nested task can still create top-level tasks")
+    review.placement = .list
+    review.excluded = [0, 1]
+    check(store.applyHandoff(review, undoManager: nil), "Can file a to-do directly in the same list")
+    check(store.children(of: nil, listID: home.id).contains { $0.text == "Print the map" && $0.source?.agentName == "Codex" },
+          "To-do filed at the top level, not under the source")
+    let research = TaskHandoff(taskID: task.id, listID: home.id, title: task.text, note: task.note,
+                               instructions: "", action: .research, agent: .chatGPT, model: "test")
+    let result = try HandoffDraft(text: "Use the east gate.", action: .research,
+                                    sources: [.init("https://example.org/park", title: "Park", end: 18)!], searched: true)
+    let edit = HandoffEdit(request: research, result: result, placement: .steps, excluded: [])
+    manager.beginUndoGrouping()
+    check(store.applyHandoff(edit, undoManager: manager), "Research appended")
+    manager.endUndoGrouping()
+    check(task.note == "Leave before noon.\n\nUse the east gate. [1]\n\n[1] Park\nhttps://example.org/park" && !task.isCompleted,
+          "Preserve the user's note, keep sources, never finish the task")
+    manager.undo()
+    check(task.note == "Leave before noon.", "Undo appending research")
+    let tableText = "Stay | Location\n--- | ---\nQuay House | Ferry terminal"
+    let table = try HandoffDraft(text: tableText, action: .research,
+                                  sources: [.init("https://example.org/stays", title: "Lodgings", end: tableText.count)!], searched: true)
+    let comparison = HandoffEdit(request: research, result: table, placement: .steps, excluded: [])
+    manager.beginUndoGrouping()
+    check(store.applyHandoff(comparison, undoManager: manager), "Append a comparison")
+    manager.endUndoGrouping()
+    check(task.note.contains("Quay House\nLocation — Ferry terminal [1]") && !task.note.contains("|"),
+          "Append a clean, cited note rather than Markdown table syntax")
+    manager.undo()
+    check(task.note == "Leave before noon.", "Undo the entire comparison in one step")
+    store.setNote("Changed elsewhere", for: task)
+    check(!store.applyHandoff(edit, undoManager: nil) && task.note == "Changed elsewhere", "Recheck the shared note")
+    store.setNote("Leave before noon.", for: task)
+    store.setText("Different plan", for: task)
+    check(!store.applyHandoff(edit, undoManager: nil), "Refuse a stale title")
+    store.setText(request.title, for: task)
+    let refusing = Store(context: ModelContext(container), commitContext: { _ in throw CocoaError(.fileWriteNoPermission) })
+    check(!refusing.applyHandoff(edit, undoManager: nil), "Never report a failed save as applied")
+    check(refusing.block(id: task.id)?.note == "Leave before noon." && !refusing.hasUnsavedChanges, "Roll back failed note")
+    check(store.trashBlocks([task], undoManager: nil) && !store.applyHandoff(edit, undoManager: nil),
+          "Never apply to a trashed task")
 }
 
 print("✅ \(checks) Mac workflow checks passed")

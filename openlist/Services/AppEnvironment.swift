@@ -24,6 +24,10 @@ final class AppEnvironment {
     /// The day it is, for rows and counts that change only with it.
     let day = NXCurrentDay()
     let mcp: MCPIntegration
+    let chatGPT: ChatGPTConnection
+    #if canImport(OpenlistMCP)
+    let dotHandoffs: DotMCPService
+    #endif
     /// Edits another device's wrote over, and those not yet gone up to iCloud.
     let syncConflicts: SyncConflictLog
     /// Open tasks in Spotlight and Siri, while Settings says so.
@@ -95,6 +99,10 @@ final class AppEnvironment {
         let store = Store(context: context)
         let settings = AppSettings()
         self.store = store
+        chatGPT = ChatGPTConnection(journal: .local(library: libraryID))
+        #if canImport(OpenlistMCP)
+        dotHandoffs = DotMCPService(connection: chatGPT)
+        #endif
         self.settings = settings
         self.sync = sync
         if let libraryStorage, let libraryStartup {
@@ -183,6 +191,8 @@ final class AppEnvironment {
                 navigator.closeTask()
             }
         }
+        handoffs.direct = chatGPT
+        chatGPT.onActivityChange = { NXMenuBarItem.shared.storeDidChange() }
         handoffs.isAwaitingReview = { [weak mcp] in mcp?.agentChanges.change(for: $0) != nil }
         handoffs.onChange = { NXMenuBarItem.shared.storeDidChange() }
         workbench.handoffs = handoffs
@@ -416,6 +426,23 @@ final class AppEnvironment {
         notificationDelegate.onCalendarAction = { [weak calendarNotifications] action, identifier, taskID, occurrenceID in
             calendarNotifications?.handle(action: action, identifier: identifier, taskID: taskID, occurrenceID: occurrenceID)
         }
+        chatGPT.wireNotices(delegate: notificationDelegate) { [weak self] taskID in
+            guard let self else { return }
+            bootstrap()
+            chatGPT.revealTaskID = taskID
+            openMainWindow()
+            workbench.go(.handoffs)
+            NSApp.activate()
+        }
+        notificationDelegate.onProjectResponse = { [weak self] id, grouped in
+            guard let self else { return }
+            bootstrap()
+            guard let task = handoffs.taskForNews(id) else { return }
+            openMainWindow()
+            if grouped { workbench.go(.handoffs) }
+            else { workbench.openHandoffTask(task) }
+            NSApp.activate()
+        }
         notificationDelegate.onTaskResponse = { [weak self] response in self?.handleTaskNotification(response) }
         NotificationService.shared.install(delegate: notificationDelegate)
     }
@@ -545,12 +572,19 @@ final class AppEnvironment {
         terminationObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
             object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    self?.chatGPT.checkpoint()
                     self?.widgetPublisher.prepareForTermination()
                     // Quitting ends any listening.
                     SayTasksState.set(listening: false)
                 }
             }
         calendarNotifications.update()
+        store.connectHandoffs(chatGPT,
+                              permits: { [weak handoffs] in handoffs?.allowsDraft($0) != false },
+                              automatic: { [weak handoffs] in handoffs?.checksProject($0) != true })
+        #if canImport(OpenlistMCP)
+        if store.persistenceError == nil { dotHandoffs.attach() }
+        #endif
         mcp.start(storageAvailable: store.persistenceError == nil)
         if let library = libraryMaintenance,
            library.storage.needsDerivedReset(library.startup, defaults: ReviewSession.defaults) {
@@ -587,6 +621,9 @@ final class AppEnvironment {
         if hasNews {
             store.context.processPendingChanges()
             store.prepareForSync()
+            // Imports don't emit local capture events. Retire work for
+            // changed tasks without classifying the incoming titles.
+            if chatGPT.hasWork { chatGPT.reconcileWorkspace?() }
             // A synced Inbox from another Mac can win the merge and take over.
             navigator.inboxListID = store.inboxList()?.id
             // Its save has just refreshed these, unless it failed.

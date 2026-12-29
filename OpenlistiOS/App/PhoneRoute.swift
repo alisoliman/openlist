@@ -81,6 +81,7 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
     /// A day's hours as a timeline, in Calendar's place (pinched in).
     case timeline
     case activity
+    case handoffs
     case upcoming
     case taskDetail(UUID)
     /// A task's own history, pushed from its page.
@@ -128,7 +129,7 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
         case .lists: .tab(.lists)
         case .calendar: .tab(.calendar)
         case .timeline: .mode(.calendar)
-        case .activity, .taskDetail, .taskHistory, .list, .find: .push
+        case .activity, .handoffs, .taskDetail, .taskHistory, .list, .find: .push
         case .settings, .capture: .sheet
         case .working, .triage: .fullScreenCover
         case .trash, .planHours, .settingsPage: .settingsStack
@@ -138,7 +139,7 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
     /// The tab a link lands the screen on when nothing else decides.
     var home: PhoneTab {
         switch self {
-        case .today, .activity, .working, .taskDetail, .taskHistory: .today
+        case .today, .activity, .handoffs, .working, .taskDetail, .taskHistory: .today
         case .calendar, .timeline: .calendar
         case .inbox, .triage: .inbox
         case .upcoming: .upcoming
@@ -154,6 +155,7 @@ enum PhoneRoute: Hashable, Identifiable, Codable {
         case .calendar: "screen.calendar"
         case .timeline: "screen.timeline"
         case .activity: "screen.activity"
+        case .handoffs: "screen.handoffs"
         case .upcoming: "screen.upcoming"
         case .taskDetail: "screen.taskDetail"
         case .taskHistory: "screen.taskHistory"

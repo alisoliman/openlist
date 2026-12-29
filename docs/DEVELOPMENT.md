@@ -64,6 +64,7 @@ scripts' `DerivedData` folders from this checkout, and keeps everything else in 
 | --- | --- |
 | `openlist/Model` | The SwiftData models and plain value types |
 | `openlist/Services` | The `Store` (every change to the library goes through it), planning, capture, voice, backups, MCP tools |
+| `openlist/ChatGPT` | Optional [ChatGPT handoff](CHATGPT.md), shared by the Mac and iOS apps |
 | `openlist/Next` | The Mac interface. `Workbench` holds its state and actions |
 | `openlist/Editor` | The document editor for lists and notes |
 | `openlist/Planning` | Upcoming, shared by all platforms |
@@ -296,6 +297,17 @@ a dependency, refresh the bundled licences with
 `./Tools/update-mcp-notices.sh .build/checkouts`.
 
 ## Handing tasks to agents
+
+The Mac shows a single queue for [ChatGPT and Dots](CHATGPT.md) and
+[coding agents](HANDOFFS.md). `NextAgents.swift` builds rows from both
+stores without copying tasks into a common database. A title check leaves
+the task in place. A sent job leaves Today until the result or a question
+comes back. `Store.connectHandoffs` checks eligibility at capture and before
+sending. Linked lists with project suggestions skip automatic title checks.
+
+`./Tools/check.sh chatgpt handoff` exercises these flows with local fixtures.
+The handoff suite uses the same compiled app as the other Workbench suites
+and has its own temporary library, helper and stand-in server.
 
 [The feature](HANDOFFS.md) is in beta, behind `AppSettings.handsOffTasks`. `HandoffCenter` holds
 who has which task. It's a file on the Mac beside `AgentChanges.json`, not in the library, because

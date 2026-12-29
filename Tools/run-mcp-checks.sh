@@ -76,6 +76,7 @@ if [[ -z "${OPENLIST_MCP_HELPER:-}" ]]; then
         OpenlistMCPHelper/*.swift openlist/Handoffs/HandoffWire.swift openlist/Handoffs/HandoffLine.swift
 fi
 [[ -x "$HELPER" ]] || { echo "MCP helper is missing: $HELPER" >&2; exit 1; }
+OPENLIST_MCP_HELPER="$HELPER" ./Tools/run-chatgpt-checks.sh "${FLAGS[@]}"
 FIXTURE_ID=$(uuidgen)
 "$OUT/mcp-store-checks" "$OUT/MCP.store" "$FIXTURE_ID" prepare "$HELPER"
 "$OUT/mcp-store-checks" "$OUT/MCP.store" "$FIXTURE_ID" reopen "$HELPER"

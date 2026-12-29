@@ -53,5 +53,5 @@ fi
 mkdir "$PLACE/container"
 [[ -z "${OPENLIST_HANDOFF_SHOTS:-}" ]] || mkdir -p "$OPENLIST_HANDOFF_SHOTS"
 # The fixture starts the test only after the loopback listener is ready.
-python3 -B Tools/HandoffChecks/stand_in_t3.py "$OUT/calls.jsonl" \
+OpenlistReviewHandoff=off python3 -B Tools/HandoffChecks/stand_in_t3.py "$OUT/calls.jsonl" \
     "$PROGRAM" "$PLACE/container" "$(uuidgen)" "$HELPER_TOOL" "$FIXTURES"

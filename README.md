@@ -25,8 +25,8 @@
 
 ![Openlist's Today page on the Mac, showing an event, the task in hand and the day's other tasks](docs/images/mac-today.png)
 
-No account, no subscription, no analytics. Openlist works offline, stores your
-library on your device and syncs through your own iCloud.
+Openlist works offline without an account or subscription. Your library lives on
+your device and can sync through your own iCloud. Openlist has no analytics.
 
 ## What it does
 
@@ -45,6 +45,10 @@ one with a timer. Openlist reads your calendars and never edits them.
 
 **Write as you plan.** A list is a document: headings, notes, images and files sit
 beside nested tasks.
+
+**Hand off a task (beta).** Ask for research, a checklist or a draft. On Mac
+you can also send work to a dot or give a coding agent a project. Follow it
+in [Agents](#hand-off-a-task-beta) until it's your turn again.
 
 **Connect your AI client.** Openlist has a built-in [MCP](https://modelcontextprotocol.io)
 server, so assistants can read and update your tasks. It's off until you turn it
@@ -87,14 +91,53 @@ stays where it is.
 
 ## Your data
 
-- Your library is stored on your device. Openlist has no server and collects
-  nothing about you.
+- Your library lives on your device. Openlist has no hosted server and collects
+  nothing about you. Optional handoffs and suggestions share work with the provider you choose.
 - iCloud sync uses a private database in your own Apple Account.
-- Voice capture, suggestions and meeting notes run on your device.
+- Voice capture, on-device suggestions and meeting notes run on your device.
 - You can leave at any time: export every list as Markdown, or save a complete
   backup.
 
 Read the [privacy policy](docs/PRIVACY.md) for every permission and what it's for.
+
+## Hand off a task (beta)
+
+On Mac, open **Settings › Agents**, enable the harnesses you want and
+choose a **Default harness**. All start off. Press **H** on a task to use
+your default or return to work in progress. Lists with a saved project
+keep their agent. Click **Agents** at the foot of the sidebar for requests,
+questions and results.
+
+On iPhone and iPad, turn on **ChatGPT handoff** in Settings. Open
+**Handoffs** to follow the work.
+
+![Questions, progress and review in Agents on Mac](docs/images/mac-agents.png)
+
+**For research and drafts**
+
+1. Turn on **ChatGPT** and choose **Continue with ChatGPT**.
+2. Open a task and choose **Hand off**. Pick what you want back or use
+   **Suggest a handoff** to send just its title to ChatGPT. You can also opt
+   into **Suggest handoffs on new tasks** to check titles as you add them.
+3. For “Find hotels in Auckland”, choose who's staying and when. Use **Add details** for preferences.
+   Edit the request, choose who should handle it, then send. Your note stays
+   private unless you choose **Include task note**. Keep Openlist running.
+4. Review sources, append a note or choose which steps or tasks to add.
+   Undo reverses the addition and returns the draft for review when it’s still available.
+
+[ChatGPT](docs/CHATGPT.md) uses your eligible plan or credits. You can
+[manage usage](https://chatgpt.com/settings/usage). Research can send
+queries to search providers. On Mac you can also enable **Codex draft** to
+use this account without project access, or [connect your dot](docs/CHATGPT.md#connect-a-dot-on-mac).
+
+**For project work on Mac**
+
+Under **Projects**, enable **Claude Code**, **Codex project** or **T3 Code**.
+Press **⇧H** on a task to choose the agent and project folder. Follow
+progress at the foot of the sidebar. The task comes back to Today when the
+agent needs your input or finishes.
+
+[Set up a coding agent](docs/HANDOFFS.md) · [Read what each option shares](docs/PRIVACY.md#chatgpt-handoff-beta)
 
 ## AI clients through MCP
 

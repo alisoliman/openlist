@@ -350,13 +350,14 @@ struct NXListTaskRow<Title: View>: View {
         let outlined = opened && !selected
         let tools = (hovering || (focused && workbench.selection.isEmpty && !opened)) && !open && !editing && !role.inCard
         let handoff = role.inCard ? nil : env.handoffs.item(of: task)
+        let draft = role.inCard ? nil : env.handoffs.draft(of: task)
         let menuOnly = handoff == nil && !role.inCard && role.menuSurface(for: task, narrow: narrow) == .compact
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: role.isStep ? 10 : 12) {
                 NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing,
-                           title: task.displayTitle, size: ring, agent: handoff) {
+                           title: task.displayTitle, size: ring, agent: handoff, draft: draft) {
                     NXDocumentEditing.end()
-                    if handoff.map({ !$0.isYours }) == true { return workbench.inspect(id) }
+                    if env.handoffs.isAway(id) { return workbench.inspect(id) }
                     workbench.toggle(id)
                 }
                 .help(task.isCompleted || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
@@ -372,6 +373,7 @@ struct NXListTaskRow<Title: View>: View {
                     VStack(alignment: .leading, spacing: 1) {
                         title().opacity(handoff.map { !$0.isYours } == true ? 0.62 : 1)
                         if let handoff { NXHandoffSaid(handoff: handoff) }
+                        else if let draft { NXDraftSaid(job: draft) }
                     }
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     if menuOnly {

@@ -23,6 +23,7 @@ import UserNotifications
 final class PhoneEnvironment {
     let store: Store
     let settings: AppSettings
+    let chatGPT: ChatGPTConnection
     let taskSwipes: TaskSwipePreferences
     let sync: ICloudSyncMonitor
     /// Edits another device's wrote over, and those not yet gone up to iCloud.
@@ -89,6 +90,8 @@ final class PhoneEnvironment {
         let store = Store(context: context, commitContext: commitContext)
         let presence = WorkPresenceHook()
         self.store = store
+        chatGPT = ChatGPTConnection(journal: platform.installsProcessHooks ? .local(library: libraryID) : nil,
+                                     storage: platform.installsProcessHooks && ReviewSession.identifier == nil ? ChatGPTKeychain() : nil)
         self.settings = settings
         taskSwipes = TaskSwipePreferences(defaults: calendarDefaults)
         self.sync = sync
@@ -236,6 +239,12 @@ final class PhoneEnvironment {
     }
 
     private func installNotificationDelegate() {
+        chatGPT.wireNotices(delegate: notificationDelegate) { [weak self] taskID in
+            guard let self else { return }
+            bootstrap()
+            chatGPT.revealTaskID = taskID
+            navigator.show(.handoffs)
+        }
         notificationDelegate.onTaskResponse = { [weak self] response in await self?.handleTaskNotification(response) }
         NotificationService.shared.install(delegate: notificationDelegate)
     }
@@ -326,6 +335,7 @@ final class PhoneEnvironment {
         focus.restore()
         // After the calendar, so the first snapshot has the day's plan.
         widgetPublisher.refreshNow(now: clock.now)
+        store.connectHandoffs(chatGPT)
         links.storeReady()
         if platform.installsProcessHooks { TaskIntentHost.listsChanged() }
         #if DEBUG
@@ -488,6 +498,9 @@ final class PhoneEnvironment {
             // Its save refreshes reminders and the calendar, so neither needs a
             // second pass here; if it failed, the calendar still takes what came in.
             store.prepareForSync()
+            // Imports don't emit local capture events. Retire work for
+            // changed tasks without classifying the incoming titles.
+            if chatGPT.hasWork { chatGPT.reconcileWorkspace?() }
             if store.awaitsRefresh { calendar.storeDidChange(now: clock.now) }
             // A synced Inbox from another device can win the merge and take over.
             navigator.inboxListID = store.inboxList()?.id
@@ -609,6 +622,7 @@ final class PhoneEnvironment {
     /// background time to finish reminders. Going to the background also
     /// writes the widget snapshot at once.
     func sceneWillResignActive(toBackground: Bool) {
+        chatGPT.checkpoint()
         commitDrafts()
         actions.settleAll()
         guard hasBootstrapped else { return }
@@ -738,6 +752,7 @@ final class PhoneEnvironment {
         case .today: "Today"
         case .calendar, .timeline: "Calendar"
         case .activity: "Activity"
+        case .handoffs: "Handoffs"
         case .upcoming: "Upcoming"
         case let .taskDetail(id): store.block(id: id)?.displayTitle ?? "Task"
         case .taskHistory: "History"

@@ -9,6 +9,8 @@
 //  Agents is theirs. Only the person ever draws a tick.
 //
 
+import AppKit
+import QuartzCore
 import SwiftUI
 
 // MARK: - The ring
@@ -18,26 +20,75 @@ import SwiftUI
 struct NXHandoffRing: View {
     @Environment(\.nextStyle) private var style
     @Environment(\.controlActiveState) private var activeState
-    let handoff: Handoff
+    let working: Bool
+    let yours: Bool
     let size: CGFloat
-    private static let turn = 2.4
+
+    init(handoff: Handoff, size: CGFloat) {
+        self.init(working: handoff.isWorking, yours: handoff.isYours, size: size)
+    }
+
+    init(working: Bool, yours: Bool, size: CGFloat) {
+        self.working = working
+        self.yours = yours
+        self.size = size
+    }
 
     var body: some View {
-        let yours = handoff.isYours, working = handoff.isWorking
         ZStack {
             Circle().strokeBorder(NX.openRing, lineWidth: 1.5)
                 .opacity(yours ? 0 : working ? 0.4 : 1)
-            // Linear, as timers and progress are; still with Reduce Motion.
-            TimelineView(.animation(minimumInterval: 1 / 30, paused: !working || !style.slides)) { context in
+            if working, !yours, style.slides, activeState != .inactive {
+                NXHandoffSpinner(size: size).frame(width: size, height: size).allowsHitTesting(false)
+            } else if working || yours {
                 Circle().inset(by: yours ? 1 : 0.75)
-                    .trim(from: 0, to: working ? 0.28 : yours ? 1 : 0)
+                    .trim(from: 0, to: yours ? 1 : 0.28)
                     .stroke(NX.ink, style: StrokeStyle(lineWidth: yours ? 2 : 1.5, lineCap: .round))
-                    .rotationEffect(.degrees(context.date.timeIntervalSinceReferenceDate
-                        .truncatingRemainder(dividingBy: Self.turn) / Self.turn * 360 - 90))
+                    .rotationEffect(.degrees(-90))
             }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// A rotating arc should not ask SwiftUI to lay out the task list every
+/// frame. The render server can turn the ink independently of the window.
+private struct NXHandoffSpinner: NSViewRepresentable {
+    let size: CGFloat
+
+    func makeCoordinator() -> CAShapeLayer {
+        let arc = CAShapeLayer()
+        arc.fillColor = nil
+        arc.lineWidth = 1.5
+        arc.lineCap = .round
+        arc.strokeEnd = 0.28
+        return arc
+    }
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.wantsLayer = true
+        view.layer?.addSublayer(context.coordinator)
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        let arc = context.coordinator
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        arc.frame = CGRect(x: 0, y: 0, width: size, height: size)
+        arc.path = CGPath(ellipseIn: arc.bounds.insetBy(dx: 0.75, dy: 0.75), transform: nil)
+        arc.strokeColor = NX.ink.resolve(in: context.environment).cgColor
+        if arc.animation(forKey: "turn") == nil {
+            let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+            turn.fromValue = Double.pi / 2
+            turn.toValue = -1.5 * Double.pi
+            turn.duration = 2.4
+            turn.repeatCount = .infinity
+            arc.add(turn, forKey: "turn")
+        }
+        CATransaction.commit()
     }
 }
 
@@ -103,63 +154,112 @@ extension HandoffCenter {
 
 // MARK: - The sidebar
 
-/// The sidebar's foot: agents' tasks that aren't on the page. On Today that's
-/// what they're on now, elsewhere what's back too. Nothing while there are none.
+/// The title always leads to the full queue. Keep the live rows short so
+/// getting more answers never pushes lists or Settings out of the sidebar.
 struct NXAgentsCorner: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
-    private static let limit = 3
+    static let limit = 3
     /// In the menu bar's panel, whose rows have what's back.
     var open: ((UUID) -> Void)?
     @State private var showsAll = false
 
-    /// The tasks it shows beside `route`, or in the menu bar's panel.
     static func ids(_ env: AppEnvironment, inPanel: Bool = false) -> [UUID] {
+        guard env.showsAgents else { return [] }
         let handoffs = env.handoffs
-        guard handoffs.isOn, !handoffs.order.isEmpty else { return [] }
-        let tasks = handoffs.order.compactMap { env.store.block(id: $0) }.filter { !$0.isCompleted && env.workbench.closing[$0.id] == nil }
+        let coding = handoffs.isOn ? handoffs.order : []
+        let jobs = env.chatGPT.handoffs.values.sorted { $0.started < $1.started }
+        let active = coding + jobs.map(\.request.taskID).filter { !coding.contains($0) }
+        let tasks = active.compactMap { env.store.block(id: $0) }
+            .filter { !$0.isCompleted && !$0.isTrashed && env.workbench.closing[$0.id] == nil }
         let away = tasks.map(\.id).filter(handoffs.isAway)
         if inPanel { return away }
         let back = handoffs.back(among: tasks).map(\.id)
+        let visible: [UUID]
         switch env.navigator.route {
-        case .today: return away
-        case .list(let id): return (back + away).filter { env.store.block(id: $0)?.listID != id }
-        default: return back + away
+        case .today: visible = away
+        case .list(let id): visible = (back + away).filter { env.store.block(id: $0)?.listID != id }
+        default: visible = back + away
         }
+        // A check never takes ownership of a task. Keep quiet while reading a
+        // title in the background, and don't surface a “no match” as work.
+        let plans = env.chatGPT.planner.entries.values.filter { entry in
+            guard !active.contains(entry.candidate.taskID), env.workbench.closing[entry.candidate.taskID] == nil else { return false }
+            switch entry.phase {
+            case .checking: return !entry.automatic
+            case .noMatch: return false
+            case .failed, .proposed: return true
+            }
+        }.sorted { $0.created > $1.created }
+        let needs = plans.filter { $0.brief?.canSend != true }.map(\.candidate.taskID)
+        let suggestions = plans.filter { $0.brief?.canSend == true }.map(\.candidate.taskID)
+        let returned = visible.filter { !handoffs.isAway($0) }
+        let questions = returned.filter { id in
+            if let draft = env.chatGPT.handoffs[id] { return !draft.readyToReview }
+            return handoffs.item(id)?.state != .back
+        }
+        return questions + needs + returned.filter { !questions.contains($0) } + visible.filter(handoffs.isAway) + suggestions
     }
 
     var body: some View {
         let ids = Self.ids(env, inPanel: open != nil)
-        // What needs the person is never behind "2 more".
-        let shown = showsAll ? ids : Array(ids.prefix(max(Self.limit, ids.count { env.handoffs.item($0)?.isYours == true })))
+        let shown = showsAll ? ids : Array(ids.prefix(Self.limit))
         VStack(alignment: .leading, spacing: 1) {
-            if !ids.isEmpty {
+            if open == nil {
+                heading
+            } else if !ids.isEmpty {
                 Text("Agents")
                     .font(.system(size: NXType.callout, weight: .semibold))
-                    .foregroundStyle(NX.textSecondary)
-                    .padding(.leading, 10)
-                    .padding(.bottom, 4)
+                    .foregroundStyle(NX.textSecondary).padding(.leading, 10).padding(.bottom, 4)
                     .accessibilityAddTraits(.isHeader)
-                    .transition(.opacity)
-                ForEach(shown, id: \.self) { id in
-                    // From the page, and back to it.
-                    NXAgentsRow(id: id, action: open)
-                        .transition(NXMotion.transition(.opacity.combined(with: .offset(x: 28)), style))
+            }
+            ForEach(shown, id: \.self) { id in
+                NXAgentsRow(id: id, action: open)
+                    .transition(NXMotion.transition(.opacity.combined(with: .offset(x: 28)), style))
+            }
+            if ids.count > Self.limit {
+                Button(showsAll ? "Show less" : "\(ids.count - shown.count) more") {
+                    if open == nil { env.workbench.go(.handoffs) }
+                    else { withAnimation(NXMotion.state(style)) { showsAll.toggle() } }
                 }
-                if ids.count > shown.count || showsAll && ids.count > Self.limit {
-                    Button(showsAll ? "Show less" : "\(ids.count - shown.count) more") {
-                        withAnimation(NXMotion.state(style)) { showsAll.toggle() }
-                    }
-                    .buttonStyle(NXHoverButtonStyle(hover: .clear, padding: EdgeInsets(top: 4, leading: 36, bottom: 2, trailing: 8),
-                                                    foreground: NX.textSecondary, hoverForeground: NX.ink))
-                    .font(.system(size: NXType.caption, weight: .medium))
-                }
+                .buttonStyle(NXHoverButtonStyle(hover: .clear, padding: EdgeInsets(top: 4, leading: 36, bottom: 2, trailing: 8),
+                                                foreground: NX.textSecondary, hoverForeground: NX.ink))
+                .font(.system(size: NXType.caption, weight: .medium))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(NXMotion.state(style), value: ids)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Agents")
+    }
+
+    private var heading: some View {
+        let on = env.navigator.route == .handoffs
+        let waiting = env.agentAttentionCount
+        let working = env.handoffs.away.count
+        return Button { env.workbench.go(.handoffs) } label: {
+            HStack(spacing: 6) {
+                Text("Agents").font(.system(size: NXType.callout, weight: .semibold))
+                if waiting > 0 {
+                    Text(waiting, format: .number).monospacedDigit()
+                        .font(.system(size: NXType.caption, weight: .semibold)).foregroundStyle(NX.onPrimary)
+                        .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                        .background(NX.ink, in: Capsule()).contentTransition(.numericText())
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: NXGlyph.disclosure, weight: .semibold))
+            }
+            .foregroundStyle(on ? NX.ink : NX.textSecondary)
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(on ? NX.ink(0.08) : .clear, in: .rect(cornerRadius: 9))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(NXPressable(.well(9)))
+        .help("Show all handoffs")
+        .accessibilityLabel("Agents")
+        .accessibilityValue("\(waiting) awaiting review or answers, \(working) in progress")
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("sidebar.handoffs")
     }
 }
 
@@ -169,29 +269,43 @@ private struct NXAgentsRow: View {
     var action: ((UUID) -> Void)?
     @State private var hovering = false
 
+    private func show() {
+        if let action { action(id) } else { env.showAgentTask(id) }
+    }
+
     var body: some View {
-        if let task = env.store.block(id: id), let handoff = env.handoffs.item(id) {
-            let open = env.navigator.openTaskID == id && action == nil
+        let coding = env.handoffs.item(id)
+        let draft = env.chatGPT.handoffs[id].map { HandoffTicket($0, includingPreview: false) }
+            ?? env.chatGPT.planner.entries[id].map(HandoffTicket.init)
+        if let task = env.store.block(id: id), coding != nil || draft != nil {
+            let open = env.workbench.inspectedTaskID == id && action == nil
             let focused = env.workbench.focusID == id && action == nil
-            let yours = handoff.isYours
-            Button { if let action { action(id) } else { env.workbench.inspect(id) } } label: {
+            let yours = coding?.isYours ?? (draft?.group == .needsYou || draft?.group == .ready)
+            let working = coding?.isWorking ?? (draft?.isWorking == true)
+            let detail = draft?.group == .ready ? "Ready to review" : draft?.status ?? ""
+            let spoken = coding.map(NXHandoffSaid.spoken) ?? detail
+            Button(action: show) {
                 HStack(alignment: .top, spacing: 10) {
-                    NXHandoffRing(handoff: handoff, size: 14).frame(width: 16).padding(.top, 1)
+                    if draft?.group == .suggestions {
+                        Image(systemName: "arrowshape.turn.up.right")
+                            .font(.system(size: NXGlyph.row)).foregroundStyle(NX.textSecondary).frame(width: 16)
+                    } else {
+                        NXHandoffRing(working: working, yours: yours, size: 14).frame(width: 16).padding(.top, 1)
+                    }
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(task.displayTitle)
-                            .font(.system(size: NXType.body))
-                            .foregroundStyle(NX.ink)
-                            .lineLimit(1)
-                        NXHandoffLine(handoff: handoff)
-                            .font(.system(size: NXType.caption, weight: yours ? .semibold : .regular))
-                            .foregroundStyle(yours ? NX.ink : NX.textSecondary)
+                        Text(task.displayTitle).font(.system(size: NXType.body)).foregroundStyle(NX.ink).lineLimit(1)
+                        Group {
+                            if let coding { NXHandoffLine(handoff: coding) }
+                            else { Text(verbatim: detail).lineLimit(1).contentTransition(.opacity).animation(NXMotion.fade, value: detail) }
+                        }
+                        .font(.system(size: NXType.caption, weight: yours ? .semibold : .regular))
+                        .foregroundStyle(yours ? NX.ink : NX.textSecondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
                 .background {
-                    // Open, it's white and ringed, as an open row is on a page.
                     let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
                     ZStack {
                         shape.fill((hovering || focused) && !open ? NX.hoverWell : .clear).animation(NXMotion.hover, value: hovering)
@@ -202,12 +316,12 @@ private struct NXAgentsRow: View {
             }
             .buttonStyle(NXPressStyle())
             .onHover { hovering = $0 }
-            .help("\(handoff.agent.name) · \(NXTaskHistory.time(handoff.handedOffAt, now: .now))")
+            .help(coding.map { "\($0.agent.name) · \(NXTaskHistory.time($0.handedOffAt, now: .now))" } ?? detail)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(task.displayTitle)
-            .accessibilityValue(NXHandoffSaid.spoken(handoff))
+            .accessibilityValue(spoken)
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { if let action { action(id) } else { env.workbench.inspect(id) } }
+            .accessibilityAction { show() }
             .modifier(NXHandoffActions(taskID: id))
         }
     }
@@ -219,7 +333,7 @@ struct NXAgentsDot: View {
     @Environment(AppEnvironment.self) private var env
 
     var body: some View {
-        if NXAgentsCorner.ids(env).contains(where: { env.handoffs.item($0)?.isYours == true }) {
+        if env.agentAttentionCount > 0 {
             Circle().fill(NX.ink).frame(width: 6, height: 6)
                 .overlay(Circle().strokeBorder(NX.ground, lineWidth: 1).padding(-1))
                 .accessibilityLabel("An agent needs you")
@@ -315,7 +429,8 @@ struct NXHandoffMark: View {
     @State private var hovering = false
 
     var body: some View {
-        let words = "\(env.handoffs.agent(for: task).name) could do this"
+        let words = env.chatGPT.planner.entries[task.id]?.brief != nil
+            ? "ChatGPT suggested a handoff" : "\(env.handoffs.agent(for: task).name) could do this"
         Button {
             NXDocumentEditing.end()
             env.workbench.inspect(task.id)

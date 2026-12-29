@@ -58,7 +58,7 @@ func runGuards(_ stage: Stage, memory: Memory, lantern: TaskList) throws {
     t3("permission", ["title": "Trim the icons", "text": made("curl --token ¤ https://example.com")])
     outside.isInFront = false
     stage.wait("it waits for a permission") { handoffs.live[many[0].id]?.asksPermission == true }
-    check(handoffs.live[many[0].id]?.command == "curl --token ••• https://example.com" && outside.news.last?.body == "Trim the icons", "a key in a command is covered, and a notification has no command at all")
+    check(handoffs.live[many[0].id]?.command == "curl --token ••• https://example.com" && outside.news.last?.body == "Open Agents to review the request.", "a key in a command is covered, and a notification has no command at all")
     outside.isInFront = true
     handoffs.takeBack(many[0].id)
     stage.wait("Stop stops one that waits for a permission too") { status("Trim the icons") == "interrupted" }

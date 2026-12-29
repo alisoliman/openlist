@@ -11,13 +11,16 @@ import AppKit
 import Foundation
 import Observation
 import SwiftUI
-import UserNotifications
 
 @Observable
 @MainActor
 final class HandoffCenter {
     /// What it does outside Openlist, apart so checks can stand in for it.
     struct System {
+        #if DEBUG
+        /// For an isolated, offline review library with no T3 listener.
+        var previewReply: ((Handoff, String) -> Void)?
+        #endif
         var open: (URL) -> Bool = { NSWorkspace.shared.open($0) }
         var appFor: (URL) -> URL? = { NSWorkspace.shared.urlForApplication(toOpen: $0) }
         var bringForward: (String) -> Bool = { id in
@@ -36,7 +39,8 @@ final class HandoffCenter {
             panel.prompt = "Choose"
             return await panel.begin() == .OK ? panel.url : nil
         }
-        var notify: (HandoffNews) -> Void = { news in Task { await NotificationService.shared.post(news) } }
+        var notify: (HandoffNews) -> Void = { $0.post() }
+        var withdraw: ([UUID]) -> Void = { HandoffNews.withdraw($0) }
         var isInFront: () -> Bool = { NSApp.isActive }
         var now: () -> Date = { .now }
     }
@@ -49,6 +53,7 @@ final class HandoffCenter {
     @ObservationIgnored let t3: T3Client
     @ObservationIgnored private let fileURL: URL?
     /// Who has what has changed, for what's drawn outside the window.
+    @ObservationIgnored weak var direct: ChatGPTConnection?
     @ObservationIgnored var onChange: () -> Void = {}
     /// A task an agent changed through MCP, waiting for the person's review.
     @ObservationIgnored var isAwaitingReview: (UUID) -> Bool = { _ in false }
@@ -78,8 +83,17 @@ final class HandoffCenter {
     var sheet: HandoffSheet?
     /// Where what the sheet hangs from is in the window.
     var sheetAnchor: CGRect = .zero
-    /// Asks a task's details to put the keyboard in its reply.
-    var replyRequest: UUID?
+    /// Match the field to the assignment. The same task can go to a
+    /// different agent while its details are opening.
+    struct ReplyRequest: Equatable {
+        let assignment: UUID
+        // Opening the inspector can take several frames on a busy Mac.
+        // The field and the keys waiting for it share this fallback deadline.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        var recent: Bool { ContinuousClock.now < deadline }
+    }
+    var replyRequest: ReplyRequest?
+    @ObservationIgnored var writingReply: UUID?
     /// What the toast up now offers beside Undo, by its log batch.
     private var offer: TrayOffer?
 
@@ -96,6 +110,8 @@ final class HandoffCenter {
     var t3State = T3State.off
     var t3Providers: [T3Provider] = []
 
+    /// Key by assignment, since taking a task back can replace its thread.
+    var sendingReplies: Set<UUID> = []
     @ObservationIgnored var followers: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored var looking: Task<Void, Never>?
     @ObservationIgnored var looksAgainAt = Date.distantPast
@@ -143,9 +159,6 @@ final class HandoffCenter {
     /// Whether any of it shows. While it's off nothing about agents does.
     var isOn: Bool { settings.handsOffTasks }
 
-    /// Whether an agent has a task or brought one back, which the person's own counts allow for.
-    var hasAssignments: Bool { isOn && !live.isEmpty }
-
     /// How it's going with the agent that has the task. Nothing once it's done.
     func item(of task: Block) -> Handoff? {
         guard isOn, !task.isCompleted, let handoff = live[task.id], handoff.occurrenceID == task.occurrenceID else { return nil }
@@ -155,10 +168,20 @@ final class HandoffCenter {
     func item(_ id: UUID) -> Handoff? { isOn ? live[id] : nil }
 
     /// An agent has it now, so it isn't on the person's page.
-    func isAway(_ id: UUID) -> Bool { isOn && (live[id].map { !$0.isYours } == true || landing.contains(id)) }
+    func isAway(_ id: UUID) -> Bool {
+        if direct?.handoffs[id]?.inProgress == true { return true }
+        return isOn && (live[id].map { !$0.isYours } == true || landing.contains(id))
+    }
 
     /// With agents now, in the order they were handed off.
-    var away: [UUID] { isOn ? order.filter(isAway) : [] }
+    var away: [UUID] {
+        let coding = isOn ? order.filter(isAway) : []
+        guard let jobs = direct?.handoffs, !jobs.isEmpty else { return coding }
+        return coding + jobs.values.filter { $0.inProgress && !coding.contains($0.request.taskID) }
+            .sorted { $0.started < $1.started }.map(\.request.taskID)
+    }
+
+    var hasAssignments: Bool { (isOn && !live.isEmpty) || direct?.handoffs.isEmpty == false }
 
     /// Back with the person: what holds an agent up first, then in the order
     /// they came, so a new one never moves the rest.
@@ -166,6 +189,10 @@ final class HandoffCenter {
         guard hasAssignments else { return [] }
         var mine: [(task: Block, holdsUp: Bool, at: Date)] = []
         for task in tasks {
+            if let job = direct?.handoffs[task.id], !job.inProgress, !task.isCompleted, !task.isTrashed {
+                mine.append((task, !job.readyToReview, job.started))
+                continue
+            }
             guard let handoff = item(of: task), handoff.isYours, !landing.contains(task.id) else { continue }
             mine.append((task, handoff.state != .back, handoff.stateAt))
         }
@@ -182,25 +209,71 @@ final class HandoffCenter {
     }
 
     /// How many wait for the person, for the menu bar's ring.
-    var yours: Int { isOn ? live.values.count { $0.isYours && store.block(id: $0.taskID)?.isCompleted == false } : 0 }
+    var yours: Int {
+        let coding = isOn ? live.values.count { $0.isYours && store.block(id: $0.taskID)?.isCompleted == false } : 0
+        return coding + (direct?.handoffs.values.count { !$0.inProgress } ?? 0)
+    }
 
     /// "Claude Code is still on one task.", once the person's own day is done.
     var stillOn: String? {
-        let away = away.compactMap { live[$0] }
-        guard let first = away.first else { return nil }
-        guard away.allSatisfy({ $0.agent == first.agent }) else { return "Agents are still on \(away.count) tasks." }
-        return away.count == 1 ? "\(first.agent.name) is still on one task." : "\(first.agent.name) is still on \(away.count) tasks."
+        let names = away.compactMap { direct?.handoffs[$0]?.request.agent.rawValue ?? live[$0]?.agent.name }
+        guard let first = names.first else { return nil }
+        guard names.allSatisfy({ $0 == first }) else { return "Agents are still on \(names.count) tasks." }
+        return names.count == 1 ? "\(first) is still on one task." : "\(first) is still on \(names.count) tasks."
     }
 
-    /// The agent H hands a task to: its list's, or the last one used, or the first on this Mac.
+    /// A list's saved destination is specific to that list. A new list
+    /// starts at the selected default, then the last usable project choice.
     func agent(for task: Block?) -> HandoffAgent {
-        let known = task.flatMap { choices(for: $0.listID) }?.agent ?? lastChoices?.agent
-        return known.flatMap { agents.contains($0) ? $0 : nil } ?? agents.first ?? .claude
+        let available = agents
+        if let task, let choice = choices(for: task.listID), available.contains(choice.agent) { return choice.agent }
+        if case .project(let agent) = settings.defaultHarness, available.contains(agent) { return agent }
+        if let last = lastChoices?.agent, available.contains(last) { return last }
+        return available.first ?? .claude
     }
 
-    /// The agents that can be handed something on this Mac.
+    func isEnabled(_ agent: HandoffAgent) -> Bool {
+        isOn && !settings.disabledProjectAgents.contains(agent.rawValue)
+    }
+
+    /// The first switch opts into just that harness. An older all-on setup
+    /// has no exclusions until the person turns off a particular harness.
+    func setEnabled(_ enabled: Bool, for agent: HandoffAgent) {
+        guard isEnabled(agent) != enabled else { return }
+        if enabled {
+            if !isOn {
+                settings.disabledProjectAgents = Set(HandoffAgent.allCases.filter { $0 != agent }.map(\.rawValue))
+                settings.handsOffTasks = true
+                activate()
+            } else {
+                settings.disabledProjectAgents.remove(agent.rawValue)
+                if agent == .t3 { Task { await refreshT3() } }
+                lookSoon()
+            }
+        } else {
+            settings.disabledProjectAgents.insert(agent.rawValue)
+            if settings.defaultHarness == .project(agent) { settings.defaultHarness = .automatic }
+            if agent == .t3 || settings.suggestingAgent == agent { stopLooking() }
+            if sheet?.choices.agent == agent { closeSheet() }
+            if !HandoffAgent.allCases.contains(where: isEnabled) {
+                settings.handsOffTasks = false
+                deactivate()
+            }
+        }
+    }
+
+    func installedLocally(_ agent: HandoffAgent) -> Bool {
+        HandoffLink.targets(for: agent).contains(where: installed.contains)
+    }
+
+    /// T3 can provide a harness even when its own app isn't installed.
+    func isAvailable(_ agent: HandoffAgent) -> Bool {
+        installedLocally(agent) || (isEnabled(.t3) && providedByT3(agent))
+    }
+
     var agents: [HandoffAgent] {
-        HandoffAgent.allCases.filter { agent in canStart(agent) || HandoffLink.targets(for: agent).contains(where: installed.contains) }
+        guard isOn else { return [] }
+        return HandoffAgent.allCases.filter { isEnabled($0) && isAvailable($0) }
     }
 
     /// Why a task can't be handed off, said in the toast. Nil when it can.
@@ -208,6 +281,7 @@ final class HandoffCenter {
         guard task.isTask, !task.isCompleted, task.trashID == nil else { return "It’s already done" }
         guard !task.displayTitle.trimmingCharacters(in: .whitespaces).isEmpty, !task.text.isEmpty else { return "Give the task a title first" }
         guard ActiveTaskPolicy(hierarchy: store.listHierarchy()).includes(task) else { return "Its list is archived" }
+        if let owner = draftOwner(task) { return "Finish the handoff with \(owner) first" }
         if let handoff = live[task.id] { return "\(handoff.agent.name) already has it" }
         guard !live.isEmpty else { return nil }
         // One agent for a task and everything under it.
@@ -218,7 +292,7 @@ final class HandoffCenter {
 
     /// What a block is under, the nearest first. Moves made on two Macs at
     /// once can leave a loop in the library, so each is met once.
-    private func above(_ task: Block) -> [Block] {
+    func above(_ task: Block) -> [Block] {
         var seen: Set<UUID> = [task.id], found: [Block] = []
         while let id = (found.last ?? task).parentID, seen.insert(id).inserted, let block = store.block(id: id) { found.append(block) }
         return found
@@ -231,7 +305,7 @@ final class HandoffCenter {
     /// until the first handoff, then only in lists that have handed something
     /// off, or where an agent said it could. Buying milk never offers it.
     func offers(_ task: Block) -> Bool {
-        guard isOn, !agents.isEmpty, task.isTask, !task.isCompleted, live[task.id] == nil else { return false }
+        guard isOn, !agents.isEmpty, task.isTask, !task.isCompleted, live[task.id] == nil, draftOwner(task) == nil else { return false }
         return lastChoices == nil || choices(for: task.listID) != nil || brief(for: task) != nil
     }
 
@@ -304,7 +378,8 @@ final class HandoffCenter {
         guard isOn else { return }
         if ids.count == 1, let handoff = live[ids[0]] {
             workbench?.inspect(ids[0])
-            if handoff.background { replyRequest = ids[0] } else { openChat(ids[0]) }
+            if !handoff.background { openChat(ids[0]) }
+            else if canReply(to: handoff) { replyRequest = ReplyRequest(assignment: handoff.id) }
             return
         }
         handOff(ids)
@@ -313,8 +388,16 @@ final class HandoffCenter {
     /// At once, the way the list did last time. The sheet opens only for what
     /// Openlist can't know.
     func handOff(_ ids: [UUID], to agent: HandoffAgent? = nil) {
+        // An explicit typed @mention wins over a title queued on save,
+        // including when the chosen client is not installed.
+        if isOn, agent != nil {
+            for id in ids where direct?.planner.entries[id]?.automatic == true {
+                if case .checking = direct?.planner.entries[id]?.phase { direct?.planner.dismiss(id) }
+            }
+        }
         guard isOn, let tasks = handable(ids) else { return }
-        guard !agents.isEmpty else { return say("Install Claude Code, Codex or T3 Code first", ids: []) }
+        if let agent, !isEnabled(agent) { return say("Turn on \(agent.name) in Settings › Agents", ids: []) }
+        guard !agents.isEmpty else { return say("Enable a coding agent in Settings › Agents", ids: []) }
         var choices = proposal(for: tasks)
         if let agent {
             // Another agent than last time goes its own best way.
@@ -346,7 +429,7 @@ final class HandoffCenter {
     /// ⇧H, or the toast's Change: the sentence, to say how.
     func choose(_ ids: [UUID], above: Bool = false) {
         guard isOn, let tasks = handable(ids) else { return }
-        guard !agents.isEmpty else { return say("Install Claude Code, Codex or T3 Code first", ids: []) }
+        guard !agents.isEmpty else { return say("Enable a coding agent in Settings › Agents", ids: []) }
         let choices = proposal(for: tasks)
         present(tasks, choices, reason: reason(tasks, choices), wantsSentence: true, above: above)
     }
@@ -369,9 +452,15 @@ final class HandoffCenter {
     /// anywhere, apart from the folder.
     func proposal(for tasks: [Block]) -> HandoffChoices {
         let lists = Set(tasks.map(\.listID))
-        if lists.count == 1, let known = choices(for: tasks[0].listID) { return known }
-        var fresh = lastChoices ?? HandoffChoices(agent: agent(for: tasks.first))
-        if !agents.contains(fresh.agent) { (fresh.agent, fresh.background) = (agents.first ?? .claude, nil) }
+        if lists.count == 1, let known = choices(for: tasks[0].listID) {
+            if isEnabled(known.agent) { return known }
+            // Never inherit a disabled agent's automatic completion or
+            // publishing agreement. A different provider needs a fresh click.
+            return HandoffChoices(agent: agent(for: tasks[0]), place: known.place, hasNoFolder: known.hasNoFolder)
+        }
+        let selected = agent(for: lists.count == 1 ? tasks.first : nil)
+        var fresh = lastChoices ?? HandoffChoices(agent: selected)
+        if selected != fresh.agent { fresh = HandoffChoices(agent: selected) }
         (fresh.place, fresh.hasNoFolder, fresh.background) = (nil, false, fresh.background == false ? false : nil)
         return fresh
     }
@@ -382,6 +471,8 @@ final class HandoffCenter {
         if !choices.knowsFolder { return .noFolder }
         if let place = choices.place, place.facts() == nil { return .folderGone(place.name) }
         if !canGo(choices) { return .cannotRun }
+        if let prior = tasks.first.flatMap({ self.choices(for: $0.listID)?.agent }),
+           choices.agent != prior, !isEnabled(prior) { return .disabled(prior) }
         if tasks.count > 1, !runsInBackground(choices) { return .severalWindows }
         return nil
     }
@@ -389,8 +480,8 @@ final class HandoffCenter {
     /// In the background whenever Openlist can start the agent itself, unless the person said otherwise.
     func runsInBackground(_ choices: HandoffChoices) -> Bool { choices.background != false && canStart(choices.agent) }
 
-    private func canGo(_ choices: HandoffChoices) -> Bool {
-        runsInBackground(choices) || choices.background != true && HandoffLink.targets(for: choices.agent).contains(where: installed.contains)
+    func canGo(_ choices: HandoffChoices) -> Bool {
+        isEnabled(choices.agent) && (runsInBackground(choices) || choices.background != true && installedLocally(choices.agent))
     }
 
     /// Where it's about to go, beside the button that sends it: "Codex works
@@ -484,8 +575,11 @@ final class HandoffCenter {
     // MARK: Going
 
     private func begin(_ tasks: [Block], _ choices: HandoffChoices) {
-        // An Undo or Redo can outlive the setting.
-        guard isOn else { return }
+        // An Undo, Redo or question can outlive a harness switch.
+        guard canGo(choices) else { return }
+        // A draft can have started while a folder picker or Undo was open.
+        guard tasks.allSatisfy({ draftOwner($0) == nil }) else { return }
+        for task in tasks { direct?.planner.dismiss(task.id) }
         let now = system.now()
         let background = runsInBackground(choices)
         let made = tasks.map { task in
@@ -652,6 +746,14 @@ final class HandoffCenter {
             standDown(id, handoff)
             return false
         }
+        guard isEnabled(handoff.agent), !handoff.background || isEnabled(.t3) else {
+            fail(id, "The selected harness is off")
+            return false
+        }
+        guard draftOwner(task) == nil else {
+            fail(id, "Finish the other handoff first")
+            return false
+        }
         guard isAgreed(task, handoff) else {
             fail(id, "Someone changed it before it started")
             return false
@@ -681,7 +783,7 @@ final class HandoffCenter {
 
     /// The agent's own window, with the prompt ready for the person to send.
     private func openWindow(_ id: UUID) {
-        guard var handoff = live[id], let task = store.block(id: id) else { return }
+        guard var handoff = live[id], let task = store.block(id: id), mayGo(id, handoff) else { return }
         guard let target = HandoffLink.targets(for: handoff.agent).first(where: installed.contains) else { return fail(id, "Can’t find \(handoff.agent.name)") }
         let facts = handoff.choices.place?.facts()
         let prompt = prompt(for: task, handoff)
@@ -805,6 +907,9 @@ final class HandoffCenter {
     }
 
     private func remove(_ id: UUID) {
+        if let handoff = live[id], !handoff.agentCompletes || store.block(id: id)?.isCompleted != true {
+            withdrawNews(handoff)
+        }
         withAnimation(NXMotion.snappy) {
             live[id] = nil
             order.removeAll { $0 == id }
@@ -827,11 +932,18 @@ final class HandoffCenter {
         }
     }
 
+    func canReply(to handoff: Handoff) -> Bool {
+        handoff.background && handoff.thread != nil && !handoff.isOver && !handoff.waits && !handoff.asksPermission
+            && !handoff.planExhausted
+            && isEnabled(handoff.agent) && isEnabled(.t3) && !sendingReplies.contains(handoff.id)
+    }
+
     /// The person's words to the agent: an answer, a change, or how to go on.
-    func reply(_ id: UUID, _ text: String) {
+    @discardableResult
+    func reply(_ id: UUID, _ text: String, onSent: @escaping @MainActor () -> Void = {}) -> Bool {
         let words = HandoffText.clean(text)
-        guard !words.isEmpty, let handoff = live[id], handoff.background else { return }
-        send(words, for: id, line: handoff.asksQuestion ? "Reading your answer" : "Reading your message")
+        guard !words.isEmpty, let handoff = live[id], handoff.background else { return false }
+        return send(words, for: id, line: handoff.asksQuestion ? "Answer sent" : "Message sent", onSent: onSent)
     }
 
     /// A number key on a question: one of the answers it offers.
@@ -839,8 +951,7 @@ final class HandoffCenter {
         guard isOn, let handoff = live[id], handoff.asksQuestion, handoff.background, handoff.answers.indices.contains(number - 1) else { return false }
         // By its own name there, which may be longer than what fits here.
         let values = handoff.thread?.values ?? handoff.answers
-        send(values.indices.contains(number - 1) ? values[number - 1] : handoff.answers[number - 1], for: id, line: "Reading your answer")
-        return true
+        return send(values.indices.contains(number - 1) ? values[number - 1] : handoff.answers[number - 1], for: id, line: "Answer sent")
     }
 
     func tryAgain(_ id: UUID) {
@@ -852,6 +963,7 @@ final class HandoffCenter {
                 takeBack([id], quietly: true)
                 return present([task], handoff.choices, reason: reason([task], handoff.choices), wantsSentence: true)
             }
+            withdrawNews(handoff)
             live[id]?.carryOn("Starting", at: system.now())
             Task { await launch(id) }
         } else {
@@ -862,17 +974,19 @@ final class HandoffCenter {
     /// The task has changed since the agent got it, so it's told what it says now.
     func tellChange(_ id: UUID) {
         guard let task = store.block(id: id), let handoff = live[id], handoff.background else { return }
-        live[id]?.given = given(task)
+        let shared = given(task)
         send("The task has changed. It now says:\n\n" + HandoffPrompt(title: task.text, note: task.note, subtasks: subtasks(of: task).map {
             HandoffPrompt.Subtask(title: $0.block.text, isDone: $0.block.isCompleted, depth: $0.depth)
-        }).task, for: id, line: "Reading your changes")
+        }).task, for: id, line: "Changes sent") { [weak self] in
+            self?.live[id]?.given = shared
+        }
     }
 
     func hasChanged(_ task: Block) -> Bool { live[task.id]?.given.map { $0 != given(task) } ?? false }
 
     /// Another agent takes over, in the background or its own window.
     func pass(_ id: UUID, to agent: HandoffAgent) {
-        guard live[id] != nil, let task = store.block(id: id) else { return }
+        guard agents.contains(agent), live[id] != nil, let task = store.block(id: id) else { return }
         takeBack([id], quietly: true)
         var choices = proposal(for: [task])
         (choices.agent, choices.background) = (agent, nil)
@@ -948,6 +1062,7 @@ final class HandoffCenter {
 
     private func settle(_ id: UUID, from before: Handoff, to after: Handoff, byReport: Bool) {
         let comesBack = after.isYours && !before.isYours
+        if before.isYours && !after.isYours { withdrawNews(before) }
         if comesBack { landing.insert(id) }
         withAnimation(comesBack ? NXMotion.smooth : NXMotion.snappy) { live[id] = after }
         guard comesBack else { return }
@@ -963,8 +1078,8 @@ final class HandoffCenter {
               handoff.given.map({ $0.isSameWork(as: given(task)) }) == true else { return false }
         landing.remove(id)
         workbench?.complete([id], clearsSelection: false)
-        if !system.isInFront(), handoff.background, settings.notifiesHandoffs {
-            system.notify(HandoffNews(taskIDs: [id], title: "\(handoff.agent.name) finished “\(task.displayTitle)”", body: handoff.summary ?? ""))
+        if isOn, !system.isInFront(), handoff.background, settings.notifiesHandoffs {
+            system.notify(HandoffNews(id: handoff.id, agent: handoff.agent, kind: .completed))
         }
         return true
     }
@@ -986,30 +1101,51 @@ final class HandoffCenter {
             || NSEvent.pressedMouseButtons != 0
     }
 
-    /// News for someone who isn't looking at Openlist, about work it started.
-    /// What holds an agent up comes at once. Results a few minutes apart share one.
+    /// A click only resolves the exact assignment and task occurrence while
+    /// it still needs attention, or a task the agent just completed.
+    func taskForNews(_ assignment: UUID) -> Block? {
+        guard isOn, settings.notifiesHandoffs,
+              let job = live.values.first(where: { $0.id == assignment }) ?? past.last(where: { $0.id == assignment }),
+              job.background, let task = store.block(id: job.taskID), !task.isTrashed,
+              task.occurrenceID == job.occurrenceID else { return nil }
+        if task.isCompleted {
+            return job.agentCompletes && (job.ending == .completed || job.state == .back) ? task : nil
+        }
+        return item(of: task)?.id == assignment && job.isYours ? task : nil
+    }
+
+    func withdrawNews(_ job: Handoff) {
+        untold.removeAll { $0 == job.taskID }
+        if job.background, settings.notifiesHandoffs { system.withdraw([job.id]) }
+    }
+
+    func clearNews() {
+        news?.cancel()
+        news = nil
+        untold = []
+        let ids = (Array(live.values) + past).filter(\.background).map(\.id)
+        if !ids.isEmpty { system.withdraw(ids) }
+    }
+
+    /// Questions interrupt promptly. Results arriving together get one alert,
+    /// with a fixed window so a busy queue cannot keep postponing it.
     private func tell(_ id: UUID) {
-        guard let handoff = live[id], handoff.background, settings.notifiesHandoffs, !system.isInFront(), let task = store.block(id: id) else { return }
-        if handoff.state != .back {
-            // A command stays out of it: anyone who sees the screen can read a notification.
-            let said = handoff.asksQuestion ? handoff.summary ?? "" : handoff.asksPermission ? "" : handoff.detail ?? handoff.summary ?? ""
-            let need = handoff.need ?? "needs you"
-            system.notify(HandoffNews(taskIDs: [id], title: handoff.asksQuestion ? "\(handoff.agent.name) has a question" : "\(handoff.agent.name): \(need)",
-                                      body: said.isEmpty ? task.displayTitle : "\(task.displayTitle)\n\(said)"))
+        guard let job = live[id], !system.isInFront(), taskForNews(job.id) != nil else { return }
+        if job.state != .back {
+            let kind: HandoffNews.Kind = job.asksQuestion ? .question : job.asksPermission ? .permission : .attention
+            system.notify(HandoffNews(id: job.id, agent: job.agent, kind: kind))
             return
         }
-        untold.append(id)
-        news?.cancel()
+        if !untold.contains(id) { untold.append(id) }
+        guard news == nil else { return }
         news = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(self?.untold.count == 1 ? 3 : 90))
+            try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled, let self else { return }
-            let ready = untold.filter { self.live[$0]?.state == .back }
-            untold = []
-            guard !system.isInFront(), let first = ready.first, let handoff = live[first] else { return }
-            system.notify(ready.count == 1
-                ? HandoffNews(taskIDs: ready, title: "\(handoff.agent.name) is ready for you to check", body: store.block(id: first)?.displayTitle ?? "")
-                : HandoffNews(taskIDs: ready, title: "\(ready.count) tasks are ready to check",
-                              body: ready.compactMap { self.store.block(id: $0)?.displayTitle }.joined(separator: "\n")))
+            defer { news = nil; untold = [] }
+            guard !system.isInFront(), isOn, settings.notifiesHandoffs else { return }
+            let ready = untold.compactMap { self.live[$0] }.filter { $0.state == .back && self.taskForNews($0.id) != nil }
+            guard let first = ready.first else { return }
+            system.notify(HandoffNews(id: first.id, agent: first.agent, kind: .ready(ready.count)))
         }
     }
 
@@ -1086,9 +1222,22 @@ final class HandoffCenter {
 
     // MARK: Agents on this Mac
 
+    /// Safe in Settings before opting in. No Keychain or plugin reads.
+    func findInstalledApps() {
+        installed = Set(HandoffLink.Target.allCases.filter { system.appFor($0.probe) != nil })
+    }
+
+    /// Open the provider itself for account sign-in, without a project,
+    /// task, prompt or plugin installation URL.
+    func openAccountApp(_ agent: HandoffAgent) -> Bool {
+        guard isEnabled(agent), let url = HandoffLink.targets(for: agent).reversed()
+            .compactMap({ system.appFor($0.probe) }).first else { return false }
+        return system.open(url)
+    }
+
     /// Which agents are here, and which have said hello through Openlist's plugin.
     func lookForAgents() {
-        installed = Set(HandoffLink.Target.allCases.filter { system.appFor($0.probe) != nil })
+        findInstalledApps()
         for agent in [HandoffAgent.claude, .codex] {
             hellos[agent] = shared.hello(agent.rawValue, hooks: false)
             hookHellos[agent] = shared.hello(agent.rawValue, hooks: true)
@@ -1146,6 +1295,7 @@ final class HandoffCenter {
     /// Turned off: nothing shows and nothing new starts. Agents that are
     /// working carry on, and what they do is there when it's turned on again.
     func deactivate() {
+        clearNews()
         // Handed off a moment ago and not started: it stays the person's.
         takeBack(live.values.filter { $0.background && $0.isWorking && $0.thread == nil }.map(\.taskID), quietly: true)
         for task in followers.values { task.cancel() }
@@ -1292,6 +1442,7 @@ struct HandoffSheet: Equatable {
         case noFolder
         case folderGone(String)
         case cannotRun
+        case disabled(HandoffAgent)
         case severalWindows
         /// Where the words came from: "This came from a web page".
         case outsideWords(String)
@@ -1309,28 +1460,10 @@ struct HandoffSheet: Equatable {
     /// What the agent would be told, when it may be someone else's words.
     var words: String?
 
-    var needsClick: Bool { if case .outsideWords = reason { true } else { false } }
-}
-
-/// One notification's worth.
-nonisolated struct HandoffNews: Equatable, Sendable {
-    var taskIDs: [UUID]
-    var title: String
-    var body: String
-}
-
-extension NotificationService {
-    /// News from an agent Openlist started, while Openlist isn't in front. A
-    /// click opens the task. It has no other buttons, because reading what the
-    /// agent did comes first. Asks for permission at the first one.
-    func post(_ news: HandoffNews) async {
-        guard ReviewSession.identifier == nil, let first = news.taskIDs.first else { return }
-        if await authorizationStatus() == .notDetermined { _ = await requestAuthorization() }
-        let content = UNMutableNotificationContent()
-        content.title = news.title
-        content.body = news.body
-        content.threadIdentifier = "openlist.agents"
-        content.userInfo = ["blockID": first.uuidString]
-        try? await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "openlist.agent.\(first.uuidString)", content: content, trigger: nil))
+    var needsClick: Bool {
+        switch reason {
+        case .outsideWords, .disabled: true
+        default: false
+        }
     }
 }

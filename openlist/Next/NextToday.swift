@@ -1091,11 +1091,12 @@ struct NXTodayRow: View {
         let outlined = opened && !selected && !open
         let tools = (hovered || (focused && workbench.selection.isEmpty && !opened)) && !open
         let handoff = env.handoffs.item(of: task)
+        let draft = env.handoffs.draft(of: task)
         HStack(alignment: .top, spacing: 12) {
             // No priority levels in the design: the box says only done or open.
             NXCheckbox(filled: done || closing != nil, closing: closing, title: task.displayTitle,
-                       size: Self.ring, agent: handoff) {
-                if handoff.map({ !$0.isYours }) == true { workbench.inspect(id) } else { workbench.toggle(id) }
+                       size: Self.ring, agent: handoff, draft: draft) {
+                if env.handoffs.isAway(id) { workbench.inspect(id) } else { workbench.toggle(id) }
             }
             .help(done || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
             // E's key on the ring's corner, inside the row.
@@ -1114,6 +1115,7 @@ struct NXTodayRow: View {
                         if closing == nil, env.handoffs.suggests(task) { NXHandoffMark(task: task) }
                     }
                     if let handoff { NXHandoffSaid(handoff: handoff) }
+                    else if let draft { NXDraftSaid(job: draft) }
                     if let parent {
                         Text(parent)
                             .font(.system(size: NXType.body))

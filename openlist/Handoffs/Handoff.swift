@@ -191,6 +191,7 @@ nonisolated struct Handoff: Codable, Identifiable, Equatable, Sendable {
 
     /// It asks to be allowed something, which takes a deliberate click.
     var asksPermission: Bool { state == .needsYou && askedPermission }
+    var planExhausted: Bool { state == .stopped && (hasRoomAt != nil || need == "Its plan is used up") }
     var asksQuestion: Bool { state == .needsYou && !askedPermission }
 
     /// One line, wherever the task is: what it's doing, or what it needs.

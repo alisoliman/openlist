@@ -2,7 +2,7 @@
 //  NextSettingsAgents.swift
 //  openlist
 //
-//  Settings' AI Agents group: the local MCP server and how clients connect.
+//  Settings for task handoff and connections from local MCP clients.
 //
 
 import AppKit
@@ -18,12 +18,67 @@ struct NXAgentSettings: View {
     @State private var confirmsTokenReset = false
 
     var body: some View {
+        routing
+        ChatGPTSettings(connection: env.chatGPT)
+            .onChange(of: env.chatGPT.enabled) { _, enabled in
+                if !enabled { env.settings.clearDraftDefault() }
+            }
+        #if canImport(OpenlistMCP)
+        if env.chatGPT.connected {
+            NXDotSettings()
+        } else {
+            NXSettingsGroup(title: "OpenAI Dots") {
+                NXSettingRow(label: "My dot", hint: "Sign in with ChatGPT above to enable private handoffs.") {
+                    NXSettingStatus(text: "Off")
+                }
+            }
+        }
+        #elseif DEBUG
+        if HandoffSample.current != nil, env.chatGPT.connected {
+            NXSettingsGroup(title: "OpenAI Dots") {
+                NXSettingToggle(label: "My dot", hint: "Sample queue on this Mac.",
+                                isOn: Binding(get: { env.chatGPT.dotAvailable }, set: { active in
+                                    env.chatGPT.dotAvailable = active
+                                    if !active { env.settings.clearDraftDefault(for: .dot) }
+                                }))
+                    .accessibilityIdentifier("settings.harness.dot")
+            }
+        }
+        #endif
+        NXHandoffSettings()
+        localServer
+    }
+
+    private var routing: some View {
+        let choices = env.harnesses
+        let saved = env.settings.defaultHarness
+        let available = choices.contains(saved)
+        let hint = if !available {
+            "\(saved.title) is unavailable. Reconnect it or choose another harness."
+        } else if choices.count == 1 {
+            "Enable a harness below to get started."
+        } else if saved == .automatic {
+            env.handoffs.agents.isEmpty ? "Press H to use ChatGPT." : "H starts with \(env.handoffs.agent(for: nil).name)."
+        } else {
+            "Press H to use \(saved.title). Saved list settings take priority."
+        }
+        return NXSettingsGroup(title: "Handoffs · Beta") {
+            NXSettingMenu(label: "Default harness", hint: hint, value: saved.title,
+                          entries: nxChoices(choices, selection: Binding(get: { saved }, set: { new in
+                              if env.harnesses.contains(new) { env.settings.defaultHarness = new }
+                          }), title: \.title))
+                .disabled(available && choices.count == 1)
+                .accessibilityIdentifier("settings.defaultHarness")
+        }
+    }
+
+    @ViewBuilder private var localServer: some View {
         let settings = env.settings
         let mcp = env.mcp
         NXSettingsGroup(title: title, footer: settings.mcpEnabled ? "Update each client if you change the port or token." : nil) {
             NXSettingToggle(label: "Enable MCP server", hint: "Agents on this Mac can read your tasks, lists and connected calendars.",
                             isOn: Binding(get: { settings.mcpEnabled }, set: { mcp.setEnabled($0) }))
-                .help("Turning off the server disconnects all agents.")
+                .help("Turning off this server disconnects library clients. Your private handoffs keep working.")
             NXSettingToggle(label: "Allow changes without asking",
                             isOn: Binding(get: { settings.mcpAllowsWrites }, set: { mcp.setAllowsWrites($0) }))
                 .disabled(!settings.mcpEnabled)

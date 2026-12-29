@@ -123,9 +123,20 @@ def tool(name, a):
                 'hasMore': 'afterPosition' in a and len(newer) > limit}
     if name == 't3_thread_send':
         t = thread(a)
+        if STATE.pop('rejectNextMessage', False):
+            raise Refusal('orchestration_error', 'This message was not accepted.')
         t['sent'].append(a['message'])
-        t.update(status='running', output=None, run=f"run:{t['id']}:{len(t['sent']) + 1}")
-        return {'threadId': t['id'], 'runId': t['run'], 'status': 'running', 'delivery': 'started'}
+        # Like T3, a new output request always needs its own turn. Otherwise
+        # auto can steer the current run or wait for the next one.
+        working = t['status'] == 'running'
+        steer = working and 'outputSchema' not in a and a.get('mode') in ('auto', 'steer')
+        if steer and not STATE.pop('queueNextMessage', False):
+            delivery = 'steered'
+        else:
+            delivery = 'queued' if working else 'started'
+            t.update(status='running', output=None, run=f"run:{t['id']}:{len(t['sent']) + 1}")
+        t['lastSend'] = {'delivery': delivery, 'requestedResult': 'outputSchema' in a}
+        return {'threadId': t['id'], 'runId': t['run'], 'status': t['status'], 'delivery': delivery}
     if name == 't3_pending_request':
         t = thread(a)
         if a['action'] == 'list':

@@ -2,9 +2,8 @@
 //  NextSettingsHandoffs.swift
 //  openlist
 //
-//  Settings › Agents, first: handing tasks to coding agents. It's in beta, so
-//  one switch turns all of it on. Under it, each agent with how to connect
-//  it, who suggests tasks, and the folders lists remember.
+//  Each project harness owns its account. The optional Openlist plugin
+//  reports progress independently of the provider's sign-in.
 //
 
 import SwiftUI
@@ -15,87 +14,113 @@ struct NXHandoffSettings: View {
     /// The agent whose steps are open under its row.
     @State private var connecting: HandoffAgent?
     @State private var problem: String?
+    @State private var showLogin = false
 
     var body: some View {
-        let settings = env.settings
         let handoffs = env.handoffs
-        // The first group on its page, whose switch says what it is.
-        NXSettingsGroup(title: "", footer: settings.handsOffTasks && !handoffs.agents.isEmpty
-                        ? "An agent gets the task’s title, note, subtasks, link and files, and the title of the task it’s part of. Nothing else from Openlist." : nil) {
-            NXSettingRow(label: "Hand tasks to agents", hint: "Press H on a task, and Claude Code, Codex or T3 Code does it. You check the result.") {
-                Text("Beta")
-                    .font(.system(size: NXType.caption, weight: .semibold))
-                    .foregroundStyle(NX.textSecondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(NX.ink(0.06), in: Capsule())
-                Toggle("Hand tasks to agents", isOn: Binding(get: { settings.handsOffTasks }, set: { turn($0) }))
-                    .toggleStyle(NXSwitchStyle())
-                    .labelsHidden()
-                    .accessibilityHint("In beta")
+        NXSettingsGroup(title: "Projects", footer: handoffs.agents.isEmpty ? nil :
+                            "Shares the task, its note, subtasks, links, files and parent title.") {
+            ForEach(HandoffAgent.allCases) { agent in
+                row(agent)
+                if connecting == agent { steps(agent).transition(.opacity) }
             }
-            if settings.handsOffTasks {
-                if handoffs.agents.isEmpty {
-                    NXSettingRow(label: "No agents on this Mac", hint: "Install Claude Code, Codex or T3 Code, then come back here.") {
-                        Button("Look Again") { handoffs.lookForAgents() }
-                    }
-                }
-                ForEach(HandoffAgent.allCases.filter(isHere)) { agent in
-                    row(agent)
-                    if connecting == agent { steps(agent).transition(.opacity) }
-                }
+            if handoffs.isOn {
                 suggestions
+                NXProjectAlerts()
                 folders
             }
         }
-        .animation(NXMotion.state(style), value: settings.handsOffTasks)
+        .animation(NXMotion.state(style), value: handoffs.isOn)
         .animation(NXMotion.state(style), value: connecting)
-        .onAppear { if settings.handsOffTasks { handoffs.lookForAgents() } }
+        .onAppear { handoffs.findInstalledApps() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if !handoffs.isOn { handoffs.findInstalledApps() }
+        }
     }
 
-    private func turn(_ on: Bool) {
-        env.settings.handsOffTasks = on
-        if on { env.handoffs.activate() } else { env.handoffs.deactivate() }
-    }
-
-    private func isHere(_ agent: HandoffAgent) -> Bool { HandoffLink.targets(for: agent).contains(where: env.handoffs.installed.contains) }
-
-    // MARK: Agents
-
-    @ViewBuilder
     private func row(_ agent: HandoffAgent) -> some View {
         let handoffs = env.handoffs
-        let connected = handoffs.isConnected(agent)
-        NXSettingRow(label: agent.name, hint: hint(agent, connected), hintColor: failure(agent) == nil ? NX.textSecondary : NX.redText, selectable: failure(agent) != nil) {
-            if agent == .t3 {
+        let enabled = handoffs.isEnabled(agent)
+        let available = handoffs.isAvailable(agent)
+        let local = handoffs.installedLocally(agent)
+        let connected = enabled && handoffs.isConnected(agent)
+        let title = HandoffHarness.project(agent).title
+        return NXSettingRow(label: title, hint: hint(agent, available, connected),
+                            hintColor: failure(agent) == nil ? NX.textSecondary : NX.redText,
+                            selectable: failure(agent) != nil) {
+            if enabled && agent == .t3 {
                 if handoffs.t3State == .connecting {
-                    NXSettingStatus(text: "Waiting for T3 Code…")
+                    NXSettingStatus(text: "Waiting for approval…")
                 } else if connected {
-                    NXSettingStatus(text: handoffs.t3.credential.map { "Connected until \($0.expiresAt.formatted(.dateTime.day().month(.wide)))" } ?? "Connected")
                     Button("Disconnect") { handoffs.disconnectT3() }
-                } else {
+                } else if available {
                     Button("Connect…") { handoffs.connectT3() }
+                        .accessibilityIdentifier("settings.connect.t3")
                 }
-            } else if connected {
-                NXSettingStatus(text: agent == .codex && handoffs.hookHellos[.codex] == nil ? "Connected, no live updates" : "Connected")
-                Button(connecting == agent ? "Done" : "Details") { open(agent) }
+            } else if enabled && local {
+                if agent == .claude && !handoffs.installed.contains(.claudeDesktop) {
+                    Button("Sign in…") { showLogin.toggle() }
+                        .popover(isPresented: $showLogin) {
+                            VStack(alignment: .leading, spacing: 12) {
+                                Text("Run in Terminal to sign in to Claude Code.").font(HandoffStyle.body)
+                                command("claude auth login")
+                            }.padding(18).frame(width: 340)
+                        }
+                } else {
+                    Button(connected ? "Account…" : "Sign in…") {
+                        if !handoffs.openAccountApp(agent) {
+                            handoffs.findInstalledApps()
+                            env.workbench.showTray("Couldn’t open \(agent.name)", icon: "exclamationmark.circle")
+                        }
+                    }
+                    .help("Opens \(agent.name) to manage your account. No task is shared.")
+                    .accessibilityLabel("Open \(agent.name) to sign in or manage your account")
+                    .accessibilityIdentifier("settings.account.\(agent.rawValue)")
+                }
+                Button(connecting == agent ? "Done" : "Updates…") { open(agent) }
+                    .help("Connect the Openlist plugin to follow progress")
+                    .accessibilityIdentifier("settings.updates.\(agent.rawValue)")
+            }
+            if available {
+                Toggle(title, isOn: Binding(get: { enabled }, set: { on in
+                    if connecting == agent { connecting = nil }
+                    handoffs.setEnabled(on, for: agent)
+                }))
+                .toggleStyle(NXSwitchStyle())
+                .labelsHidden()
+                .disabled(agent == .t3 && handoffs.t3State == .connecting)
+                .accessibilityLabel(title)
+                .accessibilityIdentifier("settings.harness.\(agent.rawValue)")
+            } else if enabled {
+                Button("Turn off") { handoffs.setEnabled(false, for: agent) }
+                    .accessibilityLabel("Turn off \(title)")
+                    .accessibilityIdentifier("settings.harness.\(agent.rawValue)")
             } else {
-                Button(connecting == agent ? "Done" : "Connect…") { open(agent) }
+                NXSettingStatus(text: "Not installed")
             }
         }
     }
 
-    private func hint(_ agent: HandoffAgent, _ connected: Bool) -> String {
+    private func hint(_ agent: HandoffAgent, _ available: Bool, _ connected: Bool) -> String {
+        let handoffs = env.handoffs
         if let failure = failure(agent) { return failure }
-        switch agent {
-        case .t3: return connected ? "Starts Claude Code and Codex in the background, each in a copy of your project."
-            : "Connect it to start Claude Code and Codex in the background."
-        case .codex where connected && env.handoffs.hookHellos[.codex] == nil: return "Choose Review hooks in Codex to see its steps here."
-        default: return connected ? "You can follow its tasks from here." : "Opens with your task filled in. Connect it to follow it from here."
+        guard available else { return handoffs.isEnabled(agent) ? "Unavailable on this Mac" : "" }
+        if agent == .t3 {
+            if connected, let credential = handoffs.t3.credential {
+                return "Connected until \(credential.expiresAt.formatted(.dateTime.day().month(.wide)))"
+            }
+            return "Run enabled agents in the background."
         }
+        guard handoffs.isEnabled(agent) else { return "" }
+        if !handoffs.installedLocally(agent) { return "Connected through T3 Code" }
+        if connected {
+            return agent == .codex && handoffs.hookHellos[.codex] == nil ? "Review hooks in Codex for live updates." : "Live updates connected"
+        }
+        return handoffs.canStart(agent) ? "Background work via T3 Code" : ""
     }
 
     private func failure(_ agent: HandoffAgent) -> String? {
+        guard env.handoffs.isEnabled(agent) else { return nil }
         if agent == .t3, case .failed(let message) = env.handoffs.t3State { return message }
         return problem.flatMap { connecting == agent ? $0 : nil }
     }
@@ -113,6 +138,7 @@ struct NXHandoffSettings: View {
         let plugins = env.handoffs.plugins
         let connected = env.handoffs.isConnected(agent)
         VStack(alignment: .leading, spacing: 12) {
+            Text("Live updates").font(HandoffStyle.label).foregroundStyle(NX.textStrong)
             if plugins.isMovable {
                 step(1, "Move Openlist to your Applications folder first, and open it from there.")
             } else if connected {
@@ -175,14 +201,14 @@ struct NXHandoffSettings: View {
         let limit = "for up to \(HandoffCenter.looksADay) tasks a day."
         let hint = if let current {
             agents.contains(current)
-                ? "\(current.name) reads tasks in lists with a folder and marks the ones it could do. It can’t change anything, and you start the work. Uses your \(current.name) plan, \(limit)"
+                ? "\(current.name) reads titles, notes and subtasks in lists with a folder. Only you can start the work. Uses your \(current.name) plan, \(limit)"
                 : "T3 Code can’t start \(current.name) now, so it reads nothing."
         } else {
-            agents.isEmpty ? "An agent reads your tasks ahead of time and marks the ones it could do. Connect T3 Code first."
-                : "An agent reads your tasks ahead of time and marks the ones it could do. Uses its plan, \(limit)"
+            agents.isEmpty ? "Requires T3 Code and an enabled project agent."
+                : "An agent checks titles, notes and subtasks in lists with a folder. Uses its plan, \(limit)"
         }
         let choices = [nil] + HandoffAgent.allCases.filter { agents.contains($0) || $0 == current }.map(Optional.some)
-        return NXSettingMenu(label: "Suggest tasks to hand off", hint: hint, value: current?.name ?? "Off",
+        return NXSettingMenu(label: "Suggest project work", hint: hint, value: current?.name ?? "Off",
                              entries: nxChoices(choices, selection: Binding(get: { current }, set: { agent in
                                  settings.suggestsHandoffs = agent != nil
                                  if let agent { settings.suggestingAgent = agent }

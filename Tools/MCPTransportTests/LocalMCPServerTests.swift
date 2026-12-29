@@ -6,6 +6,54 @@ import Testing
 @Suite(.serialized)
 struct LocalMCPServerTests {
     @Test
+    func eventsAreOptInAndUseTheSameAuthentication() async throws {
+        let list = #"{"jsonrpc":"2.0","id":"a","method":"events/list"}"#
+        try await withFixture { fixture in
+            let features = try await fixture.send(initializeBody()).result()["capabilities"]
+            guard case .object(let values) = features else { Issue.record("Missing capabilities"); return }
+            #expect(values["events"] == nil)
+            #expect(try await fixture.send(list).errorCode() == -32601)
+        }
+        try await withFixture(events: { method, _ in
+            switch method {
+            case "events/list": return .success(.object(["events": .array([])]))
+            case "events/subscribe": return .callbackFailed(reason: "challenge_failed")
+            default: return .invalidParams
+            }
+        }) { fixture in
+            let initialized = try await fixture.send(initializeBody())
+            guard case .object(let capabilities) = try initialized.result()["capabilities"] else {
+                Issue.record("Missing capabilities")
+                return
+            }
+            #expect(capabilities["events"] == .object([:]))
+            #expect(capabilities["tools"] != nil)
+            #expect(initialized.headers["mcp-session-id"] != nil)
+            #expect(initialized.headers["content-length"] == String(initialized.body.count))
+            #expect(try initialized.json()["id"] == .int(1))
+            #expect(try initialized.result()["protocolVersion"] == .string("2025-11-25"))
+            // A dot still negotiates the client's requested handshake version.
+            let older = try await fixture.send(initializeBody(version: "2025-06-18"), removing: ["mcp-protocol-version"])
+            #expect(try older.result()["protocolVersion"] == .string("2025-06-18"))
+            #expect(older.headers["mcp-session-id"] != nil && older.headers["mcp-session-id"] != initialized.headers["mcp-session-id"])
+            guard case .object(let earlier) = try older.result()["capabilities"] else {
+                Issue.record("Missing capabilities for the earlier version")
+                return
+            }
+            #expect(earlier["events"] == .object([:]))
+            #expect(try await fixture.send(list, removing: ["authorization"]).status == 401)
+            let reply = try await fixture.send(list)
+            #expect(try reply.json()["id"] == .string("a"))
+            #expect(try reply.result()["events"] == .array([]))
+            let malformed = #"{"jsonrpc":"2.0","method":"events/subscribe","params":{}}"#
+            #expect(try await fixture.send(malformed).status == 400)
+            let subscribe = #"{"jsonrpc":"2.0","id":43,"method":"events/subscribe","params":{}}"#
+            #expect(try await fixture.send(subscribe).errorCode() == -32015)
+            #expect(try await fixture.send(list.replacingOccurrences(of: "list", with: "unsubscribe")).errorCode() == -32602)
+        }
+    }
+
+    @Test
     func officialSDKClientRoundTrip() async throws {
         try await withFixture { fixture in
             let endpoint = try #require(URL(string: "http://127.0.0.1:\(fixture.port)/mcp"))
@@ -461,6 +509,29 @@ struct LocalMCPServerTests {
             await fixture.probe.releaseSuspendedCall()
             try await eventually { await fixture.probe.cancelled == ["hold-until-released"] }
             #expect(try await fixture.send().status == 200)
+        }
+    }
+
+    @Test
+    func stoppingCancelsAnInFlightEventSubscription() async throws {
+        let events = ToolProbe()
+        try await withFixture(events: { method, _ in
+            do {
+                _ = try await events.call("echo", arguments: ["text": .string(method), "delay": .int(60_000)])
+                return .success(.object([:]))
+            } catch {
+                return .cancelled
+            }
+        }) { fixture in
+            let socket = try await fixture.socket()
+            let body = #"{"jsonrpc":"2.0","id":45,"method":"events/subscribe","params":{}}"#
+            try await socket.write(fixture.requestBytes(body))
+            try await eventually { await events.started == ["events/subscribe"] }
+            await fixture.server.stop()
+            #expect(try await socket.bytesOnClose().isEmpty)
+            #expect(await events.cancelled == ["events/subscribe"])
+            #expect(await events.started.count == 1)
+            #expect(await fixture.probe.started.isEmpty)
         }
     }
 

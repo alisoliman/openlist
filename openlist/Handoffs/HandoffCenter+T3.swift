@@ -40,7 +40,7 @@ extension HandoffCenter {
 
     /// Opens T3 Code's page, where the person approves Openlist.
     func connectT3() {
-        guard t3State != .connecting else { return }
+        guard isEnabled(.t3), t3State != .connecting else { return }
         t3State = .connecting
         Task {
             do {
@@ -67,6 +67,7 @@ extension HandoffCenter {
 
     /// Which agents T3 Code can start, and how far Openlist's approval goes.
     func refreshT3() async {
+        guard isEnabled(.t3) else { return }
         guard t3.isConnected(at: system.now()) else {
             if t3.credential != nil { t3State = .failed(T3Failure.signedOut.message) }
             t3Providers = []
@@ -95,6 +96,10 @@ extension HandoffCenter {
 
     /// Whether Openlist can start the agent by itself, in the background.
     func canStart(_ agent: HandoffAgent) -> Bool {
+        isEnabled(agent) && isEnabled(.t3) && providedByT3(agent)
+    }
+
+    func providedByT3(_ agent: HandoffAgent) -> Bool {
         guard t3.isConnected(at: system.now()), t3.credential?.canStart == true else { return false }
         return agent == .t3 || t3Providers.contains { $0.agent == agent }
     }
@@ -217,16 +222,16 @@ extension HandoffCenter {
     /// An unsent chat in the right project, opened with the prompt in it, for
     /// someone who'd rather press Return themselves.
     func openThread(_ id: UUID, prompt: String, facts: HandoffPlace.Facts?) async {
-        guard let handoff = live[id], let task = store.block(id: id) else { return }
+        guard let handoff = live[id], let task = store.block(id: id), mayGo(id, handoff) else { return }
         do {
             // Without a mode it would get the project's own, which can be full access.
             var arguments: [String: Any] = ["title": HandoffText.oneLine(task.text, 120), "runtimeMode": "auto", "clientRequestId": "openlist-\(handoff.id.uuidString)"]
             if let facts { arguments["projectId"] = try await project(facts).id } else { arguments["scratch"] = true }
-            guard isWanted(id, handoff) else { return }
+            guard mayGo(id, handoff) else { return }
             let made = try await t3.call("t3_thread_launch", arguments)
             guard let threadID = made["threadId"] as? String, let link = made["link"] as? String else { throw T3Failure(message: "T3 Code didn’t open.") }
             // Undone or given to another agent meanwhile: nobody needs this chat.
-            guard isWanted(id, handoff) else { return await putAway(threadID) }
+            guard mayGo(id, handoff) else { return await putAway(threadID) }
             guard let url = HandoffLink.thread(link, prompt: prompt), system.open(url) else { throw T3Failure(message: "T3 Code didn’t open.") }
             live[id]?.thread = Handoff.Thread(id: threadID, link: link)
             save()
@@ -290,6 +295,7 @@ extension HandoffCenter {
         var position = thread.position ?? -1, isMore = true
         while isMore {
             let page = try await t3.call("t3_thread_read", ["threadId": thread.id, "view": "activity", "afterPosition": position, "limit": 60, "maxCharsPerItem": 800])
+            try Task.checkCancellation()
             guard let now = page["thread"] as? [String: Any], live[id]?.thread?.id == thread.id else { return }
             facts = now
             items = Array((items + (page["items"] as? [[String: Any]] ?? [])).suffix(200))
@@ -332,6 +338,7 @@ extension HandoffCenter {
     /// pass on, or a permission only T3 Code can give.
     private func ask(_ id: UUID, _ thread: Handoff.Thread, _ items: [[String: Any]]) async throws {
         let open = try await t3.call("t3_pending_request", ["action": "list", "threadId": thread.id])
+        try Task.checkCancellation()
         guard let request = (open["requestIds"] as? [String])?.first else {
             guard live[id]?.asksPermission != true else { return }
             let recent = items.last { $0["type"] as? String == "approval_request" }
@@ -343,6 +350,7 @@ extension HandoffCenter {
         }
         guard live[id]?.thread?.requestID != request else { return }
         let facts = try await t3.call("t3_pending_request", ["action": "read", "threadId": thread.id, "requestId": request])
+        try Task.checkCancellation()
         let questions = facts["questions"] as? [[String: Any]] ?? []
         guard let question = questions.first, let key = question["id"] as? String, live[id]?.thread?.id == thread.id else { return }
         let options = question["options"] as? [[String: Any]] ?? []
@@ -367,9 +375,11 @@ extension HandoffCenter {
 
     private func finish(_ id: UUID, _ thread: Handoff.Thread, _ run: String) async throws {
         let ended = try await t3.call("t3_thread_wait", ["threadId": thread.id, "runId": run, "timeoutMs": 1])
+        try Task.checkCancellation()
         guard ended["timedOut"] as? Bool != true else { return }
         // Its newest messages. Only this page also has the pull requests it opened.
         let page = try await t3.call("t3_thread_read", ["threadId": thread.id, "view": "messages", "limit": 5, "maxCharsPerItem": 6_000])
+        try Task.checkCancellation()
         guard let handoff = live[id], handoff.thread?.id == thread.id else { return }
         let pulls = ((page["thread"] as? [String: Any])?["pullRequests"] as? [[String: Any]] ?? []).compactMap { $0["url"] as? String }
         // Only now that it's all been read: had T3 Code closed on the way, it would be read again.
@@ -418,24 +428,62 @@ extension HandoffCenter {
 
     /// Sends the person's words. The task is the agent's again at once, and
     /// comes back with why if they couldn't be sent.
-    func send(_ words: String, for id: UUID, line: String) {
-        guard let handoff = live[id], let thread = handoff.thread else { return }
-        withAnimation(NXMotion.snappy) { live[id]?.carryOn(line, at: system.now()) }
-        save()
+    @discardableResult
+    func send(_ words: String, for id: UUID, line: String, onSent: @escaping @MainActor () -> Void = {}) -> Bool {
+        guard let handoff = live[id], handoff.background, !handoff.isOver, !handoff.asksPermission,
+              let thread = handoff.thread else { return false }
+        guard isEnabled(handoff.agent), isEnabled(.t3) else {
+            workbench?.showTray("Enable this harness and T3 Code in Settings › Agents", icon: "power")
+            return false
+        }
+        guard sendingReplies.insert(handoff.id).inserted else { return false }
+        // An in-flight poll must not bring the previous answer back over a new turn.
+        followers.removeValue(forKey: id)?.cancel()
         Task {
+            // Stop, pass and reassign can all happen before a reply arrives.
+            @MainActor func current() -> Bool { live[id]?.id == handoff.id && live[id]?.thread?.id == thread.id }
+            defer { sendingReplies.remove(handoff.id) }
+            guard current() else { return }
+            guard isEnabled(handoff.agent), isEnabled(.t3) else {
+                workbench?.showTray("The selected harness is off", icon: "power")
+                return
+            }
+            @MainActor func accepted(_ confirmation: String) {
+                withdrawNews(handoff)
+                withAnimation(NXMotion.snappy) { live[id]?.carryOn(confirmation, at: system.now()) }
+                onSent()
+                save()
+            }
+            #if DEBUG
+            if ReviewSession.identifier != nil, let preview = system.previewReply {
+                accepted(line)
+                return preview(handoff, words)
+            }
+            #endif
             do {
+                var confirmation = line
                 if let request = thread.requestID, let question = thread.questionID {
                     try await t3.call("t3_pending_request", ["action": "respond", "threadId": thread.id, "requestId": request, "answers": [question: words]])
                 } else {
-                    let sent = try await t3.call("t3_thread_send", ["threadId": thread.id, "message": words, "mode": "auto", "outputSchema": HandoffResult.schema])
+                    // A schema requests a *new* result and forces a new turn in T3.
+                    // Leave an active turn's schema intact so it can take direction.
+                    var input: [String: Any] = ["threadId": thread.id, "message": words, "mode": "auto"]
+                    if !handoff.isRunning { input["outputSchema"] = HandoffResult.schema }
+                    let sent = try await t3.call("t3_thread_send", input)
+                    guard current() else { return }
                     if let run = sent["runId"] as? String { live[id]?.thread?.runID = run }
+                    if sent["delivery"] as? String == "queued" { confirmation = "Message queued for the next turn" }
                 }
-                followers.removeValue(forKey: id)?.cancel()
-                follow(id)
+                guard current() else { return }
+                accepted(confirmation)
             } catch {
-                fail(id, "Your message didn’t get there", detail: (error as? T3Failure)?.message)
+                guard current() else { return }
+                // Keep both the draft and any unanswered question for a retry.
+                workbench?.showTray("Couldn’t confirm delivery. Check the chat before retrying.", icon: "exclamationmark.circle")
             }
+            if isEnabled(handoff.agent), isEnabled(.t3) { follow(id) }
         }
+        return true
     }
 
     func interrupt(_ handoff: Handoff) {

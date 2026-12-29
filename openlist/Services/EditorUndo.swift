@@ -434,15 +434,19 @@ extension Store {
     /// Registers one inverse for a structural edit with the same window undo
     /// manager used by NSTextView. Native typing undo remains native.
     /// `didRegister` runs once the inverse is on the stack, in the same step.
+    /// `didRestore` keeps related UI state in sync after a successful Undo
+    /// or Redo. Refused restorations and failed saves never call it.
     /// `name` is read once the edit has run, so it can name what it made.
     func undoableEditorEdit<T>(in listID: UUID, name: @autoclosure () -> String, undoManager: UndoManager?,
-                               includingNewLabels: Bool = false, didRegister: (() -> Void)? = nil, _ body: () -> T) -> T {
+                               includingNewLabels: Bool = false, didRegister: (() -> Void)? = nil,
+                               didRestore: (@MainActor (_ isRedo: Bool) -> Void)? = nil, _ body: () -> T) -> T {
         undoableEditorEdit(in: Set([listID]), name: name(), undoManager: undoManager, includingNewLabels: includingNewLabels,
-                           didRegister: didRegister, body)
+                           didRegister: didRegister, didRestore: didRestore, body)
     }
 
     func undoableEditorEdit<T>(in listIDs: Set<UUID>, name: @autoclosure () -> String, undoManager: UndoManager?,
-                               includingNewLabels: Bool = false, didRegister: (() -> Void)? = nil, _ body: () -> T) -> T {
+                               includingNewLabels: Bool = false, didRegister: (() -> Void)? = nil,
+                               didRestore: (@MainActor (_ isRedo: Bool) -> Void)? = nil, _ body: () -> T) -> T {
         guard let undoManager, !isRecordingEditorEdit else { return body() }
         let before = EditorSnapshot(store: self, listIDs: listIDs, includingNewLabels: includingNewLabels)
         isRecordingEditorEdit = true
@@ -460,7 +464,7 @@ extension Store {
         #endif
         undoManager.registerUndo(withTarget: self) { [weak undoManager] store in
             guard let undoManager else { return }
-            store.restoreEditorEdit(from: after, to: before, media: media, name: label, undoManager: undoManager)
+            store.restoreEditorEdit(from: after, to: before, media: media, name: label, undoManager: undoManager, didRestore: didRestore)
         }
         undoManager.setActionName(label)
         didRegister?()
@@ -631,7 +635,8 @@ extension Store {
         MediaStore.shared.delete(filename: filename)
     }
 
-    private func restoreEditorEdit(from source: EditorSnapshot, to desired: EditorSnapshot, media: [String: Data], name: String, undoManager: UndoManager) {
+    private func restoreEditorEdit(from source: EditorSnapshot, to desired: EditorSnapshot, media: [String: Data], name: String,
+                                   undoManager: UndoManager, didRestore: (@MainActor (_ isRedo: Bool) -> Void)? = nil) {
         guard desired.listIDs.allSatisfy({ list(id: $0) != nil }) else {
             editorNotice = "This edit cannot be restored because its list is unavailable. Restore the list from Trash first if it was deleted."
             return
@@ -763,9 +768,10 @@ extension Store {
             }
         }
         save()
+        if persistenceError == nil, !hasUnsavedChanges { didRestore?(undoManager.isRedoing) }
         undoManager.registerUndo(withTarget: self) { [weak undoManager] store in
             guard let undoManager else { return }
-            store.restoreEditorEdit(from: desired, to: source, media: retained, name: name, undoManager: undoManager)
+            store.restoreEditorEdit(from: desired, to: source, media: retained, name: name, undoManager: undoManager, didRestore: didRestore)
         }
         undoManager.setActionName(name)
     }

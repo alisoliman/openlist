@@ -420,8 +420,8 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             openTask: { [weak self] id in
                 self?.closePanel()
                 self?.bringMainWindow(env)
-                // As a reminder's click lands: on its list's page, in its details.
-                env.reminderNavigation.receive(id)
+                if env.chatGPT.handoffs[id] != nil { env.showAgentTask(id) }
+                else { env.reminderNavigation.receive(id) }
             },
             openDeadline: { [weak self, env] id in
                 self?.closePanel()
@@ -794,13 +794,14 @@ private struct NXMenuBarRow: View {
     private var row: some View {
         let workbench = env.workbench
         let closing = workbench.closing[task.id]
-        let lines: CGFloat = env.handoffs.item(of: task)?.isYours == true ? 1 : 0
+        let draft = env.handoffs.draft(of: task)
+        let lines: CGFloat = env.handoffs.item(of: task)?.isYours == true || draft != nil ? 1 : 0
         return HStack(alignment: lines > 0 ? .top : .center, spacing: 10) {
             // The window's own completion: the dwell, in which a second
             // click takes it back, then Undo. Made outside the window, it
             // leaves the window's selection as it was.
             NXCheckbox(filled: task.isCompleted || closing != nil, closing: closing,
-                       title: task.displayTitle, size: 16, agent: env.handoffs.item(of: task)) {
+                       title: task.displayTitle, size: 16, agent: env.handoffs.item(of: task), draft: draft) {
                 if closing != nil { workbench.cancelClosing([task.id]) }
                 else { workbench.complete([task.id], clearsSelection: false) }
             }
@@ -814,6 +815,7 @@ private struct NXMenuBarRow: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                         if let handoff = env.handoffs.item(of: task) { NXHandoffSaid(handoff: handoff) }
+                        else if let draft { NXDraftSaid(job: draft) }
                     }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if task.includesTime, let due = task.dueDate {
@@ -823,7 +825,7 @@ private struct NXMenuBarRow: View {
                             .foregroundStyle(NX.textSecondary)
                     }
                 }
-                .frame(height: env.handoffs.item(of: task)?.isYours == true ? 46 : 34)
+                .frame(height: lines > 0 ? 46 : 34)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

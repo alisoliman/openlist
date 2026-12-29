@@ -54,10 +54,45 @@ struct NXNotificationSettings: View {
             NXSettingToggle(label: "Notify me about planned work", isOn: $calendar.workNotificationsEnabled)
                 .help("Alerts appear in the background. Starting a session is always up to you.")
             if env.settings.handsOffTasks {
-                NXSettingToggle(label: "Notify me about agents", isOn: Bindable(env.settings).notifiesHandoffs)
-                    .help("When an agent Openlist started needs you or has finished, while you’re in another app.")
+                NXProjectAlerts()
             }
         }
         .task { env.store.refreshAllReminders(); recovery.refresh() }
+    }
+}
+
+/// One preference, accessible from both Agents and Notifications.
+struct NXProjectAlerts: View {
+    @Environment(AppEnvironment.self) private var env
+    @State private var requesting = false
+    @State private var denied = false
+
+    var body: some View {
+        NXSettingToggle(label: "Notify me about coding agents",
+                        hint: "When an agent needs you or finishes while you’re away. Task details stay private.",
+                        isOn: Binding(get: { env.settings.notifiesHandoffs }, set: change))
+            .disabled(requesting)
+        if denied {
+            NXSettingRow(label: "Allow Openlist notifications in System Settings") {
+                Button("Open Settings…", action: openNotificationSettings)
+            }
+        }
+    }
+
+    private func change(_ enabled: Bool) {
+        denied = false
+        guard enabled else {
+            env.settings.notifiesHandoffs = false
+            env.handoffs.clearNews()
+            return
+        }
+        requesting = true
+        Task {
+            let allowed = await NotificationService.shared.allowHandoffAlerts()
+            requesting = false
+            guard env.handoffs.isOn else { return }
+            denied = !allowed
+            env.settings.notifiesHandoffs = allowed
+        }
     }
 }

@@ -485,10 +485,30 @@ final class Workbench {
         return []
     }
 
-    /// The task whose details are on show: the open one, except on Settings,
-    /// a page of its own, which the details make room for until it's left.
-    /// They come back beside the next screen, still open.
-    var inspectedTaskID: UUID? { navigator.route == .settings ? nil : navigator.openTaskID }
+    /// Settings and Handoffs own the whole page. Keep the inspector for
+    /// the return trip, out of view and out of keyboard command targets.
+    var inspectedTaskID: UUID? {
+        switch navigator.route {
+        case .settings, .handoffs: nil
+        default: navigator.openTaskID
+        }
+    }
+
+    /// The handoff can outlive a move, a completed step or a folded parent.
+    /// Reveal the task where it lives now, including the path to its row.
+    func openHandoffTask(_ task: Block) {
+        guard let listID = task.listID,
+              let request = try? LocalLinkNavigation.resolve(.task(task.id), blocks: store.blocks(inList: listID),
+                  lists: store.allLists(includeArchived: true, includeWaitingMeetings: true)) else {
+            store.actionError = "This task is no longer available."
+            return
+        }
+        navigator.reveal(request)
+        routeDidChange()
+    }
+
+    /// A one-shot request from the task row's context menu, consumed by its card.
+    var handoffRequest: UUID?
 
     var targetTasks: [Block] { targetIDs.compactMap { store.block(id: $0) }.filter(\.isTask) }
 

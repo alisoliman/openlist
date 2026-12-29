@@ -183,16 +183,39 @@ expect(CalendarMonthGrid.browse(from: earlyNextYear, by: -1, years: true, earlie
 expect(CalendarMonthGrid.browse(from: earliest, by: -1, years: false, earliest: nil, calendar: calendar)
        == calendar.date(from: DateComponents(year: 2026, month: 8, day: 1)), "A task can still browse to a past month")
 let dayBefore = calendar.date(from: DateComponents(year: 2026, month: 9, day: 23, hour: 23, minute: 59))!
-expect(CalendarMonthGrid.isBefore(dayBefore, earliest: earliest, calendar: calendar), "The day before the earliest can't be picked")
-expect(!CalendarMonthGrid.isBefore(calendar.startOfDay(for: earliest), earliest: earliest, calendar: calendar),
+expect(!CalendarMonthGrid.allows(dayBefore, earliest: earliest, calendar: calendar), "The day before the earliest can't be picked")
+expect(CalendarMonthGrid.allows(calendar.startOfDay(for: earliest), earliest: earliest, calendar: calendar),
        "The earliest's own day can be picked, from its midnight")
-expect(!CalendarMonthGrid.isBefore(dayBefore, earliest: nil, calendar: calendar), "Without an earliest every day can be picked")
+expect(CalendarMonthGrid.allows(dayBefore, earliest: nil, calendar: calendar), "Without an earliest every day can be picked")
 expect(CalendarMonthGrid.minute(of: earliest, calendar: calendar) == 14 * 60 + 37, "A time reads as minutes after midnight")
 let nine = CalendarMonthGrid.date(earliest, atMinute: 9 * 60, calendar: calendar)
 expect(calendar.isDate(nine, inSameDayAs: earliest) && CalendarMonthGrid.minute(of: nine, calendar: calendar) == 540,
        "A time lands on its own day")
 expect(CalendarMonthGrid.date(earliest, atMinute: 9 * 60, notBefore: earliest, calendar: calendar) == earliest,
        "A time earlier than the earliest becomes the earliest")
+// Checkout can be one through 365 nights after arrival. A late-year
+// check-in may only allow the first part of the following year.
+let latest = calendar.date(from: DateComponents(year: 2027, month: 9, day: 23, hour: 10))!
+let lastDay = calendar.startOfDay(for: latest)
+let afterStay = calendar.date(byAdding: .day, value: 1, to: lastDay)!
+expect(CalendarMonthGrid.allows(afterStay.addingTimeInterval(-1), earliest: earliest, latest: latest, calendar: calendar)
+       && !CalendarMonthGrid.allows(afterStay, earliest: earliest, latest: latest, calendar: calendar),
+       "The full final day is enabled and the following day is disabled")
+expect(CalendarMonthGrid.day(lastDay, movedBy: 1, earliest: earliest, latest: latest, calendar: calendar) == lastDay
+       && CalendarMonthGrid.day(latest, movedBy: 7, earliest: earliest, latest: latest, calendar: calendar) == lastDay,
+       "Right and Down cannot move beyond the last checkout")
+expect(CalendarMonthGrid.browse(from: latest, by: 1, years: false, earliest: earliest, latest: latest, calendar: calendar) == nil
+       && CalendarMonthGrid.browse(from: latest, by: 1, years: true, earliest: earliest, latest: latest, calendar: calendar) == nil,
+       "No arrow into the month or year after the stay")
+let december = calendar.date(from: DateComponents(year: 2026, month: 12, day: 31))!
+expect(CalendarMonthGrid.browse(from: december, by: 1, years: true, earliest: earliest, latest: latest, calendar: calendar)
+       == CalendarMonthGrid.start(of: latest, calendar: calendar), "Jumping forward lands on an available month")
+expect(CalendarMonthGrid.months(in: latest, calendar: calendar).filter {
+    CalendarMonthGrid.allows($0, unit: .month, earliest: earliest, latest: latest, calendar: calendar)
+}.count == 9, "Only months through September can be opened in the last year")
+expect(CalendarMonthGrid.clampedDay(.distantFuture, earliest: leapDay, latest: leapDay, calendar: calendar) == leapDay,
+       "A single valid day can be selected even on February 29")
+
 // Arrow keys stop at the earliest day, a cell of its month's grid, and never
 // take focus, or the month shown, before it.
 @MainActor func moved(_ day: Date, _ amount: Int, earliest: Date?) -> Date? {
