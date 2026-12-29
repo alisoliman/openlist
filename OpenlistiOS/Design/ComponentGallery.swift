@@ -6,24 +6,27 @@
 #if DEBUG
 import SwiftUI
 
-/// Every design component on one page, for review in light and dark, with
-/// Increase Contrast and at accessibility text sizes: the parts
-/// docs/DESIGN.md describes. Debug builds only: open it from Settings, or launch with `OpenlistComponentGallery=1`.
+/// Review the app's components in different appearances and text sizes.
+/// Open from Settings in Debug, or set `OpenlistComponentGallery=1` in a review session.
 struct ComponentGallery: View {
     let close: () -> Void
-    @State private var toggle = true
-    @State private var estimate = 90
+    @State private var atTime = false
     @State private var tab = PhoneTab.today
     @State private var day: Date?
     @State private var search = ""
     @State private var foldOpen = false
-    @State private var pill = true
+    @State private var showDone = true
+    @State private var showRepeat = true
     @Environment(\.appClock) private var clock
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         OLScreen(identifier: "screen.gallery") {
             OLTopBar {
-                OLEyebrow("Component gallery")
+                Text("Component gallery")
+                    .font(OLFont.eyebrow)
+                    .foregroundStyle(OL.muted)
+                    .padding(.horizontal, 10)
             } trailing: {
                 Button("Done", action: close).buttonStyle(.olLink(strong: true))
             }
@@ -31,11 +34,12 @@ struct ComponentGallery: View {
             OLHeader("Components", sub: "docs/DESIGN.md")
             if page == nil || page == 0 { swatches; rows }
             if page == nil || page == 1 { controls }
-            if page == nil || page == 2 { buttons; cards }
+            if page == nil || page == 2 { buttons }
             if page == nil || page == 3 { calendarPieces }
             if page == nil || page == 4 { bars }
+            if page == nil || page == 5 { progress }
             if page == nil || page == 6 { hierarchy; emptyPages }
-            if page == nil || page == 7 { poster }
+            if page == nil || page == 7 { lists }
         }
     }
 
@@ -74,12 +78,6 @@ struct ComponentGallery: View {
                     }
                 }
             }
-            HStack(spacing: 12) {
-                ForEach(PhoneTab.allCases) { tab in
-                    Label(tab.title, systemImage: tab.symbol).font(OLFont.meta.weight(.semibold))
-                        .foregroundStyle(tab.identity.text)
-                }
-            }
         }
     }
 
@@ -96,72 +94,45 @@ struct ComponentGallery: View {
     // MARK: Rows
 
     private var rows: some View {
-        OLGroup("Task rows · checkbox · trailing") {
+        OLGroup("Task rows") {
             VStack(spacing: 0) {
-                OLTaskRow(title: "Close out Q2 retro actions", state: .late, trailing: .text("3d late", tone: .late))
-                OLTaskRow(title: "Write interview feedback for Priya", trailing: .text("11:30", tone: .due),
-                          separator: .task(nested: false))
-                OLTaskRow(title: "Ask Mika to water the planters", trailing: .repeats("Repeats every Wednesday"),
-                          separator: .task(nested: false))
-                OLTaskRow(title: "Book the ryokan", trailing: .deadline("Due Mon"), separator: .task(nested: false))
-                OLTaskRow(title: "Compare Gion vs Arashiyama", state: .done, depth: 1, separator: .task(nested: true))
-                OLTaskRow(title: "Renew passports", state: .selected, trailing: .text("Sat"), separator: .task(nested: true),
-                          isHighlighted: true)
-                OLTaskRow(title: "Reserve the Nishiki market tour", subtitle: "Weekend in Kyoto",
-                          trailing: .deadline("Due today"), separator: .task(nested: false))
+                OLTaskChipRow<EmptyView>(title: "Write interview feedback for Priya", trailing: .text("11:30", tone: .due),
+                                         onOpen: {})
+                OLTaskChipRow<EmptyView>(title: "Reserve the Nishiki market tour", flagged: true, subtitle: "Weekend in Kyoto",
+                                         trailing: .deadline("Due today"), onOpen: {})
+                OLTaskChipRow<EmptyView>(title: "Renew passports", trailing: .text("Sat"), onOpen: {}, selectionMark: true)
             }
-            .olCard()
-            OLFold("done", count: 1, isExpanded: $foldOpen) {
-                VStack(spacing: 0) {
-                    OLTaskRow(title: "Reply to Kasuga about the tatami room", state: .done, trailing: .text("08:28"))
-                }
-                .olCard()
+            OLQuietFold("Done today", count: 1, isExpanded: $foldOpen) {
+                OLTaskChipRow<EmptyView>(title: "Reply to Kasuga about the tatami room", state: .done,
+                                         trailing: .text("08:28"), onOpen: {})
             }
-            OLLinkRow("done today", count: 2) {}
+            OLLinkRow("View Activity", topSpacing: 4) {}
         }
     }
 
     // MARK: Controls
 
     private var controls: some View {
-        OLGroup("Chips · segmented · toggle · stepper · field") {
+        OLGroup("Chips · switches · search") {
             OLFlowLayout {
-                OLChip("Inbox", symbol: "tray", style: .on)
-                OLChip("Weekend in Kyoto", glyph: "bolt")
+                OLChip("Open", style: .on, small: true)
+                OLChip("Weekend in Kyoto")
                 OLChip("Fri 25, 18:00", small: true, tint: OL.accentText)
                 OLChip("travel", small: true, dot: ListAccent.blue.color)
-                OLChip("Later", style: .ink)
-                OLChip("", symbol: "calendar")
-                OLChip("#travel", style: .token, dot: ListAccent.blue.color)
             }
-            VStack(spacing: 0) {
-                OLSettingsRow("Show done in lists", tile: .symbol("checkmark")) {
-                    OLSwitch("Show done in lists", isOn: $pill)
-                }
-                // Set and locked: still readable, an outline where it's raised.
-                OLSettingsRow("Plan for today", tile: .symbol("sun.max"), separator: .settings) {
-                    OLSwitch("Plan for today", isOn: .constant(true)).disabled(true)
-                }
-                OLSettingsRow("At a time", tile: .symbol("clock"), separator: .settings) {
-                    Toggle("At a time", isOn: $toggle).labelsHidden().olToggle()
-                }
-                OLSettingsRow("Week starts on", tile: .symbol("calendar"), separator: .settings) { OLRowValue("Monday") }
-                OLSettingsRow("Reduce motion", tile: .symbol("water.waves"), separator: .settings) { OLRowValue(nil) }
-                OLSettingsRow("Calendar access", tile: .symbol("calendar"), separator: .settings) {
-                    OLRowValue("On", color: OL.successText, showsChevron: false)
-                }
-                OLSettingsRow("Trash", tile: .symbol("trash"), separator: .settings) { OLRowValue("3") }
-                OLEstimateSlider(value: estimate) { estimate = $0 }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .overlay(alignment: .top) { OLSeparatorLine(separator: .inset(16)) }
+            SettingsCard {
+                SettingsSwitchLine("Show done in lists", symbol: "checkmark", isOn: $showDone)
+                SettingsSwitchLine("Plan for today", symbol: "sun.max", first: false, isOn: .constant(true))
+                    .disabled(true)
+                SettingsSwitchLine("At a time", symbol: "clock", first: false, isOn: $atTime)
+                SettingsMenuLabel(title: "Week starts on", symbol: "calendar.badge.clock", value: "Monday", first: false)
+                SettingsLine("Trash", symbol: "trash", value: "3", first: false) {}
             }
-            .olCard()
+            OLWellChip(OLEstimateSlider.label(90), symbol: "timer")
+            OLSegments([(true, "Repeat"), (false, "Remind")], selection: $showRepeat)
             OLSearchField(text: $search, prompt: "Add words or filters") {
                 OLChip("#travel", style: .token, dot: ListAccent.blue.color)
             }
-            OLProgressBar(value: 0.44)
-            OLProgressBar(value: 1 / 6, turnsGreenWhenFull: false)
         }
     }
 
@@ -169,27 +140,16 @@ struct ComponentGallery: View {
 
     private var buttons: some View {
         OLGroup("Buttons · icon buttons · links") {
-            Button("Triage one by one") {}.buttonStyle(.ol(.primary, block: true))
-            HStack(spacing: 12) {
-                Button("Add") {}.buttonStyle(.ol(.primary, size: .small))
-                Button("Later") {}.buttonStyle(.ol(.ink, size: .large))
+            OLFlowLayout {
+                Button("Add") {}.buttonStyle(OLSheetConfirmStyle())
+                Button("Add") {}.buttonStyle(OLSheetConfirmStyle()).disabled(true)
                 Button("Cancel") {}.buttonStyle(.olLink())
                 Button("Done") {}.buttonStyle(.olLink(strong: true))
             }
-            Button("Hold to empty Trash") {}.buttonStyle(.ol(.danger, block: true))
             HStack(spacing: 12) {
-                OLIconButton("calendar", label: "Timeline", kind: .bare, iconSize: 22) {}
-                OLIconButton("play.fill", label: "Play", kind: .accent, iconSize: 16) {}
-                OLIconButton("checkmark", label: "Done", kind: .ok, size: .large) {}
-                OLIconButton("trash", label: "Move to Trash", kind: .bad, size: .large) {}
-                OLIconButton("trash", label: "Trash", kind: .raised, size: .large) {}
+                OLIconButton("chevron.backward", label: "Previous day", iconSize: 15) {}
+                OLIconButton("folder", label: "Move to list", kind: .bare, iconSize: 17, tint: OL.muted) {}
             }
-            HStack(spacing: 24) {
-                OLIconButton("xmark", label: "Stop", size: .large) {}
-                OLIconButton("pause.fill", label: "Pause", kind: .accent, size: .extraLarge) {}
-                OLIconButton("checkmark", label: "Done", kind: .success, size: .large) {}
-            }
-            .frame(maxWidth: .infinity)
             HStack(spacing: 12) {
                 OLCheckbox(.open, size: 28) {}
                 OLCheckbox(.done, size: 28) {}
@@ -197,16 +157,15 @@ struct ComponentGallery: View {
         }
     }
 
-    // MARK: Cards
+    // MARK: Progress
 
-    private var cards: some View {
-        OLGroup("List cards · empty state") {
-            OLListGrid {
-                OLListCard(title: "Weekend in Kyoto", icon: "🗻", accent: .violet, detail: "7 open") {}
-                OLListCard(title: "Home", icon: "🏡", accent: .green, detail: "3 open") {}
-                OLListCard(title: "Hiring loop", icon: "🎯", accent: .pink, detail: "3 open") {}
+    private var progress: some View {
+        OLGroup("Progress") {
+            HStack(spacing: 12) {
+                ForEach([0.0, 0.44, 1.0], id: \.self) { fraction in
+                    OLProgressGlyph(progress: fraction).frame(width: 28, height: 28)
+                }
             }
-            // Today with everything done (`PhoneAllDone`).
             TodayAllDone(doneCount: 7, tomorrowCount: 4, fills: false) {}
                 .padding(.vertical, 12)
         }
@@ -215,15 +174,13 @@ struct ComponentGallery: View {
     // MARK: Hierarchy
 
     private var hierarchy: some View {
-        OLGroup("Buttons: primary · secondary · destructive") {
-            Button("Start working") {}.olPrimaryButton(block: true)
-            Button("Plan for later") {}.buttonStyle(.olOutline(block: true))
-            HStack(spacing: 12) {
-                Button("Add") {}.olPrimaryButton()
-                Button("Skip") {}.buttonStyle(.olOutline())
+        OLGroup("Primary and secondary actions") {
+            Button("Try again") {}.olPrimaryButton(block: true)
+            OLFlowLayout {
+                Button("Add") {}.buttonStyle(.olPill(.ink))
+                Button("Skip") {}.buttonStyle(.olPill(.well))
                 Button("Cancel") {}.buttonStyle(.olLink())
             }
-            OLDestructiveAction("Delete list", symbol: "trash") {}
         }
     }
 
@@ -237,30 +194,15 @@ struct ComponentGallery: View {
         }
     }
 
-    // MARK: Poster
+    // MARK: Lists
 
-    private var poster: some View {
-        OLGroup("Entity poster") {
-            VStack(spacing: 14) {
-                OLGlassMonogram(symbol: "bolt", accent: ListAccent.violet.hex)
-                OLTitle("Weekend in Kyoto")
-                HStack(spacing: 24) {
-                    OLGlassAction("Add", symbol: "plus") {}
-                    OLGlassAction("Share", symbol: "square.and.arrow.up") {}
-                    OLGlassAction("Pin", symbol: "pin") {}
-                }
-                OLCard {
-                    Text("7 open · 3 done this week").font(OLFont.note)
-                }
-            }
-            .padding(.vertical, 28)
-            .padding(.horizontal, 18)
-            .frame(maxWidth: .infinity)
-            .background(OL.surface)
-            .clipShape(.rect(cornerRadius: OLMetrics.cardRadius, style: .continuous))
-            HStack(spacing: 10) {
+    private var lists: some View {
+        OLGroup("List cards and marks") {
+            OLListTileCard(title: "Weekend in Kyoto", hex: ListAccent.violet.hex, symbol: .bolt, progress: 0, value: "7 open") {}
+            OLListTileCard(title: "Home", hex: ListAccent.green.hex, symbol: nil, progress: 0.4, value: "3 open") {}
+            OLFlowLayout {
                 ForEach(ListAccent.allCases) { accent in
-                    OLGlassMonogram(String(accent.title.prefix(1)), accent: accent.hex, size: OLMetrics.monogram)
+                    OLListMark(symbol: nil, hex: accent.hex, progress: 0.4)
                 }
             }
         }
@@ -272,39 +214,47 @@ struct ComponentGallery: View {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: clock.now)
         func at(_ hour: Int, _ minute: Int = 0) -> Date { calendar.date(bySettingHour: hour, minute: minute, second: 0, of: today)! }
+        let items: [OLTimelineItem] = [
+            .init(id: "m", kind: .missed, title: "Close out Q2 retro actions", start: at(8, 30), end: at(9)),
+            .init(id: "s", kind: .event, title: "Team standup", start: at(9), end: at(9, 15), isPast: true),
+            .init(id: "a", kind: .done, title: "Standup notes", start: at(9, 15), end: at(9, 45)),
+            .init(id: "b", kind: .working, title: "Draft Q3 OKRs", start: at(10), end: at(11, 30), detail: "Now · 50 min left"),
+            .init(id: "c", kind: .planned, title: "Write interview feedback for Priya", start: at(11, 31), end: at(11, 50),
+                  emphasis: .next),
+            .init(id: "d", kind: .event, title: "Design sync", start: at(14), end: at(15), location: "Studio, 3rd floor",
+                  calendarTitle: "Work"),
+            .init(id: "e", kind: .timed, title: "Pay the ryokan deposit", start: at(18), end: at(18)),
+        ]
+        let selection = Binding(get: { day ?? today }, set: { day = $0 })
         return OLGroup("Week strip · timeline") {
-            OLWeekStrip(days: OLWeekStrip.week(containing: today, calendar: calendar),
-                        selection: Binding(get: { day ?? today }, set: { day = $0 }), today: today, calendar: calendar)
-            OLGroupHeader("Schedule") { OLGroupAction("3 to plan") {} }
-            OLTimeline(items: [
-                .init(id: "s", kind: .event, title: "Team standup", start: at(9), end: at(9, 15), isPast: true),
-                .init(id: "m", kind: .missed, title: "Close out Q2 retro actions", start: at(8, 30), end: at(9)),
-                .init(id: "a", kind: .done, title: "Standup notes", start: at(9, 15), end: at(9, 45)),
-                .init(id: "b", kind: .working, title: "Draft Q3 OKRs", start: at(10), end: at(11, 30), detail: "Now · 50 min left"),
-                .init(id: "c", kind: .planned, title: "Write interview feedback for Priya", start: at(11, 31), end: at(11, 50),
-                      emphasis: .next),
-                .init(id: "d", kind: .event, title: "Design sync", start: at(14), end: at(15), location: "Studio, 3rd floor",
-                      calendarTitle: "Work"),
-                .init(id: "e", kind: .timed, title: "Pay the ryokan deposit", start: at(18), end: at(18)),
-            ], hours: 8...19, now: at(10, 40), calendar: calendar)
-            .olCard()
+            ViewThatFits(in: .horizontal) {
+                if !typeSize.isAccessibilitySize {
+                    OLWeekScale(days: OLWeekStrip.week(containing: today, calendar: calendar), selection: selection,
+                                today: today, calendar: calendar)
+                        .frame(minWidth: OLWeekScale.minimumWidth)
+                }
+                OLDayStepper(selection: selection, today: today, calendar: calendar)
+            }
+            OLGroupHeader("Schedule")
+            if typeSize.isAccessibilitySize {
+                OLDayAgenda(items: items, now: at(10, 40), calendar: calendar).olCard()
+            } else {
+                let hours = 8...19
+                let scale = OLTimelineScale(items) {
+                    OLDayTimeline.offset(of: $0, day: today, calendar: calendar, hours: hours, hourHeight: 44)
+                }
+                OLDayTimeline(items: items, hours: hours, now: at(10, 40), scale: scale, calendar: calendar, day: today)
+                    .olCard()
+            }
         }
     }
 
     // MARK: Bars
 
     private var bars: some View {
-        OLGroup("Dock · bulk bar · tray · sheet header") {
+        OLGroup("Dock · tray · sheet header") {
             OLDock(tab: $tab, todayProgress: 0.44, capture: {})
                 .padding(.horizontal, -OLMetrics.gutter)
-            OLBulkBar(actions: [
-                .init(symbol: "checkmark", label: "Mark done") {},
-                .init(symbol: "sun.max", label: "Move to today") {},
-                .init(symbol: "arrow.right", label: "Move to tomorrow") {},
-                .init(symbol: "square.grid.2x2", label: "Move to another list") {},
-                .init(symbol: "trash", label: "Move to Trash") {},
-            ])
-            .padding(.horizontal, -OLMetrics.gutter)
             OLTrayView(message: TrayMessage(text: "Restored to Home", seconds: 60, actionTitle: "Undo"), action: {},
                        announces: false)
             VStack(alignment: .leading) {
