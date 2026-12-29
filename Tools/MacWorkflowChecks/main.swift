@@ -1018,7 +1018,7 @@ check(undatedDone.recurrence == nil && undatedDone.isCompleted, "and Undo takes 
 // its day of the month anchored there, and only then lists what's next.
 spin(0.1)
 workbench.setRecurrence(undatedDone.id, .monthly)
-check(undatedDone.dueDate == nil && !RecurrencePicker.showsNextOccurrences(undatedDone),
+check(undatedDone.dueDate == nil && RecurrencePicker.nextOccurrences(undatedDone).isEmpty,
       "a done task without a date lists no next occurrences")
 spin(0.1)
 workbench.reopen([undatedDone.id])
@@ -1026,7 +1026,13 @@ let reopenedDay = Calendar.current.startOfDay(for: .now)
 check(!undatedDone.isCompleted && undatedDone.dueDate == reopenedDay && !undatedDone.somedayChosen
       && undatedDone.recurrence?.dayOfMonth == Calendar.current.component(.day, from: reopenedDay),
       "reopened, a repeat given while done starts today, anchored to today's day of the month")
-check(RecurrencePicker.showsNextOccurrences(undatedDone), "and lists what comes next")
+check(!RecurrencePicker.nextOccurrences(undatedDone).isEmpty, "and lists what comes next")
+check(undatedDone.recurrence?.matchesQuickPick(.monthly, day: reopenedDay) == true,
+      "the anchored monthly rule still lights Every month")
+let pausedRepeat = Block(kind: .task)
+pausedRepeat.dueDate = reopenedDay
+pausedRepeat.recurrence = Recurrence(isPaused: true)
+check(RecurrencePicker.nextOccurrences(pausedRepeat).isEmpty, "a paused rule shows no Next occurrences section")
 undoManager.undo()
 check(undatedDone.isCompleted && undatedDone.dueDate == nil && undatedDone.somedayChosen,
       "Undo puts it back done, without a date, someday")
@@ -1039,6 +1045,11 @@ check(NXDetailsChips.addable(for: cleaning, hasLabels: true).first == .deadline
       && !NXDetailsChips.addable(for: cleaning, hasLabels: true).contains(.label),
       "an open one's starts with the deadline, and has no label once it has one")
 check(NXDetailsChips.chips(for: returned, labels: []).first == .date, "the done task's date stays, to read")
+let waiting = task("Pick up the parcel")
+waiting.deferredUntil = at(2026, 12, 6)
+check(NXDetailsChips.chips(for: waiting, labels: [], now: at(2026, 12, 5)).contains(.deferred)
+      && !NXDetailsChips.chips(for: waiting, labels: [], now: at(2026, 12, 6)).contains(.deferred),
+      "The snooze chip expires at the start of the return day")
 let chipped = task("Record the demo GIF")
 chipped.dueDate = at(2026, 12, 6)
 chipped.deadline = at(2026, 12, 7)
@@ -1789,5 +1800,22 @@ check(heldTask.note == "Twice a week", "and has it after the refresh that follow
 check(NXTokenWash(.priority) == .faint && NXTokenWash(.label) == .faint && NXTokenWash(.estimate) == .faint
       && NXTokenWash(.date) == .well && NXTokenWash(.time) == .well && NXTokenWash(.repeatRule) == .well
       && NXTokenWash(.list) == .list, "the flag's token washes as the other tokens do, in the ink")
+
+do {
+    let bins = task("Put the bins out")
+    let today = NXFormat.day(offset: 0)
+    bins.dueDate = today
+    bins.selectedForDay = today
+    bins.recurrence = Recurrence(frequency: .weekly, occurrenceLimit: 2)
+    store.save()
+    workbench.schedule([bins.id], offset: 1)
+    check(bins.selectedForDay == nil && bins.dueDate == NXFormat.day(offset: 1), "Tomorrow takes a picked repeat off Today")
+    store.snooze(bins, until: NXFormat.day(offset: 3))
+    workbench.complete([bins.id], settleNow: true, at: NXFormat.day(offset: 1))
+    check(bins.dueDate == NXFormat.day(offset: 7) && bins.deferredUntil == nil,
+          "A weekly preset returns to its own weekday and leaves the previous snooze behind")
+    workbench.complete([bins.id], settleNow: true, at: NXFormat.day(offset: 7))
+    check(bins.isCompleted && workbench.tray?.text == "“Put the bins out” done", "The last tick says done, with no next date")
+}
 
 print("✅ \(checks) Mac workflow checks passed")

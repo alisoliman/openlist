@@ -111,9 +111,7 @@ extension Store {
             block.schedulingEstimateMinutes = max(0, min(60 * 24 * 28, snapshot.estimateMinutes))
             // Trailing space and blank lines go, as a note written in place commits.
             block.note = snapshot.note.replacingOccurrences(of: "\\s+$", with: "", options: .regularExpression)
-            log(.created, title: block.displayTitle, block: block, list: destination)
             try persistChanges()
-            scheduleReminderIfNeeded(for: block)
             return block
         } catch {
             context.rollback()

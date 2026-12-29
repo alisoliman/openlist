@@ -11,7 +11,7 @@ Timed tasks alert you automatically. A date alone gives no alert. To choose anot
 - On Mac, choose **At the time**, **10 minutes before**, **1 hour before** or **1 day before**. For a day without a time, these count from 09:00. You can also set a custom day and time without a due date.
 - On iPhone and iPad, give the task a day first. For a timed task, choose its time, 15 minutes before, an hour before or the day before. Otherwise, choose 09:00 or 18:00 that day, or 18:00 the day before.
 
-A custom reminder replaces the automatic one. **Remove Reminder** on Mac or **None** on iPhone and iPad restores the automatic alert if the task still has a time. Moving a timed task to another time keeps the reminder's offset. Clearing the day also clears the reminder.
+A custom reminder replaces the automatic one. To go back to a timed task’s automatic alert, choose **Remove Reminder** on Mac or **At the time** on iPhone and iPad. For a task without a time, **None** turns the reminder off. Moving a timed task to another time keeps the reminder's offset. Clearing the day also clears the reminder.
 
 ## Act on a reminder
 
@@ -25,7 +25,7 @@ The alert shows the task title, list and any planned day or time. Open it to see
 | **Tomorrow** | Reminds you tomorrow at the original reminder's clock time. |
 | **Pick a day…** (Mac) | Opens the task's date panel. |
 
-**Done** and snoozes work in the background and support **Undo**. They ignore completed or deleted tasks and repeats that have moved on. Snoozing past the task's day moves it to the new day, keeping its time or evening setting. Only that occurrence of a repeat moves.
+**Done** and snoozes work in the background and support **Undo**. They ignore completed or deleted tasks and repeats that have moved on. Snoozing past the task's day moves it to the new day, keeping its time or evening setting. Only that occurrence of a repeat moves. The next one goes back to its usual reminder time.
 
 ## Deadlines and planned work
 

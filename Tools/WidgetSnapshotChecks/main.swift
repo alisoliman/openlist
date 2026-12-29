@@ -233,6 +233,13 @@ check(kyotoSummary.openItems.contains { $0.title == "Book the Nozomi seats" }, "
 let repeatRow = kyotoSummary.openItems[0]
 check(repeatRow.hasRepeat && repeatRow.occurrenceID == planters.occurrenceID && repeatRow.occurrenceID != planters.id,
       "a repeat's row carries its current occurrence")
+planters.recurrence = Recurrence(frequency: .daily, occurrenceLimit: 1)
+check(publisher.buildSnapshot(now: now).list(id: kyoto.id)?.openItems.first?.hasRepeat == false,
+      "A pending tick on the final occurrence counts as a completion in the widget")
+planters.recurrence = Recurrence(frequency: .daily, endDate: now)
+check(publisher.buildSnapshot(now: now).list(id: kyoto.id)?.openItems.first?.hasRepeat == false,
+      "The final day also ends a series in the widget")
+planters.recurrence = .daily
 check(kyotoSummary.doneItems.map(\.title) == ["Done 2", "Done 1", "Done 4", "Done 3", "Done 5", "Done 6"],
       "done rows are most recent first, capped at 6")
 check(kyotoSummary.doneItems.allSatisfy { $0.isCompleted && $0.completedAt != nil }, "done rows carry their completion")

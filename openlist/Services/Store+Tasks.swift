@@ -34,38 +34,31 @@ extension Store {
     func complete(_ block: Block, now: Date) {
         recordCalendarCompletion(for: block, now: now)
 
-        if var rule = block.recurrence,
-           let next = RecurrenceEngine.nextDate(rule: rule, dueDate: block.dueDate, completedAt: now) {
+        let rule = block.recurrence
+        if let rule, let next = RecurrenceEngine.nextOccurrence(rule: rule, dueDate: block.dueDate, completedAt: now) {
             let completedCycleID = recurringCompletionCycle(for: block) ?? block.occurrenceID
-            // Repeating tasks never sit in the completed state: they advance.
-            rule.completedOccurrences += 1
             let previousDue = block.dueDate
-            block.recurrence = rule.isFinished ? nil : rule
-            block.dueDate = rule.isFinished ? nil : next
-            block.isCompleted = false
-            block.completedAt = nil
+            if let saved = rule.reminderBeforeSnooze { block.reminderAt = saved.date }
+            block.recurrence = next.rule
+            block.dueDate = next.date
             block.occurrenceID = UUID()
-            // Completing today's occurrence must not immediately fill today
-            // again with a future repeat. An explicit Today choice clears this.
-            let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: now))!
-            let nextEligible = !rule.isFinished && next >= tomorrow ? tomorrow : nil
-            block.deferredUntil = nextEligible
-            // The reminder has to travel with the occurrence, or it stays in
-            // the past and every future repeat is silently unreminded.
+            // A one-off move leaves the deadline on the original schedule.
+            if let deadline = block.deadline {
+                let calendar = Calendar.current
+                if let scheduled = rule.scheduledDate?.date ?? previousDue {
+                    let days = TaskWhen.dayOffset(from: scheduled, to: next.date, calendar: calendar)
+                    if let moved = calendar.date(byAdding: .day, value: days, to: deadline) {
+                        block.deadline = calendar.startOfDay(for: moved)
+                    }
+                } else if deadline <= now {
+                    // No planned day to measure from. Carry a spent deadline
+                    // to the next day, leaving a future deadline alone.
+                    block.deadline = calendar.startOfDay(for: next.date)
+                }
+            }
             shiftReminder(on: block, fromDue: previousDue, timed: block.includesTime)
+            resetSubtasks(of: block, now: now, completedCycleID: completedCycleID)
 
-            // Subtasks reset so the next occurrence starts fresh.
-            resetSubtasks(of: block, now: now, nextEligible: nextEligible, completedCycleID: completedCycleID)
-
-            log(
-                .completed,
-                title: block.displayTitle,
-                detail: rule.isFinished
-                    ? "Finished repeating"
-                    : "Repeats \(Self.relativeDateText(next))",
-                block: block
-            )
-            scheduleReminderIfNeeded(for: block)
             block.touch()
             return
         }
@@ -86,14 +79,18 @@ extension Store {
             }
         }
 
-        log(.completed, title: block.displayTitle, block: block)
+        // Keep the rule until every descendant has recorded its final cycle.
+        if let rule, rule.isLastOccurrence, !rule.isPaused { block.recurrence = nil }
     }
 
     func reopen(_ block: Block, now: Date = .now) {
         // The cycle its completion counted in, its own rule's or the repeat's
         // above it, which Activity takes back. A repeat rolling on resets its
         // subtasks with none, so they keep their cycle's count.
-        let unadvancedCycle = recurringCompletionCycle(for: block)
+        // A finished series no longer has a rule. The saved occurrence
+        // still identifies the count to reverse, including inherited steps.
+        let unadvancedCycle = recurringCompletionCycle(for: block) ?? completionRecords(taskID: block.id)
+            .first { $0.occurrenceID == block.occurrenceID && $0.wasRecurring }?.occurrenceID
         discardTaskSchedule(for: block, reason: "Reopened")
         block.occurrenceID = UUID()
         pendingReopenedCycleIDs[block.occurrenceID] = unadvancedCycle
@@ -108,11 +105,9 @@ extension Store {
             block.recurrence = rule.anchored(to: block.dueDate)
         }
         block.touch()
-        scheduleReminderIfNeeded(for: block)
-        log(.reopened, title: block.displayTitle, block: block)
     }
 
-    private func resetSubtasks(of block: Block, now: Date, nextEligible: Date?, completedCycleID: UUID) {
+    private func resetSubtasks(of block: Block, now: Date, completedCycleID: UUID) {
         guard let listID = block.listID else { return }
         let descendants = BlockTree.descendants(of: block.id, in: blocks(inList: listID)).filter(\.isTask)
         // Capture the whole subtree before resetting any intermediate parent.
@@ -125,9 +120,6 @@ extension Store {
             descendant.occurrenceID = UUID()
             descendant.isCompleted = false
             descendant.completedAt = nil
-            if let nextEligible, descendant.dueDate == nil || descendant.dueDate! >= nextEligible {
-                descendant.deferredUntil = nextEligible
-            }
             descendant.touch()
         }
     }
@@ -137,22 +129,52 @@ extension Store {
     /// Gives the task a day (or a moment), or clears it. It is no longer
     /// Someday or an evening: `setWhen` sets those.
     func setDueDate(_ date: Date?, includesTime: Bool = false, for block: Block, calendar: Calendar = .current) {
-        let previousDue = block.dueDate, wasTimed = block.includesTime
-        block.dueDate = date
-        block.includesTime = date == nil ? false : includesTime
-        block.somedayChosen = false
-        block.eveningChosen = false
-        if date != nil { shiftReminder(on: block, fromDue: previousDue, timed: wasTimed, calendar: calendar) }
-        block.touch()
-
-        if date == nil {
-            block.reminderAt = nil
-            log(.unscheduled, title: block.displayTitle, block: block)
-        } else {
-            log(.scheduled, title: block.displayTitle, detail: Self.relativeDateText(date!), block: block)
-            scheduleReminderIfNeeded(for: block)
-        }
+        applyWhen(TaskWhen(date: date, includesTime: includesTime), to: block, calendar: calendar)
         save()
+    }
+
+    /// One task's `setWhen`, without its save or Undo. `calendar` says where
+    /// today ends: the person's own, as the app's settings keep it.
+    func applyWhen(_ when: TaskWhen, to task: Block, now: Date = .now, calendar: Calendar = .current,
+                   fromNowOn: Bool = false) {
+        let previousDue = task.dueDate, wasTimed = task.includesTime
+        if let rule = task.recurrence, let previousDue {
+            var updated = rule
+            if let day = when.date, !calendar.isDate(previousDue, inSameDayAs: day) {
+                let moved = fromNowOn ? rule.movingSchedule(from: previousDue, to: day, calendar: calendar) : nil
+                updated = moved ?? rule.keepingSchedule(of: previousDue, calendar: calendar)
+            }
+            // An explicit clock edit still applies to the series. Remember
+            // its day without bringing back a time the user cleared.
+            if !when.hasDay {
+                updated.scheduledDate = nil
+                updated.reminderBeforeSnooze = nil
+            } else if var scheduled = updated.scheduledDate, let day = when.date {
+                // A day without this hour can move the clock automatically.
+                let moved = task.when.moved(to: day, calendar: calendar)
+                if wasTimed != when.includesTime || moved.date != when.date {
+                    scheduled.date = when.moved(to: scheduled.date, calendar: calendar).date ?? scheduled.date
+                    scheduled.intended = scheduled.intended.flatMap { when.moved(to: $0, calendar: calendar).date }
+                    updated.scheduledDate = scheduled
+                }
+            }
+            if updated != rule { task.recurrence = updated }
+        }
+        task.when = when
+        if when.hasDay {
+            shiftReminder(on: task, fromDue: previousDue, timed: wasTimed, calendar: calendar)
+        } else {
+            task.reminderAt = nil
+        }
+        let today = calendar.startOfDay(for: now)
+        let staysToday = when.day(calendar: calendar).map { $0 <= today } ?? false
+        if !when.hasDay {
+            // No day at all (none, or Someday): no pick for a day either.
+            task.selectedForDay = nil
+        } else if !staysToday, let selected = task.selectedForDay, calendar.startOfDay(for: selected) <= today {
+            task.selectedForDay = nil
+        }
+        task.touch()
     }
 
     /// "Next week": the coming Monday, or the one after when that's tomorrow
@@ -162,9 +184,20 @@ extension Store {
     }
 
     func setReminder(_ date: Date?, for block: Block) {
+        applyReminder(date, to: block, snoozing: false)
+        save()
+    }
+
+    /// Only the first snooze needs to remember the series' own reminder.
+    /// An explicit reminder edit supersedes it.
+    func applyReminder(_ date: Date?, to block: Block, snoozing: Bool) {
+        if let rule = block.recurrence {
+            let original = rule.reminderBeforeSnooze ?? .init(date: block.reminderAt)
+            let saved = snoozing && original.date != date ? original : nil
+            if saved != rule.reminderBeforeSnooze { block.recurrence?.reminderBeforeSnooze = saved }
+        }
         block.reminderAt = date
         block.touch()
-        save()
     }
 
     func setRecurrence(_ rule: Recurrence?, for block: Block) {
@@ -188,20 +221,15 @@ extension Store {
     /// A reminder is meaningful relative to its occurrence ("15 minutes
     /// before"), so rescheduling the task has to carry it along.
     func shiftReminder(on block: Block, fromDue previousDue: Date?, timed wasTimed: Bool, calendar: Calendar = .current) {
-        guard
-            let reminder = block.reminderAt,
-            let previousDue,
-            let newDue = block.dueDate
-        else { return }
-        block.reminderAt = ReminderOffset.reminder(reminder, movedFrom: previousDue, timed: wasTimed,
-                                                   to: newDue, timed: block.includesTime, calendar: calendar)
-    }
-
-    /// Kept as a mutation callsite marker. OS state only follows committed
-    /// data; a synchronous save below this call publishes the final snapshot.
-    func scheduleReminderIfNeeded(for block: Block) {
-        guard !context.hasChanges else { return }
-        refreshAllReminders()
+        guard let previousDue, let newDue = block.dueDate else { return }
+        func moved(_ reminder: Date) -> Date {
+            ReminderOffset.reminder(reminder, movedFrom: previousDue, timed: wasTimed,
+                                    to: newDue, timed: block.includesTime, calendar: calendar)
+        }
+        if let reminder = block.reminderAt { block.reminderAt = moved(reminder) }
+        if let original = block.recurrence?.reminderBeforeSnooze?.date {
+            block.recurrence?.reminderBeforeSnooze?.date = moved(original)
+        }
     }
 
     /// A fresh reader avoids exposing retained unsaved live model values to the

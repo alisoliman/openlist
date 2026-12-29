@@ -23,14 +23,13 @@ extension Store {
         guard task.isTask, !task.isCompleted else { return }
         let day = calendar.startOfDay(for: remindAt)
         if let due = task.dueDate, calendar.startOfDay(for: due) < day {
-            if let rule = task.recurrence { task.recurrence = rule.keepingSchedule(of: due, calendar: calendar) }
             let moved = task.when.moved(to: day, calendar: calendar)
             applyWhen(TaskWhen(date: moved.date, includesTime: moved.includesTime, isEvening: task.isEvening),
                       to: task, now: now, calendar: calendar)
         }
         let atDueTime = task.includesTime ? task.dueDate : nil
-        task.reminderAt = atDueTime.map { abs($0.timeIntervalSince(remindAt)) < 1 } == true ? nil : remindAt
-        task.touch()
+        let reminder = atDueTime.map { abs($0.timeIntervalSince(remindAt)) < 1 } == true ? nil : remindAt
+        applyReminder(reminder, to: task, snoozing: true)
     }
 }
 

@@ -789,14 +789,14 @@ workbench.closeNewTask()
 // Repeat overrides or clears a repeat typed in the title.
 workbench.newTask()
 draft.captureText = "Pay the rent every month"
-check(draft.repeats(draft.captureParse())?.frequency == .monthly, "a typed repeat is how it repeats")
+check(draft.snapshot(draft.captureParse()).recurrence?.frequency == .monthly, "a typed repeat is how it repeats")
 draft.setRepeat(.weekly)
-check(draft.captureText == "Pay the rent" && draft.repeats(draft.captureParse())?.frequency == .weekly
+check(draft.captureText == "Pay the rent" && draft.snapshot(draft.captureParse()).recurrence?.frequency == .weekly
       && draft.chips(now: now).contains { $0.kind == .repeatRule && $0.label == "Every week" },
       "Repeat's choice takes the typed one's place, and its words leave the title")
 draft.captureText = "Pay the rent every month"
 draft.setRepeat(nil)
-check(draft.captureText == "Pay the rent" && draft.repeats(draft.captureParse()) == nil, "Never clears a typed repeat")
+check(draft.captureText == "Pay the rent" && draft.snapshot(draft.captureParse()).recurrence == nil, "Never clears a typed repeat")
 let never = workbench.addNewTask(then: .another)!
 check(never.recurrence == nil, "and the task doesn't repeat")
 workbench.closeNewTask()
@@ -1012,14 +1012,35 @@ workbench.closeNewTask()
 
 // Repeat's ticks: a typed "every week" is Every week.
 let wednesdayRule = Recurrence(frequency: .weekly, interval: 1, weekdays: [calendar.component(.weekday, from: now)])
-check(NXNewTaskCard.same(wednesdayRule, .weekly, day: now) && !NXNewTaskCard.same(wednesdayRule, .weekdaysOnly, day: now),
+check(wednesdayRule.matchesQuickPick(.weekly, day: now) && !wednesdayRule.matchesQuickPick(.weekdaysOnly, day: now),
       "a weekly rule on the day it starts ticks Every week")
-check(!NXNewTaskCard.same(Recurrence(frequency: .weekly, interval: 1, weekdays: [2, 4]), .weekly, day: now),
+check(!Recurrence(frequency: .weekly, weekdays: [2, 4]).matchesQuickPick(.weekly, day: now),
       "one on other days doesn't")
 workbench.newTask()
 draft.captureText = "Bins out every week"
-check(draft.repeats(draft.captureParse()).map { NXNewTaskCard.same($0, .weekly, day: draft.snapshot(draft.captureParse()).date ?? now) } == true,
-      "as typed")
+let weeklyDraft = draft.snapshot(draft.captureParse())
+check(weeklyDraft.recurrence?.matchesQuickPick(.weekly, day: weeklyDraft.date ?? now) == true, "as typed")
+workbench.openNewTaskDatePanel(deadline: false)
+let pickedStart = day(2, from: now)
+workbench.pickDatePanelDate(pickedStart)
+let pickedBins = draft.snapshot(draft.captureParse())
+check(pickedBins.date == pickedStart && pickedBins.recurrence?.weekdays == [calendar.component(.weekday, from: pickedStart)],
+      "a day picked over every week becomes its first day and its weekday")
+draft.captureText = "Bins out every Monday 10am"
+workbench.openNewTaskDatePanel(deadline: false)
+workbench.pickDatePanelDate(friday)
+let weeklyBins = draft.snapshot(draft.captureParse())
+check(weeklyBins.date == TaskWhen.day(friday, hour: 10).date && weeklyBins.includesTime && weeklyBins.recurrence?.weekdays == [2],
+      "a Friday picked over every Monday 10am keeps the time and the named weekday")
+draft.captureText += " tomorrow"
+check(draft.snapshot(draft.captureParse()).date == day(1, from: now), "a newly typed day overrides the pick")
+draft.clear()
+draft.captureText = "Water plants every morning"
+workbench.openNewTaskDatePanel(deadline: false)
+workbench.pickDatePanelDate(friday)
+let morningDraft = draft.snapshot(draft.captureParse())
+check(morningDraft.title == "Water plants" && morningDraft.recurrence == .daily && morningDraft.date == TaskWhen.day(friday, hour: 9).date,
+      "Picking a first day keeps the daily morning repeat")
 draft.clear()
 
 // Undo after a paste folds again the headings it opened.

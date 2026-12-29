@@ -66,7 +66,7 @@ import SwiftData
             let record = store.completionRecords(taskID: parent.id).first!
             check(record.occurrenceID == firstOccurrence && record.wasRecurring && record.estimateMinutes == 45 && record.dueDate == day, "Completion snapshots original recurring occurrence and effective estimate")
             check(!parent.isCompleted && parent.occurrenceID != firstOccurrence && parent.dueDate != day, "Recurrence advances with a fresh occurrence")
-            check(parent.selectedForDay == nil && parent.deferredUntil == Calendar.current.date(byAdding: .day, value: 1, to: day) && store.placements(taskID: parent.id).isEmpty, "Recurring completion removes old selections and placements and defers the new occurrence until tomorrow")
+            check(parent.selectedForDay == nil && parent.deferredUntil == nil && store.placements(taskID: parent.id).isEmpty, "Recurring completion releases the old plan without snoozing the new occurrence")
             check(childSession.endedAt != nil && child.occurrenceID != childOccurrence && !child.isCompleted && store.completionRecords(taskID: child.id).count == 1, "Recurring parent records and closes descendant work before reset")
             let suggestion = store.suggestedDuration(for: parent)!
             check(suggestion.minutes == 35 && suggestion.sampleCount == 1 && parent.schedulingEstimateMinutes == 0, "Suggestions use corrected completed work and never apply automatically")

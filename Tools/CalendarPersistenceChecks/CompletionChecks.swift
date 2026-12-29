@@ -90,6 +90,7 @@ extension CalendarPersistenceChecks {
 
         let parent = store.appendBlock(kind: .task, text: "Undo recurring parent", to: .init(listID: list.id))
         parent.dueDate = day
+        parent.deadline = Calendar.current.date(byAdding: .day, value: 1, to: day)
         parent.recurrence = .weekly
         parent.reminderAt = nine
         let child = store.insertChild(text: "Undo unfinished child", of: parent)
@@ -118,14 +119,20 @@ extension CalendarPersistenceChecks {
         let action = store.completionUndo!
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: day)!
         check(notifications == 1, "A parent completion publishes one saved Undo action")
-        check(parent.deferredUntil == tomorrow && child.deferredUntil == tomorrow && parent.selectedForDay == nil, "Future recurring occurrences and their undated subtasks wait until tomorrow automatically")
+        check(parent.deferredUntil == nil && child.deferredUntil == nil && parent.selectedForDay == nil && child.selectedForDay == nil,
+              "Future repeats and their undated subtasks leave the old plan without a snooze")
+        let nextDeadline = Calendar.current.date(byAdding: .day, value: 8, to: day)!
+        check(parent.deadline == nextDeadline, "The repeat's deadline stays one calendar day after the plan")
         check(work.endedAt == completedAt && store.workSessions(taskID: parent.id).allSatisfy { $0.endedAt != nil }, "Completion pauses work before an Undo can restore task state")
         let changedDue = tomorrow.addingTimeInterval(5 * 86_400)
         parent.text = "Keep this later title edit"
         parent.note = "Keep this later note edit"
         store.setDueDate(changedDue, for: parent)
         manager.undo()
-        check(parent.occurrenceID == parentBefore.occurrenceID && parent.recurrenceData == parentBefore.recurrenceData && !parent.isCompleted, "Native completion Undo restores the recurring occurrence and repeat rule")
+        check(parent.occurrenceID == parentBefore.occurrenceID && !parent.isCompleted
+              && parent.recurrence?.frequency == .weekly && parent.recurrence?.completedOccurrences == 0,
+              "Undo restores the recurring occurrence and count after a later move")
+        check(parent.deadline == tomorrow, "Undo puts back the deadline of the completed occurrence")
         check(parent.dueDate == changedDue && parent.text == "Keep this later title edit" && parent.note == "Keep this later note edit", "Completion Undo preserves later due-date, title and note edits")
         check(parent.selectedForDay == day && parent.deferredUntil == nil && store.placements(taskID: parent.id).contains { $0.id == pinnedID && $0.isPinned }, "Undo restores selection and the exact original pinned placement")
         check(child.occurrenceID == childOccurrence && !child.isCompleted && doneChild.occurrenceID == doneChildOccurrence && doneChild.isCompleted, "Undo restores both unfinished and previously completed descendant states")
@@ -133,6 +140,8 @@ extension CalendarPersistenceChecks {
         check(work.durationMinutes() == 60 && work.endedAt == completedAt, "Undo preserves actual recorded work and never restarts tracking")
         manager.redo()
         check(parent.occurrenceID != parentBefore.occurrenceID && store.completionRecords(taskID: parent.id).count == 1 && store.placements(taskID: parent.id).isEmpty, "Native Redo restores the same completion snapshots and removes restored placements")
+        check(parent.deadline == nextDeadline, "Redo restores the next deadline")
+        parent.deadline = day
         check(work.durationMinutes() == 60 && store.workSessions(taskID: parent.id).count == 1, "Redo also preserves recorded work without creating a session")
         let probe = UndoProbe()
         manager.beginUndoGrouping()
@@ -140,11 +149,12 @@ extension CalendarPersistenceChecks {
         manager.setActionName("Later unrelated edit")
         manager.endUndoGrouping()
         check(store.undoCompletion(action.id), "Snackbar Undo remains targeted even after another editable action")
+        check(parent.deadline == day, "Undo leaves a later deadline edit alone")
         manager.undo()
         check(probe.value == 0 && !manager.canUndo, "Snackbar consumes only its own native Undo entry and does not swallow unrelated Undo")
         store.onCompletionUndoAvailable = nil
         store.selectForToday(parent, now: day)
-        check(parent.deferredUntil == nil, "Explicit Today selection makes a future repeat eligible immediately")
+        check(parent.selectedForDay == day, "A future repeat can still be picked for Today")
 
         store.toggleCompletion(parent, now: completedAt)
         let oldAction = store.completionUndo!
@@ -155,6 +165,69 @@ extension CalendarPersistenceChecks {
         store.deleteBlock(parent)
         store.save()
         check(!store.undoCompletion(deletedAction.id) && store.block(id: parent.id) == nil, "Completion Undo never resurrects a deleted task")
+        let repeatTask = store.appendBlock(kind: .task, text: "Recurring reminder", to: .init(listID: list.id))
+        let calendar = Calendar.current
+        func later(_ days: Int, _ hour: Int = 0) -> Date {
+            calendar.date(bySettingHour: hour, minute: 0, second: 0, of: calendar.date(byAdding: .day, value: days, to: day)!)!
+        }
+        repeatTask.when = TaskWhen(date: later(0, 10), includesTime: true)
+        repeatTask.deadline = day
+        repeatTask.recurrence = .daily
+        repeatTask.reminderAt = later(0, 9)
+        store.setDueDate(later(1, 10), includesTime: true, for: repeatTask)
+        store.applyReminder(later(1, 11), to: repeatTask, snoozing: true)
+        store.applyReminder(later(1, 12), to: repeatTask, snoozing: true)
+        store.toggleCompletion(repeatTask, now: later(1, 12))
+        check(repeatTask.deadline == later(2) && repeatTask.dueDate == later(2, 10),
+              "A moved occurrence's deadline follows the original schedule")
+        check(repeatTask.reminderAt == later(2, 9) && repeatTask.recurrence?.reminderBeforeSnooze == nil,
+              "Two snoozes expire with the occurrence and restore the series' one-hour warning")
+        store.setReminder(nil, for: repeatTask)
+        store.applyReminder(later(2, 11), to: repeatTask, snoozing: true)
+        store.toggleCompletion(repeatTask, now: later(2, 12))
+        check(repeatTask.reminderAt == nil && repeatTask.dueDate == later(3, 10),
+              "Snoozing an automatic alert doesn't give later repeats a separate reminder")
+        store.setDueDate(nil, for: repeatTask)
+        store.toggleCompletion(repeatTask, now: later(4, 12))
+        check(repeatTask.deadline == later(5), "An undated repeat leaves its spent deadline behind")
+
+        var zone = Calendar(identifier: .gregorian)
+        zone.timeZone = TimeZone(identifier: "Europe/Amsterdam")!
+        let spring = zone.date(from: DateComponents(year: 2026, month: 3, day: 28, hour: 2, minute: 30))!
+        let gap = zone.date(byAdding: .day, value: 1, to: spring)!
+        repeatTask.when = TaskWhen(date: spring, includesTime: true)
+        repeatTask.recurrence = .daily
+        store.applyWhen(repeatTask.when.moved(to: gap, calendar: zone), to: repeatTask, now: spring, calendar: zone)
+        check(repeatTask.recurrence?.scheduledDate?.date == spring, "A skipped hour only changes the moved occurrence")
+
+        let pair = store.appendBlock(kind: .task, text: "Two visits", to: .init(listID: list.id))
+        pair.dueDate = day
+        pair.recurrence = Recurrence(frequency: .weekly, occurrenceLimit: 2)
+        store.toggleCompletion(pair, now: completedAt)
+        let firstVisit = store.completionUndo!
+        store.setDueDate(later(1), for: pair)
+        check(store.undoCompletion(firstVisit.id) && pair.dueDate == later(1) && pair.recurrence?.completedOccurrences == 0,
+              "Undo keeps a later move and takes back the first of two ticks")
+        store.toggleCompletion(pair, now: later(1, 12))
+        check(!pair.isCompleted && pair.recurrence?.completedOccurrences == 1 && pair.dueDate == later(7),
+              "The first tick still leaves exactly one visit on the original weekday")
+
+        let secondVisit = store.completionUndo!
+        store.setRecurrence(pair.recurrence?.replacingCadence(with: .daily), for: pair)
+        check(store.undoCompletion(secondVisit.id) && pair.recurrence?.frequency == .daily
+              && pair.recurrence?.completedOccurrences == 0, "Changing the interval keeps Undo from spending a visit")
+
+        repeatTask.when = TaskWhen(date: later(6, 10), includesTime: true)
+        store.setReminder(later(6, 9), for: repeatTask)
+        store.applyReminder(later(6, 11), to: repeatTask, snoozing: true)
+        store.toggleCompletion(repeatTask, now: later(6, 11))
+        let snoozedTick = store.completionUndo!
+        store.setReminder(nil, for: repeatTask)
+        check(store.undoCompletion(snoozedTick.id) && repeatTask.reminderAt == nil,
+              "Undo respects a reminder cleared after the tick")
+        store.toggleCompletion(repeatTask, now: later(6, 11))
+        check(repeatTask.reminderAt == nil, "The next visit does not resurrect the cleared reminder")
+
         let failureTask = store.appendBlock(kind: .task, text: "Undo save failure", to: .init(listID: list.id))
         store.setPlacement(for: failureTask, start: nine, end: completedAt, isPinned: true)
         store.toggleCompletion(failureTask, now: completedAt)

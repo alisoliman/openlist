@@ -129,17 +129,12 @@ final class NXNewTaskDraft: NXCaptureDraft {
 
     var writesNote: Bool { captureAssist.writesNote || !captureNote.isEmpty }
 
-    /// Whether the text plans the task itself: a day, a time, a repeat or Someday.
-    func typesWhen(_ parse: CaptureParse) -> Bool {
-        parse.schedule != nil
-    }
-
     /// What ↵ saves for `parse`: the row's day (or tonight) unless the text
     /// or the date panel says when; the flag, deadline and repeat the
     /// buttons set; the note.
     func snapshot(_ parse: CaptureParse, now: Date = .now, calendar: Calendar = .current) -> CaptureSnapshot {
         var snapshot = capturePreview(parse)
-        place(&snapshot, typed: typesWhen(parse), calendar: calendar)
+        place(&snapshot, schedule: parse.schedule, calendar: calendar)
         if flagged { snapshot.isFlagged = true }
         if let deadline { snapshot.deadline = deadline }
         if snapshot.recurrence == nil, let recurrence {
@@ -154,18 +149,19 @@ final class NXNewTaskDraft: NXCaptureDraft {
     func lineSnapshot(_ parse: CaptureParse, calendar: Calendar = .current) -> CaptureSnapshot {
         let screenLabel = captureLabelID.flatMap { store.label(id: $0) }.map { [$0.name.lowercased()] } ?? []
         var snapshot = parse.snapshot(labels: screenLabel)
-        place(&snapshot, typed: typesWhen(parse), calendar: calendar, pasted: true)
+        place(&snapshot, schedule: parse.schedule, calendar: calendar, pasted: true)
         return snapshot
     }
 
-    private func place(_ snapshot: inout CaptureSnapshot, typed: Bool, calendar: Calendar, pasted: Bool = false) {
-        guard !typed else { return }
+    private func place(_ snapshot: inout CaptureSnapshot, schedule: ParsedSchedule?, calendar: Calendar, pasted: Bool = false) {
         if !pasted, let picked {
-            snapshot.date = picked.date
-            snapshot.includesTime = picked.includesTime
-            snapshot.isEvening = picked.isEvening
-            snapshot.isSomeday = picked.isSomeday
-        } else if let day {
+            // A repeat supplies a default first day. A newly typed date or time still wins.
+            if let schedule, !picked.hasDay || schedule.consumedParts.contains(where: { $0 != .recurrence }) { return }
+            snapshot.apply(picked, over: schedule, calendar: calendar)
+            return
+        }
+        guard schedule == nil else { return }
+        if let day {
             snapshot.date = calendar.startOfDay(for: day)
             snapshot.isEvening = tonight
         } else if period == .someday, snapshot.recurrence == nil, pasted || recurrence == nil {
@@ -194,11 +190,6 @@ final class NXNewTaskDraft: NXCaptureDraft {
         let parse = captureParse()
         remove(parse.marks.filter { $0.kind == .repeatRule }, from: parse)
         recurrence = rule
-    }
-
-    /// How it repeats: as the text says, else as Repeat chose.
-    func repeats(_ parse: CaptureParse) -> Recurrence? {
-        snapshot(parse).recurrence
     }
 
     /// The date panel's day or time for the task: what the text said goes
@@ -237,7 +228,7 @@ final class NXNewTaskDraft: NXCaptureDraft {
         let parse = captureParse()
         let snapshot = snapshot(parse, now: now)
         var chips: [Chip] = []
-        if typesWhen(parse) || picked != nil || period != nil {
+        if parse.schedule != nil || picked != nil || period != nil {
             let when = TaskWhen(date: snapshot.date, includesTime: snapshot.includesTime, isEvening: snapshot.isEvening,
                                 isSomeday: snapshot.isSomeday)
             chips.append(Chip(id: "day", kind: .day, label: when.label(now: now)))
@@ -791,8 +782,9 @@ struct NXNewTaskCard: View {
     private func buttons(_ parse: CaptureParse, draft: NXNewTaskDraft) -> some View {
         let workbench = env.workbench
         let flagged = draft.isFlagged(parse)
-        let repeats = draft.repeats(parse)
-        let repeatDay = draft.snapshot(parse).date ?? .now
+        let snapshot = draft.snapshot(parse)
+        let repeats = snapshot.recurrence
+        let repeatDay = snapshot.date ?? .now
         let inNote = noteFocused
         HStack(spacing: 0) {
             Button { draft.toggleFlag() } label: {
@@ -823,9 +815,9 @@ struct NXNewTaskCard: View {
             Menu {
                 Button("Never") { draft.setRepeat(nil) }.disabled(repeats == nil)
                 Divider()
-                ForEach(Self.repeats, id: \.title) { option in
-                    Toggle(option.title, isOn: Binding(get: { Self.same(repeats, option.rule, day: repeatDay) },
-                                                       set: { if $0 { draft.setRepeat(option.rule) } }))
+                ForEach(Recurrence.quickPicks, id: \.self) { option in
+                    Toggle(option.displayText, isOn: Binding(get: { repeats?.matchesQuickPick(option, day: repeatDay) == true },
+                                                             set: { if $0 { draft.setRepeat(option) } }))
                 }
             } label: {
                 Image(systemName: "repeat").font(.system(size: NXGlyph.row))
@@ -856,17 +848,6 @@ struct NXNewTaskCard: View {
         }
     }
 
-    /// Whether `rule` is Repeat's `option`, its days of the month and
-    /// anchor aside, as a typed "every month" is Every month. A weekly rule
-    /// on only the weekday of `day`, the one it starts on, as the parse
-    /// reads a typed "every week" or "weekly", is Every week.
-    static func same(_ rule: Recurrence?, _ option: Recurrence, day: Date, calendar: Calendar = .current) -> Bool {
-        guard let rule, rule.frequency == option.frequency, rule.interval == option.interval else { return false }
-        if rule.weekdays == option.weekdays { return true }
-        return option.frequency == .weekly && option.weekdays.isEmpty
-            && rule.weekdays == [calendar.component(.weekday, from: day)]
-    }
-
     /// ⌘↓, and the note button: the note line opens and takes the keyboard,
     /// or the keyboard goes back to the title.
     private func toggleNote(_ draft: NXNewTaskDraft) {
@@ -874,12 +855,6 @@ struct NXNewTaskCard: View {
         draft.focusesNote = !noteFocused
         draft.focusRequest += 1
     }
-
-    /// Repeat's choices, as the date panel's.
-    private static let repeats: [(title: String, rule: Recurrence)] = [
-        ("Every day", .daily), ("Every weekday", .weekdaysOnly), ("Every week", .weekly), ("Every month", .monthly),
-        ("Every year", .yearly),
-    ]
 
     private var hints: some View {
         HStack(spacing: 6) {
