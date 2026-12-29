@@ -341,14 +341,7 @@ extension NSColor {
 
 // MARK: - Places
 
-/// A place's glyph and wash, the iPad sidebar's (`PhoneTab.identity`,
-/// OpenlistiOS/Design/OLIdentity.swift): since the palette went to ink, one
-/// neutral for every place, as no place's colour means anything a list's,
-/// red or green doesn't. Its glyph wears `text`, the secondary ink (7:1 on
-/// the sidebar, as Finder's sidebar draws its glyphs in grey), and its
-/// page's tile and its capture chips sit in `wash`, a quiet well. Its row on
-/// show sits in the selection every place shares (`NextStyle.chosenFill`).
-/// The names stay from the honey palette's collection.
+/// Places share a neutral glyph and background so list colours stand out.
 struct NXPlaceColor {
     let text: Color
     let wash: Color

@@ -16,12 +16,15 @@ nonisolated struct SpokenOutline: Equatable {
     var steps: [String]
     var note: String?
 
+    // Require a cue beyond the noun in "pens, note cards and tape".
+    static let noteCue = #"(?:(?:and\s+)?(?:please\s+)?(?:make\s+a\s+)?note(?:\s+that|\s*:)|(?:and\s+|please\s+|make\s+a\s+)note)\s+"#
+
     /// The outline in `transcript`, or nil when it names no steps and no note.
     static func read(_ transcript: String) -> SpokenOutline? {
         var text = transcript.trimmingCharacters(in: .whitespacesAndNewlines.union(.init(charactersIn: "“”\"")))
         guard !text.isEmpty else { return nil }
         var note: String?
-        if let match = text.range(of: #"(?i)(?:^|[.!?;,]\s*)(?:and\s+)?(?:please\s+)?(?:make\s+a\s+)?note(?:\s+that|\s*:)?\s+"#,
+        if let match = text.range(of: #"(?i)(?:^|[.!?;,]\s*)\#(noteCue)"#,
                                   options: .regularExpression) {
             let said = clean(String(text[match.upperBound...]))
             if !said.isEmpty { note = sentence(said) }

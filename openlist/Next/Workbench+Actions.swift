@@ -80,7 +80,6 @@ extension Workbench {
         for field in fields {
             guard let block = store.block(id: field.id) else { continue }
             field.apply(to: block, replacing: replaced.first { $0.id == field.id })
-            store.scheduleReminderIfNeeded(for: block)
         }
         store.save()
         markRestored(fields.map(\.id))
@@ -139,11 +138,13 @@ extension Workbench {
         // for its next date rather than closing them.
         var rolled: [UUID] = []
         beginClosing(candidates, resuming: resume, settleNow: settleNow, at: date) { rolls, closes in
-            rolled = rolls.map(\.id)
+            rolled = rolls.filter { !$0.isCompleted }.map(\.id)
             let count = rolls.count + closes.count
             if count > 1 { return "\(count) tasks done" }
-            if let roll = rolls.first { return "\(NXFormat.quoted(roll.displayTitle)) rolls to \(NXFormat.dueLabel(roll.dueDate))" }
-            return describe(closes) + " done"
+            if let roll = rolls.first, !roll.isCompleted, let next = roll.dueDate {
+                return "\(NXFormat.quoted(roll.displayTitle)) rolls to \(NXFormat.dayLabel(next))"
+            }
+            return describe(rolls + closes) + " done"
         }
         if !rolled.isEmpty { flash(\.freshChip, rolled, for: 900) }
         if clearsSelection { selection = [] }
@@ -196,9 +197,9 @@ extension Workbench {
         guard !tasks.isEmpty else { return }
         if action.isReopening {
             snap("Reopened \(describe(tasks))", icon: "arrow.uturn.backward", tone: .neutral, ids: ids)
-        } else if tasks.count == 1, let task = tasks.first, !task.isCompleted {
+        } else if tasks.count == 1, let task = tasks.first, !task.isCompleted, let next = task.dueDate {
             // A repeat that rolled on to its next date.
-            snap("\(NXFormat.quoted(task.displayTitle)) rolls to \(NXFormat.dueLabel(task.dueDate))",
+            snap("\(NXFormat.quoted(task.displayTitle)) rolls to \(NXFormat.dayLabel(next))",
                  icon: "repeat", tone: .green, ids: ids)
         } else {
             snap(describe(tasks) + " done", icon: "checkmark.circle", tone: .green, ids: ids)
@@ -233,9 +234,8 @@ extension Workbench {
         let label = offset == nil ? "Cleared date on \(describe(tasks))"
             : "\(describe(tasks)) → \(NXFormat.dueLabel(NXFormat.day(offset: offset!)))"
         edit(tasks, label: label, icon: "calendar", tone: .accent) { task in
-            guard let offset else { store.setDueDate(nil, for: task); return }
-            let due = dueDate(for: task, offset: offset)
-            store.setDueDate(due.date, includesTime: due.includesTime, for: task)
+            let target = offset.map { task.when.moved(to: NXFormat.day(offset: $0)) } ?? .unscheduled
+            store.applyWhen(target, to: task)
         }
         if offset != nil { onScheduleReminders?(tasks.map(\.id)) }
         selection = []
@@ -331,14 +331,6 @@ extension Workbench {
         return true
     }
 
-    /// `task` moved to the day `offset` from today. A timed task keeps its time
-    /// of day, as the design moves `due` and leaves `time` alone.
-    private func dueDate(for task: Block, offset: Int) -> (date: Date, includesTime: Bool) {
-        let day = NXFormat.day(offset: offset)
-        guard task.includesTime, let due = task.dueDate else { return (day, false) }
-        return (NXFormat.day(day, at: due), true)
-    }
-
     /// F, the row's Flag and Task ▸ Flag: the one flag (`Block.isFlagged`).
     /// Unflagging clears an old priority with the star, so a task with a
     /// priority can be unflagged too.
@@ -410,13 +402,14 @@ extension Workbench {
         let label = "\(describe([task])) → "
             + NXFormat.dueChange(date, includesTime: includesTime, from: task.dueDate, oldIncludesTime: task.includesTime)
         edit([task], label: label, icon: "calendar", tone: .accent) { task in
-            store.setDueDate(date, includesTime: includesTime, for: task)
+            store.applyWhen(TaskWhen(date: date, includesTime: includesTime), to: task)
         }
         onScheduleReminders?([id])
     }
 
     func setReminder(_ id: UUID, at date: Date?) {
-        guard let task = store.block(id: id), task.isTask, task.reminderAt != date else { return }
+        guard let task = store.block(id: id), task.isTask,
+              task.reminderAt != date || task.recurrence?.reminderBeforeSnooze != nil else { return }
         let label = date.map { "Reminder \(NXFormat.dueLabel($0)) \(NXFormat.clock($0)) · \(describe([task]))" }
             ?? "Removed reminder · \(describe([task]))"
         edit([task], label: label, icon: "bell", tone: .accent) { task in

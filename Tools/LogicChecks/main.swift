@@ -266,9 +266,45 @@ do {
 }
 
 do {
-    let upcoming = RecurrenceEngine.upcoming(rule: .weekly, from: date(2026, 6, 3), count: 3)
+    let upcoming = RecurrenceEngine.upcoming(rule: .weekly, from: date(2026, 6, 3), count: 3, now: reference)
     check(upcoming.count == 3, "three previews", "\(upcoming.count)")
     check(day(upcoming.first)?.day == 10, "first preview a week out", describe(upcoming.first))
+}
+
+do {
+    let past = date(2019, 6, 3)
+    check(RecurrenceEngine.upcoming(rule: .daily, from: past, now: reference)
+        == [date(2026, 6, 4), date(2026, 6, 5), date(2026, 6, 6)], "daily previews skip years of missed days")
+    let fromCompletion = Recurrence(frequency: .weekly, anchor: .completionDate, occurrenceLimit: 2)
+    check(RecurrenceEngine.upcoming(rule: fromCompletion, from: past, now: reference) == [date(2026, 6, 10)],
+          "a preview counts from completion and stops before exceeding the limit")
+    check(RecurrenceEngine.upcoming(rule: fromCompletion, from: date(2026, 8, 1), now: reference) == [date(2026, 8, 8)],
+          "a future repeat's preview assumes it will be completed on its due day")
+    check(RecurrenceEngine.nextDate(rule: .weekdaysOnly, dueDate: past, completedAt: reference) == date(2026, 6, 4),
+          "a weekday rule catches up after more than a thousand occurrences")
+}
+
+do {
+    let leap = date(2028, 2, 29)
+    let dates = RecurrenceEngine.upcoming(rule: .yearly, from: leap, count: 4, now: leap)
+    check(dates == [date(2029, 2, 28), date(2030, 2, 28), date(2031, 2, 28), date(2032, 2, 29)],
+          "a yearly leap day returns when the month allows it")
+    let clamped = RecurrenceEngine.nextOccurrence(rule: .yearly, dueDate: leap, completedAt: leap)!
+    let early = date(2029, 2, 27)
+    let moved = clamped.rule.keepingSchedule(of: clamped.date)
+    check(RecurrenceEngine.nextDate(rule: moved, dueDate: early, completedAt: early) == date(2030, 2, 28),
+          "moving a clamped leap day early doesn't repeat the same occurrence")
+    var zone = Calendar(identifier: .gregorian)
+    zone.timeZone = TimeZone(identifier: "Europe/Amsterdam")!
+    func local(_ d: Int, _ h: Int) -> Date {
+        zone.date(from: DateComponents(year: 2026, month: 3, day: d, hour: h, minute: 30))!
+    }
+    let start = local(28, 2)
+    check(RecurrenceEngine.upcoming(rule: .daily, from: start, count: 2, now: start, calendar: zone)
+        == [local(29, 3), local(30, 2)], "a missing hour changes the one occurrence only")
+    let afterCompletion = Recurrence(frequency: .daily, anchor: .completionDate)
+    check(RecurrenceEngine.upcoming(rule: afterCompletion, from: start, count: 2, now: start, calendar: zone)
+        == [local(29, 3), local(30, 2)], "a repeat counted from completion returns to its clock after a missing hour")
 }
 
 // MARK: - Regressions found by code review
@@ -784,9 +820,24 @@ do {
     // PhoneRepeatMove: just this time, or from now on.
     let mondays = Recurrence(frequency: .weekly, interval: 1, weekdays: [2])
     let thursday = on(10)
-    check(mondays.keepingSchedule(of: on(7), calendar: designCalendar) == mondays, "a weekly rule on Mondays keeps its day")
-    check(RecurrenceEngine.nextDate(rule: mondays, dueDate: thursday, completedAt: thursday, calendar: designCalendar) == on(14),
+    let moved = mondays.keepingSchedule(of: on(7), calendar: designCalendar)
+    check(moved.weekdays == [2] && Recurrence.decode(moved.jsonData) == moved, "a moved rule keeps its Monday across a save")
+    check(RecurrenceEngine.nextDate(rule: moved, dueDate: thursday, completedAt: thursday, calendar: designCalendar) == on(14),
           "after a moved occurrence the series is back on Monday")
+    let earlier = moved.keepingSchedule(of: thursday, calendar: designCalendar)
+    check(RecurrenceEngine.upcoming(rule: earlier, from: on(6), count: 2, now: on(6), calendar: designCalendar)
+        == [on(14), on(21)], "Monday moved twice and finished on Sunday does not repeat the Monday just done")
+    let fortnightly = Recurrence(frequency: .weekly, interval: 2).keepingSchedule(of: on(7), calendar: designCalendar)
+    check(RecurrenceEngine.nextDate(rule: fortnightly, dueDate: on(15), completedAt: on(15), calendar: designCalendar) == on(21),
+          "moving across a week boundary preserves the two-week cycle")
+    let jan = date(2026, 1, 31)
+    let feb = date(2026, 2, 1)
+    check(RecurrenceEngine.nextDate(rule: Recurrence.monthly.keepingSchedule(of: jan), dueDate: feb, completedAt: feb)
+        == date(2026, 2, 28), "moving January's last day into February does not skip February")
+    check(RecurrenceEngine.nextDate(rule: Recurrence.yearly.keepingSchedule(of: jan), dueDate: feb, completedAt: feb)
+        == date(2027, 1, 31), "a one-off move leaves a yearly anniversary alone")
+    let replacement = moved.replacingCadence(with: .daily)
+    check(replacement == .daily, "an explicit change of cadence replaces the old schedule")
     let everyWeek = Recurrence.weekly.keepingSchedule(of: on(7), calendar: designCalendar)
     check(everyWeek.weekdays == [2], "an every-week rule learns its weekday before an occurrence moves")
     check(mondays.movingSchedule(from: on(7), to: thursday, calendar: designCalendar)?.weekdays == [5], "from now on it repeats on Thursdays")

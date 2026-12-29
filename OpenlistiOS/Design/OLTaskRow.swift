@@ -10,14 +10,9 @@ import SwiftUI
 /// What a task's checkbox shows (`.cb`).
 enum OLCheck: Equatable {
     case open
-    /// Due on an earlier day: a `danger` ring.
     case late
     /// A `success` fill with a white tick.
     case done
-    /// Picked in Select: an `accent` fill.
-    case selected
-
-    var isFilled: Bool { self == .done || self == .selected }
 }
 
 /// A round checkbox: 22 pt with a 1.8 pt ring, or 28 on Task detail, inside
@@ -45,14 +40,13 @@ struct OLCheckbox: View {
         }
         .buttonStyle(OLPressStyle())
         .frame(width: size, height: size)
-        .accessibilityLabel(state == .done ? "Reopen \(title)" : state == .selected ? "Deselect \(title)" : "Complete \(title)")
+        .accessibilityLabel(state == .done ? "Reopen \(title)" : "Complete \(title)")
         .accessibilityValue(spokenValue)
     }
 
     private var spokenValue: String {
         switch state {
         case .done: "Completed"
-        case .selected: "Selected"
         case .open: "Open"
         case .late: "Open, late"
         }
@@ -71,11 +65,11 @@ struct OLCheckmark: View {
             Circle().fill(fill)
             Circle().strokeBorder(ring, lineWidth: 1.5)
             OLTick()
-                .trim(from: 0, to: state.isFilled ? 1 : 0)
-                .stroke(state == .selected ? OL.onAccent : OL.onSuccess,
+                .trim(from: 0, to: state == .done ? 1 : 0)
+                .stroke(OL.onSuccess,
                         style: StrokeStyle(lineWidth: 2.4 * tickSize / 24, lineCap: .round, lineJoin: .round))
                 .frame(width: tickSize, height: tickSize)
-                .opacity(state.isFilled ? 1 : 0)
+                .opacity(state == .done ? 1 : 0)
         }
         .frame(width: size, height: size)
         // The tick draws in; under Reduce Motion it fades in as quickly.
@@ -127,22 +121,8 @@ struct OLCheckmark: View {
     /// 14 of 22, 17 of 28: the design's tick on a 24-unit square.
     private var tickSize: CGFloat { size >= 28 ? size * 17 / 28 : size * 14 / 22 }
 
-    private var fill: Color {
-        switch state {
-        case .done: OL.success
-        case .selected: OL.accent
-        default: .clear
-        }
-    }
-
-    private var ring: Color {
-        switch state {
-        // A planned day gone by is no reason for red (DESIGN.md, "When").
-        case .open, .late: OL.lineStrong
-        case .done: OL.success
-        case .selected: OL.accent
-        }
-    }
+    private var fill: Color { state == .done ? OL.success : .clear }
+    private var ring: Color { state == .done ? OL.success : OL.lineStrong }
 }
 
 /// The design's tick: `M5 12.5 l4.5 4.5 L19 7.5` on a 24-unit square.
@@ -248,170 +228,19 @@ struct OLTrailingView: View {
     }
 }
 
-// MARK: - C6 Task row
-
-/// A task in a card (`.li`): checkbox, title up to two lines, one trailing
-/// value. 52 pt at least, 16 pt sides, 14 pt between. A subtask (`depth` 1)
-/// sits 36 pt in. With a subtitle (`.two`) it's 62 pt, the subtitle 13/18.
-///
-/// The checkbox and the title are separate targets: the checkbox acts, and
-/// the rest of the row, above, below and after the text too, opens the
-/// task. A `trailingControl` makes the trailing value a third.
-struct OLTaskRow<TrailingControl: View>: View {
-    let title: String
-    var state: OLCheck = .open
-    var depth = 0
-    var subtitle: String?
-    var subtitleIcon: String?
-    var subtitleAccent: Color = OL.muted
-    var emphasizesTitle = false
-    var trailing: OLTrailing?
-    /// Draws the hairline above, from the checkbox's right edge.
-    var separator: OLSeparator = .none
-    /// Picked in Select: the `accentSoft` row.
-    var isHighlighted = false
-    var onToggle: () -> Void = {}
-    var onOpen: (() -> Void)?
-    /// Drawn in the trailing value's place, outside the target that opens
-    /// the task, so the value acts on its own: a due date's menu. It draws
-    /// the value itself at the top of a target of its own, 44 pt tall, that
-    /// reaches down from the value rather than up over the title.
-    var trailingControl: TrailingControl?
-
-    /// Where the trailing value sits in the row's text, for its control.
-    @State private var trailingFrame: CGRect?
-    @ScaledMetric(relativeTo: .callout) private var minHeight: CGFloat = 52
-    @ScaledMetric(relativeTo: .callout) private var twoLineHeight: CGFloat = 62
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        // The checkbox centres on the row's text, whose padding is the open
-        // target's own.
-        HStack(spacing: 14) {
-            OLCheckbox(state, title: title, action: onToggle)
-            content
-        }
-        .padding(.leading, 16 + OLMetrics.taskIndent(depth))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(isHighlighted ? OL.accentSoft : .clear)
-        .overlay(alignment: .top) { OLSeparatorLine(separator: separator) }
-    }
-
-    @ViewBuilder private var content: some View {
-        let oneLine = subtitle == nil && trailing == nil
-        let label = VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(emphasizesTitle && state != .done ? OLFont.rowTitle.weight(.medium) : OLFont.rowTitle)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
-                .strikethrough(state == .done, color: OL.muted)
-                .foregroundStyle(state == .done ? OL.muted : OL.ink)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if subtitle != nil || trailing != nil {
-                Group {
-                    if dynamicTypeSize.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: 3) {
-                            sourceLabel.fixedSize(horizontal: false, vertical: true)
-                            trailingValue
-                        }
-                    } else {
-                        ViewThatFits(in: .horizontal) {
-                            HStack(spacing: 6) {
-                                sourceLabel.lineLimit(1)
-                                trailingValue
-                            }
-                            VStack(alignment: .leading, spacing: 3) {
-                                sourceLabel.lineLimit(2)
-                                trailingValue
-                            }
-                        }
-                    }
-                }
-                .font(OLFont.meta)
-                .foregroundStyle(OL.muted)
-            }
-        }
-        .padding(.vertical, oneLine ? 13 : 11)
-        .padding(.trailing, 16)
-        .frame(maxWidth: .infinity, minHeight: oneLine ? minHeight : twoLineHeight, alignment: .leading)
-        .contentShape(.rect)
-        // The control sits over the button, not in it, covering only the
-        // value it draws: the rest of the row still opens the task.
-        ZStack(alignment: .topLeading) {
-            if let onOpen {
-                Button(action: onOpen) { label }
-                    .buttonStyle(OLRowPressStyle())
-                    .accessibilityLabel(title)
-                    .accessibilityValue([subtitle, trailing.map { $0.accessibilityLabel ?? $0.text ?? "" }]
-                        .compactMap(\.self).filter { !$0.isEmpty }.joined(separator: ", "))
-                    .accessibilityHint("Opens the task")
-            } else {
-                label.accessibilityElement(children: .combine)
-            }
-            if let trailingControl, let trailingFrame, trailing != nil {
-                // On the value it draws, its target hanging below it.
-                trailingControl
-                    .frame(width: trailingFrame.width, height: trailingFrame.height, alignment: .top)
-                    .offset(x: trailingFrame.minX, y: trailingFrame.minY)
-            }
-        }
-        .coordinateSpace(.named(OLTrailingSpace.name))
-    }
-
-    /// The trailing value; held in place but undrawn under a control that
-    /// draws it instead.
-    @ViewBuilder private var trailingValue: some View {
-        if let trailing {
-            OLTrailingView(trailing)
-                .opacity(trailingControl == nil ? 1 : 0)
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(OLTrailingSpace.name)) } action: { trailingFrame = $0 }
-        }
-    }
-
-    @ViewBuilder private var sourceLabel: some View {
-        if let subtitle {
-            HStack(spacing: 4) {
-                if let subtitleIcon {
-                    OLListGlyph(icon: subtitleIcon, accent: subtitleAccent, size: 13)
-                }
-                Text(subtitle).font(emphasizesTitle ? .caption : OLFont.meta)
-            }
-        }
-    }
-}
-
-extension OLTaskRow where TrailingControl == EmptyView {
-    init(title: String, state: OLCheck = .open, depth: Int = 0, subtitle: String? = nil, subtitleIcon: String? = nil,
-         subtitleAccent: Color = OL.muted, trailing: OLTrailing? = nil, separator: OLSeparator = .none,
-         isHighlighted: Bool = false, onToggle: @escaping () -> Void = {}, onOpen: (() -> Void)? = nil) {
-        self.init(title: title, state: state, depth: depth, subtitle: subtitle, subtitleIcon: subtitleIcon,
-                  subtitleAccent: subtitleAccent, trailing: trailing, separator: separator, isHighlighted: isHighlighted,
-                  onToggle: onToggle, onOpen: onOpen, trailingControl: nil)
-    }
-}
-
-/// The row's text, where its trailing value is measured for the control
-/// drawn in its place.
-nonisolated private enum OLTrailingSpace {
-    static let name = "OLTaskRow.text"
-}
+// MARK: - Row separators
 
 /// The hairline between rows in a card: from `inset`, to the card's edge.
 enum OLSeparator: Equatable {
     case none
-    /// After a task row's checkbox: 52, or 88 beside a subtask.
-    case task(nested: Bool)
     /// A plain card's rows (Recent changes, Trash): 16.
     case plain
-    /// A settings row, after its tile: 58.
-    case settings
     case inset(CGFloat)
 
     var inset: CGFloat? {
         switch self {
         case .none: nil
-        case let .task(nested): nested ? 88 : 52
         case .plain: 16
-        case .settings: 58
         case let .inset(value): value
         }
     }

@@ -103,8 +103,7 @@ struct PhoneTaskRow: View {
                           navigator.open(.taskDetail(task.id))
                       },
                       openHint: selecting ? (selectable ? "Selects the task" : "") : "Opens the task",
-                      dueControl: selecting ? nil : Self.dueControl(for: task, trailing: trailing, closing: closing,
-                                                                    style: .chip),
+                      dueControl: selecting ? nil : Self.dueControl(for: task, trailing: trailing, closing: closing),
                       isOpen: isOpen,
                       dwell: closing ? actions.dwells[task.id] : nil,
                       selectionMark: selectable ? picked : nil)
@@ -128,10 +127,9 @@ struct PhoneTaskRow: View {
 
     /// The date at a row's end as a button that opens the date sheet, where
     /// the row shows a date. Not while it dwells: ticked, it's on its way out.
-    static func dueControl(for task: Block, trailing: OLTrailing?, closing: Bool,
-                           style: PhoneDueButton.Style = .text) -> PhoneDueButton? {
+    static func dueControl(for task: Block, trailing: OLTrailing?, closing: Bool) -> PhoneDueButton? {
         guard let trailing, trailing.isDue || trailing.tone == .deadline, !closing, !task.isCompleted else { return nil }
-        return PhoneDueButton(task: task, trailing: trailing, style: style)
+        return PhoneDueButton(task: task, trailing: trailing)
     }
 
     /// The passage of the note that holds the words the title doesn't, when

@@ -168,6 +168,19 @@ enum NXFormat {
     }
 }
 
+extension CaptureSnapshot {
+    /// A picked day anchors "every week" but never changes "every Monday".
+    mutating func apply(_ picked: TaskWhen, over schedule: ParsedSchedule?, calendar: Calendar) {
+        date = picked.date
+        includesTime = picked.includesTime
+        isEvening = picked.isEvening
+        isSomeday = picked.isSomeday
+        if let date, schedule?.inferredWeekday == true {
+            recurrence?.weekdays = [calendar.component(.weekday, from: date)]
+        }
+    }
+}
+
 /// The capture grammar: the tokens coloured as you type are exactly the ones
 /// Return saves. Dates, times and repeat rules are whatever `DateParser` reads
 /// (none while natural-language dates are off); labels, priority and

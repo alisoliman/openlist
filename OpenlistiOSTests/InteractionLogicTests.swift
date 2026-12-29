@@ -422,11 +422,11 @@ struct InteractionLogicTests {
         #expect(heard.count == 3)
         let reading = try #require(phone.list("Reading"))
         var preview = VoicePreview()
-        preview.removedSteps.insert("Check my passport")
+        preview.removedSteps.insert(.init(position: 2, title: "Check my passport"))
         preview.pickedLists[VoicePreview.outlineID] = reading.id
         let cards = preview.cards(transcript: said, heard: heard, lists: [])
         #expect(cards.count == 1, "One task, as previewed")
-        #expect(cards.first?.steps == ["Book flights", "Find a place in Neubau"])
+        #expect(cards.first?.steps.map(\.title) == ["Book flights", "Find a place in Neubau"])
         #expect(cards.first?.note == "Robin wants a window seat")
         #expect(cards.first?.listID == reading.id)
         #expect(VoicePreview.addTitle(cards) == "Add task, 2 steps and note")

@@ -82,7 +82,7 @@ private struct LockLine {
         let state = entry.state
         let next = DayNext(state: state)
         let upNext = state.upNext
-        if [.working, .paused, .now].contains(next.phase), let later = upNext.later.first {
+        if [.working, .paused, .now].contains(next.phase), let later = upNext.later {
             eyebrow = "Next · \(later.time)"
             title = later.title
         } else {

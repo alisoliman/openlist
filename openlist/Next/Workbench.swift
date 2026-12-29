@@ -1174,7 +1174,7 @@ final class Workbench {
         let activity = UUID()
         write(rolls, on: changes, at: date, activity: activity)
         let label = makeLabel(rolls, closes)
-        let icon = !rolls.isEmpty && plain.isEmpty ? "repeat" : "checkmark.circle"
+        let icon = plain.isEmpty && rolls.contains { !$0.isCompleted } ? "repeat" : "checkmark.circle"
         let completion = CompletionBatch(mark: record(label, icon: icon, tone: .green, ids: rolls.map(\.id) + plain),
                                          changes: changes, pending: plain, resume: resume, date: date, activity: activity)
         attach(completion: completion, restores: false)

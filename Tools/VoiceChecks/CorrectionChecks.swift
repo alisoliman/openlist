@@ -56,11 +56,32 @@ func runSpokenCorrectionChecks() async throws {
     let friday = tasks("Call Robin about the boat tomorrow. Make that Friday.")
     check(friday.count == 1 && friday[0].snapshot.title == "Call Robin about the boat" && day(friday[0].snapshot.date)?.day == 25,
           "A correction amends the task said before it")
+    for said in ["Call the dentist tomorrow at 3:30. Make that Friday.",
+                 "Call the dentist on Friday. Make that 3:30 PM.",
+                 "Call the dentist tomorrow at 9. Make that Friday at 3:30 PM."] {
+        let result = tasks(said)
+        let date = day(result.first?.snapshot.date)
+        check(result.count == 1 && result.first?.snapshot.includesTime == true
+              && date?.day == 25 && date?.hour == 15 && date?.minute == 30, "“\(said)” changes only the parts said")
+    }
+    let soon = tasks("Call the dentist Friday. Make that in 30 minutes.").first?.snapshot
+    check(soon?.date == now.addingTimeInterval(1800), "A relative time counts from now, even with a previous day")
+    let weekly = tasks("Call Sam Friday at 3. Make that weekly.").first?.snapshot
+    check(day(weekly?.date)?.day == 25 && day(weekly?.date)?.hour == 15 && weekly?.includesTime == true
+          && weekly?.recurrence?.weekdays == [6], "A weekly correction anchors to the existing Friday at 15:00")
+    let monday = tasks("Call Sam Friday at 3. Make that every Monday.").first?.snapshot
+    check(day(monday?.date)?.weekday == 2 && day(monday?.date)?.hour == 15, "An explicit weekday replaces Friday")
+    let someday = tasks("Call the dentist at 3. Make that someday.").first?.snapshot
+    check(someday?.isSomeday == true && someday?.date == nil && someday?.includesTime == false, "Someday clears the clock too")
     let comma = tasks("Call Robin about the boat tomorrow, make that Friday.")
     check(comma.count == 1 && day(comma[0].snapshot.date)?.day == 25, "A correction after a comma amends the same sentence's task")
     let moved = tasks("Call Robin about the boat tomorrow. Move that to Home.")
     check(moved.count == 1 && moved[0].listID == home.id && day(moved[0].snapshot.date)?.day == 24,
           "“Move that to Home” keeps the day said")
+    for words in ["Find my gym membership, and cancel it", "Find the old invoice, and delete it"] {
+        check(tasks(words).map(\.snapshot.title) == [words], "A second action stays with the task in “\(words)”")
+    }
+    check(tasks("Find the invoice. Delete it.").isEmpty, "A separate delete command still corrects the task")
     let scratched = tasks("Buy oat milk. Pay the rent. Scratch that.")
     check(scratched.map(\.snapshot.title) == ["Buy oat milk"], "“Scratch that” drops the last task only")
     check(tasks("Scratch that. Buy oat milk.").map(\.snapshot.title) == ["Buy oat milk"],
@@ -85,6 +106,12 @@ func runSpokenCorrectionChecks() async throws {
     let final = SpokenReading.read(said, final: true, vocabulary: vocabulary, reference: now)
     check(final.tasks.count == 3 && final.tasks[2].task.snapshot.title == "Buy filters for the" && final.pending.isEmpty,
           "Once listening ends, the last sentence is read too")
+    let morning = tasks("Call the bank at 9 a.m. Buy milk.")
+    check(morning.map(\.snapshot.title) == ["Call the bank", "Buy milk"] && day(morning.first?.snapshot.date)?.hour == 9,
+          "A new task can follow a spoken clock")
+    check(tasks("Call the bank at 9 a.m. Scratch that.").isEmpty, "A correction can follow a spoken clock")
+    check(SpokenReading.sentences(in: "Call Dr. Jones at 9 a.m. Friday. Buy pens, tape, etc. Go home.").complete.count == 3,
+          "Initials, time and weekday stay together, and a new sentence can follow etc.")
     check(SpokenReading.sentences(in: "Call the bank at 9 a.m. tomorrow. Buy milk").complete == ["Call the bank at 9 a.m. tomorrow."],
           "“a.m.” doesn't end a sentence")
     check(SpokenReading.read("Water the ferns\nBuy compost\n", final: false, vocabulary: vocabulary, reference: now).tasks.count == 2,
@@ -96,6 +123,11 @@ func runSpokenCorrectionChecks() async throws {
           "“it's due tomorrow” is a deadline, not a day")
     let due = SpokenCapture.task(from: "Ask why the invoice is due so soon", vocabulary: vocabulary, reference: now)!
     check(due.snapshot.title == "Ask why the invoice is due so soon" && due.snapshot.deadline == nil, "A “due” with no day after it stays a word")
+    let report = tasks("Finish report due Friday, start September 24.").first?.snapshot
+    check(day(report?.deadline)?.day == 25 && day(report?.date)?.day == 24, "The planned date cannot displace an earlier deadline")
+    let call = tasks("Call Sam at 5, due Friday morning.").first?.snapshot
+    check(day(call?.deadline)?.day == 25 && day(call?.date)?.hour == 17 && call?.title == "Call Sam",
+          "A deadline's morning doesn't change the plan's afternoon")
 
     // The interpreter takes corrections out before reading, and makes each
     // to the last task read before it, whatever reads the words.

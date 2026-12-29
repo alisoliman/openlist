@@ -104,8 +104,8 @@ private struct AgendaDayView: View {
                 let bottom: CGFloat = untimedRows == 0 ? 0 : 8 + 16 * scale + 8 + TaskLine.height(typeSize) * CGFloat(untimedRows)
                 let fit = plan.fitting(height: max(0, proxy.size.height - bottom), spacing: 8, lineHeight: 18)
                 VStack(alignment: .leading, spacing: 8) {
-                    if plan.blocks.isEmpty {
-                        Text(plan.untimed.isEmpty ? "Nothing planned today" : "No meetings today")
+                    if let message = plan.emptyScheduleText {
+                        Text(message)
                             .widgetFont(13)
                             .foregroundStyle(style.sub)
                     }
@@ -223,8 +223,7 @@ private struct WeekColumn: View {
     private static let shown = 5
 
     var body: some View {
-        let events = day.events.sorted { $0.start < $1.start }
-        let visible = Array(events.prefix(Self.shown))
+        let visible = Array(day.events.prefix(Self.shown))
         // Today's now line goes before the first block still to start.
         let now = day.isToday ? (visible.firstIndex { $0.start > state.now } ?? visible.count) : nil
         VStack(alignment: .leading, spacing: 3) {
@@ -237,8 +236,8 @@ private struct WeekColumn: View {
                 WeekBlock(event: event, calendar: state.calendar)
             }
             if now == visible.count, !visible.isEmpty { WeekNowLine() }
-            if events.count > Self.shown {
-                Text("\(events.count - Self.shown) more")
+            if day.events.count > Self.shown {
+                Text("\(day.events.count - Self.shown) more")
                     .widgetFont(10.5, .medium, digits: true)
                     .foregroundStyle(style.sub)
             }

@@ -58,17 +58,6 @@ enum SpokenCapture {
         var lists: [(id: UUID, name: String)] = []
         var labels: [String] = []
 
-        init(lists: [(id: UUID, name: String)] = [], labels: [String] = []) {
-            self.lists = lists
-            self.labels = labels
-        }
-
-        /// The lists that take tasks, by the names they show, and every label.
-        init(lists: [TaskList], labels: [TaskLabel]) {
-            self.init(lists: lists.filter { !$0.isEffectivelyArchived }.map { ($0.id, $0.displayTitle) },
-                      labels: labels.map(\.name))
-        }
-
         /// Names worth biasing the speech model towards.
         var contextualStrings: [String] {
             Array((lists.map(\.name) + labels).prefix(100))
@@ -93,6 +82,13 @@ enum SpokenCapture {
         task(from: transcript, vocabulary: vocabulary, reference: reference).map { [$0] } ?? []
     }
 
+    private static func reading(_ words: String, vocabulary: Vocabulary, reference: Date)
+        -> (cues: Cues, deadline: Date?, parse: CaptureParse) {
+        let cues = cues(in: words, vocabulary: vocabulary)
+        let (remainder, deadline) = spokenTimes(cues.remainder, reference: reference)
+        return (cues, deadline, CaptureParse(remainder, reference: reference, lists: vocabulary.lists))
+    }
+
     /// One task from the words said about it. `title` is a model's reading
     /// of them, used in place of the words left once everything else is
     /// taken out, unless those words (from `ownWords`, the model's copy of
@@ -102,26 +98,22 @@ enum SpokenCapture {
     /// language `DateParser` doesn't read).
     static func task(from said: String, title: String? = nil, ownWords: String? = nil, when: String? = nil,
                      vocabulary: Vocabulary, reference: Date) -> SpokenTask? {
-        let cues = cues(in: said, vocabulary: vocabulary)
-        // "Due Sunday": the day it must be done by, apart from its day.
-        var remainder = spokenTimes(cues.remainder)
-        let deadline = SpokenText.takeDeadline(from: &remainder, reference: reference)
-        let parse = CaptureParse(remainder, parsesDates: true, reference: reference)
+        let (cues, deadline, parse) = reading(said, vocabulary: vocabulary, reference: reference)
         var schedule = parse.schedule
         var whenWords = parse.marks.filter { [.date, .time, .repeatRule].contains($0.kind) }
             .map { $0.raw.trimmingCharacters(in: CharacterSet(charactersIn: ".,")) }
         if schedule == nil, let when = when?.trimmingCharacters(in: .whitespacesAndNewlines), !when.isEmpty {
-            let parsed = DateParser.parse(spokenTimes(when), reference: reference)
+            let parsed = DateParser.parse(spokenTimes(when, reference: reference).text, reference: reference)
             if !parsed.isEmpty {
                 schedule = parsed
                 whenWords = [when]
             }
         }
-        var name = tidyTitle(title.map { without(whenWords, in: $0, reference: reference) } ?? parse.title)
+        var name = title.map { without(whenWords, in: $0, reference: reference) }
+            ?? tidyTitle(parse.title, removedDate: parse.schedule != nil)
         if title != nil, let ownWords {
-            var ownRemainder = spokenTimes(Self.cues(in: ownWords, vocabulary: vocabulary).remainder)
-            _ = SpokenText.takeDeadline(from: &ownRemainder, reference: reference)
-            let own = tidyTitle(CaptureParse(ownRemainder, parsesDates: true, reference: reference).title)
+            let ownParse = reading(ownWords, vocabulary: vocabulary, reference: reference).parse
+            let own = tidyTitle(ownParse.title, removedDate: ownParse.schedule != nil)
             let short = words(name), long = words(own)
             if long.count > short.count, long.starts(with: short) { name = own }
         }
@@ -143,7 +135,7 @@ enum SpokenCapture {
             isFlagged: SpokenCapture.flags(cues.priority) || parse.isFlagged,
             deadline: deadline.map { Calendar.current.startOfDay(for: $0) },
             source: .voice)
-        return SpokenTask(snapshot: snapshot, listID: cues.listID)
+        return SpokenTask(snapshot: snapshot, listID: cues.listID ?? parse.listID)
     }
 
     /// A model's title without the day and time it was asked to leave out
@@ -156,7 +148,7 @@ enum SpokenCapture {
         for mark in parse.marks.reversed() where [.date, .time, .repeatRule].contains(mark.kind) {
             if said.contains(where: { $0.contains(mark.raw.lowercased()) }) { text.removeSubrange(mark.range) }
         }
-        return text.replacingOccurrences(of: #"\s+(?:on|at|by|due)\s*$"#, with: "", options: [.regularExpression, .caseInsensitive])
+        return tidyTitle(text, removedDate: text != title)
     }
 
     // MARK: Cues
@@ -179,7 +171,7 @@ enum SpokenCapture {
             text = replacing(#",?\s*\b(?:put|add|file|save|stick|throw|move)\s+(?:it|this|that|them)\b"#, in: text, with: " ")
         }
         text = replacing(#"(?:^|(?<=[\s,]))(?:um+|uh+|uhm|erm|er|hmm+)(?=[\s,.!?]|$),?"#, in: text, with: " ")
-        text = replacing(#"[\s,]*\b(?:please|thanks|thank\s+you|thx|okay|ok|for\s+me)[\s.!]*$"#, in: text, with: "")
+        text = replacing(#"(?:\bplease|(?:^\s*|[,;.!?]\s*)(?:thanks|thank\s+you|thx|okay|ok|for\s+me))[\s.!]*$"#, in: text, with: "")
         cues.remainder = tidy(text)
         return cues
     }
@@ -219,16 +211,14 @@ enum SpokenCapture {
 
     // MARK: Estimate
 
-    private static let smallNumbers = ["a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
-                                       "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
-                                       "fifteen": 15, "twenty": 20, "thirty": 30, "forty": 40, "forty five": 45,
-                                       "forty-five": 45, "fifty": 50, "sixty": 60, "ninety": 90]
-
-    private static let amount = #"(?:\d+(?:[.,]\d+)?|an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty[\s-]five|forty|fifty|sixty|ninety)"#
-    private static let duration = #"(half\s+an?\s+hour|(?:an?|one)\s+hour\s+and\s+a\s+half|\#(amount)\s+and\s+a\s+half\s+hours?|a\s+couple(?:\s+of)?\s+hours|\#(amount)[\s-]*(?:minutes?|mins?|hours?|hrs?))\b"#
+    private static let amount = #"(?:\d+(?:[.,]\d+)?|\#(DateParser.numberNames))"#.replacingOccurrences(of: " ", with: #"\s+"#)
+    private static let minuteAmount = #"\#(amount)[\s-]*(?:minutes?|mins?)"#
+    private static let hours = #"\#(amount)[\s-]*(?:hours?|hrs?)(?:\s+and\s+(?:a\s+half|\#(minuteAmount)))?"#
+    private static let duration = #"(half\s+an?\s+hour|\#(amount)\s+and\s+a\s+half\s+hours?|a\s+couple(?:\s+of)?\s+hours|\#(hours)|\#(minuteAmount))\b"#
     private static let hedge = #"(?:(?:about|around|roughly|approximately|like|maybe|only|just)\s+)"#
 
     private static let estimatePatterns = [
+        #"^\s*take\s+\#(hedge)?\#(duration)\s+to\s+"#,
         #"\b(?:(?:it|this|that)\s+)?(?:(?:will|'ll|should|might|would|could)\s+)?(?:takes?|taking|lasts?|needs?)\s+\#(hedge)?\#(duration)"#,
         // "for 2 hours", "about 15 minutes"; "in 15 minutes" is a due time.
         #"(?<!\bin\s)\b(?:for|about|around|roughly|approximately)\s+\#(hedge)?\#(duration)"#,
@@ -249,18 +239,23 @@ enum SpokenCapture {
         let cap = 60 * 24 * 28
         if text.hasPrefix("half a") { return 30 }
         if text.contains("couple") { return 120 }
-        let isHours = text.range(of: #"\b(?:hours?|hrs?)\b"#, options: .regularExpression) != nil
-        let lead = text.range(of: amount, options: [.regularExpression, .anchored]).map { String(text[$0]) } ?? ""
-        guard var number = smallNumbers[lead].map(Double.init) ?? Double(lead.replacingOccurrences(of: ",", with: "."))
-        else { return nil }
-        if text.contains("and a half") { number += 0.5 }
-        guard number > 0 else { return nil }
-        return min(Int((isHours ? number * 60 : number).rounded()), cap)
+        func quantity(_ phrase: String) -> Double? {
+            guard let lead = phrase.range(of: amount, options: [.regularExpression, .anchored]) else { return nil }
+            let word = String(phrase[lead])
+            return DateParser.smallNumbers[word].map(Double.init) ?? Double(word.replacingOccurrences(of: ",", with: "."))
+        }
+        guard let number = quantity(text), number > 0 else { return nil }
+        let isHours = matches(#"(?:hours?|hrs?)\b"#, in: text)
+        var total = isHours ? number * 60 : number
+        if let and = text.range(of: " and ") {
+            let extra = String(text[and.upperBound...])
+            total += extra.hasPrefix("a half") ? 30 : quantity(extra) ?? 0
+        }
+        return Int(min(total.rounded(), Double(cap)))
     }
 
     // MARK: Labels
 
-    private static let labelWord = #"#?([\p{L}\p{N}_-]+)"#
     private static let notLabels: Set<String> = ["it", "this", "that", "them", "as", "with", "the", "a", "an", "to", "and", "under"]
 
     private static func takeLabels(from text: inout String, known: [String]) -> [String] {
@@ -269,15 +264,19 @@ enum SpokenCapture {
         // mum" keeps its second task.
         let names = known.filter { !$0.isEmpty }.sorted { $0.count > $1.count }
             .map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
+        let word = #"[\p{L}\p{N}_-]+"#
+        let first = names.isEmpty ? word : #"(?:\#(names))(?![\p{L}\p{N}_-])|\#(word)"#
+        let labelWord = #"#?(\#(first))"#
         let more = names.isEmpty ? "()" : #"((?:\s*(?:,|\band\b|&)\s*#?(?:\#(names))\b)*)"#
         let patterns = [
-            // "Tag it" is often heard as "tag to".
-            #"\b(?:tag(?:ged)?|label(?:l?ed)?)\s+(?:it|this|that|them|to)\s+(?:(?:as|with|under)\s+)?\#(labelWord)\#(more)"#,
+            #"\b(?:tag(?:ged)?|label(?:l?ed)?)\s+(?:it|this|that|them)\s+(?:(?:as|with|under)\s+)?\#(labelWord)\#(more)"#,
+            // Only hear "tag to" as "tag it" at a clause boundary, as in "Book flights, tag to travel".
+            #"(?:^|[,;.!?])\s*tag\s+to\s+\#(labelWord)\#(more)"#,
             #"\b(?:tag(?:ged)?|label(?:l?ed)?)\s+(?:as|with|under)\s+\#(labelWord)\#(more)"#,
             #"\b(?:tagged|label(?:l?ed))\s+\#(labelWord)\#(more)"#,
             #"\bhash\s?tag\s+\#(labelWord)\#(more)"#,
             #"\b(?:with|under)\s+(?:the\s+|a\s+)?\#(labelWord)\s+(?:tag|label)\b()"#,
-            #"(?<![\p{L}\p{N}])#([\p{L}\p{N}_-]+)()"#,
+            #"(?<![\p{L}\p{N}])#(\#(first))()"#,
         ]
         var labels: [String] = []
         func add(_ raw: String) {
@@ -308,16 +307,20 @@ enum SpokenCapture {
         let named = lists.filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
             .sorted { $0.name.count > $1.name.count }
         guard !named.isEmpty else { return nil }
-        let names = named.map {
-            NSRegularExpression.escapedPattern(for: $0.name).replacingOccurrences(of: #"\ "#, with: #"\s+"#)
-        }.joined(separator: "|")
+        func pattern(_ list: (id: UUID, name: String)) -> String {
+            list.name.split(whereSeparator: \.isWhitespace).map { NSRegularExpression.escapedPattern(for: String($0)) }
+                .joined(separator: #"\s+"#)
+        }
+        let names = named.map(pattern).joined(separator: "|")
         let preposition = #"\b(?:to|on|in|into|onto|under|for)\s+(?:(?:my|the|our|your)\s+)?"#
         if let groups = take(#"\#(preposition)(\#(names))(?:'s)?\s+(?:list|project|folder|page)\b"#, from: &text),
            let id = list(named: groups[1], in: named) {
             return id
         }
         var probe = text
-        if let groups = take(#"\#(preposition)([\p{L}\p{N}'’ &-]{1,40}?)\s+list\b"#, from: &probe),
+        // In "drive to work and add milk to my shopping list", only "shopping" names the list.
+        let candidate = #"(?:(?!\#(preposition))[\p{L}\p{N}'’ &-]){1,40}?"#
+        if let groups = take(#"\#(preposition)(\#(candidate))\s+list\b"#, from: &probe),
            let id = list(named: groups[1], in: named) {
             text = probe
             return id
@@ -329,9 +332,7 @@ enum SpokenCapture {
         // A list whose name is more than a word, mentioned with the task, is
         // where it goes, and its name stays in the title: "book flights for
         // the Japan trip". A one-word name is too often just a word: "drive to work".
-        let phrases = named.filter { $0.name.split(separator: " ").count > 1 }.map {
-            NSRegularExpression.escapedPattern(for: $0.name).replacingOccurrences(of: #"\ "#, with: #"\s+"#)
-        }
+        let phrases = named.filter { $0.name.split(whereSeparator: \.isWhitespace).count > 1 }.map(pattern)
         if !phrases.isEmpty,
            let groups = groups(#"\b(?:for|to|on|in|into|about)\s+(?:(?:my|the|our|your)\s+)?(\#(phrases.joined(separator: "|")))\b"#, in: text),
            let id = list(named: groups[1], in: named) {
@@ -348,17 +349,17 @@ enum SpokenCapture {
         guard let spoken else { return nil }
         let heard = folded(spoken)
         guard heard.count >= 2 else { return nil }
-        func stem(_ text: String) -> String {
-            text.hasSuffix("es") ? String(text.dropLast(2)) : text.hasSuffix("s") ? String(text.dropLast()) : text
-        }
-        if let exact = lists.first(where: { folded($0.name) == heard || stem(folded($0.name)) == stem(heard) }) {
-            return exact.id
-        }
-        if exactly { return nil }
-        guard heard.count >= 3 else { return nil }
+        if let exact = lists.first(where: { folded($0.name) == heard }) { return exact.id }
+        let singular = NextLibrary.singular(heard)
+        if let match = lists.first(where: { NextLibrary.singular(folded($0.name)) == singular }) { return match.id }
+        guard !exactly, heard.count >= 3 else { return nil }
+        // Match whole words in either direction: "work" can mean "work projects", never "homework".
+        let phrase = " \(heard) "
         let near = lists.filter {
             let name = folded($0.name)
-            return name.count >= 3 && (name.contains(heard) || heard.contains(name))
+            guard name.count >= 3 else { return false }
+            let other = " \(name) "
+            return phrase.contains(other) || other.contains(phrase)
         }
         return near.count == 1 ? near[0].id : nil
     }
@@ -373,21 +374,72 @@ enum SpokenCapture {
         replacing(leadIn, in: text, with: "")
     }
 
-    private static let months = "january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec"
-
     /// Spoken times written as `DateParser` reads them: "the 3rd of October"
     /// is "3 October", "5 o'clock" is "at 5", "at 230" is "at 2:30", and "at
     /// 5" or "at 2:30" said aloud is in the afternoon, from one to six, where
     /// a typed "at 5" is 5am.
-    static func spokenTimes(_ text: String) -> String {
+    static func spokenTimes(_ text: String, reference: Date) -> (text: String, deadline: Date?) {
         var text = text
-        text = replacing(#"\b(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+of\s+(\#(months))\b"#, in: text, with: "$1 $2")
+        text = replacing(#"\b(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)?\s+of\s+(\#(DateParser.monthNames))\b"#, in: text, with: "$1 $2")
         text = replacing(#"\b(?:at\s+)?(\d{1,2})\s*o'?\s*clock\b"#, in: text, with: "at $1")
-        // The speech model writes "two thirty" as "230".
-        text = replacing(#"\b(at|by|around|@)\s+([01]?\d|2[0-3])([0-5]\d)\b(?!\s*(?:%|percent))"#, in: text, with: "$1 $2:$3")
-        text = replacing(#"\b(at|by|around|@)\s+([1-6])(:[0-5]\d)?\b(?!\s*(?:[ap]\.?\s?m\b|:\d|[\d%]|(?:minutes?|mins?|hours?|hrs?|days?|weeks?|percent)\b))"#,
-                         in: text, with: "$1 $2$3pm")
-        return text
+        // The speech model writes "at two thirty" as "at 230". "By 2027"
+        // and "around 1500 words" give no such clock cue.
+        text = replacing(#"(\bat|@)\s+([01]?\d|2[0-3])([0-5]\d)\b(?!\s*(?:%|percent))"#, in: text, with: "$1 $2:$3")
+        // In "at 5, due Friday morning", morning belongs to the deadline.
+        let deadline = takeDeadline(from: &text, reference: reference)
+        var meridiem = "pm"
+        if matches(#"\bmorning\b"#, in: text) {
+            let parts = DateParser.parse(text, reference: reference).consumedRanges
+            if parts.contains(where: { (text as NSString).substring(with: $0).lowercased().hasSuffix("morning") }) { meridiem = "am" }
+        }
+        text = replacing(#"(\bat|\bby|\baround|@)\s+([1-6])(:[0-5]\d)?\b(?!\s*(?:[ap]\.?\s?m\b|:\d|[\d%]|(?:minutes?|mins?|hours?|hrs?|days?|weeks?|percent)\b))"#,
+                         in: text, with: "$1 $2$3\(meridiem)")
+        return (text, deadline)
+    }
+
+    // MARK: Deadline
+
+    private static let deadlineCue = #"(?:^|(?<=[\s,]))(?:(?:it'?s|it\s+is|which\s+is|that'?s|and\s+it'?s|with\s+a)\s+)?(?:due|deadline(?:\s+is)?|the\s+deadline\s+is)\s+(?:on\s+|by\s+|is\s+)?"#
+
+    /// A deadline said ("due Sunday the 28th", "the deadline is Friday"),
+    /// taken out of `text` with its words: the day after "due" or
+    /// "deadline", wherever it is. A "due" with no day after it stays.
+    private static func takeDeadline(from text: inout String, reference: Date) -> Date? {
+        guard let regex = cache.regex(for: deadlineCue) else { return nil }
+        let whole = NSRange(text.startIndex..., in: text)
+        for match in regex.matches(in: text, range: whole) {
+            guard let cue = Range(match.range, in: text) else { continue }
+            // A later clause can carry a more specific planned date.
+            // Keep commas inside dates such as "Friday, September 25, 2026".
+            let rest = text[cue.upperBound...]
+            let boundary = rest.range(of: #"[;!?]|[,.]\s+(?!\d|(?:\#(DateParser.monthNames))\b)"#,
+                                      options: [.regularExpression, .caseInsensitive])?.lowerBound ?? rest.endIndex
+            let after = String(rest[..<boundary])
+            let parsed = DateParser.parse(after, reference: reference)
+            guard var date = parsed.date,
+                  let first = zip(parsed.consumedRanges, parsed.consumedParts).filter({ $0.1 == .day || $0.1 == .time })
+                    .map(\.0).min(by: { $0.location < $1.location }),
+                  first.location <= 1 else { continue }
+            // Phrases a word or two on go with it: "Sunday the 28 February"
+            // is the 28th, the date said outright over the weekday.
+            let nsAfter = after as NSString
+            var end = first.location + first.length
+            while end < nsAfter.length {
+                let tail = nsAfter.substring(from: end)
+                let next = DateParser.parse(tail, reference: reference)
+                guard let range = zip(next.consumedRanges, next.consumedParts).filter({ $0.1 == .day || $0.1 == .time })
+                        .map(\.0).min(by: { $0.location < $1.location }),
+                      range.location <= 6,
+                      SpokenCapture.words((tail as NSString).substring(to: range.location)).allSatisfy({ ["the", "of", "on", "at"].contains($0) })
+                else { break }
+                if next.consumedParts.contains(.day), let day = next.date { date = day }
+                end += range.location + range.length
+            }
+            guard let tail = Range(NSRange(location: end, length: nsAfter.length - end), in: after) else { continue }
+            text = String(text[..<cue.lowerBound]) + " " + after[tail] + rest[boundary...]
+            return date
+        }
+        return nil
     }
 
     // MARK: Spans
@@ -442,19 +494,7 @@ enum SpokenCapture {
 
     /// Each word's folded form and where it is in `text`.
     private static func wordRanges(_ text: String) -> [(word: String, range: Range<String.Index>)] {
-        var result: [(word: String, range: Range<String.Index>)] = []
-        var start: String.Index?
-        for index in text.indices {
-            let character = text[index]
-            if character.isLetter || character.isNumber {
-                if start == nil { start = index }
-            } else if let from = start {
-                result.append((folded(String(text[from..<index])), from..<index))
-                start = nil
-            }
-        }
-        if let from = start { result.append((folded(String(text[from...])), from..<text.endIndex)) }
-        return result
+        text.split { !$0.isLetter && !$0.isNumber }.map { (folded(String($0)), $0.startIndex..<$0.endIndex) }
     }
 
     // MARK: Grounding
@@ -465,7 +505,8 @@ enum SpokenCapture {
     static func isGrounded(_ text: String, in transcript: String) -> Bool {
         let heard = words(transcript)
         let all = words(text)
-        let said = all.filter { !minorWords.contains($0) }.isEmpty ? all : all.filter { !minorWords.contains($0) }
+        let significant = all.filter { !minorWords.contains($0) }
+        let said = significant.isEmpty ? all : significant
         guard !said.isEmpty else { return false }
         let found = said.filter { word in heard.contains { sameWord($0, word) } }
         return Double(found.count) / Double(said.count) >= 0.66
@@ -490,11 +531,11 @@ enum SpokenCapture {
 
     /// A title as the list shows it: tidied, without a closing full stop,
     /// and starting with a capital, as the speech model writes a sentence.
-    static func tidyTitle(_ text: String) -> String {
+    private static func tidyTitle(_ text: String, removedDate: Bool) -> String {
         var title = tidy(text)
         while let last = title.last, ".!,;:".contains(last) { title.removeLast() }
         // A joiner left behind by a date taken out after it: "report for".
-        title = replacing(#"\s+(?:on|at|by|due|for)$"#, in: title, with: "").trimmingCharacters(in: .whitespaces)
+        if removedDate { title = replacing(#"\s+(?:on|at|by|due|for)$"#, in: title, with: "") }
         guard let first = title.first, first.isLowercase else { return title }
         return first.uppercased() + title.dropFirst()
     }
@@ -506,24 +547,24 @@ enum SpokenCapture {
         text = replacing(#"\s+([,.;:!?])"#, in: text, with: "$1")
         text = replacing(#"([,.;:!?])(?:\s*[,.;:!?])+"#, in: text, with: "$1")
         text = replacing(#"^[\s,.;:!?-]+"#, in: text, with: "")
-        text = replacing(#"(?:[\s,]+(?:and(?:\s+then)?|then|also|oh|so|plus))+[\s.,!]*$"#, in: text, with: "")
+        text = replacing(#"(?:[\s,]+(?:and(?:\s+then)?|then|also|oh|so))+[\s.,!]*$"#, in: text, with: "")
         text = replacing(#"[\s,;:-]+$"#, in: text, with: "")
         return text.trimmingCharacters(in: .whitespaces)
     }
 
     private static let cache = RegexCache(options: [.caseInsensitive])
 
-    private static func matches(_ pattern: String, in text: String) -> Bool {
+    static func matches(_ pattern: String, in text: String) -> Bool {
         cache.regex(for: pattern)?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
-    private static func replacing(_ pattern: String, in text: String, with template: String) -> String {
+    static func replacing(_ pattern: String, in text: String, with template: String) -> String {
         guard let regex = cache.regex(for: pattern) else { return text }
         return regex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: template)
     }
 
     /// The groups of the first match of `pattern` in `text` (0 is the whole match).
-    private static func groups(_ pattern: String, in text: String) -> [String?]? {
+    static func groups(_ pattern: String, in text: String) -> [String?]? {
         guard let regex = cache.regex(for: pattern),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
         return (0..<match.numberOfRanges).map { index in
@@ -542,6 +583,14 @@ enum SpokenCapture {
         }
         text.replaceSubrange(whole, with: " ")
         return groups
+    }
+}
+
+extension SpokenCapture.Vocabulary {
+    /// The lists that take tasks, by the names they show, and every label.
+    init(lists: [TaskList], labels: [TaskLabel]) {
+        self.init(lists: lists.filter { !$0.isEffectivelyArchived }.map { ($0.id, $0.displayTitle) },
+                  labels: labels.map(\.name))
     }
 }
 

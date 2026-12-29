@@ -56,6 +56,8 @@ nonisolated struct HeardTask {
 /// is one task, read the same way.
 @MainActor
 final class VoiceTaskInterpreter {
+    typealias GroupSteps = @MainActor (String, [SpokenTask]) -> [SpokenTask]
+
     struct Result {
         var tasks: [SpokenTask]
         /// Whether Apple Intelligence split and titled them.
@@ -85,27 +87,28 @@ final class VoiceTaskInterpreter {
     /// one task, or with `splitsSentences` a task a sentence, as the Mac's
     /// voice card shows them while listening (`SpokenReading`).
     func interpret(_ transcript: String, vocabulary: SpokenCapture.Vocabulary, reference: Date,
-                   splitsSentences: Bool = false) async -> Result {
+                   splitsSentences: Bool = false, groupSteps: GroupSteps? = nil) async -> Result {
         let transcript = String(transcript.trimmingCharacters(in: .whitespacesAndNewlines).prefix(2000))
         guard !transcript.isEmpty else { return Result(tasks: [], usedIntelligence: false) }
         let parts = SpokenCorrection.parts(of: transcript, vocabulary: vocabulary, reference: reference)
         guard parts.contains(where: { if case .correction = $0 { true } else { false } }) else {
             return await read(transcript, vocabulary: vocabulary, reference: reference, splitsSentences: splitsSentences)
         }
-        return await Self.reading(parts) { words in
+        return await Self.reading(parts, groupSteps: groupSteps) { words in
             await self.read(words, vocabulary: vocabulary, reference: reference, splitsSentences: splitsSentences)
         }
     }
 
     /// The tasks in `parts`, each run of words read by `read`, in order,
     /// with each correction made to the last task read before it.
-    static func reading(_ parts: [SpokenCorrection.Part], read: (String) async -> Result) async -> Result {
+    static func reading(_ parts: [SpokenCorrection.Part], groupSteps: GroupSteps? = nil,
+                        read: (String) async -> Result) async -> Result {
         var result = Result(tasks: [], usedIntelligence: false)
         for part in parts {
             switch part {
             case let .said(words):
                 let heard = await read(words)
-                result.tasks += heard.tasks
+                result.tasks += groupSteps?(words, heard.tasks) ?? heard.tasks
                 result.usedIntelligence = result.usedIntelligence || heard.usedIntelligence
             case let .correction(correction):
                 correction.apply(to: &result.tasks)
@@ -151,7 +154,7 @@ final class VoiceTaskInterpreter {
     /// The tasks in what the model heard, read against what was said: a
     /// to-do whose title wasn't said (its instructions' example, say) is
     /// dropped, and one it heard twice is kept once, unless it was said again
-    /// for another day or list. Each is read from its own part of what was
+    /// for another day, deadline or list. Each is read from its own part of what was
     /// said, and a single to-do from all of it, so a list or priority said
     /// anywhere is its.
     /// The model's English `when` is read only for a language `DateParser`
@@ -182,7 +185,8 @@ final class VoiceTaskInterpreter {
                                                   vocabulary: vocabulary, reference: reference),
                   !tasks.contains(where: {
                       $0.snapshot.title.caseInsensitiveCompare(spoken.snapshot.title) == .orderedSame
-                          && (!wasSaid || $0.snapshot.date == spoken.snapshot.date && $0.listID == spoken.listID)
+                          && (!wasSaid || $0.snapshot.date == spoken.snapshot.date
+                              && $0.snapshot.deadline == spoken.snapshot.deadline && $0.listID == spoken.listID)
                   })
             else { continue }
             tasks.append(spoken)

@@ -251,6 +251,7 @@ struct DatePanel: View {
     let now: Date
     let calendar: Calendar
     var repeatTask: Block?
+    var reminderPicked: ((Date) -> Void)?
     var eyebrow: String?
     var startsOnDeadline = false
     var back: (() -> Void)?
@@ -624,7 +625,7 @@ struct DatePanel: View {
                 .accessibilityIdentifier("dateSheet.back")
             } else if let repeatTask, !picksDeadline {
                 DateSheetRepeatMenu(task: repeatTask, when: selection.when, now: now, calendar: calendar)
-                DateSheetReminderMenu(task: repeatTask, when: selection.when, now: now, calendar: calendar)
+                DateSheetReminderMenu(task: repeatTask, when: selection.when, now: now, calendar: calendar, picked: reminderPicked)
             }
         }
         .padding(.leading, 18)
@@ -658,6 +659,7 @@ struct DatePanel: View {
 /// The repeat button: the task's repeat, from the common ones, until the
 /// repeat sheet.
 private struct DateSheetRepeatMenu: View {
+    typealias Choice = RepeatRemindSheet.Kind
     let task: Block
     /// The day the sheet shows: the task's own, or the one Filing's card
     /// files it on.
@@ -670,17 +672,20 @@ private struct DateSheetRepeatMenu: View {
         let day = when?.date ?? now
         let weekday = calendar.component(.weekday, from: day)
         let rule = task.recurrence
+        let selected = RepeatRemindSheet.quickChoice(for: rule, day: day, calendar: calendar)
         Menu {
-            Picker("Repeat", selection: Binding(get: { Self.choice(rule) }, set: { choice in
-                env.actions.setRecurrence(Self.rule(choice, weekday: weekday), for: task)
+            Picker("Repeat", selection: Binding(get: { selected }, set: { choice in
+                guard let choice, choice != selected else { return }
+                let updated = RepeatRemindSheet.rule(for: choice, replacing: rule, due: day, now: now, calendar: calendar)
+                env.actions.setRecurrence(updated, for: task)
             })) {
-                Text("Never").tag(Choice.never)
-                Text("Every day").tag(Choice.daily)
-                Text("Weekdays").tag(Choice.weekdays)
-                Text("Every \(Recurrence.weekdayName(weekday))").tag(Choice.weekly)
-                Text("Every month on the \(calendar.component(.day, from: day).formatted(.number))").tag(Choice.monthly)
-                Text("Every year").tag(Choice.yearly)
-                if Self.choice(rule) == .other, let rule { Text(rule.displayText).tag(Choice.other) }
+                Text("Never").tag(Optional(Choice.never))
+                Text("Every day").tag(Optional(Choice.daily))
+                Text("Weekdays").tag(Optional(Choice.weekdays))
+                Text("Every \(Recurrence.weekdayName(weekday))").tag(Optional(Choice.weekly))
+                Text("Every month on the \(calendar.component(.day, from: day).formatted(.number))").tag(Optional(Choice.monthly))
+                Text("Every year").tag(Optional(Choice.yearly))
+                if selected == nil, let rule { Text(rule.displayText).tag(nil as Choice?) }
             }
         } label: {
             Image(systemName: "repeat")
@@ -694,33 +699,6 @@ private struct DateSheetRepeatMenu: View {
         .accessibilityValue(rule?.displayText ?? "Never")
         .accessibilityIdentifier("dateSheet.repeat")
     }
-
-    enum Choice: Hashable { case never, daily, weekdays, weekly, monthly, yearly, other }
-
-    static func choice(_ rule: Recurrence?) -> Choice {
-        guard let rule else { return .never }
-        guard rule.interval == 1 else { return .other }
-        switch rule.frequency {
-        case .daily: return .daily
-        case .weekly:
-            if rule.weekdays == [2, 3, 4, 5, 6] { return .weekdays }
-            return rule.weekdays.count <= 1 ? .weekly : .other
-        case .monthly: return .monthly
-        case .yearly: return .yearly
-        }
-    }
-
-    static func rule(_ choice: Choice, weekday: Int) -> Recurrence? {
-        switch choice {
-        case .never: nil
-        case .daily: .daily
-        case .weekdays: .weekdaysOnly
-        case .weekly: Recurrence(frequency: .weekly, interval: 1, weekdays: [weekday])
-        case .monthly: .monthly
-        case .yearly: .yearly
-        case .other: nil
-        }
-    }
 }
 
 /// The reminder button: none, at the task's time, or a morning's.
@@ -730,15 +708,23 @@ private struct DateSheetReminderMenu: View {
     let when: TaskWhen?
     let now: Date
     let calendar: Calendar
+    let picked: ((Date) -> Void)?
     @Environment(PhoneEnvironment.self) private var env
 
     var body: some View {
-        let reminder = task.reminderAt
+        let automatic = when?.automaticReminder(after: now)
+        let reminder = task.reminderAt ?? automatic
+        let standard = automatic.map { "At \(TaskWhen.clock($0, calendar: calendar))" } ?? "None"
         Menu {
-            Button("None", systemImage: reminder == nil ? "checkmark" : "") { env.actions.setReminder(nil, for: task) }
+            Button(standard, systemImage: reminder == automatic ? "checkmark" : "") {
+                env.actions.setReminder(nil, for: task, shown: when)
+            }
             ForEach(options, id: \.title) { option in
                 Button(option.title, systemImage: reminder == option.date ? "checkmark" : "") {
-                    env.actions.setReminder(option.date, for: task)
+                    guard option.date > env.now else { return }
+                    if env.actions.setReminder(option.date, for: task) {
+                        picked?(option.date)
+                    }
                 }
             }
         } label: {
@@ -754,10 +740,10 @@ private struct DateSheetReminderMenu: View {
         .accessibilityIdentifier("dateSheet.reminder")
     }
 
-    /// At the task's time, 15 minutes before it, its day at 09:00, the day
-    /// before at 09:00, or with no day, tomorrow at 09:00; only times to come.
+    /// Custom choices beyond the default. A morning can already be the
+    /// task's time or 15 minutes before it.
     private var options: [(title: String, date: Date)] {
-        var options: [(String, Date)] = []
+        var options: [(title: String, date: Date)] = []
         let due = when?.date
         let day = calendar.startOfDay(for: due ?? calendar.date(byAdding: .day, value: 1, to: now) ?? now)
         func morning(_ offset: Int) -> Date? {
@@ -765,13 +751,14 @@ private struct DateSheetReminderMenu: View {
                 .flatMap { calendar.date(bySettingHour: MorningNotice.hour, minute: 0, second: 0, of: $0) }
         }
         if when?.includesTime == true, let due {
-            options.append(("At \(TaskWhen.clock(due, calendar: calendar))", due))
             options.append(("15 minutes before", due.addingTimeInterval(-15 * 60)))
         }
         if let morning = morning(0) {
             options.append((due == nil ? "Tomorrow at 09:00" : "That day at 09:00", morning))
         }
         if due != nil, let before = morning(-1) { options.append(("The day before at 09:00", before)) }
-        return options.filter { $0.1 > now }.map { (title: $0.0, date: $0.1) }
+        var seen = Set<Date>()
+        if let automatic = when?.automaticReminder(after: now) { seen.insert(automatic) }
+        return options.filter { $0.date > now && seen.insert($0.date).inserted }
     }
 }

@@ -85,6 +85,18 @@ func canvasChecks() {
     check(plan.nowIndex == 1, "the now line sits between the coffee and the proposal at 11:20")
     check(plan.untimed.map(\.title) == ["Book Vienna flights", "Reply to Robin", "Ship Lantern notes", "Pair motion sensor"],
           "No time yet holds the open tasks with neither a time nor a block, Tonight's apart")
+    check(plan.emptyScheduleText == nil, "a day with blocks needs no empty schedule message")
+    var quiet = WidgetSnapshot()
+    quiet.generatedAt = now
+    check(AgendaDayPlan(state: WidgetState(snapshot: quiet, now: now, calendar: calendar)).emptyScheduleText == "Nothing planned today",
+          "an empty Agenda says nothing is planned")
+    quiet.todayPlan = canvas.todayPlan.filter(\.isEvening)
+    let tonight = AgendaDayPlan(state: WidgetState(snapshot: quiet, now: now, calendar: calendar))
+    check(tonight.blocks.isEmpty && tonight.untimed.isEmpty && tonight.emptyScheduleText == "No meetings today",
+          "Tonight alone keeps the day from being called empty without adding a No time yet row")
+    let column = AgendaLayout.day(now, snapshot: quiet, now: now, calendar: calendar)
+    check(AgendaLayout.summary(for: column) == "\(column.label) · No calendar events",
+          "A week column reports its empty calendar without ruling out evening tasks")
     let tight = plan.fitting(height: 140, spacing: 8, lineHeight: 18)
     check(tight.blocks.map(\.title) == ["Workshop proposal", "Pair motion sensor"] && tight.nowIndex == 0,
           "short of room, what's begun goes first and what's ahead stays")

@@ -267,11 +267,11 @@ struct VoiceCaptureScreen: View {
                     ForEach(card.steps, id: \.self) { step in
                         HStack(spacing: 10) {
                             Circle().strokeBorder(OL.lineStrong, lineWidth: 1.5).frame(width: 14, height: 14)
-                            Text(step)
+                            Text(step.title)
                                 .font(.subheadline)
                                 .foregroundStyle(OL.mutedStrong)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                            removeButton("Remove step “\(step)”", small: true) { preview.removedSteps.insert(step) }
+                            removeButton("Remove step “\(step.title)”", small: true) { preview.removedSteps.insert(step) }
                         }
                         .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
                         .accessibilityIdentifier("voice.step")
