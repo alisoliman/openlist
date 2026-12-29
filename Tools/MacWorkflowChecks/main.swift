@@ -1511,20 +1511,20 @@ paletteEnv.store.onDidSave = { savesOnOpening += 1 }
 paletteEnv.workbench.namingListID = home.id
 let listWindow = offscreenWindow()
 listWindow.setContentSize(NSSize(width: 800, height: 640))
+listWindow.alphaValue = 0
 listWindow.contentView = NSHostingView(rootView: NextListScreen(list: home).environment(paletteEnv)
     .environment(\.nextLibrary, paletteLibrary).modelContainer(container))
-check(eventually({
-    listWindow.contentView?.layoutSubtreeIfNeeded()
-    return paletteEnv.workbench.namingListID == nil
-}()), "a list just made opens ready to be named")
-// An offscreen window has no display pass to deliver the outline's row
-// preferences. Exercise the same open page on both sides of the import.
+// Give SwiftUI a live window for both display passes without taking focus.
+// The page publishes its keyboard order from the rows the editor drew.
+listWindow.orderBack(nil)
 @MainActor
 func listShows(_ id: UUID) -> Bool {
-    listWindow.contentView?.layoutSubtreeIfNeeded()
+    listWindow.layoutIfNeeded()
+    listWindow.displayIfNeeded()
     return paletteEnv.workbench.visibleIDs.contains(id)
 }
 check(eventually(listShows(cleaning.id)), "the open page shows its existing tasks before the import")
+check(eventually(paletteEnv.workbench.namingListID == nil), "a list just made opens ready to be named")
 spin(0.5)
 check(savesOnOpening == 0 && !store.hasUnsavedChanges, "and opening a list saves nothing")
 
@@ -1542,9 +1542,13 @@ heldLine.predicate = NSPredicate(format: "id == %@", openLine.id as CVarArg)
 try importer.fetch(heldLine).first!.setValue("Bring the red folder", forKey: "text")
 try importer.save()
 paletteEnv.sync.onImported?()
-check(eventually(listShows(importedID)), "a list open since the last save shows a task iCloud brings in")
+let importedRowShown = eventually(listShows(importedID))
+check(openLine.text == "Bring the red folder", "the held line picked up the words an edit here would otherwise save over")
+check(paletteEnv.workbench.document?.shows(importedID) == true, "the open editor drew the task iCloud brought in")
+check(importedRowShown, "the open list published the imported task in its keyboard order")
 check(listShows(cleaning.id), "the import kept the existing row in the open list")
-check(openLine.text == "Bring the red folder", "and a line's new words, which an edit here would otherwise save over")
+check(savesOnOpening == 0 && !store.hasUnsavedChanges, "showing the import made no local save or edit")
+listWindow.orderOut(nil)
 listWindow.contentView = nil
 paletteEnv.store.onDidSave = afterSave
 
