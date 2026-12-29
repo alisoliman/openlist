@@ -296,7 +296,7 @@ struct NXTaskDetails: View {
                       DotInbox(connection: env.chatGPT).canUpdate(job) {
                 HStack(spacing: 8) {
                     NXDotMessage(job: job, inspector: place == .card).id(job.id)
-                    if ReviewSession.identifier == nil, DotInbox(connection: env.chatGPT).needsPickup(job) {
+                    if ReviewSession.identifier == nil, DotInbox(connection: env.chatGPT).pickup(for: job) == .prompt {
                         NXDotPickup(job: job, compact: true)
                     }
                     NXHandoffButton(title: job.inProgress ? "Details" : "Review", action: openHandoff)

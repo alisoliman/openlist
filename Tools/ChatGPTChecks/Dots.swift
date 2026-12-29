@@ -107,9 +107,9 @@ extension ChatGPTChecks {
         require(connection.send(request), "No dot request to steer")
         let initial = connection.handoffs[task]!
         let first = ["handoff_id": initial.id.uuidString]
-        require(inbox.needsPickup(initial), "A manual pickup should be immediately available")
+        require(inbox.pickup(for: initial) == .prompt, "A manual pickup should be immediately available")
         connection.dotSubscribed = true
-        require(!inbox.needsPickup(initial), "Automatic pickup should not need copying")
+        require(inbox.pickup(for: initial) == nil && inbox.pickupRequest(initial) == nil, "Automatic pickup should not need copying")
         connection.dotSubscribed = false
         require(!inbox.update(initial, with: "  \n"), "Allowed an empty message")
         require(!inbox.update(initial, with: String(repeating: "é", count: 16_000)), "Updates bypassed the byte limit")
@@ -122,7 +122,9 @@ extension ChatGPTChecks {
         let claim = try inbox.call(.claim, arguments: args)
         require(claim["updates"] as? [String] == ["Include a buddy"] && claim["previous_draft"] == nil, "Lost pending update")
         let pickedUp = connection.handoffs[task]!
-        require(!inbox.needsPickup(pickedUp) && !inbox.needsPickup(initial), "A stale pickup was offered")
+        require(inbox.pickup(for: pickedUp) == nil && inbox.pickup(for: initial) == nil, "A stale pickup was offered")
+        require(inbox.pickup(for: pending) == nil && inbox.pickupRequest(pending) == nil,
+                "A window still showing the queue could copy an already claimed assignment")
         require(inbox.update(pickedUp, with: "Allow 20 minutes"), "Couldn't steer work in progress")
         let stale: [String: Any] = ["handoff_id": pending.id.uuidString, "tasks": ["Stale reply"]]
         require((try? inbox.call(.submit, arguments: stale)) == nil, "Stale draft replaced the new message")
@@ -244,7 +246,13 @@ extension ChatGPTChecks {
         require(body["data"] as? [String: String] == ["handoff_id": identifier] && body["eventId"] as? String == "evt_" + identifier,
                 "Unexpected data in wake event")
         let inbox = DotInbox(connection: connection)
+        let notified = connection.handoffs[request.taskID]!
+        require(inbox.pickup(for: notified) == .details && inbox.pickupRequest(notified)?.contains(identifier) == true,
+                "A delivered event without a claim needs a manual fallback in request details")
+        require(receiver.deliveries.count == 2 && connection.handoffs[request.taskID]?.id == notified.id,
+                "Copying the fallback sent another notification or replaced the assignment")
         _ = try inbox.call(.claim, arguments: ["handoff_id": identifier])
+        require(inbox.pickupRequest(notified) == nil, "The fallback stayed available after pickup")
         let live = connection.handoffs[request.taskID]!
         require(inbox.update(live, with: "A private revision"), "Couldn't wake a dot for a change")
         try await eventually("No new event for the update") { connection.handoffs[request.taskID]?.dot == .notified }
@@ -259,11 +267,13 @@ extension ChatGPTChecks {
         require(connection.send(declined), "Failed to send second job")
         try await eventually("Missing failed delivery status") { connection.handoffs[declined.taskID]?.dot == .retry }
         require(receiver.deliveries.count == 4, "Retried 413")
+        require(inbox.pickup(for: connection.handoffs[declined.taskID]!) == .prompt, "Failed delivery hid manual pickup")
         let stop = ["name": DotSubscription.event, "arguments": [String: Any](),
                     "delivery": ["mode": "webhook", "url": "https://chatgpt.com/mcp-events/fixture"]] as [String: Any]
         _ = try await events.handle("events/unsubscribe", parameters: stop)
         _ = try await events.handle("events/unsubscribe", parameters: stop)
         require(!connection.dotSubscribed && connection.active?.dotSubscription == nil, "Unsubscribe didn't persist")
+        require(inbox.pickup(for: updated) == .prompt, "Disconnecting did not bring manual pickup forward")
         let offline = work(.checklist, agent: .dot)
         require(connection.send(offline) && connection.handoffs[offline.taskID]?.dot == .queued, "Offline assignment lost")
         require(receiver.deliveries.count == 4, "Sent after unsubscribe")

@@ -122,6 +122,9 @@ text sizes, the actions scroll with the form.
    pickup request** after sending, or use the copy button in task details.
    Paste that request into your dot’s chat. It contains only
    instructions and the handoff ID. It gives no access on its own.
+   If automatic pickup says **Sent to my dot** but work hasn’t started,
+   **Request details** offers the same copy button until the dot picks up.
+   Copying leaves the original request in place.
 4. If the dot asks a question, pick an answer and click **Reply**. With
    on-demand pickup, send the new pickup request to your dot.
 

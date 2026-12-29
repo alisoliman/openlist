@@ -622,6 +622,9 @@ struct TaskHandoffSheet: View {
     }
 
     private func running(_ job: ChatGPTConnection.Handoff) -> some View {
+        #if os(macOS)
+        let pickup = ReviewSession.identifier == nil ? DotInbox(connection: connection).pickup(for: job) : nil
+        #endif
         let layout = type.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
             : AnyLayout(HStackLayout(spacing: 16))
@@ -636,7 +639,7 @@ struct TaskHandoffSheet: View {
                 }
                 .handoffPress()
                 .accessibilityIdentifier("handoff.stepDot")
-            } else if ReviewSession.identifier == nil, DotInbox(connection: connection).needsPickup(job) {
+            } else if pickup == .prompt {
                 HStack(spacing: 12) {
                     NXDotPickup(job: job)
                     Text("Paste in your dot’s chat.")
@@ -687,6 +690,9 @@ struct TaskHandoffSheet: View {
                     if sampleStep != nil {
                         Text("Offline preview")
                     } else if job.dot != nil {
+                        #if os(macOS)
+                        if pickup == .details { NXDotPickup(job: job) }
+                        #endif
                         Text("Keep Openlist open on this Mac for replies.")
                     } else {
                         Text("You can close this sheet. Check \(ChatGPTConnection.destinationTitle) for the result.")
