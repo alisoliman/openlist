@@ -62,9 +62,13 @@ extension Workbench {
         // After the list document's line being written, as its own step.
         document?.commitLine()
         let before = tasks.map(TaskFields.init)
-        // One save for the whole selection, not one per task.
-        store.batch { for task in tasks { change(task) } }
-        let after = tasks.compactMap { store.block(id: $0.id) }.map(TaskFields.init)
+        // Capture only what the action changed. Saving the batch may also
+        // bring in a deadline or another field edited on a second device.
+        var after: [TaskFields] = []
+        store.batch {
+            for task in tasks { change(task) }
+            after = tasks.map(TaskFields.init)
+        }
         registerUndo(label, undo: { $0.restore(before, over: after) }, redo: { $0.restore(after, over: before) })
         snap(label, icon: icon, tone: tone, ids: tasks.map(\.id), trayText: trayText, dwell: dwell)
         if chip { flash(\.freshChip, tasks.map(\.id), for: 700) }

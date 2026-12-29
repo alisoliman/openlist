@@ -1,4 +1,5 @@
 import AppKit
+import CoreData
 import Foundation
 import SwiftData
 import SwiftUI
@@ -192,6 +193,8 @@ check(coordinator.activeSession?.taskID == essay.id && focusShows(at: minute(25)
 // A round's end: its break, then the round after it.
 let firstRound = workbench.focus!.pomodoro
 check(firstRound.end == minute(37), "round one ends 25 minutes of work in")
+workbench.syncFocusWithWork(now: firstRound.end.addingTimeInterval(-0.0004))
+check(workbench.focus?.pomodoro == firstRound, "rounding the work up to 25 minutes leaves the break to its timer")
 workbench.focusRoundEnded(firstRound, now: firstRound.end.addingTimeInterval(-0.0004))
 check(lastPauseReason(essay) == Pomodoro.breakReason && focusShows(at: minute(37)) == "break after 1 5:00"
       && widgetsShow(at: minute(37)) == "break after 1 5:00", "a round's end is its break, even a hair early")
@@ -207,7 +210,12 @@ check(workbench.focus.map { $0.pomodoro.round == afterBreak.round && $0.pomodoro
       "into the round Pomodoro.advanced has after it, at 25:00")
 
 // Round two to its break; one that runs out with nobody here waits.
-workbench.focusRoundEnded(workbench.focus!.pomodoro, now: minute(67))
+let secondRound = workbench.focus!.pomodoro
+// A calendar heartbeat can reach Focus just before the round's timer.
+workbench.syncFocusWithWork(now: secondRound.end.addingTimeInterval(0.025))
+check(workbench.focus?.pomodoro == secondRound && coordinator.activeSession?.taskID == essay.id,
+      "a calendar refresh leaves a just-ended round to its pending timer")
+workbench.focusRoundEnded(workbench.focus!.pomodoro, now: secondRound.end.addingTimeInterval(0.025))
 let secondBreak = workbench.focus!.pomodoro
 check(secondBreak.phase == .rest && secondBreak.round == 2, "round two's end is its break")
 workbench.focusBreakEnded(secondBreak, now: minute(82))
@@ -287,6 +295,12 @@ check(coordinator.start(task: review, now: minute(0)), "(work on the design revi
 workbench.openFocus(on: review.id, now: minute(5))
 let sleptRound = workbench.focus!.pomodoro
 check(sleptRound.end == minute(25), "(round one ends at minute 25)")
+coordinator.activeSession?.startedAt = minute(1)
+workbench.focusRoundEnded(sleptRound, now: minute(25))
+check(coordinator.activeSession?.taskID == review.id && workbench.focus?.pomodoro.end == minute(26),
+      "a correction to the recorded time moves a pending end even if its old timer fires first")
+coordinator.activeSession?.startedAt = minute(0)
+workbench.syncFocusWithWork(now: minute(24))
 workbench.focusRoundEnded(sleptRound, now: minute(27))
 check(coordinator.activeSession?.taskID == review.id && lastPauseReason(review) == nil,
       "a round's end that went by two minutes ago doesn't pause the work as a break")
@@ -839,6 +853,11 @@ relaunched.refresh()
 relaunched.refresh()
 relaunched.flush()
 check(recorded.domainDeletes == 3 && recorded.indexed.isEmpty, "turned off, the domain is emptied, once")
+let following = SpotlightIndex(store: store, settings: spotlightSettings, index: recorded)
+following.start()
+check(eventually(!following.isPending), "a launch brings the index up to date at once")
+store.readAgain()
+check(eventually(following.isPending), "and so does a change from iCloud, with nothing saved here")
 
 // MARK: - Widgets leave waiting meetings out
 
@@ -1459,6 +1478,61 @@ let pageEditor = OutlineEditor.forPage(document: DocumentContext(listID: home.id
 check(pageEditor.windowUndoManager() === paletteEnv.workbench.undoManager && paletteEnv.workbench.undoManager === paletteEnv.workbench.sharedUndo,
       "a list page's edits go onto the app's one Undo, not the key window's")
 
+// Opening a list must not save: each save reads the whole library again for
+// the reminders, calendar and widgets, and goes up to iCloud.
+let openLine = store.appendBlock(kind: .paragraph, text: "Bring the folder", to: DocumentContext(listID: home.id))
+paletteEnv.store.save()
+let afterSave = paletteEnv.store.onDidSave
+var savesOnOpening = 0
+paletteEnv.store.onDidSave = { savesOnOpening += 1 }
+paletteEnv.workbench.namingListID = home.id
+let listWindow = offscreenWindow()
+listWindow.contentView = NSHostingView(rootView: NextListScreen(list: home).environment(paletteEnv)
+    .environment(\.nextLibrary, paletteLibrary).modelContainer(container))
+check(eventually({
+    listWindow.contentView?.layoutSubtreeIfNeeded()
+    return paletteEnv.workbench.namingListID == nil
+}()), "a list just made opens ready to be named")
+spin(0.5)
+check(savesOnOpening == 0 && !store.hasUnsavedChanges, "and opening a list saves nothing")
+
+// iCloud writes past the app's context, and a page opened since the last save
+// can miss that. This writer announces nothing, so this page does miss it,
+// until sync has what's on screen read again.
+let importer = NSManagedObjectContext(concurrencyType: .mainQueueConcurrencyType)
+importer.persistentStoreCoordinator = NSPersistentStoreCoordinator(managedObjectModel: NSManagedObjectModel.makeManagedObjectModel(for: schema)!)
+try importer.persistentStoreCoordinator!.addPersistentStore(type: .sqlite, at: configuration.url, options: [NSPersistentHistoryTrackingKey: true])
+let importedID = UUID()
+NSEntityDescription.insertNewObject(forEntityName: "Block", into: importer)
+    .setValuesForKeys(["id": importedID, "text": "Added on the iPhone", "kindRaw": "task", "listID": home.id])
+let heldLine = NSFetchRequest<NSManagedObject>(entityName: "Block")
+heldLine.predicate = NSPredicate(format: "id == %@", openLine.id as CVarArg)
+try importer.fetch(heldLine).first!.setValue("Bring the red folder", forKey: "text")
+try importer.save()
+paletteEnv.sync.onImported?()
+check(eventually(paletteEnv.workbench.visibleIDs.contains(importedID)), "a list open since the last save shows a task iCloud brings in")
+check(openLine.text == "Bring the red folder", "and a line's new words, which an edit here would otherwise save over")
+listWindow.contentView = nil
+paletteEnv.store.onDidSave = afterSave
+
+// Saving a flag can also save a pending title and pick up a deadline
+// imported in the meantime. The flag's Undo owns only the flag.
+let pendingTitle = task("Call")
+let pendingID = pendingTitle.id
+let importedDeadline = at(2027, 3, 5)
+store.savesWhileTyping = true
+store.setText("Call the plumber", for: pendingTitle)
+let deadlineWriter = ModelContext(container)
+try deadlineWriter.fetch(FetchDescriptor<Block>(predicate: #Predicate { $0.id == pendingID })).first!.deadline = importedDeadline
+try deadlineWriter.save()
+workbench.separateUndoStep()
+workbench.star([pendingID])
+check(pendingTitle.isFlagged && pendingTitle.deadline == importedDeadline, "a flag saves the title with the imported deadline")
+undoManager.undo()
+check(!pendingTitle.isFlagged && pendingTitle.deadline == importedDeadline && pendingTitle.text == "Call the plumber",
+      "undoing the flag keeps the imported deadline and the title")
+store.savesWhileTyping = false
+
 // MARK: - A task's notification (MacNotify)
 
 coordinator.stopWorking()
@@ -1673,6 +1747,42 @@ paletteEnv.store.save()
 paletteEnv.settings.showsDockProgress = false
 check(eventually(dockTile.contentView == nil && dockTile.badgeLabel == nil) && !AppSettings(defaults: defaults).showsDockProgress,
       "Turning Dock progress off restores the normal icon without a badge and persists")
+
+// What the app saves is no news to sync, which would only refresh again;
+// what anything else writes to the library is.
+spin(ICloudSyncMonitor.pause)
+paletteEnv.sync.onImported?()
+_ = paletteEnv.sync.hasNews?()
+let ownContext = ObjectIdentifier(container.mainContext)
+nonisolated(unsafe) var readsAgain = 0
+let readingAgain = NotificationCenter.default.addObserver(forName: ModelContext.didSave, object: nil, queue: nil) { note in
+    if let context = note.object as? ModelContext, ObjectIdentifier(context) != ownContext { readsAgain += 1 }
+}
+dockTask.note = "Written here"
+paletteEnv.store.save()
+paletteEnv.sync.onImported?()
+check(paletteEnv.sync.hasNews?() == false && readsAgain == 0, "the app's own save is no news to sync")
+let anotherContext = ModelContext(container)
+anotherContext.insert(Block(kind: .task, text: "Written elsewhere", listID: home.id))
+try anotherContext.save()
+readsAgain = 0
+paletteEnv.sync.onImported?()
+paletteEnv.sync.onImported?()
+check(readsAgain == 1, "what's on screen reads again as another writer's save is announced, once")
+check(paletteEnv.sync.hasNews?() == true, "and sync has news")
+NotificationCenter.default.removeObserver(readingAgain)
+
+// An edit saves all of a task, so one that only an Undo or a field still holds
+// has to take in what iCloud brought. The calendar reads it after each import.
+let heldTask = store.appendBlock(kind: .task, text: "Water the plants", to: DocumentContext(listID: home.id))
+paletteEnv.store.save()
+let heldRow = NSFetchRequest<NSManagedObject>(entityName: "Block")
+heldRow.predicate = NSPredicate(format: "id == %@", heldTask.id as CVarArg)
+try importer.fetch(heldRow).first!.setValue("Twice a week", forKey: "note")
+try importer.save()
+check(heldTask.note.isEmpty, "a task held here starts without the change")
+paletteEnv.store.prepareForSync()
+check(heldTask.note == "Twice a week", "and has it after the refresh that follows an import")
 
 // A typed token's wash in the new-task row and Quick capture: the flag's `!`
 // in the ink's fainter well like a label's, never the deadline's red.

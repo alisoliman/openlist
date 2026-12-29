@@ -199,6 +199,7 @@
 				Services/NotificationDelegate.swift,
 				Services/NotificationService.swift,
 				Services/OnDeviceModel.swift,
+				Services/OutsideWrites.swift,
 				Services/RecurrenceEngine.swift,
 				Services/RegexCache.swift,
 				Services/ReminderNotificationClient.swift,

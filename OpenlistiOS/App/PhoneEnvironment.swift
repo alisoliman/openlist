@@ -101,11 +101,15 @@ final class PhoneEnvironment {
         store.willCommit = { [weak conflicts] in conflicts?.willCommit($0) }
         store.didCommit = { [weak conflicts] in conflicts?.didCommit($0) }
         store.stampEdit = { [weak conflicts] in conflicts?.stamp($0) }
+        store.savesWhileTyping = sync.state.isEnabled
         sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0, container: container) }
-        sync.onImported = { [weak conflicts] in
-            guard let conflicts, conflicts.isWatching else { return }
-            conflicts.readHistory(container)
+        let unread = OutsideWrites(apartFrom: context, pause: 0)
+        sync.onImported = { [weak conflicts, weak store] in
+            if let conflicts, conflicts.isWatching { conflicts.readHistory(container) }
+            if unread.arrived() { store?.readAgain() }
         }
+        let outside = OutsideWrites(apartFrom: context)
+        sync.hasNews = { [weak store] in outside.arrived() || store?.awaitsRefresh != false }
         self.clock = clock
         self.libraryID = libraryID
         self.platform = platform
@@ -191,7 +195,7 @@ final class PhoneEnvironment {
             // Work recorded or corrected elsewhere (sync) moves Focus's round too.
             self?.focus.sync()
         }
-        sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange() }
+        sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange(hasNews: $0) }
         links.acceptsOtherLibraries = { [weak sync] in sync?.state.isEnabled == true }
         links.unavailable = { [weak self] message in
             self?.tray.show(message, icon: "link", tone: .danger, seconds: 6)
@@ -470,22 +474,31 @@ final class PhoneEnvironment {
     /// Merges another device's changes in, as the Mac does after each import:
     /// system records reconciled (a second Inbox becomes an alias of the
     /// first), reminders, plan and widgets refreshed, and screens on something
-    /// that's gone or merged moved on.
-    func refreshAfterRemoteChange() {
+    /// that's gone or merged moved on. With no news, only this app has
+    /// written since the last time and its saves did the rest, so only the
+    /// screens are checked.
+    func refreshAfterRemoteChange(hasNews: Bool = true) {
         guard hasBootstrapped else { return }
-        remoteChangeCount += 1
-        store.context.processPendingChanges()
-        // An account change can empty the local mirror; only bootstrap makes
-        // an Inbox, and it's a no-op while one exists.
-        if store.inboxList() == nil || store.defaultSection() == nil { store.bootstrap() }
-        // Its save refreshes reminders, so they need no second pass here.
-        store.prepareForSync()
-        // A synced Inbox from another device can win the merge and take over.
-        navigator.inboxListID = store.inboxList()?.id
+        if hasNews {
+            remoteChangeCount += 1
+            store.context.processPendingChanges()
+            // An account change can empty the local mirror; only bootstrap makes
+            // an Inbox, and it's a no-op while one exists.
+            if store.inboxList() == nil || store.defaultSection() == nil { store.bootstrap() }
+            // Its save refreshes reminders and the calendar, so neither needs a
+            // second pass here; if it failed, the calendar still takes what came in.
+            store.prepareForSync()
+            if store.awaitsRefresh { calendar.storeDidChange(now: clock.now) }
+            // A synced Inbox from another device can win the merge and take over.
+            navigator.inboxListID = store.inboxList()?.id
+            widgetPublisher.refreshNow(now: clock.now)
+        } else {
+            // Work under way saves each minute and tells no one: the Live
+            // Activity goes on to its next round from here.
+            liveActivity?.sync()
+        }
         // The library arriving puts First launch away, for good.
         settleWelcome()
-        calendar.storeDidChange(now: clock.now)
-        widgetPublisher.refreshNow(now: clock.now)
         let shown = navigator.visibleRoute
         navigator.repair(list: { [store] in store.list(id: $0)?.id },
                          taskExists: { [store] in store.block(id: $0).map { $0.isTask && $0.trashID == nil } ?? false })

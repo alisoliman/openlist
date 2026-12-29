@@ -179,15 +179,22 @@ extension Store {
 
     /// Applies edited content, keeping the plain-text mirror in sync.
     func setContent(_ block: Block, attributed: NSAttributedString) {
+        rememberTitleBeforeTyping(block)
         block.text = RichTextCodec.plainText(from: attributed)
         block.richData = RichTextCodec.encode(attributed, kind: block.kind)
         block.touch()
     }
 
     func setPlainText(_ block: Block, _ text: String) {
+        rememberTitleBeforeTyping(block)
         block.text = text
         block.richData = nil
         block.touch()
+    }
+
+    private func rememberTitleBeforeTyping(_ block: Block) {
+        guard savesWhileTyping, block.isTask, !block.isTrashed, !block.hasChanges else { return }
+        lineHistory.beginTitle(block)
     }
 
     /// Retitles a block from a plain-text field without discarding the inline

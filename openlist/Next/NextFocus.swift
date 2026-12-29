@@ -142,8 +142,8 @@ extension Workbench {
     /// is the calendar's to settle, which knows how long the Mac was away:
     /// Focus only reads the work again.
     func focusRoundEnded(_ ended: Pomodoro, now: Date = .now) {
-        guard let current = focus, calendar.activeSession?.taskID == current.taskID,
-              now.timeIntervalSince(ended.end) < 60 else { return syncFocusWithWork(now: now) }
+        guard let current = focus, let work = WidgetSnapshotSources.work(at: now, coordinator: calendar),
+              work.taskID == current.taskID, work.isEndingRound(ended, at: now) else { return syncFocusWithWork(now: now) }
         // At least the whole round recorded, should the clock fire a hair
         // early, so the pause reads as the round's end.
         let end = max(now, ended.end)
@@ -216,8 +216,10 @@ extension Workbench {
     /// locking, another device. Work that's no longer Focus's task closes it.
     func syncFocusWithWork(now: Date = .now) {
         guard var current = focus else { return }
-        guard let pomodoro = workPomodoro(for: current.taskID, at: now) else { return checkFocus() }
-        current.pomodoro = pomodoro
+        guard let work = WidgetSnapshotSources.work(at: now, coordinator: calendar),
+              work.taskID == current.taskID else { return checkFocus() }
+        if hasPendingFocusPhaseEnd, work.isEndingRound(current.pomodoro, at: now) { return }
+        current.pomodoro = work.pomodoro(at: now)
         if current != focus { withAnimation(NXMotion.state(style)) { focus = current } }
         scheduleFocusPhaseEnd()
     }

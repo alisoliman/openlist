@@ -798,6 +798,7 @@ func checkSchedulingNudges() throws {
 }
 try checkSchedulingNudges()
 try checkWorkCompanion()
+try checkHeartbeatAfterFailedSave()
 try checkManualMoveFeedback()
 try checkReadOnlyRecovery()
 try checkWorkPresencePolicy()

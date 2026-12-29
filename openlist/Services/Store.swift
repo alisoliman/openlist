@@ -57,6 +57,12 @@ final class Store {
     var isSavingSuspended = false
 
     private var pendingSave: Task<Void, Never>?
+    /// When `pendingSave` first had something to save.
+    @ObservationIgnored private var unsavedSince: ContinuousClock.Instant?
+    /// Whether typing is saved while it goes on, and not only at a pause: with
+    /// iCloud on. `SyncConflicts` sees only what is saved, so it would miss
+    /// that another device has just changed the same line.
+    @ObservationIgnored var savesWhileTyping = false
 
     // Structural editor edits retain media deleted during the operation so
     // Undo can restore the original attachment and image contents as well.
@@ -480,6 +486,7 @@ final class Store {
     func persistChanges(announcing: Bool = true) throws {
         pendingSave?.cancel()
         pendingSave = nil
+        unsavedSince = nil
 
         if !uncommittedActivityIDs.isEmpty {
             let ids = Array(uncommittedActivityIDs)
@@ -528,21 +535,25 @@ final class Store {
         pendingCompletionCycleIDs.removeAll()
         pendingReopenedCycleIDs.removeAll()
         persistenceError = nil
-        // Even a save with nothing to write: the phone's sync import and its
-        // save on the way to the background count on this pass.
+        // Even a save with nothing to write: sync's refresh on every device,
+        // and the phone's save on the way to the background, count on this pass.
         refreshAllReminders()
         if announcing { onDidSave?() }
         publishPendingCompletionUndo()
     }
 
-    /// Saves once the user pauses.
+    /// Saves once the user pauses, and with `savesWhileTyping` every two
+    /// seconds until they do.
     ///
     /// Called from the editor on every keystroke, where saving synchronously
     /// each time would be wasteful.
     func scheduleSave(after delay: Duration = .milliseconds(400)) {
         pendingSave?.cancel()
+        let since = unsavedSince ?? .now
+        unsavedSince = since
+        let wait = savesWhileTyping ? min(delay, .seconds(2) - since.duration(to: .now)) : delay
         pendingSave = Task { [weak self] in
-            try? await Task.sleep(for: delay)
+            try? await Task.sleep(for: wait)
             guard !Task.isCancelled else { return }
             self?.save()
         }
@@ -659,12 +670,6 @@ final class Store {
         guard !list.isSystemInbox else { return }
         list.isArchived = archived
         list.touch()
-        save()
-    }
-
-    func markOpened(_ list: TaskList) {
-        let list = self.list(id: list.id) ?? list
-        list.lastOpenedAt = .now
         save()
     }
 
