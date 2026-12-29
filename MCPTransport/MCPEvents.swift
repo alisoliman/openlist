@@ -50,15 +50,16 @@ struct MCPEventRequest: Sendable {
 
 extension HTTPResponse {
     /// Preserve SDK negotiation, IDs, sessions, capabilities and protocol versions.
-    func advertisingEvents() -> HTTPResponse {
-        guard case .data(let data, let headers) = self,
-              var body = try? JSONDecoder().decode([String: MCPValue].self, from: data),
-              case .object(var result) = body["result"], case .object(var features) = result["capabilities"]
-        else { return self }
+    mutating func advertiseEvents() {
+        guard let data = bodyData,
+              var envelope = try? JSONDecoder().decode([String: MCPValue].self, from: data),
+              case .object(var result) = envelope["result"], case .object(var features) = result["capabilities"]
+        else { return }
         features["events"] = .object([:])
         result["capabilities"] = .object(features)
-        body["result"] = .object(result)
-        guard let encoded = try? JSONEncoder().encode(body) else { return self }
-        return .data(encoded, headers: headers.filter { $0.key.lowercased() != "content-length" })
+        envelope["result"] = .object(result)
+        guard let encoded = try? JSONEncoder().encode(envelope) else { return }
+        body = .data(encoded)
+        headers = headers.filter { $0.key.lowercased() != "content-length" }
     }
 }

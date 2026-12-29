@@ -23,11 +23,11 @@ enum RequestRejection: Error {
 }
 
 enum RequestValidation {
-    static let sdkPipeline = StandardValidationPipeline(validators: [
+    static let sdkValidators: [any HTTPRequestValidator] = [
         ExactAcceptValidator(),
         ContentTypeValidator(),
         ProtocolVersionValidator(),
-    ])
+    ]
 
     static func headers(
         _ head: HTTPRequestHead, port: Int, token: String, limits: TransportLimits
@@ -40,7 +40,7 @@ enum RequestValidation {
         else {
             return .failure(.init(response: .error(
                 statusCode: 401, .invalidRequest("Unauthorized"),
-                extraHeaders: ["WWW-Authenticate": "Bearer realm=\"OpenlistMCP\""]
+                headers: ["WWW-Authenticate": "Bearer realm=\"OpenlistMCP\""]
             )))
         }
         guard !head.headers.contains(name: "origin") else {
@@ -71,7 +71,7 @@ enum RequestValidation {
         guard head.method == .POST else {
             return .failure(.init(response: .error(
                 statusCode: 405, .invalidRequest("Method Not Allowed"),
-                extraHeaders: ["Allow": "POST"]
+                headers: ["Allow": "POST"]
             )))
         }
         guard head.version == .http1_1 else {
@@ -99,8 +99,9 @@ enum RequestValidation {
         headers["accept"] = headers["accept"]?.lowercased()
         headers["content-type"] = headers["content-type"]?.lowercased()
         let request = HTTPRequest(method: "POST", headers: headers, path: "/mcp")
-        let context = HTTPValidationContext(httpMethod: "POST", isInitializationRequest: true)
-        if let response = sdkPipeline.validate(request, context: context) {
+        let context = HTTPValidationContext(method: "POST", isInitializeRequest: true)
+        if let response = ExactAcceptValidator().validate(request, context: context)
+            ?? ContentTypeValidator().validate(request, context: context) {
             return .failure(.init(response: response))
         }
         return .success(headers)
@@ -108,7 +109,7 @@ enum RequestValidation {
 
     /// Reject ambiguous envelopes before the SDK's permissive request/notification classifier.
     /// In particular, invalid IDs must never turn a tools/call into an executable request.
-    static func envelope(_ request: HTTPRequest) -> HTTPResponse? {
+    static func envelope(_ request: HTTPRequest, initializingClient: inout String?) -> HTTPResponse? {
         let body = request.body ?? Data()
         let value: Value
         do {
@@ -143,9 +144,9 @@ enum RequestValidation {
                 return .error(statusCode: 400, .invalidRequest("Invalid request method"))
             }
             let context = HTTPValidationContext(
-                httpMethod: "POST", isInitializationRequest: name == Initialize.name
+                method: "POST", isInitializeRequest: name == Initialize.name
             )
-            if let response = sdkPipeline.validate(request, context: context) {
+            if let response = ProtocolVersionValidator().validate(request, context: context) {
                 return response
             }
             if let params = fields["params"], case .object = params {
@@ -164,7 +165,7 @@ enum RequestValidation {
                 }
             }
             if let requestID {
-                return validateParameters(body, method: name, id: requestID)
+                return validateParameters(body, method: name, id: requestID, initializingClient: &initializingClient)
             }
             if [Initialize.name, Ping.name, ListTools.name, "events/list", "events/subscribe", "events/unsubscribe"].contains(name) {
                 return .error(statusCode: 400, .invalidRequest("MCP requests require an ID"))
@@ -179,12 +180,14 @@ enum RequestValidation {
         return nil
     }
 
-    private static func validateParameters(_ body: Data, method: String, id: ID) -> HTTPResponse? {
+    private static func validateParameters(
+        _ body: Data, method: String, id: ID, initializingClient: inout String?
+    ) -> HTTPResponse? {
         do {
             let decoder = JSONDecoder()
             switch method {
             case Initialize.name:
-                _ = try decoder.decode(Request<Initialize>.self, from: body)
+                initializingClient = try decoder.decode(Request<Initialize>.self, from: body).params.clientInfo.name
             case Ping.name:
                 _ = try decoder.decode(Request<Ping>.self, from: body)
             case ListTools.name:
@@ -196,16 +199,7 @@ enum RequestValidation {
             }
             return nil
         } catch {
-            // SDK 0.12.1 otherwise reports typed parameter decoding errors as internal errors.
-            // Use its response encoder, preserving the client's ID without exposing diagnostics.
-            do {
-                let response = Ping.response(id: id, error: .invalidParams("Invalid method parameters"))
-                return .data(
-                    try JSONEncoder().encode(response), headers: ["Content-Type": "application/json"]
-                )
-            } catch {
-                return .error(statusCode: 500, .internalError("Unable to encode MCP error"))
-            }
+            return .error(statusCode: 200, .invalidParams("Invalid method parameters"), id: id)
         }
     }
 
@@ -244,7 +238,7 @@ struct HTTPRejection: Error {
 private struct ExactAcceptValidator: HTTPRequestValidator {
     func validate(_ request: HTTPRequest, context: HTTPValidationContext) -> HTTPResponse? {
         var accepted = Set<String>()
-        for range in (request.header("Accept") ?? "").split(separator: ",") {
+        for range in (request.value(forHeader: "Accept") ?? "").split(separator: ",") {
             let parts = range.split(separator: ";").map {
                 $0.trimmingCharacters(in: .whitespaces)
             }

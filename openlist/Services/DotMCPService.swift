@@ -180,9 +180,9 @@ final class DotMCPService {
         do {
             let value = try Self.value(inbox.call(tool, arguments: Self.object(fields)))
             let text = String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
-            return .init(content: [.text(text: text, annotations: nil, _meta: nil)], structuredContent: Optional.some(value), isError: false)
+            return .init(content: [.text(text)], structuredContent: Optional.some(value), isError: false)
         } catch let reason as DotInbox.Failure {
-            return .init(content: [.text(text: reason.rawValue, annotations: nil, _meta: nil)], isError: true)
+            return .init(content: [.text(reason.rawValue)], isError: true)
         }
     }
 

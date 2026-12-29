@@ -25,6 +25,7 @@ trap 'rm -rf "$OUT"' EXIT
 FLAGS=(-I "$BIN" -I "$BIN/Modules" -L "$BIN" -lOpenlistMCP)
 for directory in .build/checkouts/swift-atomics/Sources/_AtomicsShims/include \
     .build/checkouts/swift-system/Sources/CSystem/include \
+    .build/checkouts/Yams/Sources/CYaml/include \
     .build/checkouts/swift-nio/Sources/CNIOWindows/include; do
     FLAGS+=(-I "$directory")
 done

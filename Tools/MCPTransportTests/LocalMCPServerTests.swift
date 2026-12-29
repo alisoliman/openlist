@@ -29,6 +29,18 @@ struct LocalMCPServerTests {
             #expect(capabilities["events"] == .object([:]))
             #expect(capabilities["tools"] != nil)
             #expect(initialized.headers["mcp-session-id"] != nil)
+            #expect(initialized.headers["content-length"] == String(initialized.body.count))
+            #expect(try initialized.json()["id"] == .int(1))
+            #expect(try initialized.result()["protocolVersion"] == .string("2025-11-25"))
+            // A dot still negotiates the client's requested handshake version.
+            let older = try await fixture.send(initializeBody(version: "2025-06-18"), removing: ["mcp-protocol-version"])
+            #expect(try older.result()["protocolVersion"] == .string("2025-06-18"))
+            #expect(older.headers["mcp-session-id"] != nil && older.headers["mcp-session-id"] != initialized.headers["mcp-session-id"])
+            guard case .object(let earlier) = try older.result()["capabilities"] else {
+                Issue.record("Missing capabilities for the earlier version")
+                return
+            }
+            #expect(earlier["events"] == .object([:]))
             #expect(try await fixture.send(list, removing: ["authorization"]).status == 401)
             let reply = try await fixture.send(list)
             #expect(try reply.json()["id"] == .string("a"))
@@ -49,18 +61,16 @@ struct LocalMCPServerTests {
             configuration.timeoutIntervalForRequest = 3
             configuration.timeoutIntervalForResource = 5
             let transport = HTTPClientTransport(
-                endpoint: endpoint, configuration: configuration, streaming: false,
+                endpoint: endpoint, configuration: configuration, opensStandaloneStream: false,
                 requestModifier: { request in
-                    var request = request
                     request.setValue("Bearer \(fixtureToken)", forHTTPHeaderField: "Authorization")
-                    return request
                 }
             )
-            let client = Client(name: "isolated-swift-client", version: "1", configuration: .strict)
+            let client = Client(name: "isolated-swift-client", version: "1", configuration: [.strict, .handshake])
             do {
                 let initialization = try await client.connect(transport: transport)
                 #expect(initialization.protocolVersion == "2025-11-25")
-                #expect(initialization.serverInfo.name == "Openlist")
+                #expect(initialization.serverInfo?.name == "Openlist")
                 #expect(initialization.capabilities.tools != nil)
                 #expect(initialization.capabilities.tools?.listChanged != true)
                 #expect(initialization.capabilities.resources == nil)
@@ -76,7 +86,7 @@ struct LocalMCPServerTests {
                 let result = try await call.value
                 #expect(result.isError == false)
                 #expect(result.structuredContent == .object(["echo": .string("native SDK")]))
-                #expect(result.content == [.text(text: "native SDK", annotations: nil, _meta: nil)])
+                #expect(result.content == [.text("native SDK")])
                 try await client.ping()
                 await client.disconnect()
             } catch {
@@ -219,6 +229,7 @@ struct LocalMCPServerTests {
                 (406, ["accept": "application/json;q=nan, text/event-stream"]),
                 (415, ["content-type": "text/plain"]),
                 (415, ["content-type": "application/json-bogus"]),
+                (400, ["mcp-protocol-version": "2026-07-28"]),
                 (400, ["mcp-protocol-version": "2099-01-01"]),
                 (415, ["content-encoding": "gzip"]),
                 (417, ["expect": "100-continue"]),
@@ -252,7 +263,7 @@ struct LocalMCPServerTests {
     @Test
     func SDKNegotiatesCurrentAndOlderVersions() async throws {
         try await withFixture { fixture in
-            for version in Version.supported.sorted() {
+            for version in Version.handshake {
                 let response = try await fixture.send(
                     initializeBody(version: version), removing: ["mcp-protocol-version"]
                 )
