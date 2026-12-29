@@ -12,6 +12,11 @@ actor MCPRequest {
     private var cancelled = false
     private var toolTask: Task<MCPToolResult, any Error>?
     private var eventTask: Task<MCPEventReply, Never>?
+    private var stream: MCPEventStream?
+    enum Response: Sendable {
+        case http(HTTPResponse)
+        case events(MCPValue, MCPEventStream)
+    }
     private var responseFinished = false
     /// The calling client's name, from the session its request carries.
     private var clientName: String?
@@ -20,20 +25,28 @@ actor MCPRequest {
     init(configuration: ServerConfiguration, registry: ConnectionRegistry) {
         self.configuration = configuration
         self.registry = registry
+        let enabled = configuration.events != nil
         server = Server(
             name: "Openlist", version: configuration.version,
-            capabilities: .init(tools: .init()),
-            configuration: .handshake
+            capabilities: .init(tools: .init(), extensions: enabled ? [MCPEventRequest.identifier: .object([:])] : nil),
+            configuration: enabled ? .default : .handshake
         )
     }
 
-    func respond(to request: HTTPRequest) async -> HTTPResponse {
+    func respond(to request: HTTPRequest) async -> Response {
         var initializingClient: String?
-        if let error = RequestValidation.envelope(request, initializingClient: &initializingClient) {
-            return error
+        if let error = RequestValidation.envelope(request, initializingClient: &initializingClient, events: configuration.events != nil) {
+            return .http(error)
         }
         if let events = configuration.events, let body = request.body,
            let call = MCPEventRequest(body) {
+            // A heartbeat is a client hint. Grant a fixed 30 s interval on
+            // this server, never a caller-controlled high-frequency timer.
+            if call.method == "events/stream", let hint = call.params["heartbeatMs"] {
+                guard case .int(let milliseconds) = hint, milliseconds >= 0 else {
+                    return .http(call.response(.invalidParams, serverVersion: configuration.version))
+                }
+            }
             let task = Task {
                 guard !Task.isCancelled, !cancelled, !registry.isStopping else { return MCPEventReply.cancelled }
                 return await events(call.method, call.params)
@@ -42,16 +55,28 @@ actor MCPRequest {
             defer { eventTask = nil }
             let reply = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
             guard !Task.isCancelled, !cancelled, !registry.isStopping else {
-                return .error(statusCode: 503, .internalError("MCP endpoint is stopping"))
+                if case .stream(let stream) = reply { stream.close() }
+                return .http(.error(statusCode: 503, .internalError("MCP endpoint is stopping")))
             }
-            return call.response(reply)
+            if call.method == "events/stream", case .stream(let stream) = reply {
+                self.stream = stream
+                return .events(call.id, stream)
+            }
+            return .http(call.response(reply, serverVersion: configuration.version))
         }
+        return .http(await ordinaryResponse(to: request, initializingClient: initializingClient))
+    }
+
+    private func ordinaryResponse(to request: HTTPRequest, initializingClient: String?) async -> HTTPResponse {
         let tools = configuration.tools
         clientName = configuration.sessions.name(for: request.headers["mcp-session-id"])
+        let stateless = request.headers["mcp-protocol-version"] == MCPEventRequest.version
+        let onCatalogRead = clientName != nil || stateless ? configuration.onCatalogRead : nil
         await server.setHandler(for: ListTools.self) { parameters, _ in
             guard parameters.cursor == nil else {
                 throw MCPError.invalidParams("The tool catalog does not use pagination")
             }
+            await onCatalogRead?()
             return .init(tools: tools)
         }
         await server.setHandler(for: CallTool.self) { [weak self] parameters, _ in
@@ -69,9 +94,14 @@ actor MCPRequest {
             }
             var response = await transport.handleRequest(request)
             await cancel()
-            if let initializingClient, response.statusCode == 200 {
-                response.headers["Mcp-Session-Id"] = configuration.sessions.register(initializingClient)
-                if configuration.events != nil { response.advertiseEvents() }
+            if response.statusCode == 200 {
+                if let initializingClient {
+                    response.headers["Mcp-Session-Id"] = configuration.sessions.register(initializingClient)
+                }
+                if configuration.events != nil,
+                   initializingClient != nil || (stateless && request.headers["mcp-method"] == DiscoverServer.name) {
+                    response.advertiseEvents()
+                }
             }
             return response
         } catch {
@@ -84,6 +114,7 @@ actor MCPRequest {
         cancelled = true
         toolTask?.cancel()
         eventTask?.cancel()
+        stream?.close()
         // SDK stop does not cancel its inbound handler tasks. Cancel the adapter explicitly,
         // and disconnect to resume the stateless transport's response continuation.
         await transport.disconnect()

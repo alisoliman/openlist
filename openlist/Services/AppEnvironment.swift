@@ -129,9 +129,15 @@ final class AppEnvironment {
         store.savesWhileTyping = sync.state.isEnabled
         sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0, container: container) }
         let unread = OutsideWrites(apartFrom: context, pause: 0)
-        sync.onImported = { [weak conflicts, weak store] in
+        sync.onImported = { [weak conflicts, weak store, weak mcp] in
             if let conflicts, conflicts.isWatching { conflicts.readHistory(container) }
-            if unread.arrived() { store?.readAgain() }
+            guard unread.arrived() else { return }
+            store?.readAgain()
+            #if canImport(OpenlistMCP)
+            // A remote reschedule may produce no local save. Recompute the
+            // next overdue boundary without treating the import as a capture.
+            mcp?.libraryChanged()
+            #endif
         }
         let outside = OutsideWrites(apartFrom: context)
         sync.hasNews = { [weak store] in outside.arrived() || store?.awaitsRefresh != false }

@@ -11,7 +11,8 @@ import Foundation
 /// `Mcp-Session-Id` that only names the client (`ClientSessions`); nothing requires it.
 /// Limits are 1 MiB of body, 16 KiB of headers,
 /// 32 connections, and 16 concurrent requests; read/processing/write deadlines are 10/30/5 seconds.
-/// Responses are limited to 4 MiB. No browser origins, streaming, or HTTP sessions are supported.
+/// Responses are limited to 4 MiB per message. Only an explicitly installed
+/// events/stream handler can keep its own response open. No browser origins.
 public actor LocalMCPServer {
     public typealias ToolHandler =
         @Sendable (String, [String: MCPValue]) async throws -> MCPToolResult
@@ -42,17 +43,20 @@ public actor LocalMCPServer {
     /// mutations, and do not detach work that should end when the endpoint is disabled.
     /// `callTool` can read `MCPClient.name`, the name the calling client gave
     /// when it initialized (see `ClientSessions`).
+    /// `onCatalogRead` reports a tools/list with an initialized session or
+    /// stateless metadata. It conveys neither identity nor a live connection.
     public init(
         port: UInt16,
         token: String,
         tools: [MCPTool],
         version: String,
+        onCatalogRead: (@Sendable () async -> Void)? = nil,
         events: EventHandler? = nil,
         callTool: @escaping ToolHandler
     ) {
         configuration = ServerConfiguration(
             port: port, token: token, tools: tools, version: version,
-            limits: TransportLimits(), events: events, callTool: callTool
+            limits: TransportLimits(), onCatalogRead: onCatalogRead, events: events, callTool: callTool
         )
     }
 
@@ -67,7 +71,7 @@ public actor LocalMCPServer {
     ) {
         configuration = ServerConfiguration(
             port: port, token: token, tools: tools, version: version,
-            limits: limits, events: events, callTool: callTool
+            limits: limits, onCatalogRead: nil, events: events, callTool: callTool
         )
     }
 
@@ -179,6 +183,7 @@ struct ServerConfiguration: Sendable {
     let tools: [MCPTool]
     let version: String
     let limits: TransportLimits
+    let onCatalogRead: (@Sendable () async -> Void)?
     let events: LocalMCPServer.EventHandler?
     let callTool: LocalMCPServer.ToolHandler
     let sessions = ClientSessions()

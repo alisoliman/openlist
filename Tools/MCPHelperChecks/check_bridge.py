@@ -50,7 +50,7 @@ def environment(url=None):
 class Reply:
     def __init__(
         self, status=200, body=b"", content_type="application/json",
-        headers=None, declared_length=None, close_delimited=False,
+        headers=None, declared_length=None, close_delimited=False, stream_done=None,
     ):
         self.status = status
         self.body = body
@@ -58,6 +58,7 @@ class Reply:
         self.headers = headers or {}
         self.declared_length = declared_length
         self.close_delimited = close_delimited
+        self.stream_done = stream_done
 
 
 class QuietServer(http.server.ThreadingHTTPServer):
@@ -112,6 +113,9 @@ class LocalServer:
                 try:
                     for start in range(0, len(response.body), 65_536):
                         self.wfile.write(response.body[start:start + 65_536])
+                    if response.stream_done:
+                        self.wfile.flush()
+                        response.stream_done.wait(30)
                 except (BrokenPipeError, ConnectionResetError):
                     pass
                 self.close_connection = True
@@ -163,7 +167,8 @@ class BridgeChecks(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, b"")
         self.assertIn(b"openlist-mcp:", result.stderr)
-        self.assertIn(b"Open Openlist > Settings > AI Agents", result.stderr)
+        self.assertIn(b"Open Openlist > Settings > Agents", result.stderr)
+        self.assertIn(b"My dot for openlist-handoffs", result.stderr)
         self.assertNotIn(TOKEN.encode(), result.stderr)
         if diagnostic:
             self.assertIn(diagnostic, result.stderr)
@@ -177,6 +182,11 @@ class BridgeChecks(unittest.TestCase):
         self.assertIn(b"Usage: openlist-mcp [--help]", result.stdout)
         self.assertIn(b"http://127.0.0.1:45873/mcp", result.stdout)
         self.assertIn(b"OPENLIST_MCP_TOKEN", result.stdout)
+        self.assertIn(b"Share task events", result.stdout)
+        self.assertIn(b"events/stream", result.stdout)
+        self.assertIn(b"notifications/cancelled", result.stdout)
+        self.assertIn(b"openlist-handoffs", result.stdout)
+        self.assertNotIn(b"Settings > AI Agents", result.stdout)
 
     def test_unsupported_arguments_are_not_silently_ignored(self):
         for arguments in [("--unknown",), ("--help", "extra"), ("--version",), ("-h",)]:
@@ -250,6 +260,35 @@ class BridgeChecks(unittest.TestCase):
                 self.assertNotIn("mcp-session-id", headers)
                 self.assertEqual(headers.get("mcp-protocol-version"), None if index == 0 else PROTOCOL_VERSION)
 
+    def test_stateless_mcp_routing_is_per_request(self):
+        meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {}}
+        messages = [
+            request("server/discover", 1, {"_meta": meta}),
+            request("events/list", 2, {"_meta": meta}),
+            request("events/subscribe", 3, {"_meta": meta, "name": "task.completed"}),
+            request("tools/call", 4, {"_meta": meta, "name": "fixture_tool", "arguments": {}}),
+            request("tools/list", 5),
+        ]
+        with LocalServer() as server:
+            result = self.run_helper(b"\n".join(map(encoded, messages)), url=server.url)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(server.requests), len(messages))
+            for message, record in zip(messages, server.requests):
+                headers = record["headers"]
+                self.assertNotIn("mcp-session-id", headers)
+                if message["id"] == 5:
+                    self.assertNotIn("mcp-method", headers)
+                    self.assertNotIn("mcp-protocol-version", headers)
+                else:
+                    self.assertEqual(headers["mcp-protocol-version"], "2026-07-28")
+                    self.assertEqual(headers["mcp-method"], message["method"])
+                    self.assertEqual(headers.get("mcp-name"), message["params"].get("name"))
+            for bad in ({"name": "task.created\r\nInjected: yes"}, {"name": "x" * 300}):
+                frame = request("events/subscribe", 6, {"_meta": meta, **bad})
+                self.assert_failure(self.run_helper(encoded(frame), url=server.url), b"Invalid MCP name")
+            self.assertEqual(len(server.requests), len(messages))
+
     def test_interactive_response_does_not_wait_for_stdin_eof(self):
         with LocalServer() as server:
             process = subprocess.Popen(
@@ -277,6 +316,72 @@ class BridgeChecks(unittest.TestCase):
                 self.assertEqual(stdout, b"")
                 self.assertEqual(stderr, b"")
             finally:
+                if process.poll() is None:
+                    process.kill()
+                process.communicate()
+
+    def test_push_stream_can_be_cancelled_while_tools_stay_responsive(self):
+        done = threading.Event()
+
+        def reply(record):
+            message = json.loads(record["data"])
+            if message["method"] != "events/stream":
+                return LocalServer.standard_response(record)
+            meta = {"io.modelcontextprotocol/subscriptionId": message["id"]}
+            active = {"jsonrpc": "2.0", "method": "notifications/events/active", "params": {"_meta": meta}}
+            event = {"jsonrpc": "2.0", "method": "notifications/events/event",
+                     "params": {"name": "task.completed", "eventId": "evt_3", "data": {"task_id": "opaque"}, "_meta": meta}}
+            frames = b"".join(b"data: " + encoded(item) + b"\r\n\r\n" for item in [active, event])
+            return Reply(body=frames, content_type="text/event-stream", close_delimited=True, stream_done=done)
+
+        with LocalServer(reply) as server:
+            process = subprocess.Popen([str(BINARY)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, env=environment(server.url), bufsize=0)
+            try:
+                def send(message):
+                    process.stdin.write(encoded(message) + b"\n")
+
+                def receive():
+                    with selectors.DefaultSelector() as selector:
+                        selector.register(process.stdout, selectors.EVENT_READ)
+                        self.assertTrue(selector.select(5), "No stream response")
+                    return json.loads(process.stdout.readline())
+
+                def subscribe(identifier):
+                    send(request("events/stream", identifier, {"name": "task.completed"}))
+                    active = receive()
+                    self.assertEqual(active["method"], "notifications/events/active")
+                    self.assertEqual(active["params"]["_meta"]["io.modelcontextprotocol/subscriptionId"], identifier)
+                    self.assertEqual(receive()["params"]["data"], {"task_id": "opaque"})
+
+                def cancel(identifier):
+                    send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": identifier}})
+
+                # Hitting the local limit must not end existing subscriptions or
+                # take down ordinary tools. Cancel one and reuse its slot.
+                for i in range(8):
+                    subscribe(i)
+                send(request("events/stream", "extra", {"name": "task.completed"}))
+                refusal = receive()
+                self.assertEqual(refusal["id"], "extra")
+                self.assertEqual(refusal["error"]["code"], -32603)
+                self.assertEqual(len(server.requests), 8)
+                send(request("tools/list", 45))
+                self.assertEqual(receive()["id"], 45)
+                cancel(0)
+                subscribe("watch")
+                for i in range(1, 8):
+                    cancel(i)
+                cancel("watch")
+                send(request("tools/list", 46))
+                self.assertEqual(receive()["id"], 46)
+                done.set()
+                stdout, stderr = process.communicate(timeout=5)
+                self.assertEqual((process.returncode, stdout, stderr), (0, b"", b""))
+                self.assertEqual(len(server.requests), 11)
+                self.assertTrue(all(item["headers"]["authorization"] == "Bearer " + TOKEN for item in server.requests))
+            finally:
+                done.set()
                 if process.poll() is None:
                     process.kill()
                 process.communicate()

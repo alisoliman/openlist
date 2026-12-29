@@ -154,6 +154,9 @@ struct NXDataSettings: View {
         // Kept beside the library, with titles and notes in them: what an
         // agent changed, and what a sync replaced.
         env.mcp.agentChanges.keep()
+        #if canImport(OpenlistMCP)
+        env.mcp.setTaskEventsEnabled(false)
+        #endif
         env.chatGPT.cancelHandoffs()
         env.syncConflicts.forgetAll()
         env.calendar.forgetMessages()

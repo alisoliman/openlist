@@ -27,6 +27,25 @@ private func scenario(_ name: String, _ run: (inout Run) -> Void) {
 }
 
 func runRules() {
+    // A gap needs one read, while heartbeats, duplicates and unrelated
+    // events must never turn into extra requests.
+    var parser = T3Event.Parser(name: .settled, id: 4, threads: ["mine"])
+    func frame(_ kind: String, thread: String = "mine", id: Int = 4, end: String = "\r\n", gap: Bool = false) -> [T3Event.Signal] {
+        let text = """
+        event: message
+        data: {"jsonrpc":"2.0","method":"notifications/events/\(kind)",
+        data: "params":{"_meta":{"io.modelcontextprotocol/subscriptionId":\(id)},"truncated":\(gap),
+        data: "name":"thread.run_settled","eventId":"same","data":{"threadId":"\(thread)"}}}
+
+
+        """
+        return try! text.replacingOccurrences(of: "\n", with: end).utf8.compactMap { try parser.read($0) }
+    }
+    check(frame("active") == [.active], "multi-line SSE starts one subscription")
+    check(frame("heartbeat").isEmpty && frame("active").isEmpty, "heartbeats and duplicate starts are silent")
+    check(frame("event", thread: "other").isEmpty && frame("event", id: 5).isEmpty, "only hear our subscription and thread")
+    check(frame("event", end: "\n") == [.changed("mine")] && frame("event").isEmpty, "deduplicate by event ID")
+    check(frame("active", end: "\r", gap: true) == [.resync], "catch up on a truncated stream")
     let pull = "https://github.com/sam/lantern/pull/214"
 
     // MARK: States

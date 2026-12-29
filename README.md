@@ -151,6 +151,11 @@ from your Mac alone and requires a private token, which is in the configuration 
 copy, so keep that file private. Your client may send what it reads to its own model
 provider.
 
+To receive changes as they happen, enable **Share task events**. An MCP client
+can follow changes in one list or across the library, or just listen for new, completed or overdue tasks.
+The event contains a task ID. The client can use its existing read access for
+details. [Event setup and examples](docs/MCP-EVENTS.md)
+
 ## Build from source
 
 You need macOS 27 and Xcode 27. No Apple developer account is required.

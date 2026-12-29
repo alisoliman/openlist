@@ -26,10 +26,21 @@ final class DotMCPService {
     private let events: DotEvents
     private(set) var status = Status.off
     private(set) var endpoint: String?
+    /// A successful client handshake in this session, never a dot subscription.
+    private(set) var lastCatalogRead: Date?
     @ObservationIgnored private var server: LocalMCPServer?
     @ObservationIgnored private var generation = UUID()
     @ObservationIgnored private var token: String?
     @ObservationIgnored private var lifecycle: Task<Void, Never>?
+    @ObservationIgnored private var listeners: [UUID: MCPEventStream] = [:]
+    @ObservationIgnored private var lastActivity: Activity?
+    @ObservationIgnored private var awaitingPickup: Set<UUID> = []
+    @ObservationIgnored private var pickupWindow: Task<Void, Never>?
+    @ObservationIgnored var pickupDuration: Duration = .seconds(300)
+    private struct Activity: Equatable {
+        let running: Bool
+        let subscribed: Bool
+    }
 
     init(connection: ChatGPTConnection, port: UInt16 = DotMCPService.defaultPort,
          post: @escaping DotSubscription.Transport = DotHTTPS.send) {
@@ -52,6 +63,7 @@ final class DotMCPService {
 
     func attach() {
         connection.onDotChange = { [weak self] in self?.refresh() }
+        events.onActivityChange = { [weak self] in self?.publishActivity() }
         refresh()
     }
 
@@ -81,12 +93,20 @@ final class DotMCPService {
 
     func waitForTransition() async { await lifecycle?.value }
 
-    enum Configuration { case json, codex }
+    enum Configuration { case json, codex, name, command, urlKey, url, tokenKey, token }
 
     func configuration(bundle: URL = Bundle.main.bundleURL, format: Configuration = .json) throws -> String {
         guard status == .running, let endpoint, let token, authorized(generation) else { throw ChatGPTError.unavailable }
         let command = bundle.appendingPathComponent("Contents/MacOS/openlist-mcp").path
-        if format == .codex {
+        switch format {
+        case .name: return "openlist-handoffs"
+        case .command: return command
+        case .urlKey: return "OPENLIST_MCP_URL"
+        case .url: return endpoint
+        case .tokenKey: return "OPENLIST_MCP_TOKEN"
+        case .token: return token
+        case .json: break
+        case .codex:
             // Quote paths as basic TOML strings, including quotes and backslashes.
             func quote(_ value: String) throws -> String {
                 let encoder = JSONEncoder()
@@ -116,13 +136,24 @@ final class DotMCPService {
         expected == generation && enabled && token == connection.active?.dotToken && connection.dotAvailable
     }
 
+    private func catalogRead(_ current: UUID) {
+        guard authorized(current) else { return }
+        lastCatalogRead = .now
+    }
+
     private func refresh(restart: Bool = false) {
         let next = enabled && ReviewSession.identifier == nil ? connection.active?.dotToken : nil
         if next == token && !restart {
-            if status == .running { events.dispatch() }
+            if status == .running {
+                publishActivity()
+                events.dispatch()
+            }
             return
         }
         let old = server, prior = lifecycle
+        for listener in listeners.values { listener.close() }
+        listeners.removeAll()
+        resetActivity()
         connection.dotAvailable = false
         events.stop()
         generation = UUID()
@@ -130,6 +161,7 @@ final class DotMCPService {
         token = next
         server = nil
         endpoint = nil
+        lastCatalogRead = nil
         status = next == nil ? .off : .starting
         lifecycle = Task { [weak self] in
             await prior?.value
@@ -141,7 +173,9 @@ final class DotMCPService {
                             annotations: .init(readOnlyHint: tool == .list, destructiveHint: false,
                                                idempotentHint: true, openWorldHint: false))
                 }
-                let candidate = LocalMCPServer(port: port, token: next, tools: tools, version: "1.0", events: { [weak self] method, fields in
+                let candidate = LocalMCPServer(port: port, token: next, tools: tools, version: "1.0", onCatalogRead: { [weak self] in
+                    await self?.catalogRead(current)
+                }, events: { [weak self] method, fields in
                     guard let self else { return .unavailable }
                     return await self.event(method, fields, current)
                 }) { [weak self] name, fields in
@@ -177,6 +211,7 @@ final class DotMCPService {
     private func tool(_ name: String, _ fields: [String: MCPValue], _ current: UUID) throws -> MCPToolResult {
         try Task.checkCancellation()
         guard authorized(current), let tool = DotInbox.Tool(rawValue: name) else { throw CancellationError() }
+        defer { publishActivity() }
         do {
             let value = try Self.value(inbox.call(tool, arguments: Self.object(fields)))
             let text = String(decoding: try JSONEncoder().encode(value), as: UTF8.self)
@@ -187,14 +222,80 @@ final class DotMCPService {
     }
 
     private func event(_ method: String, _ fields: [String: MCPValue], _ current: UUID) async -> MCPEventReply {
-        guard authorized(current) else { return .unavailable }
+        guard authorized(current), !Task.isCancelled else { return .unavailable }
         do {
-            let response = try await events.handle(method, parameters: Self.object(fields))
+            if method == "events/stream" {
+                guard fields["name"] == "handoff.activity", Set(fields.keys).isSubset(of: ["name", "arguments", "_meta", "cursor", "heartbeatMs"]),
+                      fields["arguments"] == nil || fields["arguments"] == .object([:]),
+                      fields["cursor"] == nil || fields["cursor"] == .null else { return .invalidParams }
+                guard listeners.count < 4 else { return .unavailable }
+                let id = UUID()
+                let stream = MCPEventStream { [weak self] in
+                    Task { @MainActor in
+                        guard let self else { return }
+                        self.listeners[id] = nil
+                        if self.listeners.isEmpty { self.resetActivity() }
+                    }
+                }
+                listeners[id] = stream
+                publishActivity(adding: id)
+                return .stream(stream)
+            }
+            var response = try await events.handle(method, parameters: Self.object(fields))
             guard authorized(current) else { return .unavailable }
+            if method == "events/list", var catalog = response["events"] as? [[String: Any]] {
+                catalog.append([
+                    "name": "handoff.activity", "description": "Whether the private queue needs the tunnel. No assignment details.",
+                    "delivery": ["push"],
+                    "inputSchema": ["type": "object", "properties": [String: String](), "additionalProperties": false] as [String: Any],
+                    "payloadSchema": [
+                        "type": "object", "properties": ["running": ["type": "boolean"], "subscribed": ["type": "boolean"]],
+                        "required": ["running", "subscribed"], "additionalProperties": false,
+                    ] as [String: Any],
+                ])
+                response["events"] = catalog
+            }
             return .success(try Self.value(response))
         } catch DotSubscription.Failure.invalid { return .invalidParams }
         catch DotSubscription.Failure.callback(let reason) { return .callbackFailed(reason: reason) }
         catch { return .unavailable }
+    }
+
+    private func resetActivity() {
+        pickupWindow?.cancel()
+        pickupWindow = nil
+        awaitingPickup.removeAll()
+        lastActivity = nil
+    }
+
+    /// Give a new request time to be picked up. An unanswered request must
+    /// not keep the tunnel open indefinitely. A claim keeps it open until
+    /// the dot replies, asks a question, or the person takes the task back.
+    private func publishActivity(adding id: UUID? = nil) {
+        guard !listeners.isEmpty else { return }
+        let jobs = connection.handoffs.values.filter { inbox.current($0) }
+        let queued = Set(jobs.filter { $0.dot == .queued || $0.dot == .notified }.map(\.id))
+        if queued.isEmpty {
+            pickupWindow?.cancel()
+            pickupWindow = nil
+        } else if !queued.isSubset(of: awaitingPickup) || connection.dotSubscribed && lastActivity?.subscribed != true {
+            pickupWindow?.cancel()
+            pickupWindow = Task { [weak self, pickupDuration] in
+                try? await Task.sleep(for: pickupDuration)
+                guard !Task.isCancelled, let self else { return }
+                pickupWindow = nil
+                publishActivity()
+            }
+        }
+        awaitingPickup = queued
+        let activity = Activity(running: pickupWindow != nil || jobs.contains { $0.dot == .claimed }, subscribed: connection.dotSubscribed)
+        let changed = lastActivity != activity
+        lastActivity = activity
+        let event = "evt_" + UUID().uuidString
+        for (key, listener) in listeners where changed || key == id {
+            listener.send(id: event, name: "handoff.activity", timestamp: .now,
+                          data: ["running": .bool(activity.running), "subscribed": .bool(activity.subscribed)])
+        }
     }
 }
 #endif

@@ -63,6 +63,12 @@ struct NXHandoffDetails: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.top, task.note.isEmpty ? 0 : 20)
+            .onAppear {
+                // T3 sends milestones. Read intermediate work on demand.
+                if handoff.thread != nil, !handoff.isOver, handoff.state != .back, handoff.state != .stopped {
+                    handoffs.follow(task.id)
+                }
+            }
             .overlay(alignment: .top) { if !task.note.isEmpty { NXHairline(NX.border) } }
             .animation(NXMotion.state(style), value: handoff.state)
             .transition(NXMotion.appearing(.opacity.combined(with: .offset(y: 6)), style))

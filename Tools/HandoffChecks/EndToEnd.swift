@@ -87,7 +87,7 @@ final class Stage {
         env = AppEnvironment(context: model.mainContext, sync: ICloudSyncMonitor(unavailableReason: "Checks"), makeHandoffs: { store, settings, workbench in
             let center = HandoffCenter(store: store, settings: settings, workbench: workbench, shared: shared, fileURL: container.appendingPathComponent("Handoffs.json"),
                                        t3: T3Client(storage: memory, ports: ports), system: outside.system)
-            center.followEvery = 0.2
+            center.legacyWait = 0.2
             center.lookPause = 0.1
             center.grace = 2
             return center
@@ -443,6 +443,34 @@ func runEndToEnd() throws {
           && asked["outputSchema"] != nil && (asked["message"] as! String).contains("Don’t push it"), "each in a copy of the project, never with full access, and told to leave a branch")
     t3("step", ["title": "Export search results as CSV", "text": "$ swift test", "more": ["commandInput": "cd /x && swift test"]])
     stage.wait("what it runs shows on the task") { handoffs.live[export.id]?.line(at: Date()) == "Running swift test" }
+    check(handoffs.t3Events.legacy, "an older T3 still follows active work")
+    handoffs.setEnabled(false, for: .t3)
+    stage.spin(0.4)
+    let disabled = t3("traffic")["requests"] as! Int
+    stage.spin(0.7)
+    check(t3("traffic")["requests"] as? Int == disabled, "turning off T3 releases its readers")
+    t3("set", ["events": true])
+    handoffs.setEnabled(true, for: .t3)
+    stage.wait("two chats share one filtered stream per milestone") {
+        let streams = t3("traffic")["streams"] as! [[String: Any]]
+        let expected = [export.id, flicker.id].compactMap { handoffs.live[$0]?.thread?.id }.sorted()
+        return streams.count == 3 && expected.count == 2 && streams.allSatisfy { $0["threads"] as? [String] == expected }
+            && Set(streams.compactMap { $0["name"] as? String }) == Set(T3Event.allCases.map(\.rawValue))
+    }
+
+    func quietT3(_ why: String, streaming: Bool) {
+        stage.spin(0.45)
+        let before = t3("traffic")
+        stage.spin(1.1)
+        let after = t3("traffic")
+        check(before["requests"] as! Int == after["requests"] as! Int, why)
+        if streaming {
+            check(after["heartbeats"] as! Int > before["heartbeats"] as! Int, "the server really did send heartbeats")
+        } else {
+            check((after["streams"] as! [Any]).isEmpty, "no subscriptions left open")
+        }
+    }
+    quietT3("no recurring reads or waits even with two turns in progress", streaming: true)
 
     // A question, answered with one key.
     check(!env.settings.notifiesHandoffs && outside.news.isEmpty, "enabling coding agents does not enable alerts")
@@ -452,6 +480,7 @@ func runEndToEnd() throws {
         "options": [["label": "Keep a shorter one"], ["label": "Drop it"]]]])
     stage.wait("its question brings the task back") { handoffs.live[flicker.id]?.asksQuestion == true && workbench.visibleIDs.first == flicker.id }
     check(handoffs.live[flicker.id]?.answers == ["Keep a shorter one", "Drop it"], "with the answers it offers")
+    quietT3("no requests while the user thinks", streaming: true)
     check(outside.news.last?.title == "Claude Code has a question", "and, with Openlist behind another app, a notification")
     let alertID = outside.news.last!.id
     check(outside.news.last?.body == "Open Agents to reply." && alertID != flicker.id && handoffs.taskForNews(alertID)?.id == flicker.id,
@@ -597,6 +626,8 @@ func runEndToEnd() throws {
     stage.wait("it finished, so Openlist ticks the task off") { workbench.closing[notes.id] != nil || store.block(id: notes.id)?.isCompleted == true }
     workbench.undoLast(); stage.spin(0.8)
     stage.wait("Undo opens it again, with its result") { store.block(id: notes.id)?.isCompleted == false && handoffs.live[notes.id]?.state == .back }
+    quietT3("returning results stops all network activity", streaming: false)
+    t3("set", ["events": false])
 
     // Done elsewhere, by a device that knows nothing about agents; and Trash.
     store.toggleCompletion(store.block(id: export.id)!); store.save(); handoffs.libraryChanged()
@@ -651,6 +682,8 @@ func runEndToEnd() throws {
     try runGuards(stage, memory: memory, lantern: lantern)
 
     // MARK: Suggestions
+    handoffs.stopFollowing()
+    t3("set", ["events": true])
     let search = task("Search by label"), dentist = task("Ask Robin about the venue"), widget = task("Make the widget pretty")
     for block in [search, dentist, widget, clipped, flicker, notes] { store.block(id: block.id)?.updatedAt = Date().addingTimeInterval(-120) }
     store.save()
@@ -674,6 +707,8 @@ func runEndToEnd() throws {
     let look = threads().first { (($0["asked"] as? [String: Any])?["title"] as? String)?.hasPrefix("Openlist is reading") == true }!
     check((look["asked"] as! [String: Any])["runtimeMode"] as? String == "approval-required" && ((look["asked"] as! [String: Any])["workspaceStrategy"] as! [String: Any])["type"] as? String == "root", "it can only read")
     stage.wait("and its chats are put away") { threads().filter { (($0["asked"] as? [String: Any])?["title"] as? String)?.hasPrefix("Openlist is reading") == true }.allSatisfy { $0["archived"] as? Bool == true } }
+    check(!handoffs.t3Events.legacy, "project suggestions use the same milestone events")
+    quietT3("no suggestion traffic after the last result", streaming: false)
     check(handoffs.live[search.id] == nil && outside.news.count == news && handoffs.sheet == nil, "nothing is handed off, said or asked by itself")
     workbench.navigator.closeTask(); workbench.focusID = nil; stage.spin(0.3)
     stage.picture("suggestions")

@@ -90,13 +90,26 @@ final class HTTPConnectionHandler: ChannelInboundHandler {
         let eventLoop = context.eventLoop
         let registry = registry
         task = Task {
-            let response = await execution.respond(to: request)
-            await withCheckedContinuation { continuation in
-                eventLoop.execute {
-                    let (handler, context) = bound.value
-                    handler.write(response, context: context)
-                    continuation.resume()
+            switch await execution.respond(to: request) {
+            case .http(let response):
+                await withCheckedContinuation { continuation in
+                    eventLoop.execute {
+                        let (handler, context) = bound.value
+                        handler.write(response, context: context)
+                        continuation.resume()
+                    }
                 }
+            case .events(let id, let stream):
+                func flush(_ data: Data?) async -> Bool {
+                    await withCheckedContinuation { continuation in
+                        eventLoop.execute {
+                            let (handler, context) = bound.value
+                            handler.writeFrame(data, context: context, completion: continuation)
+                        }
+                    }
+                }
+                await stream.run(id: id) { await flush($0) }
+                if !Task.isCancelled { _ = await flush(nil) }
             }
             await execution.finishResponse()
             // A non-cooperative adapter retains its admission slot rather than allowing an
@@ -116,6 +129,7 @@ final class HTTPConnectionHandler: ChannelInboundHandler {
     }
 
     func errorCaught(context: ChannelHandlerContext, error: any Error) {
+        if responded { context.close(promise: nil); return }
         let status: Int
         if case HTTPParserError.headerOverflow = error {
             status = 431
@@ -125,6 +139,42 @@ final class HTTPConnectionHandler: ChannelInboundHandler {
             status = 400
         }
         write(.error(statusCode: status, .invalidRequest("Invalid HTTP request")), context: context)
+    }
+
+    /// A stream uses the same admission slot and shutdown path as any other
+    /// request. Waiting for a new event has no deadline. A blocked write does.
+    private func writeFrame(_ frame: Data?, context: ChannelHandlerContext, completion: CheckedContinuation<Bool, Never>) {
+        guard context.channel.isActive, task?.isCancelled == false,
+              frame.map({ !$0.isEmpty && $0.count <= configuration.limits.responseBytes }) ?? true else {
+            context.close(promise: nil)
+            return completion.resume(returning: false)
+        }
+        if !responded {
+            responded = true
+            headers = [:]
+            var head = HTTPResponseHead(version: .http1_1, status: .ok)
+            head.headers.add(name: "Content-Type", value: "text/event-stream")
+            head.headers.add(name: "Transfer-Encoding", value: "chunked")
+            head.headers.add(name: "Connection", value: "close")
+            head.headers.add(name: "Cache-Control", value: "no-store")
+            head.headers.add(name: "X-Content-Type-Options", value: "nosniff")
+            context.write(wrapOutboundOut(.head(head)), promise: nil)
+        }
+        setDeadline(configuration.limits.writeTimeout, status: 504, context: context)
+        let part: HTTPServerResponsePart = frame.map { .body(.byteBuffer(context.channel.allocator.buffer(bytes: $0))) } ?? .end(nil)
+        let flushed = context.eventLoop.makePromise(of: Void.self)
+        let bound = NIOLoopBound((self, context), eventLoop: context.eventLoop)
+        flushed.futureResult.whenComplete { result in
+            let (handler, context) = bound.value
+            handler.deadline?.cancel()
+            if case .success = result, frame != nil {
+                completion.resume(returning: true)
+            } else {
+                context.close(promise: nil)
+                completion.resume(returning: false)
+            }
+        }
+        context.writeAndFlush(wrapOutboundOut(part), promise: flushed)
     }
 
     private func setDeadline(

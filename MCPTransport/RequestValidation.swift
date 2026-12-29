@@ -109,7 +109,7 @@ enum RequestValidation {
 
     /// Reject ambiguous envelopes before the SDK's permissive request/notification classifier.
     /// In particular, invalid IDs must never turn a tools/call into an executable request.
-    static func envelope(_ request: HTTPRequest, initializingClient: inout String?) -> HTTPResponse? {
+    static func envelope(_ request: HTTPRequest, initializingClient: inout String?, events: Bool) -> HTTPResponse? {
         let body = request.body ?? Data()
         let value: Value
         do {
@@ -143,11 +143,33 @@ enum RequestValidation {
             else {
                 return .error(statusCode: 400, .invalidRequest("Invalid request method"))
             }
+            let event = MCPEventRequest.methods.contains(name)
+            let dual = events && (event || [DiscoverServer.name, ListTools.name, CallTool.name, Ping.name].contains(name))
             let context = HTTPValidationContext(
-                method: "POST", isInitializeRequest: name == Initialize.name
+                method: "POST", isInitializeRequest: name == Initialize.name,
+                supportedProtocolVersions: dual ? Version.supported : Set(Version.handshake)
             )
             if let response = ProtocolVersionValidator().validate(request, context: context) {
                 return response
+            }
+            // The SDK validates stateless discovery and tool requests. Event
+            // methods bypass its dispatcher, so check their routing here too.
+            if events && event {
+                let params = fields["params"]?.objectValue
+                let meta = params?["_meta"]?.objectValue
+                let version = meta?["io.modelcontextprotocol/protocolVersion"]
+                let header = request.headers["mcp-protocol-version"]
+                if header == MCPEventRequest.version || version != nil {
+                    guard header == MCPEventRequest.version, version == .string(MCPEventRequest.version),
+                          request.headers["mcp-method"] == name,
+                          params?["name"]?.stringValue == request.headers["mcp-name"],
+                          name == "events/list" || request.headers["mcp-name"] != nil else {
+                        return .error(statusCode: 400, .headerMismatch("Inconsistent event request headers"))
+                    }
+                    guard case .object = meta?["io.modelcontextprotocol/clientCapabilities"] else {
+                        return .error(statusCode: 400, .invalidParams("Expected client capabilities"))
+                    }
+                }
             }
             if let params = fields["params"], case .object = params {
                 // MCP method parameters are objects, unlike generic JSON-RPC positional parameters.
@@ -167,7 +189,7 @@ enum RequestValidation {
             if let requestID {
                 return validateParameters(body, method: name, id: requestID, initializingClient: &initializingClient)
             }
-            if [Initialize.name, Ping.name, ListTools.name, "events/list", "events/subscribe", "events/unsubscribe"].contains(name) {
+            if [Initialize.name, DiscoverServer.name, Ping.name, ListTools.name].contains(name) || event {
                 return .error(statusCode: 400, .invalidRequest("MCP requests require an ID"))
             }
             return nil

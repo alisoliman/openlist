@@ -51,7 +51,7 @@ private struct SetupWindow: View {
 
             step(1, "Private queue on this Mac", done: tunnel.queue != nil) {
                 if tunnel.queue == nil {
-                    Text("In Openlist → Settings → Agents, turn on My dot. Choose Copy configuration → Dot Setup / Other clients · JSON.")
+                    Text("In Openlist → Settings → Agents, turn on My dot. Under On this Mac, choose … → Dot Setup / Other clients · JSON.")
                 } else {
                     Text("Openlist Handoffs · Four tools verified on this Mac")
                 }
@@ -63,7 +63,7 @@ private struct SetupWindow: View {
                 }
             }
 
-            step(2, "Private OpenAI tunnel", done: tunnel.phase == .listening) {
+            step(2, "Private OpenAI tunnel", done: tunnel.phase == .listening || tunnel.phase == .standby) {
                 if tunnel.running {
                     status
                 } else {
@@ -87,8 +87,13 @@ private struct SetupWindow: View {
                 }
             }
 
-            step(3, "Connect in ChatGPT", done: false) {
-                if tunnel.phase == .listening {
+            step(3, "Connect in ChatGPT", done: tunnel.activity?.subscribed == true) {
+                if tunnel.phase == .standby {
+                    Text(tunnel.activity?.subscribed == true ? "Subscribed. Send a task to My dot in Openlist." : "Open the tunnel to set up or renew your subscription.")
+                    Button("Open for 5 minutes") { tunnel.openForSetup() }
+                } else if tunnel.phase == .listening && tunnel.activity?.subscribed == true {
+                    Text(tunnel.activity?.running == true ? "Your dot is handling a request." : "Subscribed. The tunnel pauses when setup ends.")
+                } else if tunnel.phase == .listening {
                     Text("Choose Add → Add custom MCP server. Name it Openlist Handoffs. Choose Tunnel and enter this ID. For your personal tunnel only, choose No authentication. Review the four tools before approving.")
                     HStack(spacing: 12) {
                         Link("Open ChatGPT ↗", destination: URL(string: "https://chatgpt.com/plugins")!)
@@ -163,8 +168,8 @@ private struct SetupWindow: View {
         case .stopped: EmptyView()
         case .checking: Label("Checking the queue and client…", systemImage: "clock")
         case .connecting: Label("Waiting for OpenAI’s first response…", systemImage: "clock")
-        case .listening: Label("Connected to OpenAI and listening for requests", systemImage: "checkmark.circle")
-        case .reconnecting: Label("Reconnecting…", systemImage: "arrow.triangle.2.circlepath")
+        case .listening: Label(tunnel.activity?.running == true ? "Connected to OpenAI" : "Open for setup · 5 minutes", systemImage: "checkmark.circle")
+        case .standby: Label("Tunnel paused · Opens on handoff", systemImage: "moon.zzz")
         }
     }
 

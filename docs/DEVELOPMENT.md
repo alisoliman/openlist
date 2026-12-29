@@ -287,6 +287,9 @@ queue commands for the app to run.
 
 The app links the `OpenlistMCP` package in this repository, built on the official Swift
 SDK and SwiftNIO. Tools are defined in `openlist/Services/MCPTools.swift`.
+The [task event catalog](MCP-EVENTS.md) uses the same authenticated listener.
+`MCPTaskEvents` observes committed activity and schedules the nearest subscribed
+deadline. `MCPEventStream` sends notifications on a single HTTP response.
 
 ```sh
 ./Tools/run-mcp-checks.sh

@@ -127,6 +127,12 @@ With T3 Code connected, Openlist can start enabled project agents in the backgro
 project each gets a copy of its own, on a new branch. Changes you haven't committed stay
 behind. If the folder isn't in T3 Code yet, add it there first.
 
+When T3 supports [MCP Events](https://github.com/pingdotgg/t3code/blob/main/docs/user/outside-agents.md),
+Openlist listens for questions, approval decisions and finished turns. Activity
+updates arrive with those changes. On older versions, Openlist waits for updates
+only during an active run. After answering a question or approving a command
+in an older T3, bring Openlist to the front to catch up.
+
 Needs Claude Code 2.1.335, Codex 0.180 or T3 Code 0.1.17, or later. For Claude's desktop
 app, install the plugin with the `claude` command.
 

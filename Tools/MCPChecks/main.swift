@@ -578,6 +578,7 @@ if phase == "prepare" {
     }
     integration.setEnabled(false)
     await integration.waitForTransition()
+    try await checkTaskEvents(port: port, schema: schema)
     let reloaded = AppSettings(defaults: defaults)
     check(!reloaded.mcpEnabled && reloaded.mcpAllowsWrites && reloaded.mcpPort == Int(port), "connection preferences persist across settings instances")
     let alias = TaskList(title: "Another Mac's Inbox", isSystemInbox: true)

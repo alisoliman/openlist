@@ -84,6 +84,11 @@ func runGuards(_ stage: Stage, memory: Memory, lantern: TaskList) throws {
     stage.wait("and goes back as T3 Code knows it") { thread("Tidy the export menu")?["answers"] as? [String: String] == ["q-1": "both"] }
     t3("ask", ["title": "Tidy the export menu", "question": [["id": "q-2", "question": "Where?", "options": [["label": "Top"], ["label": "Bottom"]]], ["id": "q-3", "question": "What icon?", "options": []]]])
     stage.wait("two at once are answered in T3 Code") { handoffs.live[menu.id]?.need == "Has 2 questions in T3 Code" && handoffs.live[menu.id]?.asksQuestion == false }
+    stage.spin(0.4)
+    let idle = t3("traffic")["requests"] as! Int
+    stage.spin(1.1)
+    check(handoffs.t3Events.legacy && t3("traffic")["requests"] as? Int == idle,
+          "even without event support an unanswered question starts no waits or reads")
 
     // MARK: Turned off and on again, with a night's work in between
     env.settings.handsOffTasks = false; handoffs.deactivate(); stage.spin(0.5)

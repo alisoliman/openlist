@@ -13,7 +13,7 @@ func runLiveT3(project: URL) throws {
     let model = try ModelContainer(for: schema, configurations: [ModelConfiguration(schema: schema, url: container.appendingPathComponent("Live.store"), cloudKitDatabase: .none)])
     let stage = Stage(model, memory: Memory(), ports: Array(3773...3782))
     let (env, store, workbench, handoffs) = (stage.env, stage.store, stage.workbench, stage.env.handoffs)
-    handoffs.followEvery = 2
+    handoffs.legacyWait = 2
     handoffs.grace = 0.5
     stage.outside.isLive = true
     stage.outside.schemes = ["claude-cli", "codex", "t3code"]

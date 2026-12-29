@@ -113,6 +113,10 @@ final class HandoffCenter {
     /// Key by assignment, since taking a task back can replace its thread.
     var sendingReplies: Set<UUID> = []
     @ObservationIgnored var followers: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored var pendingReads: Set<UUID> = []
+    @ObservationIgnored let t3Events = T3Events()
+    @ObservationIgnored var suggestionStream: (id: UUID, thread: String, wake: AsyncStream<Void>.Continuation)?
+    @ObservationIgnored var reconnect: Task<Void, Never>?
     @ObservationIgnored var looking: Task<Void, Never>?
     @ObservationIgnored var looksAgainAt = Date.distantPast
     @ObservationIgnored private var starts: [UUID: Task<Void, Never>] = [:]
@@ -121,15 +125,15 @@ final class HandoffCenter {
     /// Changes not in the file yet.
     @ObservationIgnored private var saving: Task<Void, Never>?
     @ObservationIgnored private let writer = DispatchQueue(label: "openlist.handoffs", qos: .utility)
-    @ObservationIgnored private var beat: Task<Void, Never>?
+    @ObservationIgnored private var retry: Task<Void, Never>?
+    @ObservationIgnored private var retryAt: Date?
     @ObservationIgnored private var reconciling: Task<Void, Never>?
     @ObservationIgnored private var news: Task<Void, Never>?
     @ObservationIgnored private var untold: [UUID] = []
     @ObservationIgnored private var isListening = false
     @ObservationIgnored private var givens: [UUID: Handoff.Given] = [:]
-    /// How often a working agent's chat is read, in seconds, and how long a
-    /// look waits for the library to settle. Shorter in checks.
-    @ObservationIgnored var followEvery = 3.0
+    /// A long wait during an active turn on T3s without MCP Events. Shorter in checks.
+    @ObservationIgnored var legacyWait = 15.0
     @ObservationIgnored var lookPause = 3.0
     /// How long Undo has, at least, before a background agent starts. As long
     /// as a toast stays, and longer while the pointer rests on it.
@@ -260,6 +264,8 @@ final class HandoffCenter {
                 deactivate()
             }
         }
+        observeT3()
+        scheduleRetry()
     }
 
     func installedLocally(_ agent: HandoffAgent) -> Bool {
@@ -1000,7 +1006,6 @@ final class HandoffCenter {
     func wait(_ id: UUID) {
         guard live[id]?.hasRoomAt != nil else { return }
         withAnimation(NXMotion.snappy) { live[id]?.wait(at: system.now()) }
-        tick()
         save()
     }
 
@@ -1043,6 +1048,10 @@ final class HandoffCenter {
             shared.remove(file)
         }
         saveNow()
+        if files.count == 2_000, let first = files.first, !FileManager.default.fileExists(atPath: first.path) {
+            // A large backlog should drain promptly without waiting for another hook.
+            Task { [weak self] in if self?.isOn == true { self?.drain() } }
+        }
     }
 
     func hear(_ signal: HandoffSignal) {
@@ -1278,9 +1287,10 @@ final class HandoffCenter {
         forgetErased()
         reconcile()
         for (id, handoff) in live where handoff.background {
-            if handoff.thread == nil, handoff.state == .working { Task { await launch(id) } } else { follow(id) }
+            if handoff.thread == nil, handoff.state == .working { Task { await launch(id) } }
         }
-        tick()
+        observeT3()
+        scheduleRetry()
         Task { await refreshT3() }
     }
 
@@ -1289,6 +1299,10 @@ final class HandoffCenter {
         guard isOn else { return }
         lookForAgents()
         drain()
+        resumeT3()
+        retryAt = nil
+        retry?.cancel()
+        scheduleRetry()
         lookSoon()
     }
 
@@ -1298,11 +1312,11 @@ final class HandoffCenter {
         clearNews()
         // Handed off a moment ago and not started: it stays the person's.
         takeBack(live.values.filter { $0.background && $0.isWorking && $0.thread == nil }.map(\.taskID), quietly: true)
-        for task in followers.values { task.cancel() }
-        followers = [:]
+        stopFollowing()
         stopLooking()
         sheet = nil
-        beat?.cancel()
+        retry?.cancel()
+        retryAt = nil
     }
 
     private func listen() {
@@ -1319,17 +1333,24 @@ final class HandoffCenter {
         }, HandoffFolder.notification as CFString, nil, .deliverImmediately)
     }
 
-    /// Now and then while agents have something: a line that says it's been
-    /// quiet for an hour, and a plan that has room again.
-    private func tick() {
-        beat?.cancel()
-        beat = Task { [weak self] in
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(30))
-                guard let self, !Task.isCancelled, !live.isEmpty else { return }
-                drain()
-                for (id, handoff) in live where handoff.waits && handoff.hasRoomAt.map({ $0 <= self.system.now() }) == true { tryAgain(id) }
+    /// Hooks wake the inbox themselves. Only a person asking to retry at a
+    /// particular time needs a timer, shared by all tasks waiting on a plan.
+    private func scheduleRetry() {
+        let next = isOn ? live.values.lazy.filter(\.waits).compactMap(\.hasRoomAt).min() : nil
+        guard next != retryAt else { return }
+        retry?.cancel()
+        retryAt = next
+        guard let next else { return }
+        let delay = max(0, next.timeIntervalSince(system.now()))
+        retry = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard let self, isOn, !Task.isCancelled else { return }
+            retryAt = nil
+            for (id, handoff) in live where handoff.waits && handoff.hasRoomAt.map({ $0 <= self.system.now() }) == true {
+                live[id]?.waits = false
+                tryAgain(id)
             }
+            save()
         }
     }
 
@@ -1363,6 +1384,8 @@ final class HandoffCenter {
     /// Soon, together with whatever else is changing.
     func save() {
         guard isLoaded else { return }
+        observeT3()
+        scheduleRetry()
         onChange()
         saving?.cancel()
         saving = Task { [weak self] in
