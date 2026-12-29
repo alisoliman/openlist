@@ -100,7 +100,7 @@ private struct InputReader {
     }
 }
 
-private enum RPCID: Equatable {
+private enum RPCID: Hashable, Sendable {
     case string(String)
     case number(NSNumber)
     case null
@@ -200,9 +200,8 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
         self.isNotification = isNotification
     }
 
-    /// The response body, and the session the response named, if any.
-    static func post(_ request: RPCRequest, configuration: Configuration, protocolVersion: String?,
-                     sessionID: String?) throws -> (body: Data, sessionID: String?) {
+    static func makeRequest(_ request: RPCRequest, configuration: Configuration, protocolVersion: String?,
+                            sessionID: String?) -> URLRequest {
         var httpRequest = URLRequest(url: configuration.url)
         httpRequest.httpMethod = "POST"
         httpRequest.httpBody = request.data
@@ -217,7 +216,10 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
         if let sessionID {
             httpRequest.setValue(sessionID, forHTTPHeaderField: "Mcp-Session-Id")
         }
+        return httpRequest
+    }
 
+    static func settings() -> URLSessionConfiguration {
         let settings = URLSessionConfiguration.ephemeral
         settings.timeoutIntervalForRequest = Limits.requestTimeout
         settings.timeoutIntervalForResource = Limits.resourceTimeout
@@ -228,6 +230,14 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
         settings.httpShouldSetCookies = false
         settings.urlCredentialStorage = nil
         settings.connectionProxyDictionary = [:]
+        return settings
+    }
+
+    /// The response body, and the session the response named, if any.
+    static func post(_ request: RPCRequest, configuration: Configuration, protocolVersion: String?,
+                     sessionID: String?) throws -> (body: Data, sessionID: String?) {
+        let httpRequest = makeRequest(request, configuration: configuration, protocolVersion: protocolVersion, sessionID: sessionID)
+        let settings = settings()
         let queue = OperationQueue()
         queue.maxConcurrentOperationCount = 1
         let exchange = HTTPExchange(isNotification: request.id == nil)
@@ -302,7 +312,7 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
                     .split(separator: ";", maxSplits: 1).first?
                     .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
                 if contentType != "application/json" {
-                    failure = LauncherError("Openlist returned an unsupported MCP response type. Expected application/json; this stateless bridge does not consume SSE.")
+                    failure = LauncherError("Openlist returned an unsupported MCP response type. Expected application/json; only events/stream accepts SSE.")
                 }
             case 202 where isNotification:
                 if response.expectedContentLength > 0 {
@@ -405,10 +415,13 @@ private enum OpenlistMCPLauncher {
             }
             let configuration = try Configuration(environment: ProcessInfo.processInfo.environment)
             var reader = InputReader()
+            let streams = EventBridge()
+            defer { streams.stop() }
             var protocolVersion: String?
             var sessionID: String?
             while let data = try reader.next() {
                 let request = try RPCRequest(data: data)
+                if try streams.handle(request, configuration: configuration, protocolVersion: protocolVersion, sessionID: sessionID) { continue }
                 let (body, session) = try HTTPExchange.post(request, configuration: configuration,
                                                             protocolVersion: protocolVersion, sessionID: sessionID)
                 // The session an initialize response gives names this client in Openlist.
@@ -417,7 +430,7 @@ private enum OpenlistMCPLauncher {
                     let response = try request.response(body)
                     if let negotiated = response.protocolVersion { protocolVersion = negotiated }
                     do {
-                        try FileHandle.standardOutput.write(contentsOf: response.line)
+                        try streams.write(response.line)
                     } catch {
                         throw LauncherError("Could not write the MCP response to stdout; the client may have disconnected.")
                     }
@@ -433,5 +446,136 @@ private enum OpenlistMCPLauncher {
             try? FileHandle.standardError.write(contentsOf: Data(diagnostic.utf8))
             exit(EXIT_FAILURE)
         }
+    }
+}
+
+/// A live subscription must leave stdin free for cancellation and tool calls.
+/// Serialize entire stdout messages with changes to the subscription table,
+/// so a cancelled stream can never write over a reused JSON-RPC ID.
+private final class EventBridge: @unchecked Sendable {
+    private let lock = NSLock()
+    private var streams: [RPCID: (UUID, Task<Void, Never>)] = [:]
+
+    private final class Direct: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            completionHandler(nil)
+        }
+
+        func urlSession(_ session: URLSession, task: URLSessionTask, didReceive challenge: URLAuthenticationChallenge,
+                        completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+        }
+    }
+
+    func write(_ line: Data) throws {
+        try lock.withLock { try FileHandle.standardOutput.write(contentsOf: line) }
+    }
+
+    func stop() {
+        lock.withLock {
+            for (_, task) in streams.values { task.cancel() }
+            streams.removeAll()
+        }
+    }
+
+    func handle(_ request: RPCRequest, configuration: Configuration, protocolVersion: String?, sessionID: String?) throws -> Bool {
+        if request.method == "notifications/cancelled", request.id == nil,
+           let message = try JSONSerialization.jsonObject(with: request.data) as? [String: Any],
+           let params = message["params"] as? [String: Any], let id = params["requestId"].flatMap(RPCID.init) {
+            return lock.withLock {
+                guard let (_, task) = streams.removeValue(forKey: id) else { return false }
+                task.cancel()
+                return true
+            }
+        }
+        guard request.method == "events/stream", let id = request.id else { return false }
+        let http = HTTPExchange.makeRequest(request, configuration: configuration, protocolVersion: protocolVersion, sessionID: sessionID)
+        let generation = UUID()
+        try lock.withLock {
+            guard streams.count < 8, streams[id] == nil else { throw LauncherError("Too many streams or duplicate stream ID.") }
+            let task = Task.detached { [weak self] in
+                guard let self else { return }
+                defer {
+                    self.lock.withLock {
+                        if self.streams[id]?.0 == generation { self.streams[id] = nil }
+                    }
+                }
+                do {
+                    try await Self.read(http, request: request, id: id) { line in
+                        try self.lock.withLock {
+                            guard self.streams[id]?.0 == generation else { throw CancellationError() }
+                            try FileHandle.standardOutput.write(contentsOf: line)
+                        }
+                    }
+                } catch {
+                    // Never repeat a request or forward endpoint diagnostics.
+                    if !Task.isCancelled,
+                       let object = try? JSONSerialization.jsonObject(with: request.data) as? [String: Any],
+                       let identifier = object["id"],
+                       var line = try? JSONSerialization.data(withJSONObject: [
+                           "jsonrpc": "2.0", "id": identifier, "error": ["code": -32603, "message": "Event stream closed"] as [String: Any],
+                       ]) {
+                        line.append(10)
+                        self.lock.withLock {
+                            if self.streams[id]?.0 == generation { try? FileHandle.standardOutput.write(contentsOf: line) }
+                        }
+                    }
+                }
+            }
+            streams[id] = (generation, task)
+        }
+        return true
+    }
+
+    private static func read(_ http: URLRequest, request: RPCRequest, id: RPCID, send: (Data) throws -> Void) async throws {
+        var http = http
+        http.timeoutInterval = 75
+        let settings = HTTPExchange.settings()
+        settings.timeoutIntervalForResource = 7 * 86_400
+        let session = URLSession(configuration: settings, delegate: Direct(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        let (bytes, response) = try await session.bytes(for: http)
+        let invalid = LauncherError("Invalid event stream.")
+        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else { throw invalid }
+        try await withTaskCancellationHandler {
+            var data = Data()
+            if response.mimeType == "application/json" {
+                for try await byte in bytes {
+                    guard data.count < Limits.responseBytes else { throw invalid }
+                    data.append(byte)
+                }
+                try send(request.response(data).line)
+                return
+            }
+            guard response.mimeType == "text/event-stream" else { throw invalid }
+            var line = Data()
+            for try await byte in bytes {
+                guard line.count + data.count < Limits.responseBytes else { throw invalid }
+                guard byte == 10 else { line.append(byte); continue }
+                if line.last == 13 { line.removeLast() }
+                defer { line.removeAll(keepingCapacity: true) }
+                if line.starts(with: "data:".utf8) {
+                    data.append(line.dropFirst(5))
+                    data.append(10)
+                }
+                guard line.isEmpty, !data.isEmpty else { continue }
+                guard let message = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                      message["jsonrpc"] as? String == "2.0" else { throw invalid }
+                if message["id"] != nil {
+                    try send(request.response(data).line)
+                    return
+                }
+                guard let method = message["method"] as? String,
+                      ["active", "heartbeat", "event", "error", "terminated"].contains(where: { "notifications/events/" + $0 == method }),
+                      let params = message["params"] as? [String: Any], let meta = params["_meta"] as? [String: Any],
+                      meta["io.modelcontextprotocol/subscriptionId"].flatMap(RPCID.init) == id else { throw invalid }
+                var output = try JSONSerialization.data(withJSONObject: message, options: .withoutEscapingSlashes)
+                output.append(10)
+                try send(output)
+                data.removeAll(keepingCapacity: true)
+            }
+            throw invalid
+        } onCancel: { [task = bytes.task] in task.cancel() }
     }
 }

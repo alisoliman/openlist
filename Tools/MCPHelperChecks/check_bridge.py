@@ -50,7 +50,7 @@ def environment(url=None):
 class Reply:
     def __init__(
         self, status=200, body=b"", content_type="application/json",
-        headers=None, declared_length=None, close_delimited=False,
+        headers=None, declared_length=None, close_delimited=False, stream_done=None,
     ):
         self.status = status
         self.body = body
@@ -58,6 +58,7 @@ class Reply:
         self.headers = headers or {}
         self.declared_length = declared_length
         self.close_delimited = close_delimited
+        self.stream_done = stream_done
 
 
 class QuietServer(http.server.ThreadingHTTPServer):
@@ -112,6 +113,9 @@ class LocalServer:
                 try:
                     for start in range(0, len(response.body), 65_536):
                         self.wfile.write(response.body[start:start + 65_536])
+                    if response.stream_done:
+                        self.wfile.flush()
+                        response.stream_done.wait(7)
                 except (BrokenPipeError, ConnectionResetError):
                     pass
                 self.close_connection = True
@@ -277,6 +281,52 @@ class BridgeChecks(unittest.TestCase):
                 self.assertEqual(stdout, b"")
                 self.assertEqual(stderr, b"")
             finally:
+                if process.poll() is None:
+                    process.kill()
+                process.communicate()
+
+    def test_push_stream_can_be_cancelled_while_tools_stay_responsive(self):
+        done = threading.Event()
+
+        def reply(record):
+            message = json.loads(record["data"])
+            if message["method"] != "events/stream":
+                return LocalServer.standard_response(record)
+            meta = {"io.modelcontextprotocol/subscriptionId": message["id"]}
+            active = {"jsonrpc": "2.0", "method": "notifications/events/active", "params": {"_meta": meta}}
+            event = {"jsonrpc": "2.0", "method": "notifications/events/event",
+                     "params": {"name": "task.completed", "eventId": "evt_3", "data": {"task_id": "opaque"}, "_meta": meta}}
+            frames = b"".join(b"data: " + encoded(item) + b"\r\n\r\n" for item in [active, event])
+            return Reply(body=frames, content_type="text/event-stream", close_delimited=True, stream_done=done)
+
+        with LocalServer(reply) as server:
+            process = subprocess.Popen([str(BINARY)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE, env=environment(server.url), bufsize=0)
+            try:
+                def send(message):
+                    process.stdin.write(encoded(message) + b"\n")
+
+                def receive():
+                    with selectors.DefaultSelector() as selector:
+                        selector.register(process.stdout, selectors.EVENT_READ)
+                        self.assertTrue(selector.select(5), "No stream response")
+                    return json.loads(process.stdout.readline())
+
+                send(request("events/stream", "watch", {"name": "task.completed"}))
+                self.assertEqual(receive()["method"], "notifications/events/active")
+                self.assertEqual(receive()["params"]["data"], {"task_id": "opaque"})
+                send(request("tools/list", 45))
+                self.assertEqual(receive()["id"], 45)
+                send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": "watch"}})
+                send(request("tools/list", 46))
+                self.assertEqual(receive()["id"], 46)
+                done.set()
+                stdout, stderr = process.communicate(timeout=5)
+                self.assertEqual((process.returncode, stdout, stderr), (0, b"", b""))
+                self.assertEqual(len(server.requests), 3)
+                self.assertTrue(all(item["headers"]["authorization"] == "Bearer " + TOKEN for item in server.requests))
+            finally:
+                done.set()
                 if process.poll() is None:
                     process.kill()
                 process.communicate()

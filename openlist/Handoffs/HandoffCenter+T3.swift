@@ -48,7 +48,7 @@ extension HandoffCenter {
                 t3State = .on
                 await refreshT3()
                 NSApp.activate(ignoringOtherApps: true)
-                for (id, handoff) in live where handoff.background { follow(id) }
+                resumeT3()
                 lookSoon()
             } catch {
                 t3State = .failed((error as? T3Failure)?.message ?? "T3 Code couldn’t connect Openlist. Try again.")
@@ -57,8 +57,7 @@ extension HandoffCenter {
     }
 
     func disconnectT3() {
-        for task in followers.values { task.cancel() }
-        followers = [:]
+        stopFollowing()
         looking?.cancel()
         t3Providers = []
         t3State = .off
@@ -86,6 +85,7 @@ extension HandoffCenter {
                 return models.isEmpty ? nil : T3Provider(id: id, kind: kind, models: models)
             }
             t3State = .on
+            observeT3()
         } catch let failure as T3Failure where failure == .closed {
             // It isn't open, which isn't a fault. What it had set up last still stands.
             t3State = .on
@@ -248,41 +248,131 @@ extension HandoffCenter {
 
     // MARK: Following
 
-    /// Reads a chat as it goes on, until the handoff is over. Closely while
-    /// the agent works, and now and then once it's the person's turn, who may
-    /// carry on in T3 Code itself.
-    func follow(_ id: UUID) {
-        guard live[id]?.thread != nil, followers[id] == nil else { return }
-        followers[id] = Task { [weak self] in
-            var trouble = 0
-            while !Task.isCancelled {
-                guard let self, let handoff = live[id], let thread = handoff.thread, isOn else { break }
-                do {
-                    try await catchUp(id, thread)
-                    trouble = 0
-                } catch let failure as T3Failure where failure.code == "signed_out" {
-                    t3State = .failed(failure.message)
-                    break
-                } catch let failure as T3Failure where failure.code == "thread_not_found" {
-                    fail(id, "The chat was closed")
-                    break
-                } catch is CancellationError {
-                    break
-                } catch {
-                    trouble += 1
-                }
-                guard let now = live[id], !Task.isCancelled else { break }
-                let pause: Double = trouble > 0 ? min(60, 5 * Double(trouble)) : now.isWorking ? (system.isInFront() ? followEvery : followEvery * 4) : followEvery * 10
-                // Comes back at once when the turn ends.
-                if now.isWorking, trouble == 0, let run = now.thread?.runID {
-                    let waited = try? await t3.call("t3_thread_wait", ["threadId": thread.id, "runId": run, "timeoutMs": Int(min(40, pause) * 1000)])
-                    if waited == nil { try? await Task.sleep(for: .seconds(pause)) }
-                } else {
-                    try? await Task.sleep(for: .seconds(pause))
+    func stopFollowing() {
+        for task in followers.values { task.cancel() }
+        followers.removeAll()
+        pendingReads.removeAll()
+        suggestionStream?.wake.finish()
+        suggestionStream = nil
+        t3Events.stop()
+        reconnect?.cancel()
+        reconnect = nil
+    }
+
+    /// Restore a broken stream when the person returns. On older T3s a question
+    /// may have been answered in T3 itself since Openlist was last in front.
+    func resumeT3() {
+        reconnect?.cancel()
+        reconnect = nil
+        let existing = t3Events.threads
+        observeT3(resume: true)
+        if t3Events.legacy {
+            for (id, thread) in existing where t3Events.threads[id] == thread && followers[id] == nil {
+                readT3(id)
+            }
+        }
+    }
+
+    /// Recompute the filter locally. An unchanged set never touches the server.
+    func observeT3(resume: Bool = false) {
+        guard isEnabled(.t3), t3State == .on, t3.isConnected(at: system.now()) else {
+            if !t3Events.threads.isEmpty { stopFollowing() }
+            return
+        }
+        var threads = live.compactMapValues { handoff -> String? in
+            guard !handoff.isOver, !handoff.waits, isEnabled(handoff.agent), let thread = handoff.thread,
+                  handoff.isWorking || handoff.state == .opened ||
+                  (handoff.state == .needsYou && (thread.runID == nil || thread.endedRunID != thread.runID)) else { return nil }
+            return thread.id
+        }
+        if let suggestionStream { threads[suggestionStream.id] = suggestionStream.thread }
+        if threads.isEmpty {
+            reconnect?.cancel()
+            reconnect = nil
+        }
+        for (id, thread) in t3Events.threads where threads[id] != thread {
+            followers.removeValue(forKey: id)?.cancel()
+            pendingReads.remove(id)
+        }
+        t3Events.watch(threads, client: t3, resume: resume) { [weak self] update in
+            guard let self else { return }
+            switch update {
+            case .read(let id):
+                if let suggestionStream, suggestionStream.id == id {
+                    suggestionStream.wake.yield(())
+                } else { readT3(id) }
+            case .signedOut: signedOutOfT3()
+            case .disconnected:
+                suggestionStream?.wake.finish()
+                // One recovery attempt during work. A closed app, a sleeping
+                // Mac or a failed stream must never start a reconnect loop.
+                guard reconnect == nil, t3Events.threads.keys.contains(where: { live[$0]?.isWorking == true }) else { return }
+                reconnect = Task { [weak self] in
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !Task.isCancelled, let self, t3Events.suspended else { return }
+                    observeT3(resume: true)
                 }
             }
-            // Cancelled, its place already belongs to the one that came after it.
-            if !Task.isCancelled { self?.followers[id] = nil }
+        }
+    }
+
+    private func signedOutOfT3() {
+        t3State = .failed(T3Failure.signedOut.message)
+        t3Providers = []
+        stopFollowing()
+    }
+
+    /// A launch, a reply or reattaching to a chat can race a milestone.
+    func follow(_ id: UUID) {
+        let known = t3Events.threads[id]
+        observeT3(resume: true)
+        if known != nil, known == t3Events.threads[id], followers[id] == nil, t3Events.ready { readT3(id) }
+    }
+
+    /// Coalesce bursts into at most one more read after the current one.
+    private func readT3(_ id: UUID) {
+        guard let threadID = t3Events.threads[id], let current = live[id],
+              !sendingReplies.contains(current.id), current.thread?.id == threadID else { return }
+        guard followers[id] == nil else { pendingReads.insert(id); return }
+        followers[id] = Task { [weak self] in
+            defer { if !Task.isCancelled { self?.followers[id] = nil } }
+            var failures = 0
+            var endedRun: String?
+            while let self, !Task.isCancelled, t3Events.threads[id] == threadID,
+                  let thread = live[id]?.thread, thread.id == threadID {
+                pendingReads.remove(id)
+                do {
+                    try await catchUp(id, thread)
+                    failures = 0
+                } catch let failure as T3Failure where failure == .signedOut {
+                    return signedOutOfT3()
+                } catch let failure as T3Failure where failure.code == "thread_not_found" {
+                    return fail(id, "The chat was closed")
+                } catch {
+                    guard !Task.isCancelled, live[id]?.isWorking == true, failures < 2 else { return }
+                    failures += 1
+                    try? await Task.sleep(for: .seconds(failures * 2))
+                    continue
+                }
+                guard !Task.isCancelled else { return }
+                observeT3()
+                if pendingReads.contains(id) { continue }
+                // Only copies without MCP Events need a bounded long wait,
+                // and only while an actual run is in progress.
+                guard t3Events.legacy, let handoff = live[id], handoff.isWorking, let run = handoff.thread?.runID else { return }
+                let pause = min(40, max(0.2, legacyWait))
+                let until = ContinuousClock.now.advanced(by: .seconds(pause))
+                do {
+                    let response = try await t3.call("t3_thread_wait", ["threadId": threadID, "runId": run, "timeoutMs": Int(pause * 1000)])
+                    if response["timedOut"] as? Bool == true || endedRun == run {
+                        try await Task.sleep(until: until, clock: .continuous)
+                    } else { endedRun = run }
+                } catch let failure as T3Failure where failure == .signedOut {
+                    return signedOutOfT3()
+                } catch {
+                    try? await Task.sleep(until: until, clock: .continuous)
+                }
+            }
         }
     }
 
@@ -315,7 +405,11 @@ extension HandoffCenter {
         }
         for line in items.compactMap(Self.line) { say(id, .update, line) }
         switch status {
-        case "idle": return
+        case "idle":
+            // An unsent or idle thread has no run to wait on, even when an
+            // older saved assignment still has a run ID.
+            live[id]?.thread?.runID = nil
+            return
         case "completed": try await finish(id, thread, run)
         case "failed":
             let words = items.last { $0["type"] as? String == "error" }?["text"] as? String
@@ -437,7 +531,8 @@ extension HandoffCenter {
             return false
         }
         guard sendingReplies.insert(handoff.id).inserted else { return false }
-        // An in-flight poll must not bring the previous answer back over a new turn.
+        // A late read must not bring the previous answer back over a new turn.
+        pendingReads.remove(id)
         followers.removeValue(forKey: id)?.cancel()
         Task {
             // Stop, pass and reassign can all happen before a reply arrives.
@@ -481,6 +576,7 @@ extension HandoffCenter {
                 // Keep both the draft and any unanswered question for a retry.
                 workbench?.showTray("Couldn’t confirm delivery. Check the chat before retrying.", icon: "exclamationmark.circle")
             }
+            sendingReplies.remove(handoff.id)
             if isEnabled(handoff.agent), isEnabled(.t3) { follow(id) }
         }
         return true

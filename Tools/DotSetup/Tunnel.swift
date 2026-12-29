@@ -11,11 +11,22 @@ import Observation
 /// profile or admin UI. The regular Openlist app never receives a Platform key.
 @MainActor @Observable
 final class Tunnel {
-    enum Phase { case stopped, checking, connecting, listening, reconnecting }
+    enum Phase { case stopped, checking, connecting, listening, standby }
     private(set) var phase: Phase = .stopped
     private(set) var notice: String?
     @ObservationIgnored private var managed: Task<Void, Never>?
     @ObservationIgnored private var client: Process?
+    @ObservationIgnored private var runner: Task<Void, Never>?
+    @ObservationIgnored private var pause: Task<Void, Never>?
+    @ObservationIgnored private var session: Session?
+    private(set) var activity: LocalQueue.Activity?
+    private struct Session {
+        let queue: LocalQueue
+        let id: String
+        let key: String
+        let file: URL
+        let binary: URL
+    }
     @ObservationIgnored private var scratch: URL?
     @ObservationIgnored private var generation = UUID()
     private(set) var queue: LocalQueue?
@@ -76,21 +87,17 @@ final class Tunnel {
                 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
                 scratch = root
                 let file = root.appendingPathComponent("health.url")
-                let doctor = try launch("doctor", binary, queue, id, key, file)
-                let deadline = ContinuousClock.now.advanced(by: .seconds(30))
-                while doctor.isRunning {
-                    guard ContinuousClock.now < deadline else { throw ConnectionError.start }
-                    try await Task.sleep(for: .milliseconds(150))
+                let settings = Session(queue: queue, id: id, key: key, file: file, binary: binary)
+                session = settings
+                try await checkConnection(settings)
+                try await queue.watch { [weak self] activity in
+                    guard let self, self.generation == current else { return }
+                    self.update(activity)
                 }
-                guard doctor.terminationStatus == 0 else { throw ConnectionError.start }
-                try Task.checkCancellation()
-                phase = .connecting
-                let daemon = try launch("run", binary, queue, id, key, file)
-                try await monitor(daemon, queue, file)
             } catch {
                 guard generation == current else { return }
                 stop()
-                notice = (error as? ConnectionError ?? .start).errorDescription
+                notice = (error as? ConnectionError ?? .queue).errorDescription
             }
         }
     }
@@ -100,8 +107,9 @@ final class Tunnel {
         managed?.cancel()
         checkingQueue = false
         managed = nil
-        if let client, client.isRunning { client.terminate() }
-        client = nil
+        stopClient()
+        session = nil
+        activity = nil
         if let scratch { try? FileManager.default.removeItem(at: scratch) }
         scratch = nil
         phase = .stopped
@@ -113,8 +121,96 @@ final class Tunnel {
         queue = nil
     }
 
-    private func launch(_ command: String, _ binary: URL, _ local: LocalQueue, _ id: String,
-                        _ key: String, _ file: URL) throws -> Process {
+    /// Only a new setup window or a running handoff needs the OpenAI
+    /// long-polling client. The local event response stays open during idle.
+    private func update(_ next: LocalQueue.Activity) {
+        guard activity != next else { return }
+        let first = activity == nil
+        activity = next
+        pause?.cancel()
+        if next.running {
+            startClient()
+        } else if first && !next.subscribed {
+            openForSetup()
+        } else if runner != nil {
+            // Let the final tool or subscription response reach OpenAI.
+            pauseAfter(.seconds(3))
+        } else {
+            phase = .standby
+        }
+    }
+
+    func openForSetup() {
+        guard session != nil, activity?.running != true else { return }
+        startClient()
+        pauseAfter(.seconds(300))
+    }
+
+    private func pauseAfter(_ duration: Duration) {
+        pause?.cancel()
+        pause = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled, let self, activity?.running == false else { return }
+            stopClient()
+            phase = .standby
+        }
+    }
+
+    private func stopClient() {
+        pause?.cancel()
+        pause = nil
+        runner?.cancel()
+        runner = nil
+        if let client, client.isRunning { client.terminate() }
+        client = nil
+    }
+
+    /// Check the key on the user's explicit connect action, even if the
+    /// queue is already subscribed and there is nothing to pick up.
+    private func checkConnection(_ session: Session) async throws {
+        let doctor = try launch("doctor", session)
+        let limit = Task {
+            try? await Task.sleep(for: .seconds(30))
+            if !Task.isCancelled, doctor.process.isRunning { doctor.process.terminate() }
+        }
+        defer { limit.cancel() }
+        let status = await doctor.exit.first(where: { _ in true })
+        try Task.checkCancellation()
+        guard status == 0 else { throw ConnectionError.start }
+    }
+
+    private func startClient() {
+        guard runner == nil, let session else { return }
+        let current = generation
+        phase = .connecting
+        runner = Task { [weak self] in
+            guard let self else { return }
+            do {
+                try? FileManager.default.removeItem(at: session.file)
+                let daemon = try launch("run", session)
+                let deadline = ContinuousClock.now.advanced(by: .seconds(90))
+                while daemon.process.isRunning && ContinuousClock.now < deadline {
+                    if await Self.ready(session.file) {
+                        try Task.checkCancellation()
+                        phase = .listening
+                        // Process termination and queue activity are the only
+                        // things that can change this state. No health timer.
+                        _ = await daemon.exit.first(where: { _ in true })
+                        throw ConnectionError.unavailable
+                    }
+                    try await Task.sleep(for: .seconds(1))
+                }
+                throw ConnectionError.start
+            } catch {
+                guard !Task.isCancelled, generation == current else { return }
+                stop()
+                notice = (error as? ConnectionError ?? .start).errorDescription
+            }
+        }
+    }
+
+    private func launch(_ command: String, _ session: Session) throws -> (process: Process, exit: AsyncStream<Int32>) {
+        let (binary, local, id, key, file) = (session.binary, session.queue, session.id, session.key, session.file)
         try Task.checkCancellation()
         let root = file.deletingLastPathComponent()
         let child = Process()
@@ -137,40 +233,19 @@ final class Tunnel {
         child.standardInput = FileHandle.nullDevice
         child.standardOutput = FileHandle.nullDevice
         child.standardError = FileHandle.nullDevice
+        let (exit, continuation) = AsyncStream<Int32>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        child.terminationHandler = { process in
+            continuation.yield(process.terminationStatus)
+            continuation.finish()
+        }
         client = child
         try child.run()
-        return child
-    }
-
-    private func monitor(_ process: Process, _ queue: LocalQueue, _ file: URL) async throws {
-        var lastGood = ContinuousClock.now
-        var lastQueueCheck = lastGood
-        var connected = false
-        while process.isRunning {
-            if ContinuousClock.now - lastQueueCheck > .seconds(10) {
-                guard (try? await queue.verify()) != nil else { throw ConnectionError.queue }
-                lastQueueCheck = .now
-            }
-            let ready = await Self.polling(file)
-            try Task.checkCancellation()
-            if ready {
-                phase = .listening
-                connected = true
-                lastGood = .now
-            } else {
-                if connected { phase = .reconnecting }
-                if ContinuousClock.now - lastGood > .seconds(90) {
-                    throw connected ? ConnectionError.unavailable : ConnectionError.start
-                }
-            }
-            try await Task.sleep(for: ready ? .seconds(5) : .seconds(1))
-        }
-        throw connected ? ConnectionError.unavailable : ConnectionError.start
+        return (child, exit)
     }
 
     /// An open port alone is insufficient. Verify the MCP readiness probe and
     /// a successful authenticated poll before suggesting plugin discovery.
-    private static func polling(_ file: URL) async -> Bool {
+    private static func ready(_ file: URL) async -> Bool {
         struct Health: Decodable {
             struct Details: Decodable { let last_success: String? }
             let status: String

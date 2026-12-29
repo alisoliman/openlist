@@ -82,6 +82,15 @@ struct NXAgentSettings: View {
             NXSettingToggle(label: "Allow changes without asking",
                             isOn: Binding(get: { settings.mcpAllowsWrites }, set: { mcp.setAllowsWrites($0) }))
                 .disabled(!settings.mcpEnabled)
+            #if canImport(OpenlistMCP)
+            if settings.mcpEnabled {
+                NXSettingToggle(label: "Share task events",
+                                hint: mcp.subscriptionCount == 0 ? "Task IDs only, with local clients or verified OpenAI subscribers."
+                                : (mcp.subscriptionCount == 1 ? "1 subscription · Task IDs only" : "\(mcp.subscriptionCount) subscriptions · Task IDs only"),
+                                isOn: Binding(get: { mcp.taskEventsEnabled }, set: { mcp.setTaskEventsEnabled($0) }))
+                    .help("Notify subscribers when tasks are created, completed or overdue. Turning this off removes all subscriptions. Private handoffs keep working.")
+            }
+            #endif
             if case .failed(let error) = mcp.status {
                 NXSettingRow(label: "Status", hint: error, hintColor: NX.redText, selectable: true) {
                     HStack(spacing: 10) {

@@ -109,7 +109,7 @@ enum RequestValidation {
 
     /// Reject ambiguous envelopes before the SDK's permissive request/notification classifier.
     /// In particular, invalid IDs must never turn a tools/call into an executable request.
-    static func envelope(_ request: HTTPRequest, initializingClient: inout String?) -> HTTPResponse? {
+    static func envelope(_ request: HTTPRequest, initializingClient: inout String?, events: Bool) -> HTTPResponse? {
         let body = request.body ?? Data()
         let value: Value
         do {
@@ -146,7 +146,18 @@ enum RequestValidation {
             let context = HTTPValidationContext(
                 method: "POST", isInitializeRequest: name == Initialize.name
             )
-            if let response = ProtocolVersionValidator().validate(request, context: context) {
+            // Only the event extension understands this stateless revision.
+            // Other methods retain the SDK's exact negotiation and validation.
+            if events && MCPEventRequest.methods.contains(name) && request.headers["mcp-protocol-version"] == MCPEventRequest.version {
+                guard request.headers["mcp-method"] == name, case .object(let params) = fields["params"],
+                      params["name"]?.stringValue == request.headers["mcp-name"],
+                      case .object(let meta) = params["_meta"],
+                      meta["io.modelcontextprotocol/protocolVersion"] == .string(MCPEventRequest.version),
+                      case .object(let caps) = meta["io.modelcontextprotocol/clientCapabilities"],
+                      case .object(let extensions) = caps["extensions"],
+                      case .object = extensions["io.modelcontextprotocol/events"]
+                else { return .error(statusCode: 400, .invalidRequest("Invalid event request metadata")) }
+            } else if let response = ProtocolVersionValidator().validate(request, context: context) {
                 return response
             }
             if let params = fields["params"], case .object = params {
@@ -167,7 +178,7 @@ enum RequestValidation {
             if let requestID {
                 return validateParameters(body, method: name, id: requestID, initializingClient: &initializingClient)
             }
-            if [Initialize.name, Ping.name, ListTools.name, "events/list", "events/subscribe", "events/unsubscribe"].contains(name) {
+            if [Initialize.name, Ping.name, ListTools.name].contains(name) || MCPEventRequest.methods.contains(name) {
                 return .error(statusCode: 400, .invalidRequest("MCP requests require an ID"))
             }
             return nil

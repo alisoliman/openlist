@@ -631,6 +631,9 @@ final class AppEnvironment {
                 store.refreshAllReminders()
                 calendar.storeDidChange()
                 handoffs.libraryChanged()
+                #if canImport(OpenlistMCP)
+                mcp.libraryChanged()
+                #endif
                 NXMenuBarItem.shared.storeDidChange()
             }
             widgetPublisher.refreshNow()

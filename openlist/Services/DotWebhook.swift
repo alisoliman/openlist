@@ -6,8 +6,8 @@
 import Foundation
 import CryptoKit
 
-/// One private event type and one subscriber per connection. Only an opaque
-/// handoff ID leaves the Mac in an event. Content requires a separate claim.
+/// Signed OpenAI webhook delivery. The private Dots server accepts only its
+/// default event. The library server supplies its own validated name and scope.
 nonisolated struct DotSubscription: Codable, Equatable, Sendable {
     static let event = "handoff.requested"
     static var catalog: [String: Any] {
@@ -52,8 +52,8 @@ nonisolated struct DotSubscription: Codable, Equatable, Sendable {
     typealias Transport = @Sendable (Post) async throws -> Response
 
     /// The transport also resolves and pins a public address for every POST.
-    static func callback(_ params: [String: Any]) throws -> URL {
-        guard params["name"] as? String == event,
+    static func callback(_ params: [String: Any], name: String = event) throws -> URL {
+        guard params["name"] as? String == name,
               Set(params.keys).isSubset(of: ["name", "arguments", "delivery", "cursor", "ttlMs", "_meta"]),
               params["arguments"] == nil || (params["arguments"] as? [String: Any])?.isEmpty == true,
               params["cursor"] == nil || params["cursor"] is NSNull,
@@ -77,8 +77,9 @@ nonisolated struct DotSubscription: Codable, Equatable, Sendable {
         return value
     }
 
-    static func prepare(_ params: [String: Any], owner: String, saved: Self?, now: Date, post: Transport) async throws -> Self {
-        let url = try callback(params)
+    static func prepare(_ params: [String: Any], owner: String, saved: Self?, now: Date, post: Transport,
+                        name: String = event, scope: String = "{}") async throws -> Self {
+        let url = try callback(params, name: name)
         if let saved, saved.expires > now, saved.url != url || saved.owner != owner { throw Failure.conflict }
         let prior = saved.flatMap { $0.owner == owner && $0.url == url && $0.expires > now ? $0 : nil }
         guard let delivery = params["delivery"] as? [String: Any],
@@ -91,7 +92,7 @@ nonisolated struct DotSubscription: Codable, Equatable, Sendable {
             else { throw Failure.invalid }
             lifetime = min(lifetime, amount.doubleValue / 1000)
         }
-        let identity = [owner, url.absoluteString, event, "{}"].joined(separator: "\n")
+        let identity = [owner, url.absoluteString, name, scope].joined(separator: "\n")
         let digest = SHA256.hash(data: Data(identity.utf8))
         let id = "sub_" + digest.map { String(format: "%02x", $0) }.joined()
         let rotating = prior.map { $0.key != key } ?? false
@@ -128,10 +129,14 @@ nonisolated struct DotSubscription: Codable, Equatable, Sendable {
     }
 
     func delivery(id: UUID, started: Date, now: Date) throws -> Post {
-        let eventID = "evt_" + id.uuidString
+        try delivery(eventID: "evt_" + id.uuidString, name: Self.event,
+                     payload: ["handoff_id": id.uuidString], started: started, now: now)
+    }
+
+    func delivery(eventID: String, name: String, payload: [String: String], started: Date, now: Date) throws -> Post {
         let data = try JSONSerialization.data(withJSONObject: [
-            "eventId": eventID, "name": Self.event, "timestamp": started.ISO8601Format(),
-            "data": ["handoff_id": id.uuidString], "cursor": NSNull(),
+            "eventId": eventID, "name": name, "timestamp": started.ISO8601Format(),
+            "data": payload, "cursor": NSNull(),
         ], options: [.sortedKeys])
         return signed(eventID, data, now: now)
     }

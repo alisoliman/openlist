@@ -41,17 +41,43 @@ struct DotSetupChecks {
         let accepted = await tunnel.configure(settings)
         precondition(accepted && tunnel.queue != nil && tunnel.notice == nil)
         tunnel.connect(id: id, key: key)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(60))
-        while tunnel.phase != .listening && ContinuousClock.now < deadline {
-            if let message = tunnel.notice { fatalError(message) }
-            try await Task.sleep(for: .milliseconds(100))
+        func wait(for phase: Tunnel.Phase) async throws {
+            let deadline = ContinuousClock.now.advanced(by: .seconds(30))
+            while tunnel.phase != phase && ContinuousClock.now < deadline {
+                if let message = tunnel.notice { fatalError(message) }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            precondition(tunnel.phase == phase)
         }
-        precondition(tunnel.phase == .listening)
+        @discardableResult
+        func activity(_ fields: [String: Bool] = [:]) async throws -> Int {
+            var request = URLRequest(url: URL(string: base + "/check")!)
+            request.httpMethod = "POST"
+            request.httpBody = try JSONEncoder().encode(fields)
+            let body = try await LocalQueue.fetch(request)
+            return try JSONDecoder().decode([String: Int].self, from: body)["requests"]!
+        }
+        try await wait(for: .listening)
         let replaced = await tunnel.configure(settings)
         precondition(!replaced)
+        try await activity(["subscribed": true])
+        try await wait(for: .standby)
+        try await Task.sleep(for: .seconds(1))
+        let paused = try await activity()
+        try await Task.sleep(for: .seconds(3))
+        let idle = try await activity()
+        precondition(paused == idle, "The helper made a request while idle")
+        try await activity(["running": true])
+        try await wait(for: .listening)
+        let active = try await activity()
+        precondition(active > paused, "Handoff did not wake the tunnel")
+        try await activity(["running": false])
+        try await wait(for: .standby)
+        tunnel.openForSetup()
+        try await wait(for: .listening)
         tunnel.close()
         precondition(!tunnel.running && tunnel.queue == nil)
-        print("Private queue, doctor, authenticated polling and disconnect passed")
+        print("Private stream, doctor, zero idle requests, handoff wake, manual setup and disconnect passed")
     }
 }
 #endif

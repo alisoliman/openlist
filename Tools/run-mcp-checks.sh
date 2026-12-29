@@ -4,6 +4,7 @@ cd "$(dirname "$0")/.."
 mkdir -p .build/tmp
 export TMPDIR="$PWD/.build/tmp"
 BUILD_OPTIONS=(--configuration debug)
+if [[ -n "${OPENLIST_BUILD_JOBS:-}" ]]; then BUILD_OPTIONS+=(--jobs "$OPENLIST_BUILD_JOBS"); fi
 # Keep this nonempty for macOS Bash 3.2's nounset handling of array expansion.
 CHECK_FLAGS=(-DOPENLIST_CHECKS)
 if [[ "${OPENLIST_DEV_CHECKS:-0}" == 1 ]]; then CHECK_FLAGS+=(-DDEBUG -DOPENLIST_DEV); fi
@@ -65,11 +66,11 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -enable-upcoming
     openlist/Services/DateParser.swift openlist/Services/RegexCache.swift openlist/Services/RecurrenceEngine.swift \
     openlist/Services/ActiveTaskPolicy.swift openlist/Services/AppSettings.swift \
     openlist/Services/MCPTools.swift openlist/Services/MCPStoreAdapter.swift openlist/Services/MCPCalendarAccess.swift openlist/Editor/OutlinePolicy.swift \
-    openlist/Services/MCPTokenStore.swift openlist/Services/MCPIntegration.swift \
+    openlist/Services/MCPTokenStore.swift openlist/Services/MCPIntegration.swift openlist/Services/{MCPTaskEvents,DotWebhook,DotHTTPS}.swift \
     openlist/Services/AgentChangeLog.swift openlist/Services/StoreLocation.swift openlist/Services/Store+When.swift \
     openlist/Next/Workbench+TaskFields.swift openlist/Services/NextLibraryCore.swift openlist/Services/BlockTree+ListPage.swift \
     openlist/Services/TodayAgenda.swift \
-    Tools/EditorChecks/Support.swift Tools/MCPChecks/HelperRoundTrip.swift Tools/MCPChecks/main.swift
+    Tools/EditorChecks/Support.swift Tools/MCPChecks/HelperRoundTrip.swift Tools/MCPChecks/TaskEvents.swift Tools/MCPChecks/main.swift
 HELPER=${OPENLIST_MCP_HELPER:-"$OUT/openlist-mcp"}
 if [[ -z "${OPENLIST_MCP_HELPER:-}" ]]; then
     xcrun swiftc -wmo -swift-version 6 -parse-as-library "${CHECK_FLAGS[@]}" -o "$HELPER" \

@@ -128,6 +128,14 @@ connected. It can change your library only if you allow that. What the client do
 what it reads, including sending it to its own provider, is covered by that client's
 policy. The tasks it changes are listed on this Mac until you keep or undo them.
 
+**Share task events** starts off. If you enable it, a client with your library
+token can subscribe to task creation, completion or overdue dates. Subscribers
+receive a task ID, event type, time and delivery identifiers. A local stream stays
+on this Mac. Webhooks go to verified HTTPS callbacks on ChatGPT or OpenAI domains.
+Openlist encrypts callback addresses and signing keys on this Mac using a key
+derived from the library token. Turning off event sharing or the server removes
+the subscriptions. [More about task events](MCP-EVENTS.md)
+
 ### Coding agents on Mac
 
 On the Mac, you can also [hand a task to Claude Code, Codex or T3 Code](HANDOFFS.md). That's

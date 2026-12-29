@@ -29,6 +29,10 @@ The server that lets AI clients use Openlist is off by default. When it's on:
 - A client may send what it reads to its own model provider.
 - The configuration you copy contains the token, so keep it private. Resetting the
   token in **Settings › Agents** locks out every client that has the old one.
+- **Share task events** is a separate opt-in. Any holder of the library token can
+  then open a filtered local stream or register a verified OpenAI webhook. Events
+  identify a task and the type and time of the change. Turning off sharing closes
+  streams and removes callbacks. Reset the token to revoke client access as well.
 
 Don't expose the port through a proxy or tunnel.
 
@@ -67,6 +71,9 @@ the selected coding agent access to that task.
   read them in Openlist. If they change before it starts, you see them again.
 - Openlist connects to T3 Code only on this Mac, after you approve it there, and keeps the
   sign-in in the Keychain. It asks for automatic mode, never full access.
+- T3 subscriptions use that same local endpoint and approval. Only the IDs of
+  unfinished chats are subscribed. Openlist reads the chat again to confirm
+  changes before presenting a question, permission or result.
 - Before Openlist sends that sign-in, whatever answers on T3 Code's port has to say it's T3 Code.
   macOS doesn't let Openlist check that. So while T3 Code is closed, a program that runs on your
   Mac and pretends to be it could get the sign-in. **Disconnect** in **Settings › Agents** ends

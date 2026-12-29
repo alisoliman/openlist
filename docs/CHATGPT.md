@@ -179,9 +179,21 @@ Automatic pickup depends on your workspace and Platform permissions.
    **Copy instructions for my dot** to ask your dot to subscribe. Verify
    **Subscribed** in Openlist's Agents settings before relying on automatic
    pickup. A live tunnel alone doesn't establish a subscription.
+   Dot Setup opens a five-minute window for setup. Choose **Open for 5 minutes**
+   if you need more time or need to renew an expired subscription.
 6. **Disconnect** in Openlist stops wake-ups. Turning off **My dot** revokes the private queue token. Close the setup utility to stop
    its tunnel client. Remove unused connections and keys in ChatGPT and
    Platform separately.
+
+**Tunnel paused** is the normal state between assignments. Dot Setup keeps
+one local event stream open. It sees only whether a dot is subscribed and
+whether a handoff is running. It starts the tunnel for a new assignment and
+stops it after the last result, question or cancellation. If nobody picks up
+the request in five minutes, the tunnel pauses and the request stays queued.
+Choose **Open for 5 minutes** to allow pickup again. A new answer in Openlist
+starts it again. While paused, the tunnel cannot accept requests
+initiated remotely, including subscription renewals. Check **Subscribed**
+before relying on automatic pickup. Local pickup still works independently.
 
 #### Build the optional Mac utility
 

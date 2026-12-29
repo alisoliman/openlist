@@ -30,6 +30,18 @@ extension ChatGPTChecks {
         guard let port = endpoint.port.flatMap(UInt16.init(exactly:)),
               let queue = LocalQueue(config, testPort: port) else { fatalError("Setup rejected private queue") }
         try await queue.verify()
+        @MainActor final class ActivityLog {
+            var states: [LocalQueue.Activity] = []
+            var ended = false
+        }
+        let log = ActivityLog()
+        let watching = Task { @MainActor in
+            try? await queue.watch { log.states.append($0) }
+            log.ended = true
+        }
+        defer { watching.cancel() }
+        for _ in 0..<100 where log.states.isEmpty { try await Task.sleep(for: .milliseconds(20)) }
+        require(log.states == [.init(running: false, subscribed: false)], "Private queue stream missing its initial state")
         let otherConfig = config.replacingOccurrences(of: token, with: Data(repeating: 8, count: 32).base64EncodedString())
         guard let other = LocalQueue(otherConfig, testPort: port) else { fatalError("Wrong-token fixture malformed") }
         do {
@@ -75,6 +87,14 @@ extension ChatGPTChecks {
         require(catalog?.first?["name"] as? String == DotSubscription.event, "Missing event")
         require(receiver.verified == 1 && replies[3]["result"] != nil && replies[7]["result"] != nil && !connection.dotSubscribed,
                 "Failed to verify or unsubscribe")
+        #if HANDOFF_TRANSPORT_CHECKS
+        for _ in 0..<100 where log.states.count < 5 { try await Task.sleep(for: .milliseconds(20)) }
+        require(log.states == [
+            .init(running: false, subscribed: false), .init(running: true, subscribed: false),
+            .init(running: true, subscribed: true), .init(running: false, subscribed: true),
+            .init(running: false, subscribed: false),
+        ], "A task, subscription or result failed to update the live queue")
+        #endif
         require(replies.last?["error"] != nil, "General library tool reached a private handoff")
         guard case .result(let review) = connection.handoffs[request.taskID]?.state,
               review.result.tasks == ["Check the itinerary", "Compare hotels"] else { fatalError("Draft missing through stdio") }
@@ -106,6 +126,10 @@ extension ChatGPTChecks {
               saved.result == changed.result else { fatalError("Disconnect discarded local review") }
         await service.waitForTransition()
         require(service.endpoint == nil && !connection.dotAvailable && connection.active?.dotToken == nil, "Disconnect didn't revoke")
+        #if HANDOFF_TRANSPORT_CHECKS
+        for _ in 0..<100 where !log.ended { try await Task.sleep(for: .milliseconds(20)) }
+        require(log.ended, "Disconnect did not close the activity stream")
+        #endif
         print("Passed isolated Dots loopback, stdio and subscription round trip")
     }
 

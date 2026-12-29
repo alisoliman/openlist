@@ -82,6 +82,13 @@ final class T3Client {
         // A redirect would carry the token elsewhere.
         return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
     }()
+    // Long-lived streams must never use up the connections needed to reply or stop.
+    private lazy var events: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
+        return URLSession(configuration: configuration, delegate: NoRedirects(), delegateQueue: nil)
+    }()
     /// Looked for in the Keychain the first time it's asked for, which is never while the feature is off.
     private(set) lazy var credential = storage.load()
     /// The MCP session, which T3 Code forgets when it restarts.
@@ -210,22 +217,31 @@ final class T3Client {
 
     private func next() -> Int { nextID += 1; return nextID }
 
-    private func post(_ message: [String: Any]) async throws -> (status: Int, reply: [String: Any]?) {
-        guard let credential else { throw T3Failure.signedOut }
+    private func authorizedRequest(_ credential: T3Credential) async throws -> URLRequest {
         if Date.now.timeIntervalSince(heardAt) > knownFor {
             guard await isThere(credential.base) else { throw T3Failure.closed }
         }
+        try Task.checkCancellation()
+        guard self.credential == credential, isConnected() else { throw T3Failure.signedOut }
         var request = URLRequest(url: credential.base.appending(path: "mcp"))
         request.httpMethod = "POST"
         request.setValue("Bearer \(credential.token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
+        return request
+    }
+
+    private func post(_ message: [String: Any]) async throws -> (status: Int, reply: [String: Any]?) {
+        guard let credential else { throw T3Failure.signedOut }
+        var request = try await authorizedRequest(credential)
         if let sessionID {
             request.setValue(sessionID, forHTTPHeaderField: "Mcp-Session-Id")
             request.setValue(Self.version, forHTTPHeaderField: "MCP-Protocol-Version")
         }
         request.httpBody = try JSONSerialization.data(withJSONObject: message)
         let (data, response) = try await send(request)
+        try Task.checkCancellation()
+        guard self.credential == credential else { throw T3Failure.signedOut }
         heardAt = .now
         if response.statusCode == 401 {
             forget()
@@ -233,6 +249,36 @@ final class T3Client {
         }
         if message["method"] as? String == "initialize" { sessionID = response.value(forHTTPHeaderField: "Mcp-Session-Id") }
         return (response.statusCode, Self.message(data, type: response.value(forHTTPHeaderField: "Content-Type") ?? ""))
+    }
+
+    /// T3 exposes milestone events over stateless MCP alongside its session-based
+    /// tools. Never attach the tools session to a subscription.
+    func stream(_ name: T3Event, threads: Set<String>, receive: @escaping @MainActor (T3Event.Signal) -> Void) async throws {
+        guard !threads.isEmpty, let credential, isConnected() else { throw T3Failure.signedOut }
+        var request = try await authorizedRequest(credential)
+        let id = next()
+        try name.subscribe(&request, id: id, threads: threads)
+        let (bytes, response) = try await events.bytes(for: request)
+        defer { bytes.task.cancel() }
+        try Task.checkCancellation()
+        guard self.credential == credential else { throw CancellationError() }
+        guard let http = response as? HTTPURLResponse else { throw T3Failure.closed }
+        if http.statusCode == 401 { forget(); throw T3Failure.signedOut }
+        guard http.statusCode == 200, http.mimeType == "text/event-stream" else {
+            throw T3Event.Unavailable()
+        }
+        try await withTaskCancellationHandler {
+            var parser = T3Event.Parser(name: name, id: id, threads: threads)
+            for try await line in bytes.lines {
+                try Task.checkCancellation()
+                guard self.credential == credential else { throw CancellationError() }
+                guard isConnected() else { throw T3Failure.signedOut }
+                if let signal = try parser.read(line) { receive(signal) }
+            }
+        } onCancel: { [task = bytes.task] in
+            task.cancel()
+        }
+        throw T3Failure.closed
     }
 
     private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {

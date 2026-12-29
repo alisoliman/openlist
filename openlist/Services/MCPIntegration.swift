@@ -24,6 +24,12 @@ final class MCPIntegration {
     private let settings: AppSettings
     private let adapter: MCPStoreAdapter
     private let tokenStore: any MCPTokenStorage
+    private let eventDefaults: UserDefaults
+    private let eventsKey: String
+    private let events: MCPTaskEvents
+    private(set) var taskEventsEnabled: Bool
+    private(set) var subscriptionCount = 0
+    @ObservationIgnored private var attached = false
     @ObservationIgnored private var token: String?
     @ObservationIgnored private var server: LocalMCPServer?
     @ObservationIgnored private var lifecycle: Task<Void, Never>?
@@ -35,11 +41,17 @@ final class MCPIntegration {
     let agentChanges: AgentChangeLog
 
     init(store: Store, settings: AppSettings, tokenStore: any MCPTokenStorage = MCPKeychainTokenStore(),
-         agentChangesURL: URL? = AgentChangeLog.defaultURL) {
+         agentChangesURL: URL? = AgentChangeLog.defaultURL, eventDefaults: UserDefaults = ReviewSession.defaults,
+         post: @escaping DotSubscription.Transport = DotHTTPS.send, now: @escaping () -> Date = { .now }) {
         self.settings = settings
         self.agentChanges = AgentChangeLog(store: store, fileURL: agentChangesURL)
         self.adapter = MCPStoreAdapter(store: store, changeLog: agentChanges)
         self.tokenStore = tokenStore
+        self.eventDefaults = eventDefaults
+        events = MCPTaskEvents(store: store, defaults: eventDefaults, post: post, now: now)
+        eventsKey = events.preference + ".enabled"
+        taskEventsEnabled = settings.mcpEnabled && eventDefaults.bool(forKey: eventsKey)
+        events.onCount = { [weak self] count in self?.subscriptionCount = count }
     }
 
     /// The running calendar the calendar tools read.
@@ -62,13 +74,27 @@ final class MCPIntegration {
 
     func start(storageAvailable: Bool) {
         self.storageAvailable = storageAvailable
+        if !attached { events.attach(); attached = true }
         restart()
     }
 
     func setEnabled(_ enabled: Bool) {
         settings.mcpEnabled = enabled
+        if !enabled {
+            taskEventsEnabled = false
+            eventDefaults.removeObject(forKey: eventsKey)
+        }
         restart()
     }
+
+    func setTaskEventsEnabled(_ enabled: Bool) {
+        guard enabled != taskEventsEnabled, !enabled || settings.mcpEnabled else { return }
+        taskEventsEnabled = enabled
+        eventDefaults.set(enabled, forKey: eventsKey)
+        restart()
+    }
+
+    func libraryChanged() { events.libraryChanged() }
 
     func setAllowsWrites(_ allowed: Bool) {
         settings.mcpAllowsWrites = allowed
@@ -86,6 +112,7 @@ final class MCPIntegration {
 
     func restart(rotatingToken: Bool = false) {
         tokenRotationPending = tokenRotationPending || rotatingToken
+        events.stop(forget: tokenRotationPending || !settings.mcpEnabled || !taskEventsEnabled)
         generation &+= 1
         let current = generation
         let predecessor = lifecycle
@@ -112,10 +139,18 @@ final class MCPIntegration {
                 try Task.checkCancellation()
                 let credential = try tokenRotationPending ? tokenStore.rotate() : tokenStore.loadOrCreate()
                 tokenRotationPending = false
+                var handler: LocalMCPServer.EventHandler?
+                if taskEventsEnabled {
+                    handler = { [weak self] method, fields in
+                        guard let self else { return .unavailable }
+                        return await self.event(method, fields: fields, generation: current)
+                    }
+                }
                 let next = LocalMCPServer(
                     port: port, token: credential,
                     tools: OpenlistMCPTool.catalog(allowsWrites: settings.mcpAllowsWrites),
-                    version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
+                    version: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development",
+                    events: handler
                 ) { [weak self] name, arguments in
                     guard let self else { throw CancellationError() }
                     // The calling client, by the session it was given when it connected.
@@ -131,6 +166,7 @@ final class MCPIntegration {
                 }
                 token = credential
                 status = .running
+                if taskEventsEnabled { events.resume(token: credential) }
             } catch {
                 await candidate?.stop()
                 guard generation == current else { return }
@@ -138,6 +174,23 @@ final class MCPIntegration {
                 status = .failed("MCP could not start. \(error.localizedDescription) If this port is in use, choose another.")
             }
         }
+    }
+
+    private func event(_ method: String, fields: [String: MCPValue], generation current: Int) async -> MCPEventReply {
+        func authorized() -> Bool {
+            !Task.isCancelled && generation == current && isRunning && storageAvailable && settings.mcpEnabled && taskEventsEnabled
+        }
+        guard authorized() else { return .unavailable }
+        do {
+            let raw = try JSONEncoder().encode(fields)
+            guard let params = try JSONSerialization.jsonObject(with: raw) as? [String: Any] else { return .invalidParams }
+            if method == "events/stream" { return .stream(try events.listen(params)) }
+            let result = try await events.handle(method, parameters: params)
+            guard authorized() else { return .unavailable }
+            return .success(try JSONDecoder().decode(MCPValue.self, from: JSONSerialization.data(withJSONObject: result)))
+        } catch DotSubscription.Failure.invalid { return .invalidParams }
+        catch DotSubscription.Failure.callback(let reason) { return .callbackFailed(reason: reason) }
+        catch { return .unavailable }
     }
 
     /// Used by checks and by shutdown callers that must wait for the listener to close.

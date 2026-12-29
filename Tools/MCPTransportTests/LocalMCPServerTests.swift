@@ -6,6 +6,57 @@ import Testing
 @Suite(.serialized)
 struct LocalMCPServerTests {
     @Test
+    func streamsDeliverWithTheRequestIDAndReleaseTheirSlot() async throws {
+        actor Closed {
+            var count = 0
+            func record() { count += 1 }
+        }
+        let closed = Closed()
+        let body = #"{"jsonrpc":"2.0","id":"test-43","method":"events/stream","params":{"name":"task.completed"}}"#
+        var limits = TransportLimits()
+        limits.requestTimeout = .milliseconds(300)
+        try await withFixture(limits: limits, events: { method, _ in
+            guard method == "events/stream" else { return .invalidParams }
+            let stream = MCPEventStream { Task { await closed.record() } }
+            stream.send(id: "evt_3", name: "task.completed", timestamp: Date(), data: ["task_id": "opaque"])
+            return .stream(stream)
+        }) { fixture in
+            #expect(try await fixture.send(body, removing: ["authorization"]).status == 401)
+            #expect(try await fixture.send(#"{"jsonrpc":"2.0","method":"events/stream"}"#).status == 400)
+            var request = URLRequest(url: URL(string: "http://127.0.0.1:\(fixture.port)/mcp")!, timeoutInterval: 4)
+            request.httpMethod = "POST"
+            request.httpBody = Data(body.utf8)
+            request.setValue("Bearer \(fixtureToken)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
+            let (bytes, response) = try await URLSession.shared.bytes(for: request)
+            #expect(response.mimeType == "text/event-stream")
+            var methods: [String] = []
+            for try await line in bytes.lines where line.hasPrefix("data:") {
+                let fields = try JSONDecoder().decode([String: MCPValue].self, from: Data(line.dropFirst(5).utf8))
+                let params = try #require(fields["params"]?.objectValue)
+                #expect(params["_meta"]?.objectValue?["io.modelcontextprotocol/subscriptionId"] == "test-43")
+                methods.append(try #require(fields["method"]?.stringValue))
+                if methods.count == 2 {
+                    #expect(params["data"]?.objectValue?["task_id"] == "opaque")
+                    break
+                }
+            }
+            #expect(methods == ["notifications/events/active", "notifications/events/event"])
+            try await Task.sleep(for: .milliseconds(500))
+            #expect(await fixture.server.activeConnections == 1)
+            #expect(try await fixture.send().status == 200)
+            bytes.task.cancel()
+            try await eventually { await closed.count == 1 }
+            try await eventually { await fixture.server.activeConnections == 0 }
+            let (second, _) = try await URLSession.shared.bytes(for: request)
+            await fixture.server.stop()
+            try await eventually { await closed.count == 2 }
+            second.task.cancel()
+        }
+    }
+
+    @Test
     func eventsAreOptInAndUseTheSameAuthentication() async throws {
         let list = #"{"jsonrpc":"2.0","id":"a","method":"events/list"}"#
         try await withFixture { fixture in
@@ -28,6 +79,11 @@ struct LocalMCPServerTests {
             }
             #expect(capabilities["events"] == .object([:]))
             #expect(capabilities["tools"] != nil)
+            let modern = #"{"jsonrpc":"2.0","id":12,"method":"events/list","params":{"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{"extensions":{"io.modelcontextprotocol/events":{}}}}}}"#
+            let headers = ["mcp-protocol-version": "2026-07-28", "mcp-method": "events/list"]
+            #expect(try await fixture.send(modern, replacing: headers).result()["events"] == .array([]))
+            #expect(try await fixture.send(modern, replacing: headers, removing: ["mcp-method"]).status == 400)
+            #expect(try await fixture.send(list, replacing: headers).status == 400)
             #expect(initialized.headers["mcp-session-id"] != nil)
             #expect(initialized.headers["content-length"] == String(initialized.body.count))
             #expect(try initialized.json()["id"] == .int(1))

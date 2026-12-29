@@ -11,7 +11,8 @@ import Foundation
 /// `Mcp-Session-Id` that only names the client (`ClientSessions`); nothing requires it.
 /// Limits are 1 MiB of body, 16 KiB of headers,
 /// 32 connections, and 16 concurrent requests; read/processing/write deadlines are 10/30/5 seconds.
-/// Responses are limited to 4 MiB. No browser origins, streaming, or HTTP sessions are supported.
+/// Responses are limited to 4 MiB per message. Only an explicitly installed
+/// events/stream handler can keep its own response open. No browser origins.
 public actor LocalMCPServer {
     public typealias ToolHandler =
         @Sendable (String, [String: MCPValue]) async throws -> MCPToolResult

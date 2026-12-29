@@ -149,14 +149,52 @@ extension HandoffCenter {
 
     /// What it answered, or nil when it gave up, asked for something or took too long.
     private func answer(of threadID: String) async throws -> Any? {
-        let limit = system.now().addingTimeInterval(300)
-        while system.now() < limit, !Task.isCancelled {
+        try Task.checkCancellation()
+        let (updates, wake) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let id = UUID()
+        suggestionStream = (id, threadID, wake)
+        observeT3(resume: true)
+        let limit = ContinuousClock.now.advanced(by: .seconds(300))
+        let timeout = Task {
+            try? await Task.sleep(until: limit, clock: .continuous)
+            if !Task.isCancelled { wake.finish() }
+        }
+        defer {
+            timeout.cancel()
+            wake.finish()
+            if suggestionStream?.id == id {
+                suggestionStream = nil
+                observeT3()
+            }
+        }
+        guard t3Events.threads[id] == threadID else { throw T3Failure.closed }
+        for await _ in updates {
+            try Task.checkCancellation()
+            if t3Events.legacy { return try await legacyAnswer(of: threadID, until: limit) }
+            guard let facts = try await t3.call("t3_thread_read", ["threadId": threadID, "limit": 1])["thread"] as? [String: Any],
+                  (facts["pendingRequestCount"] as? Int ?? 0) == 0 else { return nil }
+            switch facts["status"] as? String {
+            case "completed":
+                return try await t3.call("t3_thread_wait", ["threadId": threadID, "timeoutMs": 1, "untilOutput": true])["output"]
+            case "failed", "cancelled", "interrupted", "rolled_back", "idle": return nil
+            default: continue
+            }
+        }
+        try Task.checkCancellation()
+        if ContinuousClock.now < limit { throw T3Failure.closed }
+        return nil
+    }
+
+    private func legacyAnswer(of threadID: String, until limit: ContinuousClock.Instant) async throws -> Any? {
+        while ContinuousClock.now < limit, !Task.isCancelled {
+            let next = min(limit, ContinuousClock.now.advanced(by: .seconds(20)))
             let state = try await t3.call("t3_thread_wait", ["threadId": threadID, "timeoutMs": 20_000, "untilOutput": true])
             if let output = state["output"] { return output }
             if state["timedOut"] as? Bool != true { return nil }
             let facts = try await t3.call("t3_thread_read", ["threadId": threadID, "limit": 1])["thread"] as? [String: Any]
             if facts?["status"] as? String == "completed" { return nil }
             if (facts?["pendingRequestCount"] as? Int ?? 0) > 0 { return nil }
+            try await Task.sleep(until: next, clock: .continuous)
         }
         return nil
     }

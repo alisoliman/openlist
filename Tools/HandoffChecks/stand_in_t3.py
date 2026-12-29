@@ -22,6 +22,10 @@ from urllib.parse import parse_qs, urlencode, urlparse
 
 LOG_FILE, program, container, run_id, helper, fixtures = sys.argv[1:]
 LOCK = threading.RLock()
+CHANGES = threading.Condition(LOCK)
+MILESTONES = []
+STREAMS = {}
+TRAFFIC = {'requests': 0, 'opens': 0, 'heartbeats': 0, 'waits': 0}
 STATE = {'codes': {}, 'tokens': set(), 'sessions': set(), 'threads': {}, 'projects': [], 'uploads': {}, 'level': 'auto', 'brief': {}, 'sse': False,
          # Agents it has set up, seconds it takes over a project, whether it can stop a chat, and what it says it is.
          'agents': ['claudeAgent', 'codex'], 'slow': 0, 'stops': True, 'name': 'T3 Code', 'greeted': 0, 'strangers': 0}
@@ -162,6 +166,8 @@ def tool(name, a):
 
 def check(verb, a):
     """What a check asks for: `title` finds the thread its task started."""
+    if verb == 'traffic':
+        return {**TRAFFIC, 'streams': list(STREAMS.values())}
     if verb == 'set':
         STATE.update(a)
         return {}
@@ -170,9 +176,13 @@ def check(verb, a):
                 'greeted': STATE['greeted'], 'strangers': STATE['strangers']}
     if verb == 'restart':
         STATE['sessions'].clear()
+        STREAMS.clear()
+        CHANGES.notify_all()
         return {}
     if verb == 'revoke':
         STATE['tokens'].clear()
+        STREAMS.clear()
+        CHANGES.notify_all()
         return {}
     t = next(t for t in reversed(list(STATE['threads'].values())) if t['asked']['title'] == a['title'])
     if verb == 'step':
@@ -187,6 +197,11 @@ def check(verb, a):
         t['pending'] = 1
     elif verb == 'allowed':
         t['pending'] = 0
+    name = {'finish': 'thread.run_settled', 'ask': 'thread.needs_input', 'permission': 'thread.needs_input',
+            'allowed': 'thread.input_resolved'}.get(verb)
+    if name:
+        MILESTONES.append((name, t['id']))
+        CHANGES.notify_all()
     return {}
 
 
@@ -210,6 +225,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.rfile.read(int(self.headers.get('Content-Length') or 0))
 
     def do_GET(self):
+        with LOCK:
+            TRAFFIC['requests'] += 1
         base = f'http://127.0.0.1:{PORT}'
         url = urlparse(self.path)
         if url.path == '/.well-known/oauth-protected-resource/mcp':
@@ -236,8 +253,60 @@ class Handler(BaseHTTPRequestHandler):
             return
         if STATE['slow'] and b'"t3_project_list"' in raw:
             time.sleep(STATE['slow'])
+        if not self.path.startswith('/_check/'):
+            with LOCK:
+                TRAFFIC['requests'] += 1
+        if self.path == '/mcp' and self.headers.get('Mcp-Method') == 'events/stream' and STATE.get('events'):
+            return self.stream(json.loads(raw))
         with LOCK:
             self.post(raw)
+
+    def stream(self, message):
+        p, subscription = message['params'], message['id']
+        name, threads = p['name'], p['arguments']['threadIds']
+        if self.headers.get('Authorization', '').removeprefix('Bearer ') not in STATE['tokens']:
+            return self.reply(401)
+        assert self.headers.get('Mcp-Session-Id') is None
+        assert self.headers.get('Mcp-Protocol-Version') == p['_meta']['io.modelcontextprotocol/protocolVersion'] == '2026-07-28'
+        assert 'io.modelcontextprotocol/events' in p['_meta']['io.modelcontextprotocol/clientCapabilities']['extensions']
+        assert self.headers.get('Mcp-Name') == name and message['method'] == 'events/stream'
+        assert threads and p['cursor'] is None and p['heartbeatMs'] == 30000
+        key = str(uuid.uuid4())
+        with LOCK:
+            STREAMS[key] = {'name': name, 'threads': threads}
+            TRAFFIC['opens'] += 1
+            position = len(MILESTONES)
+
+        def send(kind, **params):
+            params['_meta'] = {'io.modelcontextprotocol/subscriptionId': subscription}
+            frame = {'jsonrpc': '2.0', 'method': 'notifications/events/' + kind, 'params': params}
+            self.wfile.write(f'event: message\r\ndata: {json.dumps(frame)}\r\n\r\n'.encode())
+            self.wfile.flush()
+
+        self.close_connection = True
+        try:
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/event-stream')
+            self.send_header('Connection', 'close')
+            self.end_headers()
+            send('active', truncated=False, heartbeatMs=30000)
+            while True:
+                with CHANGES:
+                    CHANGES.wait_for(lambda: key not in STREAMS or position < len(MILESTONES), timeout=0.12)
+                    if key not in STREAMS:
+                        break
+                    batch = MILESTONES[position:]
+                    position = len(MILESTONES)
+                    TRAFFIC['heartbeats'] += 1
+                send('heartbeat', cursor=str(position))
+                for topic, thread in batch:
+                    if name == topic and thread in threads:
+                        send('event', name=name, data={'type': name, 'threadId': thread}, eventId=str(uuid.uuid4()))
+        except (ConnectionError, OSError):
+            pass  # Openlist cancelled the subscription.
+        finally:
+            with LOCK:
+                STREAMS.pop(key, None)
 
     def post(self, raw):
         path = urlparse(self.path).path
@@ -289,6 +358,8 @@ class Handler(BaseHTTPRequestHandler):
         if 'id' not in message:
             return self.reply(202)
         name, arguments = message['params']['name'], message['params'].get('arguments', {})
+        if name == 't3_thread_wait':
+            TRAFFIC['waits'] += 1
         log('call', {'tool': name, 'arguments': arguments})
         try:
             data = tool(name, arguments)

@@ -12,6 +12,11 @@ actor MCPRequest {
     private var cancelled = false
     private var toolTask: Task<MCPToolResult, any Error>?
     private var eventTask: Task<MCPEventReply, Never>?
+    private var stream: MCPEventStream?
+    enum Response: Sendable {
+        case http(HTTPResponse)
+        case events(MCPValue, MCPEventStream)
+    }
     private var responseFinished = false
     /// The calling client's name, from the session its request carries.
     private var clientName: String?
@@ -27,10 +32,10 @@ actor MCPRequest {
         )
     }
 
-    func respond(to request: HTTPRequest) async -> HTTPResponse {
+    func respond(to request: HTTPRequest) async -> Response {
         var initializingClient: String?
-        if let error = RequestValidation.envelope(request, initializingClient: &initializingClient) {
-            return error
+        if let error = RequestValidation.envelope(request, initializingClient: &initializingClient, events: configuration.events != nil) {
+            return .http(error)
         }
         if let events = configuration.events, let body = request.body,
            let call = MCPEventRequest(body) {
@@ -42,10 +47,19 @@ actor MCPRequest {
             defer { eventTask = nil }
             let reply = await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
             guard !Task.isCancelled, !cancelled, !registry.isStopping else {
-                return .error(statusCode: 503, .internalError("MCP endpoint is stopping"))
+                if case .stream(let stream) = reply { stream.close() }
+                return .http(.error(statusCode: 503, .internalError("MCP endpoint is stopping")))
             }
-            return call.response(reply)
+            if call.method == "events/stream", case .stream(let stream) = reply {
+                self.stream = stream
+                return .events(call.id, stream)
+            }
+            return .http(call.response(reply))
         }
+        return .http(await ordinaryResponse(to: request, initializingClient: initializingClient))
+    }
+
+    private func ordinaryResponse(to request: HTTPRequest, initializingClient: String?) async -> HTTPResponse {
         let tools = configuration.tools
         clientName = configuration.sessions.name(for: request.headers["mcp-session-id"])
         await server.setHandler(for: ListTools.self) { parameters, _ in
@@ -84,6 +98,7 @@ actor MCPRequest {
         cancelled = true
         toolTask?.cancel()
         eventTask?.cancel()
+        stream?.close()
         // SDK stop does not cancel its inbound handler tasks. Cancel the adapter explicitly,
         // and disconnect to resume the stateless transport's response continuation.
         await transport.disconnect()

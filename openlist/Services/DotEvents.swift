@@ -18,6 +18,7 @@ final class DotEvents {
     private var generation = UUID()
     private var preparing: UUID?
     private var pendingURL: URL?
+    var onSubscriptionChange: () -> Void = {}
     var delays: [Duration] = [.seconds(2), .seconds(8), .seconds(32)]
 
     init(connection: ChatGPTConnection, post: @escaping DotSubscription.Transport = DotHTTPS.send) {
@@ -79,6 +80,7 @@ final class DotEvents {
         stop()
         active = subscription
         connection.dotSubscribed = true
+        onSubscriptionChange()
         let current = generation
         expiry = Task { [weak self] in
             try? await Task.sleep(for: .seconds(max(0, subscription.expires.timeIntervalSinceNow)))
@@ -95,6 +97,7 @@ final class DotEvents {
         pendingURL = nil
         connection.dotSubscribed = false
         active = nil
+        onSubscriptionChange()
         expiry?.cancel()
         expiry = nil
         for item in deliveries.values { item.cancel() }
