@@ -56,6 +56,8 @@ final class PhoneFocus {
         let now = clock.now
         guard pomodoro(for: id, at: now) != nil else { return }
         if taskID != id {
+            phaseEnd?.cancel()
+            phaseEnd = nil
             taskID = id
             defaults.set(id.uuidString, forKey: Self.savedKey)
         }
@@ -85,7 +87,9 @@ final class PhoneFocus {
     func sync(now: Date? = nil) {
         guard let id = taskID else { return }
         let now = now ?? clock.now
-        guard let current = pomodoro(for: id, at: now) else { return close() }
+        guard let work = WidgetSnapshotSources.work(at: now, coordinator: calendar), work.taskID == id else { return close() }
+        if phaseEnd != nil, let reading, work.isEndingRound(reading, at: now) { return }
+        let current = work.pomodoro(at: now)
         reading = current
         schedule(current, taskID: id, now: now)
     }
@@ -163,7 +167,12 @@ final class PhoneFocus {
             guard self.taskID == taskID, let current = self.reading, current.round == phase.round,
                   current.phase == phase.phase, !current.isPaused else { return }
             self.phaseEnd = nil
-            if phase.phase == .rest { self.breakEnded(phase, now: self.clock.now) } else { self.roundEnded(phase, now: self.clock.now) }
+            let now = self.clock.now
+            if phase.phase == .rest { return self.breakEnded(phase, now: now) }
+            // A correction can have landed before the calendar reports it.
+            guard let work = WidgetSnapshotSources.work(at: now, coordinator: self.calendar),
+                  work.taskID == taskID, work.isEndingRound(phase, at: now) else { return self.sync(now: now) }
+            self.roundEnded(phase, now: now)
         }
     }
 }

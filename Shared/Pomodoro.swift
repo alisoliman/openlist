@@ -158,6 +158,15 @@ nonisolated extension Pomodoro {
 }
 
 nonisolated extension WidgetSnapshot.Work {
+    /// A heartbeat can arrive just before Focus's timer. Leave that timer
+    /// alone only if the same round is due, allowing for the millisecond
+    /// rounding in `at`. A correction to the recorded work moves its end.
+    func isEndingRound(_ phase: Pomodoro, at now: Date) -> Bool {
+        guard state == .working, phase.phase == .focus, !phase.isPaused,
+              (-0.001..<60).contains(now.timeIntervalSince(phase.end)) else { return false }
+        return abs(elapsed(at: phase.end) - Double(phase.round) * Pomodoro.focusLength) < 0.001
+    }
+
     /// Focus's pomodoro at `now`, from the time recorded and the break: the
     /// one reading the widgets and the Mac's Focus share. Here rather than
     /// beside the snapshot, which some check suites build without Pomodoro.

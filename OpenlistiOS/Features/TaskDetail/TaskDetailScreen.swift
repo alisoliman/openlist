@@ -529,8 +529,13 @@ struct TaskDetailPage: View {
         addStep()
     }
 
+    /// The task as it is saved now, in Trash too: the one held here can be
+    /// from before another device moved it there, and saving that would bring
+    /// it back.
+    private var savedTask: Block? { env.store.blockIncludingTrash(id: task.id) }
+
     private func commitTitle() {
-        guard title.value != title.original else { return }
+        guard title.value != title.original, let task = savedTask else { return }
         if let text = title.editedValue(normalize: { $0.replacingOccurrences(of: "\n", with: " ")
             .trimmingCharacters(in: .whitespaces) }), !text.isEmpty { env.store.setText(text, for: task) }
         // A title left blank, or a note with only spaces added, saves nothing.
@@ -539,7 +544,7 @@ struct TaskDetailPage: View {
     }
 
     private func commitNote() {
-        guard note.value != note.original else { return }
+        guard note.value != note.original, let task = savedTask else { return }
         if let text = note.editedValue(normalize: { $0.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) }) {
             env.store.setNote(text, for: task)
         }

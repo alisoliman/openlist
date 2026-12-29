@@ -144,6 +144,8 @@ final class Workbench {
             }
         }
     }
+    var hasPendingFocusPhaseEnd: Bool { flashTasks["focusPhase"] != nil }
+
     /// Space pressing Focus's Pause, drawn as a click's press.
     var focusSpacePressed = false
     @ObservationIgnored nonisolated(unsafe) private var focusQuitObserver: NSObjectProtocol?

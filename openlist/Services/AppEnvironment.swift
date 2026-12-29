@@ -126,11 +126,15 @@ final class AppEnvironment {
         store.willCommit = { [weak conflicts] in conflicts?.willCommit($0) }
         store.didCommit = { [weak conflicts] in conflicts?.didCommit($0) }
         store.stampEdit = { [weak conflicts] in conflicts?.stamp($0) }
+        store.savesWhileTyping = sync.state.isEnabled
         sync.onExported = { [weak conflicts] in conflicts?.exported(startedAt: $0, container: container) }
-        sync.onImported = { [weak conflicts] in
-            guard let conflicts, conflicts.isWatching else { return }
-            conflicts.readHistory(container)
+        let unread = OutsideWrites(apartFrom: context, pause: 0)
+        sync.onImported = { [weak conflicts, weak store] in
+            if let conflicts, conflicts.isWatching { conflicts.readHistory(container) }
+            if unread.arrived() { store?.readAgain() }
         }
+        let outside = OutsideWrites(apartFrom: context)
+        sync.hasNews = { [weak store] in outside.arrived() || store?.awaitsRefresh != false }
         mcp.calendar = MCPCalendarBridge(calendar: calendar, settings: settings)
         navigator = Navigator(defaults: ReviewSession.defaults)
         reminderNavigation = ReminderNavigation(navigator: navigator)
@@ -198,7 +202,7 @@ final class AppEnvironment {
             handoffs?.libraryChanged()
             NXMenuBarItem.shared.storeDidChange()
         }
-        sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange() }
+        sync.onRemoteChange = { [weak self] in self?.refreshAfterRemoteChange(hasNews: $0) }
         installNotificationDelegate()
         installWidgetActions()
         installArrivals()
@@ -609,17 +613,25 @@ final class AppEnvironment {
         handoffs.activate()
     }
 
-    private func refreshAfterRemoteChange() {
+    /// Reads again what another device's changes reach. This app's own saves
+    /// did that as they were made, so with no news only the window is
+    /// checked: an own save can take away what it's on.
+    private func refreshAfterRemoteChange(hasNews: Bool) {
         guard hasBootstrapped else { return }
-        store.context.processPendingChanges()
-        store.prepareForSync()
-        // A synced Inbox from another Mac can win the merge and take over.
-        navigator.inboxListID = store.inboxList()?.id
-        store.refreshAllReminders()
-        calendar.storeDidChange()
-        handoffs.libraryChanged()
-        NXMenuBarItem.shared.storeDidChange()
-        widgetPublisher.refreshNow()
+        if hasNews {
+            store.context.processPendingChanges()
+            store.prepareForSync()
+            // A synced Inbox from another Mac can win the merge and take over.
+            navigator.inboxListID = store.inboxList()?.id
+            // Its save has just refreshed these, unless it failed.
+            if store.awaitsRefresh {
+                store.refreshAllReminders()
+                calendar.storeDidChange()
+                handoffs.libraryChanged()
+                NXMenuBarItem.shared.storeDidChange()
+            }
+            widgetPublisher.refreshNow()
+        }
         if let taskID = navigator.openTaskID, store.block(id: taskID) == nil {
             navigator.closeTask()
         }

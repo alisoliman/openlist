@@ -352,6 +352,38 @@ private struct EditorLineTaskHistory {
 /// Return, its title as typed, the line itself when it goes, saved history
 /// takes as one entry per task once the line ends, as the design logs a line.
 struct EditorLineHistory {
+    // The first keystroke in each task. Staging history already reads the
+    // committed task, so comparing it then needs no extra fetch per key.
+    private var beforeTitles: [UUID: EditorBlockRecord] = [:]
+
+    mutating func beginTitle(_ task: Block) {
+        if beforeTitles[task.id] == nil { beforeTitles[task.id] = EditorBlockRecord(task) }
+    }
+
+    /// SwiftData saves a whole row. Start from the saved row and apply the
+    /// fields changed here, so typing doesn't undo a note or a deletion.
+    mutating func keepImportedFields(of saved: Block, on task: Block) {
+        guard let before = beforeTitles[task.id], saved.isTask, !task.isDeleted, !task.isTrashed,
+              saved.persistentModelID == task.persistentModelID else { return }
+        let current = EditorBlockRecord(task)
+        var merged = EditorBlockRecord(saved)
+        // If the commit fails, a retry must still see the fields we just
+        // imported as remote, even if another import has since arrived.
+        beforeTitles[task.id] = merged
+        merged.adopt(changesIn: current, since: before)
+        // The plain-text mirror and its formatting are one edit.
+        if current.text != before.text || current.richData != before.richData {
+            merged.text = current.text
+            merged.richData = current.richData
+        }
+        merged.updatedAt = max(saved.updatedAt, current.updatedAt)
+        merged.apply(to: task, replacing: current)
+        if saved.isTrashed {
+            task.trashID = saved.trashID
+            task.trashMetadataData = saved.trashMetadataData
+        }
+    }
+
     private struct Open { weak var session: EditorEditSession? }
     private var open: [Open] = []
     fileprivate private(set) var ended: [EditorEditSession] = []
@@ -379,7 +411,10 @@ struct EditorLineHistory {
     }
 
     /// What the ended lines held is saved history now.
-    mutating func didSave() { ended.removeAll() }
+    mutating func didSave() {
+        beforeTitles.removeAll()
+        ended.removeAll()
+    }
 }
 
 private struct EditorLabelRecord: Equatable {
