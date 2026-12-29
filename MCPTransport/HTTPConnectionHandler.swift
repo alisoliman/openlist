@@ -75,7 +75,7 @@ final class HTTPConnectionHandler: ChannelInboundHandler {
         guard let (id, execution) = registry.beginRequest(configuration: configuration) else {
             write(.error(
                 statusCode: 503, .internalError("MCP request capacity reached"),
-                extraHeaders: ["Retry-After": "1"]
+                headers: ["Retry-After": "1"]
             ), context: context)
             return
         }

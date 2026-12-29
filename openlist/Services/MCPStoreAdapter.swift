@@ -428,7 +428,7 @@ final class MCPStoreAdapter {
             throw MCPToolFailure(code: "result_too_large", message: "This result is too large. Reduce limit, or shorten the content in the app. No requested changes were saved.")
         }
         let response = MCPToolResult(
-            content: [.text(text: String(decoding: encoded, as: UTF8.self), annotations: nil, _meta: nil)],
+            content: [.text(String(decoding: encoded, as: UTF8.self))],
             structuredContent: Optional.some(value),
             isError: false
         )

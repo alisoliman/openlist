@@ -434,7 +434,12 @@ if phase == "prepare" {
     let wire = try await request(["jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": [
         "name": .string(OpenlistMCPTool.createTask.rawValue), "arguments": ["title": "Created over MCP HTTP", "list_id": uuid(workID)],
     ]], as: "store-checks")
-    check(wire.objectValue?["result"]?.objectValue?["isError"] == false, "wire-level tool call succeeds")
+    func createdTask(_ reply: MCPValue?, named title: String) -> Bool {
+        guard let result = reply?.objectValue?["result"]?.objectValue,
+              result["isError"] == nil || result["isError"] == false else { return false }
+        return result["structuredContent"]?.objectValue?["task"]?.objectValue?["text"]?.stringValue == title
+    }
+    check(createdTask(wire, named: "Created over MCP HTTP"), "wire-level tool call succeeds")
     // Two agents connected at once each keep their own name.
     _ = try await request(["jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": [
         "name": .string(OpenlistMCPTool.createTask.rawValue), "arguments": ["title": "Created by the second agent", "list_id": uuid(workID)],
@@ -457,7 +462,7 @@ if phase == "prepare" {
         listID: workID, directory: storeURL.deletingLastPathComponent()
     )
     check(helperReplies.count == 3 && helperReplies.compactMap { $0.objectValue?["id"]?.intValue } == [10, 11, 12], "native stdio replies are only JSON-RPC responses; notifications stay silent")
-    check(helperReplies.last?.objectValue?["result"]?.objectValue?["isError"] == false, "native stdio tool call succeeds end to end")
+    check(createdTask(helperReplies.last, named: "Created through packaged stdio"), "native stdio tool call succeeds end to end")
     check(store.blocks(inList: workID).contains { $0.text == "Created through packaged stdio" }, "bundled launcher writes immediately reach the UI's context")
     check(agent(of: "Created through packaged stdio") == "packaged-stdio-check", "the stdio helper carries its client's session, so its tasks name it")
     await server.stop()

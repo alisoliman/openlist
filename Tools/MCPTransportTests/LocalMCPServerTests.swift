@@ -13,18 +13,16 @@ struct LocalMCPServerTests {
             configuration.timeoutIntervalForRequest = 3
             configuration.timeoutIntervalForResource = 5
             let transport = HTTPClientTransport(
-                endpoint: endpoint, configuration: configuration, streaming: false,
+                endpoint: endpoint, configuration: configuration, opensStandaloneStream: false,
                 requestModifier: { request in
-                    var request = request
                     request.setValue("Bearer \(fixtureToken)", forHTTPHeaderField: "Authorization")
-                    return request
                 }
             )
-            let client = Client(name: "isolated-swift-client", version: "1", configuration: .strict)
+            let client = Client(name: "isolated-swift-client", version: "1", configuration: [.strict, .handshake])
             do {
                 let initialization = try await client.connect(transport: transport)
                 #expect(initialization.protocolVersion == "2025-11-25")
-                #expect(initialization.serverInfo.name == "Openlist")
+                #expect(initialization.serverInfo?.name == "Openlist")
                 #expect(initialization.capabilities.tools != nil)
                 #expect(initialization.capabilities.tools?.listChanged != true)
                 #expect(initialization.capabilities.resources == nil)
@@ -40,7 +38,7 @@ struct LocalMCPServerTests {
                 let result = try await call.value
                 #expect(result.isError == false)
                 #expect(result.structuredContent == .object(["echo": .string("native SDK")]))
-                #expect(result.content == [.text(text: "native SDK", annotations: nil, _meta: nil)])
+                #expect(result.content == [.text("native SDK")])
                 try await client.ping()
                 await client.disconnect()
             } catch {
@@ -183,6 +181,7 @@ struct LocalMCPServerTests {
                 (406, ["accept": "application/json;q=nan, text/event-stream"]),
                 (415, ["content-type": "text/plain"]),
                 (415, ["content-type": "application/json-bogus"]),
+                (400, ["mcp-protocol-version": "2026-07-28"]),
                 (400, ["mcp-protocol-version": "2099-01-01"]),
                 (415, ["content-encoding": "gzip"]),
                 (417, ["expect": "100-continue"]),
@@ -216,7 +215,7 @@ struct LocalMCPServerTests {
     @Test
     func SDKNegotiatesCurrentAndOlderVersions() async throws {
         try await withFixture { fixture in
-            for version in Version.supported.sorted() {
+            for version in Version.handshake {
                 let response = try await fixture.send(
                     initializeBody(version: version), removing: ["mcp-protocol-version"]
                 )
