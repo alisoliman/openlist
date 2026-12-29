@@ -77,8 +77,12 @@ nonisolated struct DotSubscription: Codable, Equatable, Sendable {
         return value
     }
 
-    static func prepare(_ params: [String: Any], owner: String, saved: Self?, now: Date, post: Transport,
-                        name: String = event, scope: String = "{}") async throws -> Self {
+    // Parse the untyped JSON on the caller’s actor. Only a Sendable Post
+    // crosses into the network transport, including in standalone check builds.
+    nonisolated(nonsending) static func prepare(
+        _ params: [String: Any], owner: String, saved: Self?, now: Date, post: Transport,
+        name: String = event, scope: String = "{}"
+    ) async throws -> Self {
         let url = try callback(params, name: name)
         if let saved, saved.expires > now, saved.url != url || saved.owner != owner { throw Failure.conflict }
         let prior = saved.flatMap { $0.owner == owner && $0.url == url && $0.expires > now ? $0 : nil }
