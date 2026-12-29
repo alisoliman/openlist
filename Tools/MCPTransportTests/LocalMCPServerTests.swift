@@ -59,6 +59,48 @@ struct LocalMCPServerTests {
     }
 
     @Test
+    func statelessClientsDiscoverEventsAndToolsWithoutOpeningASession() async throws {
+        let version = "2026-07-28"
+        let meta = #""_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientCapabilities":{}}"#
+        @Sendable func body(_ method: String, extra: String = "") -> String {
+            #"{"jsonrpc":"2.0","id":97,"method":"\#(method)","params":{\#(meta)\#(extra)}}"#
+        }
+        @Sendable func headers(_ method: String) -> [String: String] {
+            ["mcp-protocol-version": version, "mcp-method": method]
+        }
+        try await withFixture(events: { method, _ in
+            method == "events/list" ? .success(.object(["events": .array([])])) : .invalidParams
+        }) { fixture in
+            let discover = body("server/discover")
+            let routing = headers("server/discover")
+            #expect(try await fixture.send(discover, replacing: routing, removing: ["authorization"]).status == 401)
+            let response = try await fixture.send(discover, replacing: routing)
+            #expect(response.headers["mcp-session-id"] == nil)
+            let result = try response.result()
+            #expect(result["resultType"] == "complete")
+            #expect(result["supportedVersions"]?.arrayValue?.contains(.string(version)) == true)
+            let capabilities = try #require(result["capabilities"]?.objectValue)
+            #expect(capabilities["events"] == .object([:]))
+            #expect(capabilities["extensions"]?.objectValue?["io.modelcontextprotocol/events"] == .object([:]))
+            #expect(capabilities["tools"] != nil)
+            let tools = try await fixture.send(body("tools/list"), replacing: headers("tools/list")).result()
+            #expect(tools["tools"]?.arrayValue?.isEmpty == false)
+            let events = try await fixture.send(body("events/list"), replacing: headers("events/list")).result()
+            #expect(events["events"] == .array([]))
+            #expect(events["resultType"] == "complete")
+            #expect(events["_meta"]?.objectValue?["io.modelcontextprotocol/serverInfo"] != nil)
+            let sub = body("events/subscribe", extra: #","name":"task.completed""#)
+            var names = headers("events/subscribe")
+            #expect(try await fixture.send(sub, replacing: names).status == 400)
+            names["mcp-name"] = "task.created"
+            #expect(try await fixture.send(sub, replacing: names).status == 400)
+            names["mcp-name"] = "task.completed"
+            #expect(try await fixture.send(sub, replacing: names).errorCode() == -32602)
+            #expect(try await fixture.send(body("events/list")).status == 400)
+        }
+    }
+
+    @Test
     func eventsAreOptInAndUseTheSameAuthentication() async throws {
         let list = #"{"jsonrpc":"2.0","id":"a","method":"events/list"}"#
         try await withFixture { fixture in

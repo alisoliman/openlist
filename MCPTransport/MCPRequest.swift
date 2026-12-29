@@ -25,10 +25,11 @@ actor MCPRequest {
     init(configuration: ServerConfiguration, registry: ConnectionRegistry) {
         self.configuration = configuration
         self.registry = registry
+        let enabled = configuration.events != nil
         server = Server(
             name: "Openlist", version: configuration.version,
-            capabilities: .init(tools: .init()),
-            configuration: .handshake
+            capabilities: .init(tools: .init(), extensions: enabled ? [MCPEventRequest.identifier: .object([:])] : nil),
+            configuration: enabled ? .default : .handshake
         )
     }
 
@@ -43,7 +44,7 @@ actor MCPRequest {
             // this server, never a caller-controlled high-frequency timer.
             if call.method == "events/stream", let hint = call.params["heartbeatMs"] {
                 guard case .int(let milliseconds) = hint, milliseconds >= 0 else {
-                    return .http(call.response(.invalidParams))
+                    return .http(call.response(.invalidParams, serverVersion: configuration.version))
                 }
             }
             let task = Task {
@@ -61,7 +62,7 @@ actor MCPRequest {
                 self.stream = stream
                 return .events(call.id, stream)
             }
-            return .http(call.response(reply))
+            return .http(call.response(reply, serverVersion: configuration.version))
         }
         return .http(await ordinaryResponse(to: request, initializingClient: initializingClient))
     }
@@ -69,7 +70,8 @@ actor MCPRequest {
     private func ordinaryResponse(to request: HTTPRequest, initializingClient: String?) async -> HTTPResponse {
         let tools = configuration.tools
         clientName = configuration.sessions.name(for: request.headers["mcp-session-id"])
-        let onCatalogRead = clientName == nil ? nil : configuration.onCatalogRead
+        let stateless = request.headers["mcp-protocol-version"] == MCPEventRequest.version
+        let onCatalogRead = clientName != nil || stateless ? configuration.onCatalogRead : nil
         await server.setHandler(for: ListTools.self) { parameters, _ in
             guard parameters.cursor == nil else {
                 throw MCPError.invalidParams("The tool catalog does not use pagination")
@@ -92,9 +94,14 @@ actor MCPRequest {
             }
             var response = await transport.handleRequest(request)
             await cancel()
-            if let initializingClient, response.statusCode == 200 {
-                response.headers["Mcp-Session-Id"] = configuration.sessions.register(initializingClient)
-                if configuration.events != nil { response.advertiseEvents() }
+            if response.statusCode == 200 {
+                if let initializingClient {
+                    response.headers["Mcp-Session-Id"] = configuration.sessions.register(initializingClient)
+                }
+                if configuration.events != nil,
+                   initializingClient != nil || (stateless && request.headers["mcp-method"] == DiscoverServer.name) {
+                    response.advertiseEvents()
+                }
             }
             return response
         } catch {

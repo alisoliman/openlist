@@ -43,8 +43,8 @@ public actor LocalMCPServer {
     /// mutations, and do not detach work that should end when the endpoint is disabled.
     /// `callTool` can read `MCPClient.name`, the name the calling client gave
     /// when it initialized (see `ClientSessions`).
-    /// `onCatalogRead` reports a tools/list with a session established by
-    /// initialize. It conveys neither the caller's identity nor a live connection.
+    /// `onCatalogRead` reports a tools/list with an initialized session or
+    /// stateless metadata. It conveys neither identity nor a live connection.
     public init(
         port: UInt16,
         token: String,

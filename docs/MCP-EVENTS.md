@@ -25,9 +25,10 @@ schedule or completing a task updates the next deadline.
 ## Listen locally
 
 Use the same endpoint and bearer as the library tools, or the bundled
-`openlist-mcp` stdio helper. Use `events/list` to discover available events.
-The following request listens to one list. Replace the example UUID with
-your list's ID.
+`openlist-mcp` stdio helper. Discover the [Events extension](https://modelcontextprotocol.io/extensions/events/overview)
+through `initialize` or `server/discover` and call `events/list` for the catalog.
+Handshake clients can listen to one list with the request below. Replace the
+example UUID with your list's ID.
 
 ```json
 {
@@ -41,6 +42,13 @@ your list's ID.
   }
 }
 ```
+
+For protocol version `2026-07-28`, include
+`io.modelcontextprotocol/protocolVersion` and
+`io.modelcontextprotocol/clientCapabilities` in the request’s `params._meta`.
+Use the matching `MCP-Protocol-Version` and `Mcp-Method` HTTP headers. For a
+named subscription or stream, set `Mcp-Name` to the event name too. The
+stdio helper supplies these headers from each request.
 
 The HTTP response uses server-sent events. Read `notifications/events/active`
 first. Then each `notifications/events/event` carries the subscription request

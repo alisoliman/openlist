@@ -77,14 +77,17 @@ public final class MCPEventStream: Sendable {
             guard !Task.isCancelled, await write(notification(message)) else { return }
         }
         if !Task.isCancelled {
-            _ = await write(frame(["jsonrpc": "2.0", "id": id, "result": ["_meta": [:]]]))
+            _ = await write(frame(["jsonrpc": "2.0", "id": id, "result": [
+                "resultType": "complete", "_meta": ["io.modelcontextprotocol/subscriptionId": id],
+            ]]))
         }
     }
 }
 
 struct MCPEventRequest: Sendable {
     static let methods: Set<String> = ["events/list", "events/subscribe", "events/unsubscribe", "events/stream"]
-    static let version = "2026-07-28"
+    static let version = Version.v2026_07_28
+    static let identifier = "io.modelcontextprotocol/events"
     let id: MCPValue
     let method: String
     let params: [String: MCPValue]
@@ -100,14 +103,21 @@ struct MCPEventRequest: Sendable {
         else { self.params = [:] }
     }
 
-    func response(_ reply: MCPEventReply) -> HTTPResponse {
+    func response(_ reply: MCPEventReply, serverVersion: String) -> HTTPResponse {
         var fields: [String: MCPValue] = ["jsonrpc": .string("2.0"), "id": id]
         switch reply {
         case .stream(let stream):
             stream.close()
             return .error(statusCode: 500, .internalError("Unexpected event stream"))
         case .success(let value):
-            fields["result"] = value
+            if params["_meta"]?.objectValue?["io.modelcontextprotocol/protocolVersion"] == .string(Self.version),
+               case .object(var result) = value {
+                result["resultType"] = "complete"
+                result["_meta"] = ["io.modelcontextprotocol/serverInfo": ["name": "Openlist", "version": .string(serverVersion)]]
+                fields["result"] = .object(result)
+            } else {
+                fields["result"] = value
+            }
         case .invalidParams:
             fields["error"] = .object(["code": .int(-32602), "message": .string("Invalid event parameters")])
         case .callbackFailed(let reason):
@@ -124,7 +134,8 @@ struct MCPEventRequest: Sendable {
 }
 
 extension HTTPResponse {
-    /// Preserve SDK negotiation, IDs, sessions, capabilities and protocol versions.
+    /// The SDK advertises the named extension. ChatGPT clients also look
+    /// for the original top-level flag on initialize and server/discover.
     mutating func advertiseEvents() {
         guard let data = bodyData,
               var envelope = try? JSONDecoder().decode([String: MCPValue].self, from: data),

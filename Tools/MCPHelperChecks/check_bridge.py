@@ -254,6 +254,35 @@ class BridgeChecks(unittest.TestCase):
                 self.assertNotIn("mcp-session-id", headers)
                 self.assertEqual(headers.get("mcp-protocol-version"), None if index == 0 else PROTOCOL_VERSION)
 
+    def test_stateless_mcp_routing_is_per_request(self):
+        meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {}}
+        messages = [
+            request("server/discover", 1, {"_meta": meta}),
+            request("events/list", 2, {"_meta": meta}),
+            request("events/subscribe", 3, {"_meta": meta, "name": "task.completed"}),
+            request("tools/call", 4, {"_meta": meta, "name": "fixture_tool", "arguments": {}}),
+            request("tools/list", 5),
+        ]
+        with LocalServer() as server:
+            result = self.run_helper(b"\n".join(map(encoded, messages)), url=server.url)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(len(server.requests), len(messages))
+            for message, record in zip(messages, server.requests):
+                headers = record["headers"]
+                self.assertNotIn("mcp-session-id", headers)
+                if message["id"] == 5:
+                    self.assertNotIn("mcp-method", headers)
+                    self.assertNotIn("mcp-protocol-version", headers)
+                else:
+                    self.assertEqual(headers["mcp-protocol-version"], "2026-07-28")
+                    self.assertEqual(headers["mcp-method"], message["method"])
+                    self.assertEqual(headers.get("mcp-name"), message["params"].get("name"))
+            for bad in ({"name": "task.created\r\nInjected: yes"}, {"name": "x" * 300}):
+                frame = request("events/subscribe", 6, {"_meta": meta, **bad})
+                self.assert_failure(self.run_helper(encoded(frame), url=server.url), b"Invalid MCP name")
+            self.assertEqual(len(server.requests), len(messages))
+
     def test_interactive_response_does_not_wait_for_stdin_eof(self):
         with LocalServer() as server:
             process = subprocess.Popen(

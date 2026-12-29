@@ -124,6 +124,9 @@ private struct RPCRequest {
     let data: Data
     let method: String
     let id: RPCID?
+    static let statelessVersion = "2026-07-28"
+    let stateless: Bool
+    let routingName: String?
 
     init(data: Data) throws {
         guard String(data: data, encoding: .utf8) != nil,
@@ -145,6 +148,22 @@ private struct RPCRequest {
         }
         self.data = data
         self.method = method
+        let params = object["params"] as? [String: Any]
+        let meta = params?["_meta"] as? [String: Any]
+        stateless = meta?["io.modelcontextprotocol/protocolVersion"] as? String == Self.statelessVersion
+        // Openlist's method, tool and event names are short ASCII identifiers.
+        // Never turn arbitrary stdio input into HTTP headers.
+        func valid(_ name: String) -> Bool {
+            !name.isEmpty && name.utf8.count <= 256 && name.utf8.allSatisfy { (33...126).contains($0) && $0 != 44 }
+        }
+        if stateless && !valid(method) { throw LauncherError("Invalid MCP method header.") }
+        if stateless, method == "tools/call" || method.hasPrefix("events/") && method != "events/list",
+           let name = params?["name"] as? String {
+            guard valid(name) else { throw LauncherError("Invalid MCP name header.") }
+            routingName = name
+        } else {
+            routingName = nil
+        }
     }
 
     func response(_ data: Data) throws -> (line: Data, protocolVersion: String?) {
@@ -210,11 +229,17 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
         httpRequest.setValue("Bearer \(configuration.token)", forHTTPHeaderField: "Authorization")
         httpRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
         httpRequest.setValue("application/json, text/event-stream", forHTTPHeaderField: "Accept")
-        if let protocolVersion {
-            httpRequest.setValue(protocolVersion, forHTTPHeaderField: "MCP-Protocol-Version")
-        }
-        if let sessionID {
-            httpRequest.setValue(sessionID, forHTTPHeaderField: "Mcp-Session-Id")
+        if request.stateless {
+            httpRequest.setValue(RPCRequest.statelessVersion, forHTTPHeaderField: "MCP-Protocol-Version")
+            httpRequest.setValue(request.method, forHTTPHeaderField: "Mcp-Method")
+            httpRequest.setValue(request.routingName, forHTTPHeaderField: "Mcp-Name")
+        } else {
+            if let protocolVersion {
+                httpRequest.setValue(protocolVersion, forHTTPHeaderField: "MCP-Protocol-Version")
+            }
+            if let sessionID {
+                httpRequest.setValue(sessionID, forHTTPHeaderField: "Mcp-Session-Id")
+            }
         }
         return httpRequest
     }
