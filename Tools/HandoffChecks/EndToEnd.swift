@@ -103,6 +103,19 @@ final class Stage {
         spin(1)
     }
 
+    /// A busy Mac can pause between the shortcut and the first layout
+    /// of the inspector, with the start of a message already queued.
+    func beginReply(_ prefix: String) {
+        post("h")
+        for key in prefix { post(String(key)) }
+        guard let shortcut = NSApp.nextEvent(matching: .keyDown, until: .distantPast, inMode: .default, dequeue: true) else {
+            return check(false, "Missing reply shortcut")
+        }
+        NSApp.sendEvent(shortcut)
+        check(handoffs.replyRequest != nil, "H requested the message field")
+        Thread.sleep(forTimeInterval: 0.5)
+    }
+
     /// Lets the app run, keys and all.
     func spin(_ seconds: Double = 0.15) {
         let end = Date().addingTimeInterval(seconds)
@@ -378,9 +391,11 @@ func runEndToEnd() throws {
     check(handoffs.outsideSource(added!) != nil, "an agent's words are never handed on unread")
     stage.press("return", .command, then: 0.5)
     check(workbench.closing[login.id] != nil, "⌘↵ ticks it off")
-    workbench.flushClosings(); stage.spin(0.6)
-    check(store.block(id: login.id)?.isCompleted == true && handoffs.live[login.id] == nil && handoffs.past.last?.summary == back.summary && shared.task(HandoffCode(code)!) == nil,
-          "done, the handoff is over, its result kept, and its code reads nothing more")
+    workbench.flushClosings()
+    stage.wait("done, the handoff is over, its result kept, and its code reads nothing more", 4) {
+        store.block(id: login.id)?.isCompleted == true && handoffs.live[login.id] == nil
+            && handoffs.past.last?.summary == back.summary && shared.task(HandoffCode(code)!) == nil
+    }
     check(tool("openlist_report", ["code": code, "outcome": "finished", "summary": "Again"], agent: "claude", shared: shared).isError, "nor takes another report")
 
     // MARK: T3 Code: connecting, and the background
@@ -526,11 +541,13 @@ func runEndToEnd() throws {
 
     // Asking for a change, typed under the result.
     stage.focus(export)
-    stage.post("h")
-    for key in ["a", "d", "d"] { stage.post(key) }
-    stage.spin(0.5)
-    check(workbench.inspectedTaskID == export.id && stage.window.firstResponder is NSText, "H on a task it brought back writes to the agent")
-    check((stage.window.firstResponder as? NSText)?.string == "add", "a fast reply goes to the agent field, never to page shortcuts")
+    stage.beginReply("add")
+    stage.wait("H on a task it brought back writes to the agent", 3) {
+        workbench.inspectedTaskID == export.id && stage.window.firstResponder is NSText
+    }
+    stage.wait("a fast reply goes to the agent field, never to page shortcuts", 3) {
+        (stage.window.firstResponder as? NSText)?.string == "add"
+    }
     stage.type(" a header row"); stage.press("return", then: 0.4)
     stage.wait("the words reach it") {
         (thread("Export search results as CSV")?["sent"] as? [String]) == ["keep the original column order", "Include empty columns", "add a header row"]

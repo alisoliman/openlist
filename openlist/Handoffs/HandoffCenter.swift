@@ -87,8 +87,10 @@ final class HandoffCenter {
     /// different agent while its details are opening.
     struct ReplyRequest: Equatable {
         let assignment: UUID
-        let requested = Date.now
-        var recent: Bool { Date.now.timeIntervalSince(requested) < 0.4 }
+        // Opening the inspector can take several frames on a busy Mac.
+        // The field and the keys waiting for it share this fallback deadline.
+        let deadline = ContinuousClock.now.advanced(by: .seconds(3))
+        var recent: Bool { ContinuousClock.now < deadline }
     }
     var replyRequest: ReplyRequest?
     @ObservationIgnored var writingReply: UUID?

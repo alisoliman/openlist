@@ -46,6 +46,7 @@ final class NextKeyHandler {
     private var backgroundObservers: [NSObjectProtocol] = []
     /// Keys pressed while a document, note or reply takes focus, in order.
     private var heldKeys: [NSEvent] = []
+    private var heldReply: HandoffCenter.ReplyRequest?
     /// Whether an action key with nothing to act on has said how to focus a row.
     private var hintedFocus = false
 
@@ -64,31 +65,29 @@ final class NextKeyHandler {
         clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
             guard let self else { return event }
             let stepped = MainActor.assumeIsolated {
-                // Any click answers a G chord by letting it go.
-                if self.env.workbench.gPressedAt != nil { self.env.workbench.endGoChord() }
+                self.cancelPendingShortcuts()
                 if event.type == .leftMouseDown { self.releaseForeignFocus(for: event) }
                 return event.type == .otherMouseDown && self.stepHistory(for: event)
             }
             return stepped ? nil : event
         }
-        // So does the window or Openlist going to the background, whose keys
-        // this monitor no longer sees, and a menu.
+        // A menu or a switch to another window can take the keyboard
+        // somewhere this monitor no longer sees.
         let ends: @Sendable (Notification) -> Void = { [weak self] note in
             let window = (note.object as? NSWindow).map(ObjectIdentifier.init)
             MainActor.assumeIsolated {
-                guard let self, self.env.workbench.gPressedAt != nil else { return }
+                guard let self else { return }
                 if let window, window != self.view?.window.map(ObjectIdentifier.init) { return }
-                self.env.workbench.endGoChord()
+                self.cancelPendingShortcuts()
             }
         }
         backgroundObservers = [
             NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main, using: ends),
             NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main, using: ends),
-            // A menu opened from the menu bar or a context menu answers it too.
             NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, self.env.workbench.gPressedAt != nil else { return }
-                    self.env.workbench.endGoChord()
+                    guard let self else { return }
+                    self.cancelPendingShortcuts()
                 }
             },
         ]
@@ -129,7 +128,10 @@ final class NextKeyHandler {
         // Keep the first letters out of the old field and the single-key map.
         if !flags.contains(.command), !heldKeys.isEmpty || isAwaitingKeyboard(in: window) {
             heldKeys.append(event)
-            if heldKeys.count == 1 { releaseHeldKeys(in: window, since: .now, reply: pendingReply) }
+            if heldKeys.count == 1 {
+                heldReply = pendingReply
+                releaseHeldKeys(in: window, since: .now, reply: heldReply)
+            }
             return true
         }
 
@@ -353,9 +355,25 @@ final class NextKeyHandler {
                                                   Key.space, Key.tab, Key.escape]
 
     /// H can open the details and their message field in the same keystroke.
-    private var pendingReply: UUID? {
-        guard let request = env.handoffs.replyRequest, request.recent else { return nil }
-        return request.assignment
+    private var pendingReply: HandoffCenter.ReplyRequest? {
+        guard let request = env.handoffs.replyRequest, request.recent, isCurrentReply(request) else { return nil }
+        return request
+    }
+
+    private func isCurrentReply(_ request: HandoffCenter.ReplyRequest) -> Bool {
+        guard let task = env.workbench.inspectedTaskID else { return false }
+        return env.handoffs.live[task]?.id == request.assignment || env.chatGPT.handoffs[task]?.id == request.assignment
+    }
+
+    /// A click, menu or window change supersedes the shortcut. Never let a
+    /// delayed focus request take the keyboard back or replay into a new field.
+    private func cancelPendingShortcuts() {
+        if env.workbench.gPressedAt != nil { env.workbench.endGoChord() }
+        if env.handoffs.replyRequest != nil { env.handoffs.replyRequest = nil }
+        if heldReply != nil {
+            heldReply = nil
+            heldKeys.removeAll()
+        }
     }
 
     /// Whether an editor is about to take the keyboard.
@@ -402,24 +420,24 @@ final class NextKeyHandler {
 
     /// Deliver held keys only to the editor they were meant for. If it
     /// never takes focus, let them go without running page shortcuts.
-    private func releaseHeldKeys(in window: NSWindow, since start: Date, reply: UUID?) {
+    private func releaseHeldKeys(in window: NSWindow, since start: Date, reply: HandoffCenter.ReplyRequest?) {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.01) { [weak self, weak window] in
-            guard let self else { return }
-            guard let window else { self.heldKeys = []; return }
+            guard let self, self.heldReply == reply else { return }
+            guard let window else { self.heldKeys = []; self.heldReply = nil; return }
             let document = self.env.workbench.document
             let waiting = self.isAwaitingKeyboard(in: window)
-                || (reply != nil && self.env.handoffs.writingReply == reply && !(window.firstResponder is NSText))
-            if waiting, Date.now.timeIntervalSince(start) < 0.4 {
+                || (reply != nil && self.env.handoffs.writingReply == reply?.assignment && !(window.firstResponder is NSText))
+            if waiting, reply?.recent ?? (Date.now.timeIntervalSince(start) < 0.4) {
                 self.releaseHeldKeys(in: window, since: start, reply: reply)
                 return
             }
             if document?.isMovingCaret == true { document?.requestFocus(nil) }
             let keys = self.heldKeys
             self.heldKeys = []
+            self.heldReply = nil
             if let reply {
-                guard !waiting, self.env.handoffs.writingReply == reply,
-                      let task = self.env.workbench.inspectedTaskID,
-                      self.env.handoffs.live[task]?.id == reply || self.env.chatGPT.handoffs[task]?.id == reply,
+                guard !waiting, self.isCurrentReply(reply), self.env.handoffs.writingReply == reply.assignment,
+                      window.attachedSheet == nil, NSApp.modalWindow == nil,
                       let editor = window.firstResponder as? NSText else { return }
                 for key in keys where window.firstResponder === editor { window.sendEvent(key) }
                 return

@@ -284,10 +284,16 @@ private func checkDotMessages(_ stage: Stage, task: Block, request: TaskHandoff)
     workbench.openHandoffTask(task)
     stage.wait("the task with my dot opens in its list") { workbench.inspectedTaskID == task.id }
     stage.spin(0.5)
-    stage.post("h")
-    for key in ["a", "d", "d"] { stage.post(key) }
-    stage.spin(0.5)
-    check((stage.window.firstResponder as? NSText)?.string == "add", "the dot receives only its own burst of typing")
+    env.handOffSelection([task.id])
+    check(env.handoffs.replyRequest?.assignment == job.id, "the pending shortcut belongs to the dot")
+    NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: NSMenu())
+    stage.spin()
+    check(env.handoffs.replyRequest == nil && env.handoffs.writingReply == nil && !(stage.window.firstResponder is NSText),
+          "opening a menu cancels the shortcut before the field takes focus")
+    stage.beginReply("add")
+    stage.wait("the dot receives only its own burst of typing", 3) {
+        (stage.window.firstResponder as? NSText)?.string == "add"
+    }
     stage.type(" a lunch break")
     stage.picture("dot-message")
     stage.press("return")
