@@ -62,8 +62,9 @@ It needs no answer. Close the response to stop, or send this over stdio.
 
 Streams are live only. After reconnecting, open the stream before reading
 the current list once to reconcile changes. Deduplicate by event ID.
-Each server allows up to eight streams so tool calls can continue. A slow
-reader that exhausts its buffer must reconnect.
+The library server allows eight streams so tool calls can continue. A ninth
+subscription returns an error and leaves the existing streams open. Cancel
+one to free a slot. A slow reader that exhausts its buffer must reconnect.
 
 ## Verified webhooks
 

@@ -50,7 +50,7 @@ final class MCPStoreAdapter {
                 throw MCPToolFailure.invalid("Unknown Openlist tool.")
             }
             guard tool.isReadOnly || allowsWrites else {
-                throw MCPToolFailure(code: "read_only", message: "Write access is off. Enable Allow changes in Openlist Settings > AI Agents.")
+                throw MCPToolFailure(code: "read_only", message: "Write access is off. Review “Allow changes without asking” in Openlist Settings > Agents.")
             }
             let args = try MCPArguments(arguments, for: tool)
             let snapshot = try Snapshot(context: store.context, defaultMinutes: store.calendarDefaultEstimateMinutes)

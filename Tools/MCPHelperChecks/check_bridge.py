@@ -115,7 +115,7 @@ class LocalServer:
                         self.wfile.write(response.body[start:start + 65_536])
                     if response.stream_done:
                         self.wfile.flush()
-                        response.stream_done.wait(7)
+                        response.stream_done.wait(30)
                 except (BrokenPipeError, ConnectionResetError):
                     pass
                 self.close_connection = True
@@ -167,7 +167,8 @@ class BridgeChecks(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout, b"")
         self.assertIn(b"openlist-mcp:", result.stderr)
-        self.assertIn(b"Open Openlist > Settings > AI Agents", result.stderr)
+        self.assertIn(b"Open Openlist > Settings > Agents", result.stderr)
+        self.assertIn(b"My dot for openlist-handoffs", result.stderr)
         self.assertNotIn(TOKEN.encode(), result.stderr)
         if diagnostic:
             self.assertIn(diagnostic, result.stderr)
@@ -181,6 +182,11 @@ class BridgeChecks(unittest.TestCase):
         self.assertIn(b"Usage: openlist-mcp [--help]", result.stdout)
         self.assertIn(b"http://127.0.0.1:45873/mcp", result.stdout)
         self.assertIn(b"OPENLIST_MCP_TOKEN", result.stdout)
+        self.assertIn(b"Share task events", result.stdout)
+        self.assertIn(b"events/stream", result.stdout)
+        self.assertIn(b"notifications/cancelled", result.stdout)
+        self.assertIn(b"openlist-handoffs", result.stdout)
+        self.assertNotIn(b"Settings > AI Agents", result.stdout)
 
     def test_unsupported_arguments_are_not_silently_ignored(self):
         for arguments in [("--unknown",), ("--help", "extra"), ("--version",), ("-h",)]:
@@ -341,18 +347,38 @@ class BridgeChecks(unittest.TestCase):
                         self.assertTrue(selector.select(5), "No stream response")
                     return json.loads(process.stdout.readline())
 
-                send(request("events/stream", "watch", {"name": "task.completed"}))
-                self.assertEqual(receive()["method"], "notifications/events/active")
-                self.assertEqual(receive()["params"]["data"], {"task_id": "opaque"})
+                def subscribe(identifier):
+                    send(request("events/stream", identifier, {"name": "task.completed"}))
+                    active = receive()
+                    self.assertEqual(active["method"], "notifications/events/active")
+                    self.assertEqual(active["params"]["_meta"]["io.modelcontextprotocol/subscriptionId"], identifier)
+                    self.assertEqual(receive()["params"]["data"], {"task_id": "opaque"})
+
+                def cancel(identifier):
+                    send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": identifier}})
+
+                # Hitting the local limit must not end existing subscriptions or
+                # take down ordinary tools. Cancel one and reuse its slot.
+                for i in range(8):
+                    subscribe(i)
+                send(request("events/stream", "extra", {"name": "task.completed"}))
+                refusal = receive()
+                self.assertEqual(refusal["id"], "extra")
+                self.assertEqual(refusal["error"]["code"], -32603)
+                self.assertEqual(len(server.requests), 8)
                 send(request("tools/list", 45))
                 self.assertEqual(receive()["id"], 45)
-                send({"jsonrpc": "2.0", "method": "notifications/cancelled", "params": {"requestId": "watch"}})
+                cancel(0)
+                subscribe("watch")
+                for i in range(1, 8):
+                    cancel(i)
+                cancel("watch")
                 send(request("tools/list", 46))
                 self.assertEqual(receive()["id"], 46)
                 done.set()
                 stdout, stderr = process.communicate(timeout=5)
                 self.assertEqual((process.returncode, stdout, stderr), (0, b"", b""))
-                self.assertEqual(len(server.requests), 3)
+                self.assertEqual(len(server.requests), 11)
                 self.assertTrue(all(item["headers"]["authorization"] == "Bearer " + TOKEN for item in server.requests))
             finally:
                 done.set()

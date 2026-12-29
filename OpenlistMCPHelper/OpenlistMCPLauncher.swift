@@ -118,6 +118,20 @@ private enum RPCID: Hashable, Sendable {
             return nil
         }
     }
+
+    func streamError(_ message: String) throws -> Data {
+        let identifier: Any = switch self {
+        case .string(let value): value
+        case .number(let value): value
+        case .null: NSNull()
+        }
+        var line = try JSONSerialization.data(withJSONObject: [
+            "jsonrpc": "2.0", "id": identifier,
+            "error": ["code": -32603, "message": message] as [String: Any],
+        ])
+        line.append(10)
+        return line
+    }
 }
 
 private struct RPCRequest {
@@ -303,7 +317,7 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
         completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
         lock.withLock {
-            failure = LauncherError("Openlist rejected MCP authentication. Copy fresh client configuration from Settings > AI Agents.")
+            failure = LauncherError("Openlist rejected MCP authentication.")
         }
         completionHandler(.cancelAuthenticationChallenge, nil)
     }
@@ -327,7 +341,7 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
             }
             switch response.statusCode {
             case 401, 403:
-                failure = LauncherError("Openlist rejected MCP authentication (HTTP \(response.statusCode)). Copy fresh client configuration from Settings > AI Agents.")
+                failure = LauncherError("Openlist rejected MCP authentication (HTTP \(response.statusCode)).")
             case 300...399:
                 failure = LauncherError("Refused an HTTP redirect from the MCP endpoint.")
             case 404:
@@ -377,7 +391,7 @@ private final class HTTPExchange: NSObject, URLSessionDataDelegate, @unchecked S
                 if (error as? URLError)?.code == .timedOut {
                     failure = LauncherError("The Openlist MCP request timed out. The request was not retried; its outcome may be unknown.")
                 } else {
-                    failure = LauncherError("Cannot complete the local MCP connection. Keep Openlist running with MCP enabled. The request was not retried; its outcome may be unknown.")
+                    failure = LauncherError("Cannot complete the local MCP connection. The request was not retried. Its outcome may be unknown.")
                 }
             }
         }
@@ -393,7 +407,9 @@ private enum OpenlistMCPLauncher {
            openlist-mcp handoff --agent claude|codex
 
     Native stdin/stdout compatibility bridge for Openlist's local MCP server.
-    Keep Openlist running and enable MCP in Openlist > Settings > AI Agents.
+    Keep Openlist running. In Openlist > Settings > Agents, choose the matching setup.
+      openlist           Enable MCP server. Turn on Share task events to subscribe.
+      openlist-handoffs  Turn on My dot. The library server can stay off.
     This helper never starts the app or opens its database.
 
     Environment:
@@ -404,10 +420,12 @@ private enum OpenlistMCPLauncher {
                          Non-whitespace printable ASCII, at most 4096 bytes.
 
     Send one UTF-8 JSON-RPC request or notification per line on stdin.
-    Blank lines are ignored; EOF ends the helper after pending work completes.
-    Responses are one JSON-RPC object per stdout line; notifications print none.
-    Limits: 1 MiB per input message, 4 MiB per response, 40 seconds per request.
-    Errors go to stderr and exit nonzero. HTTP redirects and SSE are rejected.
+    Blank lines are ignored. Each response or pushed notification uses one line.
+    Input is limited to 1 MiB per message and output to 4 MiB per response.
+    Regular requests time out after 40 seconds. Only events/stream accepts SSE.
+    Keep stdin open for up to eight live streams. Send notifications/cancelled
+    with params.requestId to close one stream. Closing stdin ends them all.
+    HTTP redirects are rejected. Fatal errors go to stderr and exit nonzero.
     --help works offline without configuration.
 
     hook and handoff are what Openlist's plugins for Claude Code and Codex run.
@@ -465,7 +483,7 @@ private enum OpenlistMCPLauncher {
             let message = (error as? LauncherError)?.message ?? "The MCP helper could not complete an I/O operation."
             let diagnostic = """
             openlist-mcp: \(message)
-            Open Openlist > Settings > AI Agents to enable MCP and copy fresh client configuration. Keep Openlist running.
+            Open Openlist > Settings > Agents and copy fresh configuration. Choose My dot for openlist-handoffs or Local MCP server for library access. Keep Openlist running.
 
             """
             try? FileHandle.standardError.write(contentsOf: Data(diagnostic.utf8))
@@ -518,7 +536,11 @@ private final class EventBridge: @unchecked Sendable {
         let http = HTTPExchange.makeRequest(request, configuration: configuration, protocolVersion: protocolVersion, sessionID: sessionID)
         let generation = UUID()
         try lock.withLock {
-            guard streams.count < 8, streams[id] == nil else { throw LauncherError("Too many streams or duplicate stream ID.") }
+            guard streams[id] == nil else { throw LauncherError("Duplicate stream ID.") }
+            guard streams.count < 8 else {
+                try FileHandle.standardOutput.write(contentsOf: id.streamError("Eight event streams are open. Cancel one to subscribe."))
+                return
+            }
             let task = Task.detached { [weak self] in
                 guard let self else { return }
                 defer {
@@ -535,13 +557,7 @@ private final class EventBridge: @unchecked Sendable {
                     }
                 } catch {
                     // Never repeat a request or forward endpoint diagnostics.
-                    if !Task.isCancelled,
-                       let object = try? JSONSerialization.jsonObject(with: request.data) as? [String: Any],
-                       let identifier = object["id"],
-                       var line = try? JSONSerialization.data(withJSONObject: [
-                           "jsonrpc": "2.0", "id": identifier, "error": ["code": -32603, "message": "Event stream closed"] as [String: Any],
-                       ]) {
-                        line.append(10)
+                    if !Task.isCancelled, let line = try? id.streamError("Event stream closed") {
                         self.lock.withLock {
                             if self.streams[id]?.0 == generation { try? FileHandle.standardOutput.write(contentsOf: line) }
                         }
