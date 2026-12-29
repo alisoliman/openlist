@@ -175,7 +175,7 @@ extension HandoffCenter {
                   (facts["pendingRequestCount"] as? Int ?? 0) == 0 else { return nil }
             switch facts["status"] as? String {
             case "completed":
-                return try await t3.call("t3_thread_wait", ["threadId": threadID, "timeoutMs": 1, "untilOutput": true])["output"]
+                return try await t3.call("t3_thread_wait", ["threadId": threadID, "timeoutMs": 2_000, "untilOutput": true])["output"]
             case "failed", "cancelled", "interrupted", "rolled_back", "idle": return nil
             default: continue
             }
@@ -192,8 +192,8 @@ extension HandoffCenter {
             if let output = state["output"] { return output }
             if state["timedOut"] as? Bool != true { return nil }
             let facts = try await t3.call("t3_thread_read", ["threadId": threadID, "limit": 1])["thread"] as? [String: Any]
-            if facts?["status"] as? String == "completed" { return nil }
-            if (facts?["pendingRequestCount"] as? Int ?? 0) > 0 { return nil }
+            guard let facts, let status = facts["status"] as? String, T3Client.isActive(status),
+                  (facts["pendingRequestCount"] as? Int ?? 0) == 0 else { return nil }
             try await Task.sleep(until: next, clock: .continuous)
         }
         return nil

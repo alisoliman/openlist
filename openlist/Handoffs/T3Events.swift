@@ -39,6 +39,8 @@ nonisolated enum T3Event: String, CaseIterable {
         let name: T3Event
         let id: Int
         let threads: Set<String>
+        private var line = Data()
+        private var afterCR = false
         private var data = Data()
         private var recent: [String] = []
         private var active = false
@@ -49,10 +51,17 @@ nonisolated enum T3Event: String, CaseIterable {
             self.threads = threads
         }
 
-        mutating func read(_ line: String) throws -> Signal? {
-            if line.hasPrefix("data:") {
-                guard data.count + line.utf8.count <= 512 * 1024 else { throw Unavailable() }
-                data.append(contentsOf: line.dropFirst(5).utf8)
+        // SSE uses empty lines to dispatch and permits LF, CR or CRLF. Limit
+        // the frame as it arrives, even if the peer never finishes a line.
+        mutating func read(_ byte: UInt8) throws -> Signal? {
+            let skip = afterCR && byte == 10
+            afterCR = byte == 13
+            if skip { return nil }
+            guard line.count + data.count < 512 * 1024 else { throw Unavailable() }
+            guard byte == 10 || byte == 13 else { line.append(byte); return nil }
+            defer { line.removeAll(keepingCapacity: true) }
+            if line.starts(with: "data:".utf8) {
+                data.append(line.dropFirst(5))
                 data.append(10)
             }
             guard line.isEmpty, !data.isEmpty else { return nil }
@@ -72,7 +81,7 @@ nonisolated enum T3Event: String, CaseIterable {
                 active = true
                 return .active
             case "notifications/events/event":
-                guard params["name"] as? String == name.rawValue, let payload = params["data"] as? [String: Any],
+                guard active, params["name"] as? String == name.rawValue, let payload = params["data"] as? [String: Any],
                       let thread = payload["threadId"] as? String, threads.contains(thread),
                       let event = params["eventId"] as? String, !event.isEmpty, !recent.contains(event) else { return nil }
                 recent.append(event)
@@ -94,6 +103,7 @@ final class T3Events {
     private(set) var suspended = false
     private var streams: [T3Event: Task<Void, Never>] = [:]
     private var active: Set<T3Event> = []
+    private var opening: Task<Void, Never>?
     var ready: Bool { legacy || active.count == T3Event.allCases.count }
 
     enum Update {
@@ -110,6 +120,8 @@ final class T3Events {
     }
 
     private func close() {
+        opening?.cancel()
+        opening = nil
         for stream in streams.values { stream.cancel() }
         streams.removeAll()
         active.removeAll()
@@ -125,8 +137,21 @@ final class T3Events {
         if legacy {
             for (id, thread) in threads where previous[id] != thread { update(.read(id)) }
         } else {
+            // A server that accepts HTTP but never confirms all subscriptions
+            // must not leave an assignment stuck. Bound only the handshake.
+            opening = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(10))
+                guard !Task.isCancelled, let self, !ready else { return }
+                useLegacy(update)
+            }
             start(.settled, client: client, update: update)
         }
+    }
+
+    private func useLegacy(_ update: @MainActor (Update) -> Void) {
+        close()
+        legacy = true
+        for id in threads.keys { update(.read(id)) }
     }
 
     private func start(_ name: T3Event, client: T3Client, update: @escaping @MainActor (Update) -> Void) {
@@ -145,6 +170,8 @@ final class T3Events {
                         // Reading once *after* subscribing covers setup, resubscription
                         // and missed events while asleep, even if T3 lost its cursor.
                         if active.count == T3Event.allCases.count {
+                            opening?.cancel()
+                            opening = nil
                             for id in threads.keys { update(.read(id)) }
                         }
                     case .resync:
@@ -157,13 +184,13 @@ final class T3Events {
                 }
             } catch {
                 guard !Task.isCancelled, let self else { return }
-                close()
                 if error as? T3Failure == .signedOut {
+                    close()
                     update(.signedOut)
                 } else if error is T3Event.Unavailable {
-                    legacy = true
-                    for id in threads.keys { update(.read(id)) }
+                    useLegacy(update)
                 } else {
+                    close()
                     suspended = true
                     update(.disconnected)
                 }

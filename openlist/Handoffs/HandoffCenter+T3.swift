@@ -276,7 +276,7 @@ extension HandoffCenter {
     /// Recompute the filter locally. An unchanged set never touches the server.
     func observeT3(resume: Bool = false) {
         guard isEnabled(.t3), t3State == .on, t3.isConnected(at: system.now()) else {
-            if !t3Events.threads.isEmpty { stopFollowing() }
+            if !t3Events.threads.isEmpty || t3Events.legacy || t3Events.suspended { stopFollowing() }
             return
         }
         var threads = live.compactMapValues { handoff -> String? in
@@ -341,8 +341,9 @@ extension HandoffCenter {
             while let self, !Task.isCancelled, t3Events.threads[id] == threadID,
                   let thread = live[id]?.thread, thread.id == threadID {
                 pendingReads.remove(id)
+                let activeRun: String?
                 do {
-                    try await catchUp(id, thread)
+                    activeRun = try await catchUp(id, thread)
                     failures = 0
                 } catch let failure as T3Failure where failure == .signedOut {
                     return signedOutOfT3()
@@ -359,7 +360,8 @@ extension HandoffCenter {
                 if pendingReads.contains(id) { continue }
                 // Only copies without MCP Events need a bounded long wait,
                 // and only while an actual run is in progress.
-                guard t3Events.legacy, let handoff = live[id], handoff.isWorking, let run = handoff.thread?.runID else { return }
+                guard t3Events.legacy, let run = activeRun, let handoff = live[id],
+                      handoff.isWorking, handoff.thread?.runID == run else { return }
                 let pause = min(40, max(0.2, legacyWait))
                 let until = ContinuousClock.now.advanced(by: .seconds(pause))
                 do {
@@ -378,7 +380,9 @@ extension HandoffCenter {
 
     private static let over: Set = ["completed", "failed", "interrupted", "cancelled", "rolled_back"]
 
-    private func catchUp(_ id: UUID, _ thread: Handoff.Thread) async throws {
+    /// Return only a run the server currently identifies as active. Never
+    /// start a legacy wait based on an old locally saved run ID alone.
+    private func catchUp(_ id: UUID, _ thread: Handoff.Thread) async throws -> String? {
         // All of what happened first, then how it stands: after a night away
         // that's many pages, and the newest is what counts.
         var facts: [String: Any] = [:], items: [[String: Any]] = []
@@ -386,7 +390,7 @@ extension HandoffCenter {
         while isMore {
             let page = try await t3.call("t3_thread_read", ["threadId": thread.id, "view": "activity", "afterPosition": position, "limit": 60, "maxCharsPerItem": 800])
             try Task.checkCancellation()
-            guard let now = page["thread"] as? [String: Any], live[id]?.thread?.id == thread.id else { return }
+            guard let now = page["thread"] as? [String: Any], live[id]?.thread?.id == thread.id else { return nil }
             facts = now
             items = Array((items + (page["items"] as? [[String: Any]] ?? [])).suffix(200))
             guard let next = page["nextPosition"] as? Int, next > position else { break }
@@ -397,7 +401,7 @@ extension HandoffCenter {
         if let branch = facts["branch"] as? String { live[id]?.thread?.branch = branch }
         if position >= 0 { live[id]?.thread?.position = position }
         // Each turn's end is heard once, whatever the person has done since.
-        if Self.over.contains(status), live[id]?.thread?.endedRunID == run { return }
+        if Self.over.contains(status), live[id]?.thread?.endedRunID == run { return nil }
         if !run.isEmpty, run != live[id]?.thread?.runID {
             // The person sent something in T3 Code, or this chat's prompt at last.
             live[id]?.thread?.runID = run
@@ -409,7 +413,7 @@ extension HandoffCenter {
             // An unsent or idle thread has no run to wait on, even when an
             // older saved assignment still has a run ID.
             live[id]?.thread?.runID = nil
-            return
+            return nil
         case "completed": try await finish(id, thread, run)
         case "failed":
             let words = items.last { $0["type"] as? String == "error" }?["text"] as? String
@@ -421,11 +425,13 @@ extension HandoffCenter {
             say(id, .interrupted)
         default:
             guard (facts["pendingRequestCount"] as? Int ?? 0) > 0 else {
+                guard T3Client.isActive(status), !run.isEmpty else { return nil }
                 if live[id]?.state == .needsYou { say(id, .carriesOn); carryOn(id) }
-                return
+                return run
             }
             try await ask(id, thread, items)
         }
+        return nil
     }
 
     /// Something in the chat waits for the person: a question Openlist can
@@ -468,9 +474,12 @@ extension HandoffCenter {
     private static let options = 4
 
     private func finish(_ id: UUID, _ thread: Handoff.Thread, _ run: String) async throws {
-        let ended = try await t3.call("t3_thread_wait", ["threadId": thread.id, "runId": run, "timeoutMs": 1])
+        let ended = try await t3.call("t3_thread_wait", ["threadId": thread.id, "runId": run, "timeoutMs": 2_000])
         try Task.checkCancellation()
-        guard ended["timedOut"] as? Bool != true else { return }
+        guard ended["timedOut"] as? Bool != true else {
+            // A settled notification can arrive just before the output is readable.
+            throw T3Failure(message: "T3 Code is finishing its reply.")
+        }
         // Its newest messages. Only this page also has the pull requests it opened.
         let page = try await t3.call("t3_thread_read", ["threadId": thread.id, "view": "messages", "limit": 5, "maxCharsPerItem": 6_000])
         try Task.checkCancellation()

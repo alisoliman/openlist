@@ -189,6 +189,8 @@ final class T3Client {
 
     // MARK: Calls
 
+    static func isActive(_ status: String) -> Bool { status == "running" || status == "preparing" }
+
     /// Calls one of T3 Code's tools and returns what it answered.
     @discardableResult
     func call(_ tool: String, _ arguments: [String: Any] = [:]) async throws -> [String: Any] {
@@ -269,11 +271,13 @@ final class T3Client {
         }
         try await withTaskCancellationHandler {
             var parser = T3Event.Parser(name: name, id: id, threads: threads)
-            for try await line in bytes.lines {
+            for try await byte in bytes {
+                let signal = try parser.read(byte)
+                guard byte == 10 || byte == 13 else { continue }
                 try Task.checkCancellation()
                 guard self.credential == credential else { throw CancellationError() }
                 guard isConnected() else { throw T3Failure.signedOut }
-                if let signal = try parser.read(line) { receive(signal) }
+                if let signal { receive(signal) }
             }
         } onCancel: { [task = bytes.task] in
             task.cancel()
