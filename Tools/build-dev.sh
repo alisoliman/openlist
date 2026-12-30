@@ -23,6 +23,7 @@ xcodebuild -project openlist.xcodeproj -scheme 'Openlist Dev' -configuration Dev
 }
 APP="$PWD/build/dev/DerivedData/Build/Products/Dev/Openlist Dev.app"
 if ! "$SIGNED_BUILD"; then
+    python3 -B Tools/DotSetup/runtime.py embed "$APP"
     # macOS validates team-prefixed groups against the signing identity. An
     # ad-hoc build uses its own private sandbox, never a protected app group.
     python3 - <<'PY'

@@ -194,7 +194,7 @@ final class Tunnel {
                 let daemon = try launch("run", session)
                 let deadline = ContinuousClock.now.advanced(by: .seconds(90))
                 while daemon.process.isRunning && ContinuousClock.now < deadline {
-                    if await Self.ready(session.file) {
+                    if await DotTunnelHealth.ready(session.file) {
                         try Task.checkCancellation()
                         phase = .listening
                         // Process termination and queue activity are the only
@@ -246,26 +246,5 @@ final class Tunnel {
         client = child
         try child.run()
         return (child, exit)
-    }
-
-    /// An open port alone is insufficient. Verify the MCP readiness probe and
-    /// a successful authenticated poll before suggesting plugin discovery.
-    private static func ready(_ file: URL) async -> Bool {
-        struct Health: Decodable {
-            struct Details: Decodable { let last_success: String? }
-            let status: String
-            let state: String
-            let details: Details?
-        }
-        guard let raw = try? String(contentsOf: file, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines),
-              let base = URL(string: raw), let port = base.port, (1025...65535).contains(port),
-              raw == "http://127.0.0.1:\(port)" else { return false }
-        do {
-            let ready = try await LocalQueue.fetch(URLRequest(url: base.appending(path: "readyz"), timeoutInterval: 3))
-            guard String(decoding: ready, as: UTF8.self).hasPrefix("ready") else { return false }
-            let json = try await LocalQueue.fetch(URLRequest(url: base.appending(path: "health/control-plane"), timeoutInterval: 3))
-            let health = try JSONDecoder().decode(Health.self, from: json)
-            return health.status == "ok" && health.state == "polling" && health.details?.last_success != nil
-        } catch { return false }
     }
 }

@@ -129,6 +129,9 @@ On iPhone and iPad, turn on **ChatGPT handoff** in Settings. Open
 [manage usage](https://chatgpt.com/settings/usage). Research can send
 queries to search providers. On Mac you can also enable **Codex draft** to
 use this account without project access, or [connect your dot](docs/CHATGPT.md#connect-a-dot-on-mac).
+On Mac, [automatic pickup](docs/CHATGPT.md#automatic-pickup) uses a personal
+OpenAI tunnel. Set it up in **Settings › Agents**. For pickup on demand,
+use the local connection without a tunnel or Platform key.
 
 **For project work on Mac**
 

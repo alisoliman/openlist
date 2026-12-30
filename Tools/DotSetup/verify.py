@@ -124,7 +124,7 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as output, ThreadingHTTPServer(("127.0.0.1", 0), Endpoint) as http:
         program = str(Path(output) / "dot-setup-checks")
         subprocess.run(["xcrun", "swiftc", "-swift-version", "6", "-parse-as-library", "-D", "DOT_SETUP_CHECKS",
-                        "LocalQueue.swift", "Tunnel.swift", "Checks.swift", "-o", program], cwd=root, check=True)
+                        "LocalQueue.swift", "Tunnel.swift", "../../openlist/Services/DotTunnelHealth.swift", "Checks.swift", "-o", program], cwd=root, check=True)
         threading.Thread(target=http.serve_forever, daemon=True).start()
         try:
             subprocess.run([program], env={**os.environ, "OPENLIST_TEST_PORT": str(http.server_port)},

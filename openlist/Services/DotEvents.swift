@@ -19,6 +19,7 @@ final class DotEvents {
     private var preparing: UUID?
     private var pendingURL: URL?
     var onActivityChange: () -> Void = {}
+    var readyForDelivery: () async -> Bool = { true }
     var delays: [Duration] = [.seconds(2), .seconds(8), .seconds(32)]
 
     init(connection: ChatGPTConnection, post: @escaping DotSubscription.Transport = DotHTTPS.send) {
@@ -136,6 +137,7 @@ final class DotEvents {
     private func deliver(_ job: ChatGPTConnection.Handoff, subscription: DotSubscription, current: UUID) async {
         for attempt in 0...delays.count {
             if attempt > 0 { try? await Task.sleep(for: delays[attempt - 1]) }
+            guard canDeliver(job, subscription, current), await readyForDelivery() else { break }
             guard canDeliver(job, subscription, current) else { return }
             do {
                 let request = try subscription.delivery(id: job.id, started: job.started, now: .now)

@@ -46,7 +46,10 @@ instructions you see in the app. Including a task note is optional.
 On Mac, a dot can use a separate queue with its own token. It can see work
 sent to **My dot**, ask questions and return drafts. It has no library
 tools. For automatic pickup, connect only this queue through a private
-tunnel. Keep the tunnel key and queue configuration private. Turning off
+tunnel. Anyone with tunnel access can claim pending assignments. The Mac
+release verifies the signed runtime before supplying a restricted key. It
+inherits the app sandbox and exits when Openlist closes. Disconnect to remove
+the saved key and subscription. Keep the key and queue configuration private. Turning off
 the queue revokes its local token. Remove access to the tunnel and plugin
 separately in your OpenAI account. See [the setup guide](docs/CHATGPT.md#automatic-pickup).
 

@@ -84,7 +84,7 @@ nonisolated struct LocalQueue: Sendable {
     func watch(_ changed: @escaping @MainActor @Sendable (Activity) -> Void) async throws {
         var request = request(#"{"jsonrpc":"2.0","id":2,"method":"events/stream","params":{"name":"handoff.activity","arguments":{},"cursor":null}}"#)
         request.timeoutInterval = 75
-        let session = Self.makeSession(timeout: 7 * 86_400)
+        let session = DotTunnelHealth.makeSession(timeout: 7 * 86_400)
         defer { session.invalidateAndCancel() }
         let (body, response) = try await session.bytes(for: request)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200, http.mimeType == "text/event-stream" else {
@@ -117,34 +117,8 @@ nonisolated struct LocalQueue: Sendable {
     }
 
     static func fetch(_ request: URLRequest) async throws -> Data {
-        guard request.url?.host == "127.0.0.1", request.url?.scheme == "http" else { throw ConnectionError.queue }
-        let (body, response) = try await session.bytes(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw ConnectionError.queue }
-        var data = Data()
-        for try await byte in body {
-            guard data.count < 256 * 1024 else { throw ConnectionError.queue }
-            data.append(byte)
-        }
-        return data
-    }
-
-    private final class LocalOnly: NSObject, URLSessionTaskDelegate {
-        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
-                        newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
-            completionHandler(nil)
-        }
-    }
-
-    private static let session = makeSession(timeout: 10)
-
-    private static func makeSession(timeout: TimeInterval) -> URLSession {
-        let config = URLSessionConfiguration.ephemeral
-        config.httpCookieStorage = nil
-        config.urlCredentialStorage = nil
-        config.urlCache = nil
-        config.connectionProxyDictionary = [:]
-        config.timeoutIntervalForResource = timeout
-        return URLSession(configuration: config, delegate: LocalOnly(), delegateQueue: nil)
+        do { return try await DotTunnelHealth.fetch(request) }
+        catch { throw ConnectionError.queue }
     }
 }
 

@@ -95,13 +95,19 @@ a request ID and time. Openlist keeps connection credentials and the
 subscription in Keychain. Turning the queue off revokes local access.
 Access you grant a dot through other apps or the general MCP server is separate.
 
-The optional Openlist Dot Setup utility checks the local tool list and runs
-OpenAI's tunnel client with the queue token and a restricted Platform runtime
-key. It passes both to the client for this session and stores neither on
-disk. Anyone with access to this personal tunnel can pick up requests you
-assign to My dot. Close the setup window to stop its client. Turning off the
-queue in Openlist also revokes the local token. The Platform key and the
-ChatGPT plugin are managed separately in your OpenAI account.
+**Automatic pickup** is optional on Mac. Choosing **Save & connect** runs
+OpenAI’s tunnel client inside Openlist’s sandbox. Only the private handoff
+server is connected. Anyone who can use this tunnel could pick up assigned
+requests, including requests already waiting. Use a dedicated personal tunnel.
+Openlist saves the tunnel ID and restricted Platform key in the signed-in
+account’s device-only Keychain record after a successful connection.
+The client receives credentials in memory. No login service is installed.
+
+The client makes outbound requests during setup and pickup and stops while
+idle. Closing Settings keeps the connection available. Quitting Openlist
+stops the client. **Disconnect** removes the key and subscription on this
+Mac. Turning off **My dot** or signing out also revokes the local queue
+token. Manage the plugin, tunnel and key in OpenAI separately.
 
 Openlist stores pending handoffs, answers, unsaved drafts and the last 20
 saved handoffs in an encrypted file on this device. The key stays in

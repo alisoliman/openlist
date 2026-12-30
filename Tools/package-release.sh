@@ -24,6 +24,7 @@ python3 -B Tools/prepare-release-signing.py prepare \
     --app "$APP" --output-entitlements "$SIGNING_DIR/openlist.entitlements"
 codesign --force --timestamp --options runtime --sign "$SIGNING_IDENTITY" \
     "$APP/Contents/MacOS/openlist-mcp"
+python3 -B Tools/DotSetup/runtime.py sign "$APP"
 for component in OpenlistWidget openlist; do
     bundle="$APP"
     entitlements="$SIGNING_DIR/openlist.entitlements"

@@ -578,6 +578,9 @@ final class AppEnvironment {
         terminationObserver = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
             object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    #if canImport(OpenlistMCP)
+                    self?.dotHandoffs.pickup.close()
+                    #endif
                     self?.chatGPT.checkpoint()
                     self?.widgetPublisher.prepareForTermination()
                     // Quitting ends any listening.

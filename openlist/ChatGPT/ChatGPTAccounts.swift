@@ -19,7 +19,20 @@ nonisolated struct ChatGPTAccounts: Codable {
         var suggestHandoffs: Bool?
         var handoffAlerts: Bool?
         var workspaceKey: Data?
+        #if os(macOS)
+        // The restricted key belongs only to this private queue. Changing
+        // the token (including sign-out) forgets the route in the same write.
+        struct Pickup: Codable {
+            let tunnelID: String
+            let runtimeKey: String
+        }
+        var dotPickup: Pickup?
+        var dotToken: String? {
+            didSet { if oldValue != dotToken { dotPickup = nil } }
+        }
+        #else
         var dotToken: String?
+        #endif
         var dotSubscription: Data?
     }
 
