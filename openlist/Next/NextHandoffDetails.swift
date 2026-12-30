@@ -132,13 +132,13 @@ private struct NXHandoffTicker: View {
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .frame(height: Self.line)
-                        .transition(NXMotion.transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)),
+                        .transition(NXMotion.appearing(.asymmetric(insertion: .opacity.combined(with: .offset(y: 10)),
                                                                     removal: .opacity.combined(with: .offset(y: -10))), style))
                 }
             }
         }
         .font(.system(size: NXType.row))
-        .animation(NXMotion.state(style), value: recent.map(\.id))
+        .animation(NXMotion.layout(style), value: recent.map(\.id))
         .accessibilityElement(children: .combine)
     }
 }
@@ -441,7 +441,7 @@ private struct NXAgentMessage: View {
                 }
                 .buttonStyle(NXPressable(.lift))
                 .accessibilityLabel(sendLabel)
-                .transition(.scale(scale: 0.8).combined(with: .opacity))
+                .transition(NXMotion.transition(.scale(scale: 0.94).combined(with: .opacity), style))
             } else if !writing.wrappedValue, showsKey {
                 NXToolKey("H", height: 20).padding(.trailing, 5)
             }

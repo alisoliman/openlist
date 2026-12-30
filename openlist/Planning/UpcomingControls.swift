@@ -10,7 +10,7 @@ struct UpcomingControls: View {
     let changePeriod: (PlanningPeriod) -> Void
 
     @Environment(\.dynamicTypeSize) private var type
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.interactionAnimation) private var motion
     @Namespace private var segment
     #if os(macOS)
     @Environment(\.nxNarrowPage) private var narrow
@@ -19,7 +19,6 @@ struct UpcomingControls: View {
     #endif
 
     private var period: PlanningPeriod { plan.period }
-    private var motion: Animation? { reduceMotion ? nil : .easeOut(duration: 0.16) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
@@ -90,7 +89,7 @@ struct UpcomingControls: View {
                                 if on {
                                     Capsule().fill(PlanStyle.ink)
                                         .frame(height: 2)
-                                        .matchedGeometryEffect(id: "period", in: segment)
+                                        .selectionIndicator("period", in: segment)
                                 }
                             }
                             .padding(.leading, choice == .week ? 4 : narrow ? 6 : 10)
@@ -118,7 +117,7 @@ struct UpcomingControls: View {
     // MARK: Filters
 
     private var tools: some View {
-        UpcomingLine(spacing: 6, lineSpacing: 2) {
+        AdaptiveControlLine(spacing: 6, lineSpacing: 2) {
             HStack(spacing: 0) {
                 listMenu
                 if !library.labels.isEmpty { labelMenu }
@@ -146,6 +145,7 @@ struct UpcomingControls: View {
             .foregroundStyle(selected ? PlanStyle.inverse : PlanStyle.ink)
             .frame(width: PlanStyle.hit - 8, height: PlanStyle.hit - 8)
             .background(selected ? PlanStyle.ink : .clear, in: .circle)
+            .animation(motion, value: selected)
             .frame(width: PlanStyle.hit, height: PlanStyle.hit)
             .contentShape(.rect)
     }
@@ -243,6 +243,7 @@ struct UpcomingControls: View {
                     if filters.flagged { Image(systemName: "flag.fill") }
                     if filters.deadlines { Image(systemName: "calendar.badge.exclamationmark") }
                     Text(appliedText).lineLimit(type.isAccessibilitySize ? nil : 2)
+                        .rollingCount(plan.count)
                 }
                 .font(PlanStyle.detail.weight(.medium))
                 .foregroundStyle(PlanStyle.secondary)
@@ -320,9 +321,7 @@ private struct DateOutline: View {
     @State private var overMarks = false
     @State private var overDates = false
     private var hovering: Bool { overMarks || overDates }
-    @State private var hoveredRow: DateSectionID?
     @State private var pinned = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(macOS)
     @Environment(AppEnvironment.self) private var env
     private var expanded: Bool {
@@ -370,13 +369,12 @@ private struct DateOutline: View {
             .accessibilityAction(.escape) { close() }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: expanded)
+        .animation(.easeOut(duration: 0.12), value: expanded)
         .onChange(of: sections.map(\.id)) { close() }
         .onChange(of: expanded) {
             if !expanded {
                 pinned = false
                 overDates = false
-                hoveredRow = nil
             }
         }
         .onDisappear { close() }
@@ -449,19 +447,14 @@ private struct DateOutline: View {
                 Spacer(minLength: 2)
                 Text("\(count)")
                     .font(PlanStyle.detail)
-                    .monospacedDigit()
+                    .rollingCount(count)
                     .foregroundStyle(PlanStyle.secondary)
             }
             .padding(.horizontal, 11)
             .frame(height: lineHeight)
-            .background(hoveredRow == section.id ? PlanStyle.well : .clear, in: .rect(cornerRadius: 10))
             .contentShape(.rect)
         }
         .buttonStyle(PlanPressStyle())
-        .onHover { inside in
-            if inside { hoveredRow = section.id }
-            else if hoveredRow == section.id { hoveredRow = nil }
-        }
         .accessibilityLabel(section.title)
         .accessibilityValue(count == 1 ? "1 task" : "\(count) tasks")
         .accessibilityAddTraits(active ? .isSelected : [])
@@ -469,55 +462,16 @@ private struct DateOutline: View {
     }
 }
 
-/// Arrange two groups at opposite edges, or stack them when space is
-/// tight. Each picker and the animated selection stay mounted exactly once,
-/// including while an iPad detail column is changing width.
-private nonisolated struct UpcomingLine: Layout {
-    let spacing: CGFloat
-    let lineSpacing: CGFloat
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let frames = frames(width: proposal.width, subviews: subviews)
-        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? frames.last?.maxX ?? 0
-        return CGSize(width: width, height: frames.map(\.maxY).max() ?? 0)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        for (view, frame) in zip(subviews, frames(width: bounds.width, subviews: subviews)) {
-            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
-                       proposal: ProposedViewSize(frame.size))
-        }
-    }
-
-    private func frames(width: CGFloat?, subviews: Subviews) -> [CGRect] {
-        guard subviews.count == 2 else { return [] }
-        let left = subviews[0].sizeThatFits(.unspecified)
-        let right = subviews[1].sizeThatFits(.unspecified)
-        let required = left.width + spacing + right.width
-        let available = width.flatMap { $0.isFinite ? $0 : nil } ?? required
-        if required <= available {
-            let mid = max(left.height, right.height) / 2
-            return [
-                CGRect(origin: CGPoint(x: 0, y: mid - left.height / 2), size: left),
-                CGRect(origin: CGPoint(x: available - right.width, y: mid - right.height / 2), size: right),
-            ]
-        }
-        let proposal = ProposedViewSize(width: available, height: nil)
-        let first = subviews[0].sizeThatFits(proposal)
-        let second = subviews[1].sizeThatFits(proposal)
-        return [
-            CGRect(origin: .zero, size: first),
-            CGRect(origin: CGPoint(x: 0, y: first.height + lineSpacing), size: second),
-        ]
-    }
-}
-
 private struct PlanPressStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+
     func makeBody(configuration: Configuration) -> some View {
         #if os(macOS)
-        NXPressable(.dim).makeBody(configuration: configuration)
+        NXPressable(.well(10)).makeBody(configuration: configuration)
         #else
-        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+        configuration.label
+            .olPress(configuration.isPressed && enabled)
+            .hoverEffect(.highlight, isEnabled: enabled)
         #endif
     }
 }
@@ -528,7 +482,6 @@ private enum PlanStyle {
     static let inverse = OL.onAccent
     static let secondary = OL.muted
     static let floating = OL.Tint.panel.color
-    static let well = OL.sunken
     static let hit: CGFloat = 44
     static let tab = OLFont.chip
     static let icon = OLFont.link
@@ -539,7 +492,6 @@ private enum PlanStyle {
     static let inverse = NX.onPrimary
     static let secondary = NX.textSecondary
     static let floating = NX.rowRaised
-    static let well = NX.ink(0.06)
     static let hit: CGFloat = 34
     static let tab = Font.system(size: NXType.row)
     static let icon = Font.system(size: NXGlyph.row, weight: .medium)

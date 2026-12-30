@@ -146,6 +146,7 @@ struct OLScreen<TopBar: View, Content: View>: View {
                     }
                 }
                 .opacity(zoom.map { $0.leads ? 1 : 0 } ?? 1)
+                .animation(nil, value: zoom?.leads)
                 .transition(.opacity)
             }
         }
@@ -228,6 +229,9 @@ struct OLScreen<TopBar: View, Content: View>: View {
             // sheet's screen presented from it, which inherits the value.
             topBar.environment(\.olSidebarTopBar, ownTopBar)
                 .opacity(zoom.map { $0.leads ? 1 : 0 } ?? 1)
+                // The two pages share a title. Fading the entire bar
+                // would dim it and briefly superimpose the subtitles.
+                .animation(nil, value: zoom?.leads)
             // A page that draws its bar in its content (Task detail's poster)
             // still closes the iPad's task column with it.
             Group {
@@ -235,8 +239,8 @@ struct OLScreen<TopBar: View, Content: View>: View {
                 if selecting { OLSelectionHint().transition(.opacity) }
             }
             .environment(\.olSidebarTopBar, ownTopBar?.closesColumn == true ? ownTopBar : nil)
-                .scaleEffect(zoom?.scale ?? 1, anchor: .top)
-                .opacity(zoom?.share ?? 1)
+            .scaleEffect(zoom?.scale ?? 1, anchor: .top)
+            .opacity(zoom?.share ?? 1)
         }
         .foregroundStyle(OL.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -493,9 +497,24 @@ enum OLMetrics {
 /// scales nor fades with the content, and only one shows, so the title
 /// stays put and never doubles; the ground is the zoom's, drawn once.
 struct OLZoomDepth: Equatable {
-    var share: Double
-    var scale: CGFloat
-    var leads: Bool
+    let share: Double
+    let scale: CGFloat
+    let leads: Bool
+
+    init(hours: Bool, depth: Double, reduced: Bool) {
+        let progress = min(1, max(0, depth))
+        share = hours ? progress : 1 - progress
+        scale = reduced ? 1 : 1 + (hours ? -0.07 : 0.10) * (1 - share)
+        leads = hours == Self.showsHours(at: progress)
+    }
+
+    static func showsHours(at depth: Double) -> Bool { depth >= 0.5 }
+
+    /// Full spread at 1.6× from days, full contraction at 0.5× from hours.
+    static func depth(for magnification: CGFloat, fromHours: Bool) -> Double {
+        let depth = fromHours ? 1 - (1 - magnification) / 0.5 : (magnification - 1) / 0.6
+        return min(1, max(0, depth))
+    }
 }
 
 extension EnvironmentValues {
@@ -716,7 +735,7 @@ struct OLHeader: View {
                 Text(sub)
                     .font(subFont)
                     .foregroundStyle(OL.muted)
-                    .contentTransition(.numericText())
+                    .rollingValue(sub)
             }
         }
         .padding(.top, topSpacing)
@@ -840,7 +859,7 @@ struct OLLinkRow: View {
                 // The count and its words one line, a word space apart, as a
                 // fold's "1 done" is, not set apart ("4  without a date").
                 Text(count.map { "\($0) \(title)" } ?? title)
-                    .contentTransition(.numericText())
+                    .rollingCount(count ?? 0)
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 14, weight: .semibold))

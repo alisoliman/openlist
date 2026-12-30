@@ -27,6 +27,7 @@ struct OLDock: View {
     @Namespace private var namespace
     @Environment(\.olStyle) private var style
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var capturePressed = false
 
     /// How far the tab on show's well sits in from the dock's edge, on
@@ -53,37 +54,55 @@ struct OLDock: View {
     }
 
     private var controls: some View {
-        HStack(spacing: Self.gap) {
-            if plus.dragging {
-                inboxZone
-                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
-                Spacer(minLength: 0)
+        // Bring the tabs back as soon as the finger lifts. The floating +
+        // remains visible until it has actually reached the dock.
+        let showsTarget = plus.lifted && plus.dragging
+        return ZStack(alignment: .trailing) {
+            if showsTarget {
+                dropBar
+                    .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
             } else {
                 tabBar
+                    .padding(.trailing, Self.gap + OLMetrics.dockHeight)
                     .transition(.opacity)
             }
             captureButton
-                // The + itself follows the finger meanwhile.
+                // Hand off to and from the floating + without a frame in
+                // which both buttons are visible, or neither is.
                 .opacity(plus.dragging ? 0 : 1)
+                .animation(nil, value: plus.dragging)
         }
-        .overlay(alignment: .top) {
-            if plus.dragging {
-                Text("Let go between tasks to add one there · on a list’s left edge for a heading")
-                    .font(.footnote)
-                    .foregroundStyle(OL.muted)
+        .animation(style.fading(OLStyle.snappy), value: showsTarget)
+        .olHaptic(.selection, trigger: tab)
+        .olHaptic(.selection, trigger: plus.inboxTargeted) { _, on in on }
+    }
+
+    /// Keep the hint on the dock's own surface, clear of the last row
+    /// and the insertion line. Leave the + a place to return to even
+    /// when Inbox takes the full width of the tabs.
+    private var dropHint: String? { typeSize.isAccessibilitySize ? nil : plus.hint }
+
+    private var dropBar: some View {
+        HStack(spacing: 10) {
+            inboxZone
+                .layoutPriority(1)
+            if let hint = dropHint {
+                // Once the finger covers the target, show its action in
+                // the unobstructed half without changing the hit area.
+                Text(plus.inboxTargeted ? "Release for Inbox" : hint)
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(plus.inboxTargeted ? OL.ink : OL.mutedStrong)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal, OLMetrics.gutter + 4)
-                    .fixedSize(horizontal: false, vertical: true)
-                    // Standing on the dock's top, 16 pt over it.
-                    .frame(height: 0, alignment: .bottom)
-                    .offset(y: -16)
-                    .transition(.opacity)
+                    .frame(maxWidth: .infinity)
+                    .padding(.trailing, 10)
+                    .contentTransition(.opacity)
                     .accessibilityIdentifier("dock.dragHint")
             }
         }
-        .animation(style.fading(OLStyle.snappy), value: plus.dragging)
-        .olHaptic(.selection, trigger: tab)
-        .olHaptic(.selection, trigger: plus.inboxTargeted) { _, on in on }
+        .padding(4)
+        .background { OLGlassCapsule(fill: OL.Tint.dock, rim: OL.Tint.dockRim) }
+        .padding(.trailing, dropHint == nil ? Self.gap + OLMetrics.dockHeight : 0)
+        .animation(OLStyle.press, value: plus.inboxTargeted)
     }
 
     /// "Drop for Inbox", in the tabs' place while the + is dragged: a dashed
@@ -91,14 +110,19 @@ struct OLDock: View {
     private var inboxZone: some View {
         HStack(spacing: 10) {
             OLTrayGlyph().frame(width: 20, height: 20)
-            Text("Drop for Inbox").font(.subheadline.weight(.medium))
+            Text("Drop for Inbox")
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .foregroundStyle(OL.ink)
-        .padding(.horizontal, 20)
-        .frame(height: OLMetrics.dockHeight)
+        .opacity(plus.inboxTargeted && dropHint != nil ? 0 : 1)
+        .padding(.horizontal, 14)
+        .frame(maxWidth: dropHint == nil ? .infinity : nil)
+        .frame(height: OLMetrics.dockHeight - 8)
         .background {
             Capsule(style: .continuous)
-                .fill(OL.Tint.glass.color.opacity(plus.inboxTargeted ? 1 : 0.85))
+                .fill(plus.inboxTargeted ? OL.ink.opacity(0.12) : OL.Tint.glass.color.opacity(0.85))
                 .overlay {
                     Capsule(style: .continuous)
                         .strokeBorder(plus.inboxTargeted ? OL.ink : OL.lineStrong.opacity(0.8),
@@ -147,16 +171,10 @@ struct OLDock: View {
                 .frame(height: OLMetrics.dockHeight - Self.wellInset * 2)
                 .background {
                     if isOn {
-                        let well = Capsule(style: .continuous)
+                        Capsule(style: .continuous)
                             .strokeBorder(OL.ink.opacity(contrast == .increased ? 1 : Self.wellOpacity),
                                           lineWidth: contrast == .increased ? 2 : 1.5)
-                        // Slides between the tabs; under Reduce Motion the
-                        // old one fades out as the new one fades in.
-                        if style.reduceMotion {
-                            well.transition(.opacity)
-                        } else {
-                            well.matchedGeometryEffect(id: "tab", in: namespace)
-                        }
+                            .selectionIndicator("tab", in: namespace)
                     }
                 }
                 .contentShape(.rect)
@@ -213,7 +231,7 @@ struct OLDock: View {
         .scaleEffect(plus.lifted && !style.reduceMotion ? 1.08 : capturePressed && !style.reduceMotion ? 0.96 : 1)
         .opacity(capturePressed && !plus.lifted ? 0.9 : 1)
         .animation(style.animation(OLStyle.press), value: capturePressed)
-        .animation(style.fading(OLStyle.bouncy), value: plus.lifted)
+        .animation(style.animation(OLStyle.bouncy), value: plus.lifted)
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { plus.reportHome($0) }
     }
 }
@@ -224,6 +242,7 @@ struct OLDockPlus {
     var dragging = false
     /// Over "Drop for Inbox".
     var inboxTargeted = false
+    var hint: String?
     var handlers: OLPlusDragHandlers?
     /// VoiceOver's way to what dragging does.
     var actions: [OLPlusAction] = []
@@ -437,18 +456,22 @@ struct OLTrayView: View {
     let message: TrayMessage
     let action: () -> Void
     var dismiss: () -> Void = {}
-    /// Whether VoiceOver hears it: only the tray in front of everything speaks.
-    var announces = true
+    var countdown: TrayCountdown?
+    var hold: (Bool) -> Void = { _ in }
+    @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// How far it's being swiped down, which it follows; let go short of
     /// dismissing, it settles back.
-    @GestureState(resetTransaction: Transaction()) private var pull: CGFloat = 0
+    @GestureState private var pull: CGFloat?
+    @State private var hovering = false
+    private var holding: Bool { hovering || pull != nil }
 
     /// Its words and button on their own lines.
     private var stacks: Bool { dynamicTypeSize.isAccessibilitySize }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: stacks ? OLMetrics.cardRadius : 24, style: .continuous)
+        let travel = pull ?? 0
         Group {
             if stacks {
                 VStack(alignment: .leading, spacing: 12) {
@@ -472,19 +495,21 @@ struct OLTrayView: View {
         .overlay { shape.strokeBorder(OL.onTray.opacity(0.06), lineWidth: 1) }
         // It goes down with the finger, a little up against it, and a flick
         // down sends it off however short.
-        .offset(y: pull > 0 ? pull : pull / 4)
-        .gesture(DragGesture(minimumDistance: 12)
+        .offset(y: style.reduceMotion ? 0 : travel > 0 ? travel : travel / 4)
+        .opacity(1 - min(0.35, max(0, travel) / 180))
+        .animation(pull == nil ? style.fading(OLStyle.snappy) : nil, value: pull == nil)
+        .gesture(DragGesture(minimumDistance: 12, coordinateSpace: .global)
             .updating($pull) { value, pull, _ in pull = value.translation.height }
             .onEnded { value in
                 if value.translation.height > 20 || value.predictedEndTranslation.height > 60 { dismiss() }
             })
+        .onHover { hovering = $0 }
+        .onChange(of: holding) { _, held in hold(held) }
+        .onDisappear { if holding { hold(false) } }
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.updatesFrequently)
         .accessibilityAction(.escape, dismiss)
+        .accessibilityAction(named: "Dismiss", dismiss)
         .accessibilityIdentifier("tray")
-        .onAppear {
-            if announces { AccessibilityNotification.Announcement(message.text).post() }
-        }
     }
 
     /// The message: a failure's glyph before it, and at the accessibility
@@ -531,6 +556,7 @@ struct OLTrayView: View {
                         .font(.system(size: 15, weight: .semibold))
                         .frame(width: 36, height: 36)
                         .background(OL.onTray.opacity(0.14), in: .circle)
+                        .overlay { TrayUndoRing(countdown: countdown) }
                 } else {
                     Text(title)
                         .font(OLFont.buttonSmall)

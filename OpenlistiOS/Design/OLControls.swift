@@ -12,7 +12,7 @@ struct OLChip: View {
     enum Style: Equatable {
         case plain
         case on
-        /// Inside a search field, 28 pt high on `surface`.
+        /// A removable filter inside the search field.
         case token
     }
 
@@ -34,6 +34,12 @@ struct OLChip: View {
         HStack(spacing: 6) {
             if let dot { OLLabelDot(color: dot) }
             Text(label)
+            if style == .token {
+                Image(systemName: "xmark")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(OL.muted)
+                    .accessibilityHidden(true)
+            }
         }
         .font(small || style == .token ? OLFont.chipSmall : OLFont.chip)
         .foregroundStyle(style == .on ? OL.onAccent : tint ?? OL.ink)
@@ -41,6 +47,7 @@ struct OLChip: View {
         .padding(.horizontal, small || style == .token ? 12 : 14)
         .frame(minHeight: height)
         .background(background, in: .capsule)
+        .animation(OLStyle.crossFade, value: style)
         .accessibilityAddTraits(style == .on ? .isSelected : [])
     }
 
@@ -50,9 +57,8 @@ struct OLChip: View {
 
     private var background: Color {
         switch style {
-        case .plain: OL.sunken
+        case .plain, .token: OL.sunken
         case .on: OL.accent
-        case .token: OL.surface
         }
     }
 }

@@ -46,7 +46,9 @@ struct TaskDetailPage: View {
     @State private var note = SyncedTextDraft()
     @State private var newStep = ""
     /// The step field is up, from Add a step.
-    @State private var addsStep = false
+    private enum StepEntry { case inline, menu }
+    @State private var stepEntry: StepEntry?
+    private var addsStep: Bool { stepEntry != nil }
     @State private var revealedStep: UUID?
     @State private var expandedSteps: Set<UUID> = []
     @State private var sheet: DetailSheet?
@@ -84,10 +86,12 @@ struct TaskDetailPage: View {
                 noteField
                     .padding(.top, 18)
                     .padding(.horizontal, 4)
-                TaskSuggestedSteps(task: task)
                 steps
                     .padding(.top, 20)
                     .padding(.horizontal, 4)
+                // The Add a step field stays under the finger if an
+                // on-device suggestion finishes while it's being edited.
+                TaskSuggestedSteps(task: task)
             }
         }
         .swipeActionsContainer()
@@ -130,10 +134,12 @@ struct TaskDetailPage: View {
         .onChange(of: focus) { old, new in
             if old == .title { commitTitle() }
             if old == .note { commitNote() }
+            // A tap elsewhere during menu dismissal wins over delayed focus.
+            if stepEntry == .menu, new == .title || new == .note { stepEntry = nil }
             // Leaving the step field adds what's typed there, and ends adding.
             if old == .step, new != .step {
                 addStep()
-                addsStep = false
+                stepEntry = nil
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .commitPendingEditorDrafts)) { _ in commitDrafts() }
@@ -282,7 +288,8 @@ struct TaskDetailPage: View {
                         TaskStepRow(step: row.task, parentID: parentID, revealedStep: $revealedStep)
                     }
                     .padding(.leading, OLMetrics.taskIndent(row.depth))
-                    .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+                    .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade)
+                                : .opacity.combined(with: .offset(y: -8)))
                 }
             }
             if !task.isCompleted {
@@ -290,7 +297,7 @@ struct TaskDetailPage: View {
             }
         }
         .overlay(alignment: .top) { Rectangle().fill(OL.rowLine).frame(height: 1) }
-        .animation(style.fading(OLStyle.snappy), value: rows.map(\.id))
+        .animation(style.animation(OLStyle.snappy), value: rows.map(\.id))
         .onChange(of: rows.map(\.id)) { _, visible in
             if let revealedStep, !visible.contains(revealedStep) { self.revealedStep = nil }
         }
@@ -317,6 +324,15 @@ struct TaskDetailPage: View {
                     .submitLabel(.next)
                     .onSubmit(submitStep)
                     .accessibilityIdentifier("detail.addSubtask")
+                    .task(id: stepEntry) {
+                        // Only the menu has to finish dismissing first.
+                        // A direct tap can focus as soon as the field mounts.
+                        if stepEntry == .menu {
+                            try? await Task.sleep(for: .milliseconds(350))
+                        }
+                        guard !Task.isCancelled, addsStep else { return }
+                        focus = .step
+                    }
             } else {
                 Text("Add a step")
                     .font(.callout)
@@ -334,14 +350,9 @@ struct TaskDetailPage: View {
         .accessibilityIdentifier(addsStep ? "" : "detail.addSubtaskStart")
     }
 
-    /// Opens the field and gives it the keyboard once it's there; from the
-    /// ⋯ menu, once the menu has closed, which would otherwise drop it.
     private func startStep() {
-        addsStep = true
-        Task {
-            try? await Task.sleep(for: .milliseconds(350))
-            if addsStep { focus = .step }
-        }
+        if addsStep { focus = .step }
+        stepEntry = .inline
     }
 
     /// Return: adds the step typed and keeps the field for the next; an
@@ -352,7 +363,7 @@ struct TaskDetailPage: View {
         } else {
             newStep = ""
             focus = nil
-            addsStep = false
+            stepEntry = nil
         }
     }
 
@@ -375,7 +386,10 @@ struct TaskDetailPage: View {
     /// When it was made, Trash, and ▶, which opens Focus on it, zooming
     /// from the button.
     private func footer(done: Bool) -> some View {
-        HStack(spacing: 10) {
+        let working = env.calendar.activeSession?.taskID == task.id
+        let reopen = env.actions.isClosing(task.id) ? "Undo" : "Reopen"
+        let play = working ? "Back to focus" : "Start focus"
+        return HStack(spacing: 10) {
             Text(Self.created(env.appDate(task.createdAt), now: env.now, calendar: env.settings.calendar))
                 .font(OLFont.meta)
                 .foregroundStyle(OL.muted)
@@ -385,15 +399,14 @@ struct TaskDetailPage: View {
                 env.haptics.play(.warning)
                 if env.actions.trash([task]) { env.navigator.closeTrashedPage(of: task.id) }
             }
-            if done {
-                OLWellCircle(symbol: "arrow.uturn.backward", label: env.actions.isClosing(task.id) ? "Undo" : "Reopen",
-                             strong: true, identifier: "detail.reopen") { env.actions.toggle(task) }
-            } else {
-                let working = env.calendar.activeSession?.taskID == task.id
-                OLWellCircle(symbol: "play.fill", label: working ? "Back to focus" : "Start focus", strong: true,
-                             identifier: "detail.start") { startFocus(working: working) }
-                    .olFocusSource("task-\(task.id)", zoom: focusZoom)
+            // Completing inside Focus replaces Play with Undo. Keep the
+            // same source view alive for the zoom back to this button.
+            OLWellCircle(symbol: done ? "arrow.uturn.backward" : "play.fill", label: done ? reopen : play,
+                         strong: true, identifier: done ? "detail.reopen" : "detail.start") {
+                if done { env.actions.toggle(task) }
+                else { startFocus(working: working) }
             }
+            .olFocusSource("task-\(task.id)", zoom: focusZoom)
         }
         .padding(.horizontal, OLMetrics.gutter)
         .padding(.top, 10)
@@ -497,7 +510,7 @@ struct TaskDetailPage: View {
             }
             Section {
                 if !task.isCompleted {
-                    Button("Add a step", systemImage: "text.badge.plus", action: startStep)
+                    Button("Add a step", systemImage: "text.badge.plus") { stepEntry = .menu }
                 }
                 Button("Task history", systemImage: "clock.arrow.circlepath") { env.navigator.open(.taskHistory(task.id)) }
                 Button("Duplicate", systemImage: "plus.square.on.square", action: duplicate)

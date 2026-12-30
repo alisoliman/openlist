@@ -14,6 +14,38 @@ import Testing
 struct DateSheetPathsTests {
     // MARK: The task page
 
+    @Test func shortcutsFollowTheActiveFieldEvenWithDifferentTimes() {
+        let calendar = TestClock.calendar, now = TestClock.mockupNow
+        let today = TaskWhen.today(now: now, calendar: calendar)
+        let tonight = TaskWhen.tonight(now: now, calendar: calendar)
+        let tomorrow = TaskWhen.tomorrow(now: now, calendar: calendar)
+        let first = Block(kind: .task, text: "First")
+        let second = Block(kind: .task, text: "Second")
+        first.when = .day(now, hour: 9, calendar: calendar)
+        second.when = .day(now, hour: 10, calendar: calendar)
+        first.deadline = tomorrow.date
+        second.deadline = tomorrow.date
+        let timed = TaskDateSelection(tasks: [first, second], calendar: calendar)
+        #expect(timed.selects(today, deadline: false, calendar: calendar))
+        #expect(!timed.selects(tonight, deadline: false, calendar: calendar))
+        #expect(timed.selects(tomorrow, deadline: true, calendar: calendar))
+        #expect(!timed.selects(today, deadline: true, calendar: calendar))
+        second.when = tonight
+        second.deadline = today.date
+        let mixed = TaskDateSelection(tasks: [first, second], calendar: calendar)
+        #expect(!mixed.selects(today, deadline: false, calendar: calendar))
+        #expect(!mixed.selects(tonight, deadline: false, calendar: calendar))
+        #expect(!mixed.selects(tomorrow, deadline: true, calendar: calendar))
+        let evening = TaskDateSelection(when: tonight, deadline: today.date, calendar: calendar)
+        #expect(evening.selects(tonight, deadline: false, calendar: calendar))
+        #expect(!evening.selects(today, deadline: false, calendar: calendar))
+        #expect(!evening.selects(tonight, deadline: true, calendar: calendar))
+        #expect(evening.selects(today, deadline: true, calendar: calendar))
+        let someday = TaskDateSelection(when: .someday, deadline: nil, calendar: calendar)
+        #expect(someday.selects(.someday, deadline: false, calendar: calendar))
+        #expect(!someday.selects(.someday, deadline: true, calendar: calendar))
+    }
+
     /// The page's deadline opens the sheet with its Deadline row on; its
     /// date, and every row, with it off.
     @Test func aDeadlineOpensTheSheetOnItsDeadline() {

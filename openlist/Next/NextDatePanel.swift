@@ -244,11 +244,10 @@ struct NXDatePanelLayer: View {
                             if request.schedule == nil { dateHeight = height }
                         }
                         .offset(place.offset)
-                        .transition(NXMotion.transition(.scale(scale: NXMotion.panelGrowth, anchor: anchor)
-                                                            .combined(with: .opacity), style))
+                        .transition(NXMotion.datePanel(at: anchor, style))
                 }
             }
-            .animation(NXMotion.panel(style), value: shown)
+            .animation(shown ? NXMotion.panel(style) : NXMotion.dismiss, value: shown)
         }
         .task(id: request?.id) {
             anchorless = false

@@ -1164,9 +1164,10 @@ extension Workbench {
              destination: navigator.route == .calendar ? nil : TrayDestination(label: "Show", route: .calendar, day: start))
         revealOnCalendar(start)
         flashBlock(first.id)
-        // Each block comes in after the one before, in time order.
+        // Leave the queue in place until the last block has settled.
         freshBlockQueue = placed.sorted { ($0.spans.first?.start ?? now) < ($1.spans.first?.start ?? now) }.map(\.id)
-        after(400 + Double(placed.count) * 140, key: "freshBlockQueue") { $0.freshBlockQueue = [] }
+        let delay = style.slides ? InteractionStagger.delay(at: placed.count - 1) : 0
+        after(400 + delay * 1000, key: "freshBlockQueue") { $0.freshBlockQueue = [] }
     }
 
     static func clampHourHeight(_ height: CGFloat) -> CGFloat {
@@ -1199,12 +1200,26 @@ extension Workbench {
         CalendarWeek.shows(day, count: calendarDays, from: calendarStart(now: now), calendar: settings.calendar)
     }
 
-    /// Steps the Calendar's range on or back by its own length, from its
-    /// header's arrows and View ▸ Previous and Next.
+    /// Arrows, the View menu and short weeks at a daylight-saving
+    /// boundary all move by calendar days. Week keeps the same weekday.
     func stepCalendar(by direction: Int, now: Date = .now) {
-        let cal = settings.calendar
-        let dates = CalendarWeek.days(count: calendarDays, from: calendarStart(now: now), calendar: cal)
-        calendarAnchor = CalendarWeek.anchor(stepping: dates, by: direction, now: now, calendar: cal)
+        let calendar = settings.calendar
+        guard let next = calendar.date(byAdding: .day, value: direction * calendarDays, to: calendarStart(now: now)) else { return }
+        selectCalendarDate(next, now: now)
+    }
+
+    func selectCalendarDate(_ date: Date, now: Date) {
+        let calendar = settings.calendar
+        let today = calendar.startOfDay(for: now)
+        let chosen = calendar.startOfDay(for: date)
+        let currentWeek = CalendarWeek.span(from: now, calendar: calendar)
+        calendarAnchor = chosen == today ? nil : chosen
+        showsEarlierCalendarDays = chosen >= currentWeek.start && chosen < today
+    }
+
+    func openCalendarDay(_ date: Date, now: Date) {
+        selectCalendarDate(date, now: now)
+        calendarDisplay = .day
     }
 
     /// Moves the Calendar's range to one that shows `day`, unless it does already.
@@ -1223,15 +1238,26 @@ extension Workbench {
     /// it points at, as the design's Calendar, always around today, does.
     func showOnCalendar(_ day: Date = .now) {
         go(.calendar)
-        revealOnCalendar(day)
+        // The agenda groups repeated sessions and hides completed ones.
+        // Follow a link to the actual slot, even from a folded list.
+        if calendarDisplay == .agenda { calendarDisplay = .day }
+        selectCalendarDate(day, now: .now)
+    }
+
+    /// Links to a specific slot should still find it late in the day,
+    /// or when it was hidden in a group of overlapping items in Week.
+    func showCalendarTime(_ time: Date) {
+        go(.calendar)
+        openCalendarDay(time, now: .now)
+        calendarRequestedTime = time
     }
 
     /// Opens the Calendar on the day of the occurrence's slot, as a calendar
     /// nudge's click and the Work panel's View plan do: the one
     /// `CalendarWeek.nudgedDay` names.
     func showOnCalendar(slotOf taskID: UUID, occurrenceID: UUID) {
-        showOnCalendar(CalendarWeek.nudgedDay(of: taskID, occurrenceID: occurrenceID, in: calendar.visibleBlocks,
-                                              now: .now, calendar: settings.calendar))
+        showCalendarTime(CalendarWeek.nudgedDay(of: taskID, occurrenceID: occurrenceID, in: calendar.visibleBlocks,
+                                               now: .now, calendar: settings.calendar))
     }
 
     /// The tasks the Calendar gives a block, which "Not planned yet" and

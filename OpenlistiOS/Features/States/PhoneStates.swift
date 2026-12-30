@@ -278,7 +278,7 @@ struct PhoneConflictSheet: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("states.conflict")
         }
-        .sensoryFeedback(.selection, trigger: selected)
+        .olHaptic(.selection, trigger: selected)
     }
 
     @ViewBuilder private var buttons: some View {
@@ -302,7 +302,7 @@ struct PhoneConflictSheet: View {
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
                     Circle().strokeBorder(on ? OL.ink : OL.lineStrong, lineWidth: 1.5)
-                    Circle().fill(OL.ink).padding(5).scaleEffect(on ? 1 : 0.2).opacity(on ? 1 : 0)
+                    Circle().fill(OL.ink).padding(5).scaleEffect(on || style.reduceMotion ? 1 : 0.2).opacity(on ? 1 : 0)
                 }
                 .frame(width: 20, height: 20)
                 .padding(.top, 1)

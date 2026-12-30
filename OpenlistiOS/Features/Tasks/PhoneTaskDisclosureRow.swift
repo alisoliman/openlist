@@ -39,11 +39,9 @@ struct PhoneTaskDisclosureRow<Content: View>: View {
             HStack(spacing: 5) {
                 if let progress {
                     Text("\(progress.done)/\(progress.total)")
-                        .monospacedDigit()
+                        .rollingCount(progress.done)
                 }
-                Image(systemName: "chevron.right")
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .accessibilityHidden(true)
+                DisclosureChevron(expanded: isExpanded)
             }
             .font(labelFont)
             .foregroundStyle(OL.muted)

@@ -76,7 +76,7 @@ enum TriageMode: String, CaseIterable, Identifiable, Hashable, Codable {
 /// Every screen of the iPhone app, and how each is presented.
 enum PhoneRoute: Hashable, Identifiable, Codable {
     case today
-    /// The next seven days, Calendar's root.
+    /// The week's agenda, Calendar's root.
     case calendar
     /// A day's hours as a timeline, in Calendar's place (pinched in).
     case timeline

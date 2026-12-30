@@ -1,99 +1,98 @@
-//
-//  OLTimelineParts.swift
-//  OpenlistiOS
-//
-//  The Timeline's own parts, beside OLCalendarViews.swift: a week strip with a scale (today larger, days gone by
-//  quieter, each day's load as dots) and the day's timeline with meetings
-//  told from tasks by shape as well as colour.
-//
-
 import SwiftUI
 
-// MARK: - Week scale
-
-/// Seven days, the week-start setting's first, as a scale rather than seven
-/// equal chips: today's date larger, rounded and bold under "Today", the
-/// days gone by quieter, the picked day filled in the accent. Under each
-/// date, up to four dots for what's on it (`load`), as Calendar's month marks
-/// its days. VoiceOver hears the day, "Today" after today's, and the count as
-/// its value.
+/// Each date has its own touch and drop target, including days with
+/// nothing on them. Only the date number moves its selection.
 struct OLWeekScale: View {
     let days: [Date]
     @Binding var selection: Date
     var today: Date
-    /// What's on each day, by its start: meetings, planned slots and tasks due.
     var load: [Date: Int] = [:]
     var calendar: Calendar = .current
+    var showsAgenda = false
+    @Environment(\.showsWorkspaceToolbar) private var workspace
     @Environment(\.olStyle) private var style
+    @Namespace private var selectedDay
 
-    private static let daySpacing: CGFloat = 4
-    static let minimumWidth: CGFloat = 7 * 44 + 6 * daySpacing
+    static let minimumWidth: CGFloat = 7 * 44
 
     var body: some View {
-        HStack(spacing: Self.daySpacing) {
+        HStack(spacing: 0) {
             ForEach(days, id: \.self) { day in
                 dayButton(day)
             }
         }
+        // Keep the new week stationary when stepping across a boundary.
+        .animation(style.fading(OLStyle.snappy), value: selection)
+        .transaction(value: days.first) { $0.animation = nil }
         .olFeedback(.selection, trigger: selection)
     }
 
     private func dayButton(_ day: Date) -> some View {
-        let isSelected = calendar.isDate(day, inSameDayAs: selection)
+        let focused = calendar.isDate(day, inSameDayAs: selection)
         let isToday = calendar.isDate(day, inSameDayAs: today)
-        let isPast = !isToday && day < today
         let count = load[calendar.startOfDay(for: day)] ?? 0
-        let ink = isSelected ? OL.onAccent : isPast ? OL.muted : OL.ink
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        return Button {
-            withAnimation(style.animation(OLStyle.press)) { selection = day }
-        } label: {
-            VStack(spacing: 3) {
-                Group {
-                    if isToday {
-                        Text("Today").font(OLFont.weekday).textCase(.uppercase)
-                    } else {
-                        Text(day.formatted(.dateTime.weekday(.abbreviated))).font(OLFont.weekday)
-                    }
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .opacity(isSelected ? 0.9 : 0.75)
-                Text(day.formatted(.dateTime.day()))
-                    .font(isToday ? .system(.title2, design: .rounded, weight: .bold)
-                        : .system(.body, design: .rounded, weight: isPast ? .medium : .semibold))
-                    .monospacedDigit()
-                dots(count, color: isSelected ? OL.onAccent : isPast ? OL.lineStrong : OL.accentRing)
-            }
-            .foregroundStyle(ink)
-            .frame(maxWidth: .infinity, minHeight: 70)
-            .background {
-                if isSelected {
-                    shape.fill(OL.accent)
-                } else if isToday {
-                    shape.fill(OL.accentSoft)
-                    shape.strokeBorder(OL.accentRing, lineWidth: 1.5)
-                }
-            }
-            .contentShape(.rect(cornerRadius: 16))
-            .contentShape(.hoverEffect, .rect(cornerRadius: 16, style: .continuous))
+        let date = OLFormat.eyebrowDate(day, calendar: calendar)
+        let offset = CompactText.dayOffset(from: today, to: day, calendar: calendar)
+        return Button { selection = day } label: {
+            CalendarDayMark(day: day, calendar: calendar, today: today, selected: focused,
+                            count: count, namespace: selectedDay)
+                .contentShape(.hoverEffect, .rect(cornerRadius: 12))
         }
         .buttonStyle(OLPressStyle())
-        .accessibilityLabel(OLFormat.eyebrowDate(day, calendar: calendar) + (isToday ? ", Today" : ""))
-        .accessibilityValue(count == 0 ? "" : count == 1 ? "1 thing on" : "\(count) things on")
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityLabel(date + (isToday ? ", Today" : ""))
+        .accessibilityValue(count == 0 ? "Nothing planned" : count == 1 ? "1 item" : "\(count) items")
+        .accessibilityAddTraits(focused ? .isSelected : [])
+        .accessibilityHint(showsAgenda ? "Shows the day’s hours" : "")
+        .accessibilityIdentifier("calendar.date.\(offset)")
+        .modifier(PadRowDrop(target: workspace && showsAgenda && offset >= 0 ? .day(day) : nil))
     }
+}
 
-    /// Up to four dots, a fifth day's worth and more alike; none for an empty
-    /// day, which keeps the room so the dates line up.
-    private func dots(_ count: Int, color: Color) -> some View {
-        HStack(spacing: 3) {
-            ForEach(0..<min(count, 4), id: \.self) { _ in
-                Circle().fill(color).frame(width: 4, height: 4)
+/// Tapping a meeting stays in Openlist. Opening Apple's Calendar is
+/// always an explicit choice, also available on hold and to VoiceOver.
+struct CalendarMeetingActions: ViewModifier {
+    let item: OLTimelineItem
+    let now: Date
+    let calendar: Calendar
+    let open: () -> Void
+    @State private var details = false
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(.rect)
+            .onTapGesture { details = true }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Shows meeting details")
+            .accessibilityAction { details = true }
+            .accessibilityAction(named: "Open in Calendar", open)
+            .contextMenu {
+                Button("Open in Calendar", systemImage: "calendar", action: open)
+            } preview: {
+                OLMeetingDetails(item, now: now, calendar: calendar)
             }
-        }
-        .frame(height: 4)
-        .accessibilityHidden(true)
+            .popover(isPresented: $details) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        OLMeetingDetails(item, now: now, calendar: calendar)
+                        Divider()
+                        Button {
+                            details = false
+                            open()
+                        } label: {
+                            Label("Open in Calendar", systemImage: "calendar")
+                                .font(OLFont.link).foregroundStyle(OL.ink)
+                                .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(OLPressStyle())
+                    }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .presentationSizing(.fitted)
+                .presentationCompactAdaptation(.popover)
+                .accessibilityIdentifier("calendar.meetingDetails")
+            }
     }
 }
 
@@ -134,9 +133,14 @@ struct OLDayTimeline: View {
     private var gutter: CGFloat { min(scaledGutter, 104) }
     /// Where the blocks start, 6 pt past the gutter.
     private var leading: CGFloat { gutter + 6 }
+    @State private var expanded: String?
 
     var body: some View {
-        let height = scale.position(CGFloat(hours.count - 1) * hourHeight)
+        // The last label does not end the hit area. A task at 23:59
+        // still needs its whole target above the bottom scroll inset.
+        let end = scale.position(CGFloat(hours.count - 1) * hourHeight)
+        let last = items.map { offset(of: $0.start) + OLTimeline.minimumHeight }.max() ?? 0
+        let height = max(end, last)
         GeometryReader { proxy in
             canvas(width: max(0, proxy.size.width - leading - OLTimeline.trailing))
         }
@@ -146,15 +150,23 @@ struct OLDayTimeline: View {
 
     private func canvas(width: CGFloat) -> some View {
         let frames = OLTimeline.frames(items, top: offset(of:), minimum: OLTimeline.minimumHeight)
+        let layout = OLTimelineColumns(items: items, frames: frames, width: width)
         return ZStack(alignment: .topLeading) {
-            OLTimelineGrid(hours: hours, hourHeight: hourHeight, scale: scale, gutter: gutter)
+            OLTimelineGrid(hours: hours, hourHeight: hourHeight, scale: scale, gutter: gutter, currentY: now.flatMap(nowOffset))
             if let now, let y = nowOffset(now) {
-                OLNowLine(now: now, gutter: gutter).offset(y: y - 1)
+                OLNowLine(now: now, gutter: gutter, calendar: calendar).offset(y: y - 0.75)
             }
             ForEach(items) { item in
-                if let frame = frames[item.id] {
-                    placed(item, frame: frame, width: width)
+                if let rect = layout.blocks[item.id] {
+                    block(item, height: rect.height - 3, width: rect.width)
+                        .frame(width: rect.width, height: rect.height)
+                        .opacity(item.taskID != nil && item.taskID == dragging ? 0.35 : 1)
+                        .offset(x: leading + rect.minX, y: rect.minY)
                 }
+            }
+            ForEach(layout.more) { group in
+                more(group)
+                    .offset(x: leading + width - OLTimeline.minimumHeight, y: group.top)
             }
             if let ghost {
                 OLTimelineGhost(item: ghost)
@@ -164,32 +176,49 @@ struct OLDayTimeline: View {
         }
     }
 
-    private func placed(_ item: OLTimelineItem, frame: OLTimelineFrame, width: CGFloat) -> some View {
-        let column = (width + 2) / CGFloat(frame.count)
-        let faded = item.taskID != nil && item.taskID == dragging
-        return block(item, height: frame.height, width: max(0, column - 2))
-            .frame(width: max(0, column - 2), height: frame.height)
-            .opacity(faded ? 0.35 : 1)
-            .offset(x: leading + CGFloat(frame.index) * column, y: frame.top)
+    private func more(_ group: OLTimelineColumns.More) -> some View {
+        let shown = Binding(get: { expanded == group.id }, set: { expanded = $0 ? group.id : nil })
+        return Button { expanded = group.id } label: {
+            Text("+\(group.items.count)")
+                .font(OLFont.meta.weight(.semibold)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .foregroundStyle(OL.ink)
+                .frame(width: 40, height: 30)
+                .background(OL.sunken, in: Capsule())
+                .frame(width: OLTimeline.minimumHeight, height: OLTimeline.minimumHeight)
+                .contentShape(.rect)
+        }
+        .buttonStyle(OLPressStyle())
+        .accessibilityLabel("Show \(group.items.count) more")
+        .accessibilityValue(group.items.map(\.title).joined(separator: ", "))
+        .accessibilityIdentifier("timeline.overlap")
+        .popover(isPresented: shown) {
+            ScrollView {
+                OLDayAgenda(items: group.items, calendar: calendar, moment: moment ?? now, nudge: nudge,
+                            unplace: unplace, check: check, openMeeting: openMeeting) { item in
+                    expanded = nil
+                    open(item)
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(idealWidth: 336, maxHeight: 450)
+            .presentationSizing(.fitted)
+            .presentationCompactAdaptation(.popover)
+        }
     }
 
     @ViewBuilder private func block(_ item: OLTimelineItem, height: CGFloat, width: CGFloat) -> some View {
         let tick: (() -> Void)? = item.taskID == nil ? nil : check.map { check in { check(item) } }
         let drawn = OLDayBlock(item: item, height: height, width: width, calendar: calendar, check: tick)
+            .frame(height: height).padding(.vertical, 1.5).contentShape(.rect)
         switch item.kind {
         case .event:
             let meeting = drawn
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(OLTimeline.spoken(item, calendar: calendar))
             if let openMeeting {
-                meeting
-                    .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 7, style: .continuous))
-                    .contextMenu {
-                        Button("Open in Calendar", systemImage: "calendar") { openMeeting(item) }
-                    } preview: {
-                        OLMeetingDetails(item, now: moment ?? now ?? item.start, calendar: calendar)
-                    }
-                    .accessibilityAction(named: "Open in Calendar") { openMeeting(item) }
+                meeting.modifier(CalendarMeetingActions(item: item, now: moment ?? now ?? item.start,
+                                                        calendar: calendar) { openMeeting(item) })
             } else {
                 meeting
             }
@@ -207,7 +236,7 @@ struct OLDayTimeline: View {
             if let drag, item.movable {
                 button
                     .onDrag { drag(item) } preview: {
-                        OLDayBlock(item: item, calendar: calendar).frame(width: 220, height: 22)
+                        OLDayBlock(item: item, height: 44, calendar: calendar).frame(width: 220, height: 44)
                     }
                     .contextMenu {
                         if item.placementID != nil {
@@ -280,14 +309,14 @@ struct OLDayBlock: View {
     }
 
     private var meeting: some View {
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         let on = item.emphasis == .now
         let over = item.isPast && !on
         let twoLines = height >= OLTimelineBlock.twoLines
         return VStack(alignment: .leading, spacing: 1) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(item.title.isEmpty ? "Busy" : item.title)
-                    .font(OLFont.timelineBlock.weight(on ? .bold : .semibold))
+                    .font(OLFont.meta.weight(on ? .semibold : .medium))
                     .foregroundStyle(over ? OL.muted : OL.ink)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -298,15 +327,20 @@ struct OLDayBlock: View {
                     .joined(separator: " · "))
             }
         }
-        .padding(.vertical, 3)
-        .padding(.leading, 11)
-        .padding(.trailing, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(OL.info.opacity(on ? 0.2 : over ? 0.06 : 0.12), in: shape)
-        // Solid, so the grid's lines and the now-line pass under it.
-        .background(OL.surface, in: shape)
+        .padding(.vertical, twoLines ? 6 : 2)
+        .padding(.leading, 14)
+        .padding(.trailing, 9)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: twoLines ? .topLeading : .leading)
+        .background {
+            if item.busyOnly { CalendarBusyHatch().fill(OL.ink.opacity(0.055)) }
+        }
+        .background(OL.sunken, in: shape)
+        .background(OL.ground, in: shape)
         .overlay(alignment: .leading) {
-            Rectangle().fill(item.calendarColor.opacity(over ? 0.45 : 1)).frame(width: 3)
+            if !item.busyOnly {
+                Capsule().fill(item.calendarColor.opacity(over ? 0.55 : 1)).frame(width: 3)
+                    .padding(.vertical, 7).padding(.leading, 5)
+            }
         }
         .clipShape(shape)
     }
@@ -402,13 +436,8 @@ struct OLDayAgenda: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(OLTimeline.spoken(item, calendar: calendar))
             if let openMeeting {
-                meeting
-                    .contextMenu {
-                        Button("Open in Calendar", systemImage: "calendar") { openMeeting(item) }
-                    } preview: {
-                        OLMeetingDetails(item, now: moment ?? now ?? item.start, calendar: calendar)
-                    }
-                    .accessibilityAction(named: "Open in Calendar") { openMeeting(item) }
+                meeting.modifier(CalendarMeetingActions(item: item, now: moment ?? now ?? item.start,
+                                                        calendar: calendar) { openMeeting(item) })
             } else {
                 meeting
             }

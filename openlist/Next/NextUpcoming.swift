@@ -83,7 +83,7 @@ struct NextUpcomingScreen: View {
             .upcomingOutline(plan: plan, enabled: workbench.shownNewTask == nil) { id in
                 guard let i = plan.sections.firstIndex(where: { $0.id == id }) else { return }
                 if !groups[i].isOpen(in: workbench) { groups[i].toggle(in: workbench) }
-                withAnimation(style.ease(220)) { proxy.scrollTo(id, anchor: .top) }
+                withAnimation(style.slides ? NXMotion.snappy : nil) { proxy.scrollTo(id, anchor: .top) }
             }
         }
         .modifier(NXPageEntrance())

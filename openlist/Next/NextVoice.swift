@@ -33,8 +33,8 @@ struct NXVoiceOverlay: View {
                         removal: .opacity.combined(with: .scale(scale: 0.98, anchor: .bottom))), style))
             } else if showsCard || collapsing {
                 NXVoiceCard(draft: draft, rows: collapsing ? draft.sent : draft.rows)
-                    .scaleEffect(collapsing && style.slides ? 0.4 : 1, anchor: .bottom)
-                    .offset(y: collapsing && style.slides ? 40 : 0)
+                    .scaleEffect(collapsing && style.slides ? 0.94 : 1, anchor: .bottom)
+                    .offset(y: collapsing && style.slides ? 12 : 0)
                     .opacity(collapsing ? 0 : 1)
                     .allowsHitTesting(!collapsing)
                     .accessibilityHidden(collapsing)
@@ -66,11 +66,11 @@ struct NXVoiceOverlay: View {
         .animation(NXMotion.panel(style), value: draft.isMicrophoneOff)
         .animation(NXMotion.panel(style), value: showsPill)
         .animation(NXMotion.panel(style), value: added)
-        .animation(NXMotion.panel(style), value: collapsing)
+        .animation(collapsing ? NXMotion.dismiss : NXMotion.panel(style), value: collapsing)
         // The card grows as tasks arrive, all of it together, and rows move
         // up as one goes.
-        .animation(NXMotion.state(style), value: draft.rows.map(\.id))
-        .animation(NXMotion.state(style), value: draft.pending.isEmpty)
+        .animation(NXMotion.layout(style), value: draft.rows.map(\.id))
+        .animation(NXMotion.layout(style), value: draft.pending.isEmpty)
         .environment(\.colorScheme, scheme)
         // VoiceOver hears each task as it's understood.
         .onChange(of: draft.rows.last?.id) { old, new in
@@ -113,13 +113,13 @@ private struct NXVoiceCard: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(rows) { row in
                 NXVoiceRow(draft: draft, row: row)
-                    .transition(NXMotion.transition(.asymmetric(
+                    .transition(NXMotion.appearing(.asymmetric(
                         insertion: .opacity.combined(with: .offset(y: 6)),
                         removal: .opacity.combined(with: .scale(scale: 0.98, anchor: .leading))), style))
             }
             if !draft.pending.isEmpty {
                 NXVoicePendingRow(words: draft.pending, listening: draft.isListening)
-                    .transition(.opacity)
+                    .transition(NXMotion.appearing(.opacity, style))
             }
         }
     }
@@ -213,13 +213,13 @@ private struct NXVoiceRow: View {
                 if !chips.isEmpty {
                     NXFlow(spacing: 6) {
                         ForEach(Array(chips.enumerated()), id: \.element.id) { index, chip in
-                            NXVoiceChipView(chip: chip, delay: Double(index) * 0.07)
+                            NXVoiceChipView(chip: chip, index: index)
                         }
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .animation(NXMotion.state(style), value: chips.map(\.id))
+                .animation(NXMotion.layout(style), value: chips.map(\.id))
             Button { draft.drop(row.id) } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: NXType.callout, weight: .semibold))
@@ -248,7 +248,6 @@ private struct NXVoicePendingRow: View {
     @Environment(\.nextStyle) private var style
     let words: String
     let listening: Bool
-    @State private var blink = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -261,11 +260,17 @@ private struct NXVoicePendingRow: View {
                     .lineLimit(2)
                     .contentTransition(.opacity)
                 if listening {
-                    RoundedRectangle(cornerRadius: 1)
+                    let caret = RoundedRectangle(cornerRadius: 1)
                         .fill(NX.ink)
                         .frame(width: 2, height: 18)
-                        .opacity(blink ? 0.15 : 1)
                         .accessibilityHidden(true)
+                    if style.slides {
+                        caret.phaseAnimator([true, false]) { view, lit in
+                            view.opacity(lit ? 1 : 0.15)
+                        } animation: { _ in .easeInOut(duration: 0.55) }
+                    } else {
+                        caret
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -273,10 +278,6 @@ private struct NXVoicePendingRow: View {
         // The artboard keeps its empty chip line's 6 pt under the words.
         .padding(EdgeInsets(top: 10, leading: 6, bottom: 16, trailing: 6))
         .animation(.easeOut(duration: 0.12), value: words)
-        .onAppear {
-            guard style.slides else { return }
-            withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true).delay(0.6)) { blink = true }
-        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Still hearing: \(words)")
     }
@@ -333,7 +334,7 @@ struct NXVoiceChip: Identifiable, Equatable {
 private struct NXVoiceChipView: View {
     @Environment(\.nextStyle) private var style
     let chip: NXVoiceChip
-    let delay: Double
+    let index: Int
     @State private var shown = false
 
     var body: some View {
@@ -353,7 +354,7 @@ private struct NXVoiceChipView: View {
         .opacity(shown ? 1 : 0)
         .offset(y: shown || !style.slides ? 0 : 4)
         .onAppear {
-            withAnimation((style.slides ? NXMotion.snappy : NXMotion.fade).delay(delay)) { shown = true }
+            withAnimation(NXMotion.stagger(style, index: index, NXMotion.snappy)) { shown = true }
         }
         .animation(NXMotion.state(style), value: chip.text)
         .accessibilityElement(children: .ignore)

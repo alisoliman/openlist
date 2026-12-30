@@ -21,6 +21,8 @@ enum NXMotion {
     static let bouncy = Animation.bouncy(duration: 0.4, extraBounce: 0.12)
     /// What every movement becomes with Reduce Motion.
     static let fade = Animation.easeInOut(duration: 0.18)
+    /// Dropping an overlay takes less time than opening it.
+    static let dismiss = Animation.easeOut(duration: 0.16)
     /// Hover wells arrive and leave over 120 ms.
     static let hover = Animation.easeOut(duration: 0.12)
     /// A press: down to 0.96 over 100 ms, and back.
@@ -32,15 +34,53 @@ enum NXMotion {
     /// The toast rises this far as it fades in, and stays this long.
     static let toastRise: CGFloat = 12
     static let toastDwell: Double = 4
-    /// The date panel grows from its chip from this scale.
-    static let panelGrowth: CGFloat = 0.6
 
     static func state(_ style: NextStyle) -> Animation { style.slides ? snappy : fade }
     static func panel(_ style: NextStyle) -> Animation { style.slides ? smooth : fade }
     static func tick(_ style: NextStyle) -> Animation { style.slides ? bouncy : fade }
+
+    /// Keep a group readable as it arrives, even for long transcripts.
+    /// The last item starts within 180 ms, or immediately with Reduce Motion.
+    static func stagger(_ style: NextStyle, index: Int, _ animation: Animation = smooth) -> Animation {
+        style.slides ? animation.staggered(at: index) : fade
+    }
+
+    /// Calendar rows and filing cards actually leave their collections.
+    /// Use the same deadlines as an animated delay, without scheduling
+    /// separate work for every item or adding up time spent rendering.
+    @MainActor static func animateBatch<Item>(_ items: [Item], style: NextStyle,
+                                             update: (ArraySlice<Item>) -> Void) async {
+        let start = ContinuousClock.now
+        for group in InteractionStagger.groups(count: items.count, animated: style.slides) {
+            if group.lowerBound > 0 {
+                let deadline = start + .seconds(InteractionStagger.delay(at: group.lowerBound))
+                do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            }
+            guard !Task.isCancelled else { return }
+            withAnimation(state(style)) { update(items[group]) }
+        }
+    }
+
     /// `transition`, or a cross-fade with Reduce Motion.
     static func transition(_ transition: AnyTransition, _ style: NextStyle) -> AnyTransition {
         style.slides ? transition : .opacity
+    }
+
+    /// Keep a large panel legible while it grows from its control.
+    static func datePanel(at anchor: UnitPoint, _ style: NextStyle) -> AnyTransition {
+        guard style.slides else { return .opacity }
+        return .asymmetric(insertion: .scale(scale: 0.95, anchor: anchor).combined(with: .opacity),
+                           removal: .scale(scale: 0.98, anchor: anchor).combined(with: .opacity))
+    }
+
+    /// What moves aside as something comes or goes. With Reduce Motion
+    /// only the arriving or departing view fades.
+    static func layout(_ style: NextStyle, _ animation: Animation = snappy) -> Animation? {
+        style.slides ? animation : nil
+    }
+
+    static func appearing(_ transition: AnyTransition, _ style: NextStyle) -> AnyTransition {
+        style.slides ? transition : .opacity.animation(fade)
     }
 
     /// Numbers and words that change in place roll (`numericText`), or
@@ -49,8 +89,8 @@ enum NXMotion {
 
     /// Rows coming into and leaving a list: they move and fade, never jump.
     static func row(_ style: NextStyle) -> AnyTransition {
-        transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -8)),
-                               removal: .opacity.combined(with: .scale(scale: 0.98, anchor: .leading))), style)
+        appearing(.asymmetric(insertion: .opacity.combined(with: .offset(y: -8)),
+                              removal: .opacity.combined(with: .scale(scale: 0.98, anchor: .leading))), style)
     }
 }
 

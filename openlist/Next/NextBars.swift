@@ -126,7 +126,7 @@ struct NXTray: View {
     var body: some View {
         let workbench = env.workbench
         let current = workbench.tray?.id == message.id
-        let live = message.undoable && workbench.canUndo
+        let live = workbench.canUndoFromTray(message.id)
         let undoes = current ? live : undid
         HStack(spacing: 14) {
             NXWidthCap(460) {
@@ -136,6 +136,7 @@ struct NXTray: View {
             }
             if let destination = message.destination, workbench.offers(destination) {
                 Button(destination.label) {
+                    guard workbench.tray?.id == message.id else { return }
                     workbench.follow(destination)
                     workbench.dismissTray()
                 }
@@ -146,7 +147,9 @@ struct NXTray: View {
             }
             // Who has a task and how, before anything starts.
             if undoes, let offer = env.handoffs.trayOffer {
-                Button(offer.title) { offer.act() }
+                Button(offer.title) {
+                    if workbench.tray?.id == message.id { offer.act() }
+                }
                     .font(.system(size: NXType.body, weight: .semibold))
                     .buttonStyle(NXHoverButtonStyle(hover: .white.opacity(0.22), rest: .white.opacity(0.14), radius: 18,
                                                     padding: EdgeInsets(top: 9, leading: 12, bottom: 9, trailing: 12),
@@ -154,12 +157,13 @@ struct NXTray: View {
                     .padding(.trailing, -6)
             }
             if undoes {
-                Button { workbench.undoLast() } label: {
+                Button { workbench.undoFromTray(message.id) } label: {
                     Image(systemName: "arrow.uturn.backward")
                         .font(.system(size: NXGlyph.row, weight: .semibold))
                         .foregroundStyle(.white)
                         .frame(width: 36, height: 36)
                         .background(.white.opacity(0.14), in: Circle())
+                        .overlay { TrayUndoRing(countdown: current ? workbench.trayCountdown : nil) }
                         .contentShape(Circle())
                 }
                 .buttonStyle(NXPressable(.dim))
@@ -167,6 +171,9 @@ struct NXTray: View {
                 .accessibilityLabel("Undo")
             }
         }
+        // A release after a message swap still belongs to the old button.
+        .id(message.id)
+        .transition(.identity)
         .foregroundStyle(.white)
         .frame(minHeight: 48)
         .padding(.leading, 18)
@@ -313,7 +320,7 @@ struct NXBottomBars: View {
         // each message, even one a select bar keeps off screen.
         .onChange(of: workbench.tray?.id) {
             guard let tray = workbench.tray, NSApp.isActive else { return }
-            let undo = tray.undoable && workbench.canUndo ? ". Undo with Command-Z" : ""
+            let undo = workbench.canUndoFromTray(tray.id) ? ". Undo with Command-Z" : ""
             NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested,
                 userInfo: [.announcement: tray.text + undo, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         }

@@ -40,6 +40,26 @@ struct ScreenLogicTests {
         #expect(FilingCardDrag(direction: .across, translation: CGPoint(x: -140, y: 5)).decision == .snooze)
     }
 
+    @Test func filingSwipesOnlyCommitTheActionTheCardOffered() {
+        func across(_ x: CGFloat) -> FilingCardDrag {
+            FilingCardDrag(direction: .across, translation: CGPoint(x: x, y: 0))
+        }
+        let file = across(140), snooze = across(-140), short = across(55)
+        #expect(short.horizontalProgress == 0.5)
+        #expect(snooze.horizontalProgress == 1)
+        #expect(file.armed(canFile: false) == nil)
+        #expect(file.released(after: file, canFile: false) == nil)
+        #expect(file.released(after: nil, canFile: true) == nil)
+        #expect(file.released(after: short, canFile: true) == nil)
+        #expect(short.released(after: file, canFile: true) == nil)
+        #expect(snooze.released(after: file, canFile: true) == nil)
+        #expect(file.released(after: file, canFile: true) == .file)
+        #expect(snooze.released(after: snooze, canFile: false) == .snooze)
+        let down = FilingCardDrag(direction: .down, translation: CGPoint(x: 0, y: 150))
+        #expect(down.released(after: short, canFile: false) == nil)
+        #expect(down.released(after: down, canFile: false) == .trash)
+    }
+
     @Test func taskDetailExpandsNestedStepsInOrderWithLocalProgress() throws {
         let phone = try TestPhone(seeded: true)
         let parent = try #require(phone.task("Book the ryokan"))
@@ -320,7 +340,7 @@ struct ScreenLogicTests {
                                                               "Fix the dripping bathroom tap", "Ask Mika to water the planters"])
     }
 
-    /// A slot gone by without work is missed, dashed red, and can still be
+    /// A slot gone by without work is missed, dashed, and can still be
     /// dragged to a new time; on another day nothing is now or next.
     @Test func aSlotGoneByIsMissed() throws {
         let phone = try TestPhone(seeded: true)
@@ -836,6 +856,88 @@ struct ScreenLogicTests {
         #expect(!actions.isClosing(task.id) && actions.dwells[task.id] == nil && !task.isCompleted)
     }
 
+    @Test func agendaKeepsMeetingsSlotsAndPlainDatesDistinct() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.firstWeekday = 2
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Amsterdam"))
+        let day = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 25)))
+        func at(_ hour: Int) -> Date { day.addingTimeInterval(Double(hour) * 3600) }
+        let list = TaskList(title: "Reading")
+        func task(_ title: String, _ when: TaskWhen) -> Block {
+            let item = Block(kind: .task, text: title)
+            item.listID = list.id
+            item.when = when
+            return item
+        }
+        let untimed = task("Choose a book", .day(day, calendar: calendar))
+        let timed = task("Phone the shop", .day(day, hour: 10, calendar: calendar))
+        let placed = task("Read", .day(day, hour: 16, calendar: calendar))
+        let next = task("Return it", .day(at(24), hour: 0, calendar: calendar))
+        let library = NextLibrary(lists: [list], sections: [], labels: [], tasks: [untimed, timed, placed, next])
+        let slots = [9, 14].map { hour in
+            PlannedBlock(id: "read-\(hour)", taskID: placed.id, occurrenceID: placed.occurrenceID,
+                         start: at(hour), end: at(hour + 1), isPinned: true, placementID: UUID())
+        }
+        let hold = FixedBusyTime(id: "hold", title: "Holiday", start: day, end: at(24))
+        let call = FixedBusyTime(id: "call", title: "Check in", start: at(10), end: at(11))
+        let overnight = FixedBusyTime(id: "night", title: "Travel", start: at(-1), end: at(1))
+        let agenda = CalendarAgenda(containing: day, now: at(8), calendar: calendar, library: library,
+                                    blocks: slots, busy: [call, hold, overnight])
+        let today = try #require(agenda.days.first { $0.isToday })
+        #expect(today.schedule.holds == [hold])
+        #expect(today.schedule.items.compactMap(\.block).count == 2)
+        #expect(today.schedule.items.compactMap(\.meeting) == [overnight, call])
+        #expect(today.rows.map(\.time) == [day, at(9), at(10), at(10), nil])
+        #expect(today.tasks.map(\.id) == [placed.id, timed.id, untimed.id])
+        #expect(today.rows[2].task == nil)
+        #expect(today.rows.filter(\.fromSlot).compactMap(\.task).map(\.id) == [placed.id])
+        #expect(agenda.load[day] == 6)
+        let tomorrow = try #require(agenda.days.first { $0.offset == 1 })
+        #expect(tomorrow.tasks.map(\.id) == [next.id])
+        #expect(tomorrow.schedule.holds.isEmpty)
+        let sections = agenda.sections(selected: day)
+        #expect(sections.past.map(\.offset) == [-1])
+        #expect(sections.visible(earlier: false).map(\.offset) == [0, 1])
+        #expect(sections.visible(earlier: true).map(\.offset) == [-1, 0, 1])
+        let empty = agenda.sections(selected: at(48))
+        #expect(empty.main.map(\.offset) == [0, 1, 2])
+    }
+
+    @Test func calendarFollowsWeekStartAcrossTheClockChange() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "Europe/Amsterdam"))
+        calendar.firstWeekday = 1
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 30, hour: 10)))
+        let library = NextLibrary(lists: [], sections: [], labels: [], tasks: [])
+        let agenda = CalendarAgenda(containing: now, now: now, calendar: calendar, library: library,
+                                    blocks: [], busy: [])
+        #expect(agenda.days.map(\.offset) == [-1, 0, 1, 2, 3, 4, 5])
+        #expect(agenda.dates.allSatisfy { calendar.component(.hour, from: $0) == 0 })
+        #expect(agenda.dates[1].timeIntervalSince(agenda.dates[0]) == 23 * 3600)
+        #expect(agenda.isEmpty)
+        #expect(agenda.sections(selected: agenda.dates[1]).main.map(\.offset) == [0])
+        calendar.firstWeekday = 2
+        let monday = CalendarAgenda(containing: now, now: now, calendar: calendar, library: library,
+                                    blocks: [], busy: [])
+        #expect(monday.days.map(\.offset) == Array(0...6))
+    }
+
+    @Test func aBusyOnlyCalendarNeverShowsPrivateDetails() throws {
+        let start = TestClock.calendar.startOfDay(for: Date.now)
+        let busy = FixedBusyTime(id: "limited", title: "Client visit", start: start, end: start.addingTimeInterval(1800),
+                                 location: "Office", calendarTitle: "Personal", colorHex: 0x112233, isBusyOnly: true)
+        var hold = busy
+        hold.id = "hold"
+        hold.end = start.addingTimeInterval(23 * 3600)
+        let schedule = TodaySchedule(blocks: [], busy: [busy, hold], now: start, calendar: TestClock.calendar)
+        let meeting = try #require(schedule.items.first?.meeting)
+        let allDay = try #require(schedule.holds.first)
+        for event in [meeting, allDay] {
+            #expect(event.isBusyOnly && event.title == "Busy")
+            #expect(event.colorHex == nil && event.location == nil && event.calendarTitle == nil)
+        }
+    }
+
     /// Calendar keeps a ticked task's row on its day while it dwells, so
     /// its countdown shows there too.
     @Test func calendarKeepsADwellingTickOnItsDay() throws {
@@ -843,14 +945,18 @@ struct ScreenLogicTests {
         let lib = try library(phone)
         let now = phone.env.now, calendar = phone.env.settings.calendar
         let today = calendar.startOfDay(for: now)
-        let day = CalendarDay(day: today, today: today, now: now, env: phone.env, library: lib,
-                              meetings: WidgetSnapshotSources.MeetingCache())
+        func current(_ library: NextLibrary) throws -> CalendarDay {
+            let agenda = CalendarAgenda(containing: today, now: now, calendar: calendar, library: library,
+                                        coordinator: phone.env.calendar, meetings: WidgetSnapshotSources.MeetingCache(),
+                                        closing: phone.env.actions.closing)
+            return try #require(agenda.days.first { $0.isToday })
+        }
+        let day = try current(lib)
         // One that doesn't repeat: a repeat rolls on to its next day at once.
         let task = try #require(day.tasks.first { $0.recurrence == nil })
         phone.env.actions.complete([task])
         #expect(phone.env.actions.isClosing(task.id))
-        let dwelling = CalendarDay(day: today, today: today, now: now, env: phone.env, library: try library(phone),
-                                   meetings: WidgetSnapshotSources.MeetingCache())
+        let dwelling = try current(library(phone))
         #expect(dwelling.tasks.contains { $0.id == task.id })
     }
 
@@ -1053,6 +1159,30 @@ struct ScreenLogicTests {
         #expect(start(23.5, day: today, minutes: 60, now: late) == "none")
     }
 
+    @Test func crowdedHoursKeepWorkingVisibleAndAccountForEveryItem() throws {
+        let start = TestClock.mockupNow
+        let first = (0..<5).map { index in
+            OLTimelineItem(id: "task-\(index)", kind: index == 4 ? .working : .event, title: "Task \(index)",
+                           start: start.addingTimeInterval(Double(index * 60)), end: start.addingTimeInterval(3600))
+        }
+        let later = first.map { item in
+            OLTimelineItem(id: "later-\(item.id)", kind: .event, title: item.title,
+                           start: item.start.addingTimeInterval(7200), end: item.end.addingTimeInterval(7200))
+        }
+        let items = first + later
+        let frames = OLTimeline.frames(items, top: { $0.timeIntervalSince(start) / 60 }, minimum: OLTimeline.minimumHeight)
+        let narrow = OLTimelineColumns(items: items, frames: frames, width: 290)
+        #expect(narrow.blocks["task-4"] != nil)
+        #expect(narrow.blocks["later-task-1"] != nil, "The active slot only displaces items at its own time")
+        #expect(narrow.blocks.values.allSatisfy { $0.width >= 92 && $0.maxX <= 290 - OLTimeline.minimumHeight })
+        #expect(narrow.more.count == 2)
+        let found = Array(narrow.blocks.keys) + narrow.more.flatMap { $0.items.map(\.id) }
+        #expect(found.sorted() == items.map(\.id).sorted())
+        let wide = OLTimelineColumns(items: items, frames: frames, width: 580)
+        #expect(wide.more.isEmpty)
+        #expect(wide.blocks.count == items.count)
+    }
+
     /// Blocks that overlap share the width, each in the first free column.
     @Test func overlappingBlocksShareTheWidth() throws {
         let base = TestClock.calendar.startOfDay(for: TestClock.mockupNow)
@@ -1077,14 +1207,21 @@ struct ScreenLogicTests {
         let touching = OLTimeline.frames(pair, top: { scale.position(clock($0)) }, minimum: OLTimeline.minimumHeight)
         let meeting = try #require(touching["short"])
         let task = try #require(touching["d"])
-        #expect(meeting.height == 28 && meeting.count == 1 && task.count == 1)
+        #expect(meeting.height == 44 && meeting.count == 1 && task.count == 1)
         #expect(meeting.top + meeting.height <= task.top, "Both targets are clear at 16:45 and 17:00")
         #expect(scale.clock(task.top) == clock(at(17)))
-        #expect(scale.clock(meeting.top + 14) == 16.875 * 44, "Drops follow the stretched grid")
+        #expect(scale.clock(meeting.top + meeting.height / 2) == 16.875 * 44, "Drops follow the stretched grid")
         #expect(TimelinePlanning.start(atContentY: task.top + OLTimeline.inset, day: base, minutes: 15,
                                        now: TestClock.mockupNow, hourHeight: 44, calendar: TestClock.calendar,
                                        scale: scale) == at(17))
         #expect(scale.position(18 * 44) - task.top == 44, "The next hour keeps its usual scale")
+        let margins = 2 * OLTimeline.inset
+        #expect(scale.fittingHeight(in: 90 + margins, from: 16, through: 24, hourHeight: 44) == 77 + margins,
+                "The iPad fits the stretched hour, keeping the 17:00 label intact")
+        #expect(scale.fittingHeight(in: 90 + margins, from: 23, through: 24, hourHeight: 44) == 88 + margins,
+                "An evening day opens on the last two full hours")
+        #expect(scale.fittingHeight(in: 34, from: 16, through: 24, hourHeight: 44) == 34,
+                "A compact window never grows beyond the space available")
     }
 
     /// Dropping a planned task moves its slot there, pinned, for its

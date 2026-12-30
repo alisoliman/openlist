@@ -66,6 +66,7 @@ struct CaptureScreen: View {
     /// `@FocusState` can't follow.
     @State private var isFocused = false
     @State private var padNoteFocused = false
+    @State private var suggestionPosition = ScrollPosition(edge: .leading)
     @State private var fieldPosition = ScrollPosition(edge: .top)
     @FocusState private var noteFocused: Bool
 
@@ -242,7 +243,7 @@ struct CaptureScreen: View {
         .padding(.top, 18)
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(style.fading(OLStyle.snappy), value: completion?.options.map(\.id))
+        .animation(style.fading(OLStyle.snappy), value: completion != nil)
     }
 
     private func fields(_ parse: CaptureParse, snapshot: CaptureSnapshot) -> some View {
@@ -333,98 +334,114 @@ struct CaptureScreen: View {
         // Lit when Add would give it a day (a default one, Today's, too) or
         // Someday, as the artboard draws it: not once the day is cleared.
         let dated = Self.showsDate(snapshot)
-        return HStack(spacing: 4) {
-          if dynamicTypeSize.isAccessibilitySize && env.navigator.usesSidebar {
-            // Keep Cancel in reach even when the fields need to scroll.
-            tool(label: "Cancel", identifier: "capture.cancel", on: false) {
-                Image(systemName: "xmark")
-            } action: { cancel() }
-          }
-          if makesHeading {
-            Label("Heading", systemImage: "number")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(OL.muted)
-                .padding(.leading, 6)
-          } else {
-            tool(label: "Date", identifier: "capture.dueDate", on: dated || deadline != nil) {
-                OLCalendarGlyph().frame(width: 20, height: 20)
-            } action: {
-                isFocused = false
-                noteFocused = false
-                padNoteFocused = false
-                datePanelHeight = DatePanel.initialHeight
-            }
-            .accessibilityValue(dateValue(snapshot))
-            // No × for it on the canvas: VoiceOver's actions, or "none"
-            // typed in the date panel, give a draft no day.
-            .accessibilityActions {
-                if Self.showsDate(snapshot) { Button("Clear date") { dueDate = .cleared } }
-            }
-            tool(label: "List", identifier: "capture.list", on: parse.listID != nil || listID != request.listID) {
-                Image(systemName: "folder")
-            } action: { picksList = true }
-            .accessibilityValue(destination(parse)?.displayTitle ?? "Inbox")
-            tool(label: "Label", identifier: "capture.label", on: !snapshot.labels.isEmpty) {
-                Image(systemName: "tag")
-            } action: { insertToken("#") }
-            tool(label: parse.isFlagged ? "Unflag" : "Flag", identifier: "capture.flag", on: parse.isFlagged) {
-                Image(systemName: parse.isFlagged ? "flag.fill" : "flag")
-                    .contentTransition(.symbolEffect(.replace))
-            } action: { toggleFlag(parse) }
-            tool(label: writesNote ? "Note" : "Add note", identifier: "capture.addNote", on: writesNote) {
-                Image(systemName: "doc.plaintext")
-            } action: {
-                writesNote.toggle()
-                if env.navigator.usesSidebar {
-                    isFocused = !writesNote
-                    padNoteFocused = writesNote
+        // Keep the 44 pt targets and the Add action visible at narrow widths.
+        return AdaptiveControlLine(spacing: 8, lineSpacing: 4) {
+            HStack(spacing: 4) {
+                if dynamicTypeSize.isAccessibilitySize && env.navigator.usesSidebar {
+                    // Keep Cancel in reach even when the fields need to scroll.
+                    tool(label: "Cancel", identifier: "capture.cancel", on: false) {
+                        Image(systemName: "xmark")
+                    } action: { cancel() }
+                }
+                if makesHeading {
+                    Label("Heading", systemImage: "number")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(OL.muted)
+                        .padding(.leading, 6)
                 } else {
-                    noteFocused = writesNote
-                    if !writesNote { isFocused = true }
+                    tool(label: "Date", identifier: "capture.dueDate", on: dated || deadline != nil) {
+                        OLCalendarGlyph().frame(width: 20, height: 20)
+                    } action: {
+                        isFocused = false
+                        noteFocused = false
+                        padNoteFocused = false
+                        datePanelHeight = DatePanel.initialHeight
+                    }
+                    .accessibilityValue(dateValue(snapshot))
+                    .contextMenu { clearDates(snapshot) }
+                    .accessibilityActions { clearDates(snapshot) }
+                    tool(label: "List", identifier: "capture.list", on: parse.listID != nil || listID != request.listID) {
+                        Image(systemName: "folder")
+                    } action: { picksList = true }
+                    .accessibilityValue(destination(parse)?.displayTitle ?? "Inbox")
+                    tool(label: "Label", identifier: "capture.label", on: !snapshot.labels.isEmpty) {
+                        Image(systemName: "tag")
+                    } action: { insertToken("#") }
+                    tool(label: parse.isFlagged ? "Unflag" : "Flag", identifier: "capture.flag", on: parse.isFlagged) {
+                        Image(systemName: parse.isFlagged ? "flag.fill" : "flag")
+                            .contentTransition(.symbolEffect(.replace))
+                    } action: { toggleFlag(parse) }
+                    tool(label: writesNote ? "Note" : "Add note", identifier: "capture.addNote", on: writesNote) {
+                        Image(systemName: "doc.plaintext")
+                    } action: {
+                        writesNote.toggle()
+                        if env.navigator.usesSidebar {
+                            isFocused = !writesNote
+                            padNoteFocused = writesNote
+                        } else {
+                            noteFocused = writesNote
+                            if !writesNote { isFocused = true }
+                        }
+                    }
                 }
             }
-          }
-            // The ✓ at the bar's end, for a heading as for a task.
-            Spacer(minLength: 4)
-          if !makesHeading {
-            Button(action: listen) {
-                Image(systemName: "mic")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(OL.ink)
-                    .frame(width: 40, height: 40)
-                    .background(OL.sunken, in: .circle)
-                    .padding(2)
-                    .contentShape(.rect)
+            HStack(spacing: 4) {
+                Spacer(minLength: 0)
+                if !makesHeading {
+                    Button(action: listen) {
+                        Image(systemName: "mic")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(OL.ink)
+                            .frame(width: 40, height: 40)
+                            .background(OL.sunken, in: .circle)
+                            .padding(2)
+                            .contentShape(.rect)
+                    }
+                    .olShapeButton(.circle, inset: 2)
+                    .accessibilityLabel("Speak")
+                    .accessibilityHint("Listens for a task, its steps and a note.")
+                    .accessibilityIdentifier("capture.voice")
+                }
+                Button {
+                    done ? finish() : spoken.isEmpty ? add(parse) : addSpoken()
+                } label: {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundStyle(canAdd ? OL.onAccent : OL.muted)
+                        .frame(width: 40, height: 40)
+                        .background(canAdd ? OL.accent : OL.sunken, in: .circle)
+                        .padding(2)
+                        .contentShape(.rect)
+                }
+                .olShapeButton(.circle, inset: 2, color: OL.onAccent.opacity(0.14))
+                .disabled(!canAdd)
+                .keyboardShortcut(.return, modifiers: .command)
+                .animation(style.fading(OLStyle.snappy), value: canAdd)
+                .accessibilityLabel(done ? "Done" : makesHeading ? "Add heading"
+                    : spoken.count > 1 ? "Add \(spoken.count) tasks" : "Add task")
+                .accessibilityIdentifier("capture.add")
             }
-            .olShapeButton(.circle, inset: 2)
-            .accessibilityLabel("Speak")
-            .accessibilityHint("Listens for a task, its steps and a note.")
-            .accessibilityIdentifier("capture.voice")
-          }
-            Button {
-                done ? finish() : spoken.isEmpty ? add(parse) : addSpoken()
-            } label: {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 17, weight: .bold))
-                    .foregroundStyle(canAdd ? OL.onAccent : OL.muted)
-                    .frame(width: 40, height: 40)
-                    .background(canAdd ? OL.accent : OL.sunken, in: .circle)
-                    .padding(2)
-                    .contentShape(.rect)
-            }
-            .olShapeButton(.circle, inset: 2, color: OL.onAccent.opacity(0.14))
-            .disabled(!canAdd)
-            .keyboardShortcut(.return, modifiers: .command)
-            .animation(style.fading(OLStyle.snappy), value: canAdd)
-            .accessibilityLabel(done ? "Done" : makesHeading ? "Add heading"
-                : spoken.count > 1 ? "Add \(spoken.count) tasks" : "Add task")
-            .accessibilityIdentifier("capture.add")
         }
         .padding(.horizontal, -2)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .background {
             // Esc puts the sheet away, asking first when something's typed.
             Button("Cancel", action: cancel).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private func clearDates(_ snapshot: CaptureSnapshot) -> some View {
+        if Self.showsDate(snapshot) {
+            Button("Clear date", systemImage: "calendar.badge.minus") {
+                dueDate = .cleared
+                env.haptics.play(.selection)
+            }
+        }
+        if deadline != nil {
+            Button("Clear deadline", systemImage: "calendar.badge.minus") {
+                deadline = nil
+                env.haptics.play(.selection)
+            }
         }
     }
 
@@ -435,6 +452,9 @@ struct CaptureScreen: View {
             glyph()
                 .font(.system(size: 18, weight: .regular))
                 .foregroundStyle(on ? OL.ink : OL.icon)
+                .frame(width: 36, height: 36)
+                .background(on ? OL.sunken : .clear, in: .circle)
+                .animation(style.fading(OLStyle.snappy), value: on)
                 .frame(width: 44, height: 44)
                 .contentShape(.rect)
         }
@@ -899,7 +919,11 @@ struct CaptureScreen: View {
             HStack(spacing: 8) {
                 ForEach(Array(completion.options.enumerated()), id: \.element.id) { index, option in
                     suggestion(option, first: index == 0) {
-                        text = completion.completing(text, with: option)
+                        // A suggestion can be leaving as the next keystroke lands.
+                        guard let current = self.completion, current.kind == completion.kind,
+                              current.options.contains(option) else { return }
+                        text = current.completing(text, with: option)
+                        isFocused = true
                         env.haptics.play(.selection)
                     }
                     .accessibilityLabel((completion.kind == .list ? "List " : "Label ") + option.name)
@@ -909,14 +933,15 @@ struct CaptureScreen: View {
         }
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
+        .scrollPosition($suggestionPosition)
+        .onChange(of: completion.options) { suggestionPosition.scrollTo(edge: .leading) }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Suggestions")
         .accessibilityIdentifier("capture.suggestions")
     }
 
     /// A suggestion (`PhoneCapture`): a list's ring in its colour, or a
-    /// label's dot, and its name, 34 pt; the first, which Return would take,
-    /// on its colour's wash in semibold.
+    /// label's dot, and its name, 34 pt, the first on its colour's wash in semibold.
     private func suggestion(_ option: CaptureCompletion.Option, first: Bool, action: @escaping () -> Void) -> some View {
         let list = library.list(option.listID)
         let hex: UInt32? = list.map { $0.isSystemInbox ? ListAccent.graphite.hex : $0.accent.hex }

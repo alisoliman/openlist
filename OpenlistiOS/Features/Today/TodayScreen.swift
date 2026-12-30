@@ -154,12 +154,9 @@ private struct TodayPage: View {
     /// the order they rise in.
     @State private var arrivals: [UUID: Int] = [:]
     /// Move all's leftovers, held on the card while it collapses.
-    @State private var leavingCard: [Block]?
+    @State private var leavingCard: (day: String, tasks: [Block])?
     /// The card's height as it stands, which Move all collapses from.
     @State private var morningCardHeight: CGFloat?
-    /// Move all's beat until the collapsed card goes, which leaving Today
-    /// cancels.
-    @State private var morningBeat: Task<Void, Never>?
     @Environment(\.olStyle) private var style
     @State private var walk: [UUID] = []
     @State private var walkTotal = 0
@@ -254,10 +251,10 @@ private struct TodayPage: View {
                     .padding(.top, 10)
                     // Hidden, they fade before the page rising under them
                     // reaches them.
-                    .transition(.asymmetric(insertion: .opacity,
-                                            removal: .opacity.animation(style.fading(.smooth(duration: 0.15)))))
+                    .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade)
+                                : .asymmetric(insertion: .opacity, removal: .opacity.animation(.smooth(duration: 0.15))))
             }
-            if let titles = leavingCard ?? (morningDropped && !leftovers.isEmpty ? leftovers : nil) {
+            if let titles = leavingCard?.tasks ?? (morningDropped && !leftovers.isEmpty ? leftovers : nil) {
                 let collapsing = leavingCard != nil
                 MorningCard(leftovers: titles, now: now,
                             moveAll: { moveLeftovers(leftovers, dayKey: dayKey) },
@@ -266,7 +263,7 @@ private struct TodayPage: View {
                                 guard leavingCard == nil, morningAnswered != dayKey, !leftovers.isEmpty else { return }
                                 walkTotal = leftovers.count
                                 walk = leftovers.map(\.id)
-                                withAnimation(style.fading(OLStyle.smooth)) { morningAnswered = dayKey }
+                                withAnimation(style.animation(OLStyle.smooth)) { morningAnswered = dayKey }
                                 morningSettled = dayKey
                             })
                     // Move all collapses it into its top edge as the rows
@@ -286,7 +283,8 @@ private struct TodayPage: View {
                     .accessibilityHidden(collapsing)
                     .padding(.top, collapsing ? 0 : 18)
                     // Drops in from the top.
-                    .transition(style.reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+                    .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade)
+                                : .move(edge: .top).combined(with: .opacity))
             }
             if toFile > 0 {
                 // Files them one by one (`PhoneInbox`), as the Inbox's File N tasks does.
@@ -326,7 +324,7 @@ private struct TodayPage: View {
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(OLScreenTitleMark.space)).minY } action: {
                     allDoneTop = $0
                 }
-                .transition(.opacity)
+                .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade) : .opacity)
             } else {
                 if !run.main.isEmpty {
                     taskRows(run.main, saved: saved, slots: slots, day: day, lined: true)
@@ -372,7 +370,7 @@ private struct TodayPage: View {
         // sections under its run (Tonight, Done today) close up in step
         // with the rows inside it, never ahead of them, so nothing is drawn
         // over anything (DESIGN.md, "Lists never jump").
-        .animation(style.fading(OLStyle.snappy),
+        .animation(style.animation(OLStyle.snappy),
                    value: (run.main + run.tonight + rows.doneToday).map(\.id) + additional.map(\.id))
         // Beside the sidebar a row done stays where it was (`Pad`).
         .environment(\.olDoneStaysInPlace, inPlace && padShowsDone)
@@ -389,17 +387,13 @@ private struct TodayPage: View {
         .task(id: leftovers.isEmpty) {
             // Once the page has drawn as it is, so only the card moves.
             guard !leftovers.isEmpty, !morningDropped else { return }
-            try? await Task.sleep(for: .milliseconds(350))
+            if !style.reduceMotion { try? await Task.sleep(for: .milliseconds(350)) }
             guard !Task.isCancelled else { return }
-            withAnimation(style.fading(OLStyle.smooth)) { morningDropped = true }
+            withAnimation(style.animation(OLStyle.smooth)) { morningDropped = true }
         }
         .onDisappear {
             if !leftovers.isEmpty, morningDropped { morningSettled = dayKey }
-            // Left mid-beat: the card goes now rather than staying collapsed.
-            if morningBeat != nil {
-                morningBeat?.cancel()
-                endMorningBeat(dayKey: dayKey)
-            }
+            if let leavingCard { finishMorningMove(for: leavingCard.day) }
         }
         // The day cleared: a moment worth feeling, once.
         .olFeedback(.success, trigger: clear) { old, new in !old && new }
@@ -433,47 +427,34 @@ private struct TodayPage: View {
         }
         // Only a move that moved something answers the card: one that
         // fails, or finds nothing to move, leaves it up, unsettled.
-        var moved = false
         guard !style.reduceMotion else {
-            withAnimation(style.fading(OLStyle.smooth)) {
-                moved = move()
-                if moved { morningAnswered = dayKey }
+            if move() {
+                morningAnswered = dayKey
+                morningSettled = dayKey
             }
-            // The stored day is written after the card is answered on the
-            // page: its write carries no animation, and alone would drop the
-            // card at once.
-            if moved { morningSettled = dayKey }
             return
         }
         arrivals = Dictionary(uniqueKeysWithValues: leftovers.filter { !closing.contains($0.id) }.enumerated()
             .map { ($0.element.id, $0.offset) })
-        withAnimation(OLStyle.smooth) {
-            moved = move()
-            if moved { leavingCard = leftovers }
+        let moved = withAnimation(OLStyle.smooth, completionCriteria: .logicallyComplete) {
+            guard move() else { return false }
+            leavingCard = (dayKey, leftovers)
+            return true
+        } completion: {
+            finishMorningMove(for: dayKey)
         }
-        guard moved else {
-            arrivals = [:]
-            return
-        }
-        morningSettled = dayKey
-        // The collapsed card goes once it has collapsed.
-        morningBeat?.cancel()
-        morningBeat = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(500))
-            guard !Task.isCancelled else { return }
-            endMorningBeat(dayKey: dayKey)
-        }
+        if moved { morningSettled = dayKey } else { arrivals = [:] }
     }
 
     /// The collapsed card gone for the day, and the rows no longer arriving.
-    private func endMorningBeat(dayKey: String) {
+    private func finishMorningMove(for dayKey: String) {
+        guard leavingCard?.day == dayKey else { return }
         var still = Transaction()
         still.disablesAnimations = true
         withTransaction(still) {
             morningAnswered = dayKey
             leavingCard = nil
             arrivals = [:]
-            morningBeat = nil
         }
     }
 
@@ -485,7 +466,7 @@ private struct TodayPage: View {
                 Toggle("Show done", systemImage: "checkmark.circle", isOn: showsWorkspaceToolbar ? $padShowsDone : $showsDone)
                 // The page closes or opens round them as the menu goes.
                 Toggle("Show events", systemImage: "calendar",
-                       isOn: $showsEvents.animation(style.fading(OLStyle.smooth)))
+                       isOn: $showsEvents.animation(style.animation(OLStyle.smooth)))
             }
             Section {
                 // Pulling the page down searches; this is the same, for
@@ -657,7 +638,7 @@ private struct MorningArrival: ViewModifier {
             .opacity(waiting ? 0 : 1)
             .onAppear {
                 guard let order, !landed else { return }
-                withAnimation(OLStyle.smooth.delay(Double(min(order, 8)) * 0.03)) { landed = true }
+                withAnimation(OLStyle.smooth.staggered(at: order)) { landed = true }
             }
     }
 }

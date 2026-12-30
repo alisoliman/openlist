@@ -47,6 +47,10 @@ final class PaperAppearanceUITests: XCTestCase {
         app.launchArguments += ["-settings.undoDwellSeconds", "8"]
         open("today", screen: "today", in: app)
         snapshot(app, "paper-dark-today")
+        app.buttons["today.upNext.play"].tap()
+        app.waitForScreen("screen.working")
+        app.buttons["working.close"].tap()
+        app.waitForScreenToClose("screen.working")
         let task = app.buttons["Fix the dripping bathroom tap"]
         reveal(task, in: app)
         task.tap()
@@ -67,6 +71,16 @@ final class PaperAppearanceUITests: XCTestCase {
             app.waitForScreen("screen.\(place)")
         }
         XCTAssertTrue(app.dock("calendar").isSelected)
+        snapshot(app, "paper-dark-agenda")
+        app.withoutAnimationWait {
+            let start = Date()
+            app.buttons["calendar.day.0"].tap()
+            frames("calendar-day-reduced", since: start, for: 0.9)
+        }
+        app.waitForScreen("screen.timeline")
+        snapshot(app, "paper-dark-hours")
+        app.buttons["timeline.days"].tap()
+        XCTAssertTrue(app.buttons["calendar.day.0"].wait(for: \.isHittable, toEqual: true, timeout: 5))
     }
 
     @MainActor
@@ -123,6 +137,15 @@ final class PaperAppearanceUITests: XCTestCase {
         app.waitForScreen("screen.calendar")
         XCTAssertTrue(app.pageBarButton("calendar.new").isHittable)
         snapshot(app, "paper-xxxl-calendar")
+        let day = app.buttons["calendar.dayView"]
+        assertHorizontallyContained(day, in: app)
+        day.tap()
+        app.waitForScreen("screen.timeline")
+        let agenda = app.buttons["timeline.days"]
+        assertHorizontallyContained(agenda, in: app)
+        snapshot(app, "paper-xxxl-day")
+        agenda.tap()
+        app.waitForScreen("screen.calendar")
 
         app.openInbox()
         snapshot(app, "paper-xxxl-inbox")

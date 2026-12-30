@@ -149,9 +149,8 @@ struct NXChip: View {
     private func pop() {
         withTransaction(\.disablesAnimations, true) { appeared = false }
         // Showing again on the next update keeps the two changes from
-        // merging into none, which would skip chipIn. It plays at the
-        // design's own speed whatever the Motion setting.
-        Task { @MainActor in withAnimation(NX.ease(280)) { appeared = true } }
+        // merging into none, which would skip chipIn.
+        Task { @MainActor in withAnimation(NXMotion.state(style)) { appeared = true } }
     }
 
     private var colors: (Color, Color) {
@@ -192,9 +191,7 @@ struct NXKey: View {
     }
 }
 
-/// The design's 34×20 switch, for `NXSwitchToggleStyle`: the design's
-/// `background 180ms ease` on the track and 200ms spring on the knob, at
-/// those speeds whatever the Motion setting. On, its track is the accent as
+/// The 34×20 switch for repeat and template options. On, its track is the accent as
 /// a mark (`NextStyle.switchTint`) under a white knob. While the accent is
 /// Neutral, On is the ink under a paper knob, as the primary button is: the
 /// ink on white in light mode, and in dark mode a white track and a dark
@@ -225,7 +222,7 @@ struct NXSwitch: View {
                     .frame(width: 16, height: 16)
                     .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
                     .offset(x: isOn ? 16 : 2)
-                    .animation(NX.ease(200), value: isOn)
+                    .animation(style.slides ? NXMotion.snappy : nil, value: isOn)
             }
     }
 }
@@ -263,9 +260,7 @@ private struct NXSwitchToggleBody: View {
 
 // MARK: - Hover
 
-/// A plain button whose background appears on hover. `rest` is the fill at
-/// rest; the hover fill replaces it, as the design's style-hover does: at
-/// once, with no transition, and with no pressed state, as it has none.
+/// A quiet button whose foreground and well respond to the pointer.
 struct NXHoverButtonStyle: ButtonStyle {
     var hover: Color = NX.ink(0.06)
     var rest: Color = .clear
@@ -281,23 +276,23 @@ struct NXHoverButtonStyle: ButtonStyle {
     }
 
     private struct HoverBody: View {
+        @Environment(\.isEnabled) private var isEnabled
         let configuration: Configuration
         let style: NXHoverButtonStyle
         @State private var hovering = false
 
         var body: some View {
-            let pressed = configuration.isPressed
+            let pressed = configuration.isPressed && isEnabled
+            let lit = (hovering || pressed) && isEnabled
             let shape = RoundedRectangle(cornerRadius: style.radius, style: .continuous)
             configuration.label
                 .padding(style.padding)
-                .foregroundStyle(hovering ? (style.hoverForeground ?? style.foreground) : style.foreground)
-                .background(hovering || pressed ? style.hover : style.rest, in: shape)
+                .animation(NXMotion.hover) {
+                    $0.foregroundStyle(lit ? (style.hoverForeground ?? style.foreground) : style.foreground)
+                        .background(lit ? style.hover : style.rest, in: shape)
+                }
                 .overlay { if let border = style.border { NXHairlineBorder(shape, border) } }
                 .contentShape(Rectangle())
-                // A press gives a little under the pointer and springs back
-                // as it lets go, so a click always feels heard. Only the
-                // scale animates: a label the action changes changes at once.
-                // Reduce Motion keeps the fill alone.
                 .nxPress(pressed)
                 .onHover { hovering = $0 }
         }
@@ -401,6 +396,8 @@ struct NXTightLabel: LabelStyle {
 
 /// The date panel's When and Deadline tabs and Work history's tabs.
 struct NXSegmented<Value: Hashable>: View {
+    @Environment(\.nextStyle) private var style
+    @Namespace private var thumb
     let options: [(Value, String)]
     let selection: Value
     var unselected: Color = NX.textTertiary
@@ -420,18 +417,20 @@ struct NXSegmented<Value: Hashable>: View {
                         .padding(.vertical, 6)
                         .background {
                             if isSelected {
-                                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(NX.surface)
+                                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(NX.segmentThumb)
                                     .shadow(color: NX.ink(0.12), radius: 1, y: 1)
+                                    .selectionIndicator("segment", in: thumb)
                             }
                         }
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(NXPressStyle())
+                .buttonStyle(NXPressable(isSelected ? .none : .well(7)))
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
         .padding(2)
         .background(NX.ink(0.06), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+        .animation(NXMotion.state(style), value: selection)
     }
 }
 

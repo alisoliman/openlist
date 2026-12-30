@@ -155,6 +155,7 @@ final class TaskDueMenuUITests: XCTestCase {
 
         when.tap()
         XCTAssertTrue(app.buttons["dateSheet.tonight"].waitForExistence(timeout: 5))
+        expect(app.buttons["dateSheet.tomorrow"], selected: true)
         app.buttons["dateSheet.tonight"].tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Moved to Tonight"].waitForExistence(timeout: 5))
         XCTAssertTrue(when.label.contains("Tonight"))
@@ -164,6 +165,8 @@ final class TaskDueMenuUITests: XCTestCase {
         when.tap()
         let someday = app.buttons["dateSheet.someday"]
         XCTAssertTrue(someday.waitForExistence(timeout: 5))
+        expect(app.buttons["dateSheet.tonight"], selected: true)
+        expect(app.buttons["dateSheet.today"], selected: false)
         someday.tap()
         XCTAssertTrue(app.screen("tray").staticTexts["Moved to Someday"].waitForExistence(timeout: 5))
         XCTAssertTrue(when.label.contains("Someday"))
@@ -240,6 +243,42 @@ final class TaskDueMenuUITests: XCTestCase {
     }
 
     @MainActor
+    func testTaskChipMenusClearDateAndDeadlineIndependently() {
+        let app = launch("task:Fix the dripping bathroom tap", screen: "taskDetail")
+        let when = app.buttons["detail.when"]
+        XCTAssertTrue(when.waitForExistence(timeout: 5))
+        let original = when.label
+        app.pickFromMenu("detail.add", "Deadline")
+        let tomorrow = app.buttons["dateSheet.tomorrow"]
+        XCTAssertTrue(tomorrow.waitForExistence(timeout: 5))
+        tomorrow.tap()
+        let deadline = app.buttons["detail.deadline"]
+        XCTAssertTrue(deadline.waitForExistence(timeout: 5))
+        let due = deadline.label
+        deadline.tap()
+        expect(tomorrow, selected: true)
+        app.buttons["dateSheet.when"].tap()
+        expect(tomorrow, selected: false)
+        app.buttons["dateSheet.deadline"].tap()
+        expect(tomorrow, selected: true)
+        tomorrow.tap()
+        XCTAssertTrue(app.screen("dateSheet").waitForNonExistence(timeout: 5))
+
+        when.press(forDuration: 1)
+        app.buttons["Clear date"].tap()
+        XCTAssertTrue(app.detailHasNoDueDate)
+        XCTAssertEqual(deadline.label, due)
+        app.buttons.matching(identifier: "tray.action").firstMatch.tap()
+        XCTAssertTrue(when.wait(for: \.label, toEqual: original, timeout: 5))
+        deadline.press(forDuration: 1)
+        app.buttons["Clear deadline"].tap()
+        XCTAssertTrue(deadline.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(when.label, original)
+        app.buttons.matching(identifier: "tray.action").firstMatch.tap()
+        XCTAssertTrue(deadline.wait(for: \.label, toEqual: due, timeout: 5))
+    }
+
+    @MainActor
     func testPlanAtTimeUsesTaskCalendar() {
         let app = launch("task:Fix the dripping bathroom tap", screen: "taskDetail")
         app.buttons["detail.more"].tap()
@@ -267,6 +306,15 @@ final class TaskDueMenuUITests: XCTestCase {
         when.tap()
         let month = app.buttons["dateSheet.month"]
         XCTAssertTrue(month.waitForExistence(timeout: 5))
+        let back = app.buttons["dateSheet.return"]
+        XCTAssertFalse(back.exists)
+        app.buttons["dateSheet.previous"].tap()
+        XCTAssertTrue(app.buttons["dateSheet.day.-40"].waitForExistence(timeout: 5))
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5))
+        expect(app.buttons["dateSheet.day.-1"], selected: true)
+        XCTAssertEqual(app.buttons["dateSheet.when"].value as? String, "Yesterday")
         app.buttons["dateSheet.previous"].tap()
         XCTAssertTrue(app.buttons["dateSheet.day.-40"].waitForExistence(timeout: 5))
         month.tap()

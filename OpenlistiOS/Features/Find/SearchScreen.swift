@@ -20,8 +20,8 @@ struct SearchScreen: View {
     @Query(filter: #Predicate<Block> { $0.trashID == nil }) private var blocks: [Block]
     @State private var query = ""
     @State private var filter: SearchFilter = .all
+    @State private var resultPosition = ScrollPosition(edge: .top)
     @State private var started = false
-    @State private var shown = false
     /// The lists' order of the tasks, kept while the outline is as it was,
     /// not worked out again per keystroke.
     @State private var order = SearchOrder()
@@ -98,10 +98,11 @@ struct SearchScreen: View {
                 .padding(.horizontal, OLMetrics.gutter)
                 .padding(.top, 16)
                 .padding(.bottom, 40)
-                .animation(style.fading(OLStyle.snappy), value: filter)
             }
             .scrollDismissesKeyboard(.interactively)
-            .id(filter)
+            .scrollPosition($resultPosition)
+            .onChange(of: words) { resultPosition.scrollTo(edge: .top) }
+            .onChange(of: filter) { resultPosition.scrollTo(edge: .top) }
         }
         .frame(maxWidth: OLMetrics.paperWidth)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -109,7 +110,6 @@ struct SearchScreen: View {
         // on the page under Search.
         .overlay(alignment: .bottom) { TrayHost(announces: true).padding(.bottom, 8) }
         .background { OLGround().ignoresSafeArea() }
-        .opacity(shown ? 1 : 0)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { close() }
@@ -119,7 +119,6 @@ struct SearchScreen: View {
             started = true
             query = request.query
             filter = request.filter
-            withAnimation(style.fading(OLStyle.smooth)) { shown = true }
             focused = true
         }
     }
@@ -143,40 +142,15 @@ struct SearchScreen: View {
     }
 
     private var field: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(OL.muted)
-                .accessibilityHidden(true)
-            TextField("Search", text: $query, prompt: Text("Search").foregroundStyle(OL.muted))
-                .font(.body)
-                .foregroundStyle(OL.ink)
-                .focused($focused)
-                .submitLabel(.search)
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("search.field")
-            if !query.isEmpty {
-                Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(OL.muted)
-                        .frame(width: 44, height: 44)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear")
+        OLSearchCapsule(text: $query, focus: $focused, prompt: "Search", identifier: "search.field")
+            .background {
+                Capsule(style: .continuous)
+                    .fill(OL.card)
+                    .shadow(color: OL.Pair.warmShadow.color.opacity(0.08), radius: 7, y: 4)
             }
-        }
-        .padding(.leading, 14)
-        .padding(.trailing, 6)
-        .frame(minHeight: 44)
-        .background {
-            Capsule(style: .continuous)
-                .fill(OL.card)
-                .shadow(color: OL.Pair.warmShadow.color.opacity(0.08), radius: 7, y: 4)
-        }
-        .scaleEffect(shown || style.reduceMotion ? 1 : 0.96, anchor: .top)
-        .contentShape(Capsule(style: .continuous))
-        .onTapGesture { focused = true }
+            .animation(style.animation(OLStyle.snappy)) { field in
+                field.scaleEffect(started || style.reduceMotion ? 1 : 0.98, anchor: .top)
+            }
     }
 
     private var filters: some View {
@@ -185,7 +159,7 @@ struct SearchScreen: View {
                 ForEach(SearchFilter.allCases) { choice in
                     let on = filter == choice
                     Button {
-                        withAnimation(style.fading(OLStyle.snappy)) { filter = choice }
+                        filter = choice
                     } label: {
                         Text(choice.title)
                             .font(on ? .footnote.weight(.semibold) : .footnote)
@@ -198,6 +172,7 @@ struct SearchScreen: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(OLPressStyle())
+                    .animation(style.fading(OLStyle.snappy), value: on)
                     .accessibilityAddTraits(on ? .isSelected : [])
                     .accessibilityIdentifier("search.filter.\(choice.rawValue)")
                 }
@@ -280,8 +255,7 @@ struct SearchScreen: View {
 
     private func close() {
         focused = false
-        let navigator = env.navigator
-        withAnimation(style.fading(OLStyle.snappy)) { navigator.search = nil }
+        env.navigator.search = nil
     }
 }
 

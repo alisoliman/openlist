@@ -263,6 +263,7 @@ struct DatePanel: View {
     @FocusState private var typing: Bool
     @State private var heldCompact: Bool?
     @State private var showsDeadline: Bool?
+    @Namespace private var modeIndicator
     @State private var month: Date?
     @State private var timeDraft: Date?
     @State private var pressed: String?
@@ -301,7 +302,7 @@ struct DatePanel: View {
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .animation(style.fading(OLStyle.snappy), value: picksDeadline)
-        .animation(style.fading(OLStyle.smooth), value: compact)
+        .animation(style.animation(OLStyle.smooth), value: compact)
         .olHaptic(.selection, trigger: picksDeadline)
         .olHaptic(.selection, trigger: pressed) { _, new in new != nil }
         .allowsHitTesting(pressed == nil)
@@ -329,7 +330,7 @@ struct DatePanel: View {
                     Text(eyebrow)
                         .font(.footnote.weight(.semibold).monospacedDigit())
                         .foregroundStyle(OL.muted)
-                        .contentTransition(.numericText())
+                        .contentTransition(style.reduceMotion ? .opacity : .numericText())
                         .accessibilityIdentifier("dateSheet.step")
                 }
                 Text(title)
@@ -383,6 +384,7 @@ struct DatePanel: View {
                     RoundedRectangle(cornerRadius: 14)
                         .fill(OL.card)
                         .shadow(color: OL.ink.opacity(0.08), radius: 2, y: 1)
+                        .selectionIndicator("dateMode", in: modeIndicator)
                 }
             }
             .contentShape(.rect)
@@ -415,7 +417,7 @@ struct DatePanel: View {
 
     private func shortcut(_ name: String, _ symbol: String, _ key: String, _ when: TaskWhen) -> some View {
         let layout = large ? AnyLayout(HStackLayout(spacing: 8)) : AnyLayout(VStackLayout(spacing: 4))
-        let lit = pressed == key || (pressed == nil && (when.isSomeday || when.isEvening) && selection.when == when)
+        let lit = pressed == key || (pressed == nil && selection.selects(when, deadline: picksDeadline, calendar: calendar))
         return Button {
             let change: Change = picksDeadline ? .deadline(when.date) : .when(when, keepsTime: when.isDeadlineDay)
             press(key) { apply(change) }

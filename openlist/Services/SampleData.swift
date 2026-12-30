@@ -324,8 +324,8 @@ enum SampleData {
         return meetings(now: now, calendar: calendar).filter { $0.id != "sample-team-standup" } + more
     }
 
-    /// The week above with three meetings at 14:00 on Thursday, for a review
-    /// of a narrow day's "+N" (`OpenlistReviewMeetings` = "crowded").
+    /// The week above with overlapping appointments on Thursday and
+    /// today, for Calendar and Today's "+N" (`OpenlistReviewMeetings` = "crowded").
     static func crowdedWeekMeetings(now: Date, calendar: Calendar = .current) -> [FixedBusyTime] {
         var week = calendar
         week.firstWeekday = firstWeekday
@@ -336,7 +336,17 @@ enum SampleData {
             FixedBusyTime(id: "sample-crowd-\(id)", title: title, start: start, end: start.addingTimeInterval(TimeInterval(minutes * 60)),
                           calendarTitle: "Work", colorHex: workCalendarHex)
         }
-        return weekMeetings(now: now, calendar: calendar) + crowd
+        // A schedule rail is narrower than Day. Exercise its overflow
+        // beside Design sync even when the fixture opens on Wednesday.
+        var events = weekMeetings(now: now, calendar: calendar) + crowd
+        if !calendar.isDate(now, inSameDayAs: thursday),
+           let time = calendar.date(bySettingHour: 14, minute: 10, second: 0, of: now) {
+            for (index, title) in ["Office hours", "Review notes", "Check in"].enumerated() {
+                events.append(FixedBusyTime(id: "sample-overlap-\(index)", title: title, start: time,
+                                            end: time.addingTimeInterval(20 * 60), calendarTitle: "Work", colorHex: workCalendarHex))
+            }
+        }
+        return events
     }
 
     /// The review calendar's colour, the artboards' orange.

@@ -66,7 +66,7 @@ struct NXSearchWell: View {
                         .frame(width: 24, height: 28)
                         .contentShape(.rect)
                 }
-                .buttonStyle(NXPressable())
+                .buttonStyle(NXPressable(.well(8)))
                 .foregroundStyle(NX.textSecondary)
                 .help("Clear search")
                 .accessibilityLabel("Clear search")
@@ -76,7 +76,11 @@ struct NXSearchWell: View {
         .padding(.leading, 12)
         .padding(.trailing, 8)
         .background(NX.well, in: .capsule)
-        .overlay { Capsule().strokeBorder(focused ? NX.ink(0.4) : .clear, lineWidth: 1) }
+        .overlay {
+            Capsule().strokeBorder(focused ? NX.ink(0.4) : .clear, lineWidth: 1)
+                .animation(NXMotion.press, value: focused)
+                .allowsHitTesting(false)
+        }
         .contentShape(.capsule)
         .onTapGesture { focused = true }
     }
@@ -150,6 +154,7 @@ extension NX {
 /// A list's or Today's icon: a ring in its colour with a pie inside that
 /// fills as its tasks are done, 16pt as the sidebar draws it.
 struct NXProgressRing: View {
+    @Environment(\.nextStyle) private var style
     var progress: Double
     var color: Color
     var size: CGFloat = 16
@@ -169,6 +174,7 @@ struct NXProgressRing: View {
             NXPie(fraction: min(1, max(0, progress)))
                 .fill(color)
                 .frame(width: pie * 2, height: pie * 2)
+                .animation(style.slides ? NXMotion.snappy : nil, value: progress)
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
@@ -230,6 +236,7 @@ struct NXIconButtonStyle: ButtonStyle {
                     RoundedRectangle(cornerRadius: radius, style: .continuous)
                         .fill(on ? NX.chosenFill : lit ? NX.hoverWell : .clear)
                         .animation(NXMotion.hover, value: lit)
+                        .animation(NXMotion.fade, value: on)
                 }
                 .contentShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
                 .opacity(isEnabled ? 1 : 0.4)

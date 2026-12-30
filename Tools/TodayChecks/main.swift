@@ -229,6 +229,8 @@ let afterNext = NXTodayModel.make(outline: outlineRows, workbench: workbench, no
                                   next: late.id, leaving: timed.id)
 check(afterNext.runIDs.contains(timed.id), "a task Up next showed before returns to the run unless it's finishing")
 workbench.complete([timed.id])
+check(workbench.tray?.batch != nil && workbench.tray?.batch == workbench.latestBatch
+      && workbench.canUndoFromTray(workbench.tray!.id), "a completion's Undo belongs to its own logged change")
 check(!NXTodayModel.make(outline: outlineRows, workbench: workbench, now: now, hidesDone: false, flaggedOnly: false,
                          next: late.id, leaving: timed.id).runIDs.contains(timed.id),
       "finishing Up next doesn't flash it into the run through its dwell")
@@ -295,7 +297,13 @@ check(timed.deadline == nil && calendar.isDateInToday(timed.dueDate!) && workben
 // Undo says what it took rather than clear it.
 workbench.separateUndoStep()
 workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
+let outgoingTray = workbench.tray!.id
 workbench.showTray("Another change", icon: "calendar", undoable: true, dwell: NXMotion.toastDwell, batch: -1)
+let replacementTray = workbench.tray!.id
+workbench.undoFromTray(outgoingTray)
+workbench.undoFromTray(replacementTray)
+check(workbench.tray?.id == replacementTray && calendar.isDate(timed.dueDate!, inSameDayAs: tomorrow),
+      "neither an outgoing Undo nor a tray for a different batch takes the current edit back")
 undoManager.undo()
 spin(0.05)
 check(calendar.isDateInToday(timed.dueDate!) && workbench.tray?.text.hasPrefix("Undid") == true,
@@ -305,7 +313,8 @@ workbench.separateUndoStep()
 workbench.setWhen([timed.id], to: .day(tomorrow), keepsTime: true)
 workbench.holdTray(true, for: workbench.tray!.id)
 check(workbench.trayHeld, "a toast under the pointer is held")
-undoManager.undo()
+check(workbench.trayCountdown == nil, "the ring stops while the tray is held")
+workbench.undoFromTray(workbench.tray!.id)
 spin(0.05)
 check(workbench.tray == nil && !workbench.trayHeld, "and Undo, taking it, lets go of the hold")
 workbench.showTray("Next", icon: "calendar", dwell: 0.1)
@@ -336,7 +345,9 @@ check(workbench.trayHeld, "a leaving toast's exit doesn't let go of the toast un
 workbench.holdTray(true, for: leaving)
 workbench.holdTray(false, for: shown)
 check(!workbench.trayHeld, "nor does it hold one, which the pointer leaving lets go")
+check(workbench.trayCountdown?.remaining(at: .now) ?? 0 > 0.9, "leaving gives Undo a fresh window")
 workbench.dismissTray()
+check(workbench.trayCountdown == nil, "the countdown ends with its tray")
 
 // MARK: - The date panel's keys
 
@@ -1084,8 +1095,33 @@ check(place.listID == inbox.id && place.day.map { calendar.isDate($0, inSameDayA
 workbench.calendarAnchor = day(14, from: now)
 workbench.newTask()
 check(workbench.shownNewTask!.place.day.map { calendar.isDate($0, inSameDayAs: workbench.calendarStart(now: now)) } == true,
-      "in another week, its first day")
-workbench.calendarAnchor = nil
+      "in another week, the selected day")
+let calendarSelection = CalendarWeek.days(count: 7, from: now, calendar: workbench.settings.calendar)
+    .first { !calendar.isDate($0, inSameDayAs: now) }!
+workbench.openCalendarDay(calendarSelection, now: now)
+check(workbench.calendarDays == 1 && workbench.calendarShows(calendarSelection, now: now) && !workbench.calendarShows(now, now: now),
+      "Day follows one selected date even in the current week")
+workbench.stepCalendar(by: 1, now: now)
+check(workbench.calendarShows(day(1, from: calendarSelection), now: now), "Day advances by a single date")
+workbench.stepCalendar(by: -1, now: now)
+for display in [CalendarDisplay.day, .agenda, .week] {
+    workbench.calendarDisplay = display
+    check(workbench.newTaskPlace(now: now, calendar: calendar)?.day == calendarSelection,
+          "Switching Calendar views preserves the capture date")
+}
+workbench.stepCalendar(by: 1, now: now)
+check(workbench.calendarStart(now: now) == day(7, from: calendarSelection), "Week keeps the same weekday when stepping")
+workbench.stepCalendar(by: -1, now: now)
+check(workbench.calendarStart(now: now) == calendarSelection, "Stepping back into the current week keeps the selection")
+workbench.selectCalendarDate(now, now: now)
+check(workbench.calendarAnchor == nil && !workbench.showsEarlierCalendarDays, "Today resumes following the current date")
+let lateSlot = day(2, from: now).addingTimeInterval(21 * 3600)
+workbench.showCalendarTime(lateSlot)
+check(workbench.calendarDisplay == .day && workbench.calendarRequestedTime == lateSlot
+      && workbench.calendarShows(lateSlot, now: now), "Show in Calendar opens the specified slot, including late in the day")
+workbench.selectCalendarDate(now, now: now)
+check(workbench.calendarRequestedTime == nil, "Browsing a date clears a previous request to show a specific time")
+workbench.calendarDisplay = .week
 let errands = store.allLabels().first { $0.name == "errands" }!
 workbench.navigator.go(to: .label(errands.id))
 workbench.routeDidChange()

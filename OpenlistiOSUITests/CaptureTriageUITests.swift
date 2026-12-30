@@ -18,6 +18,32 @@ final class CaptureTriageUITests: XCTestCase {
 
     // MARK: Capture
 
+    @MainActor
+    func testClearTheSuggestedDayFromTheCaptureToolbar() {
+        let app = launch(route: "inbox")
+        app.dock("capture").tap()
+        app.waitForScreen("screen.capture")
+        let field = app.textViews["capture.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        app.type("Order a doormat tomorrow", into: field)
+        let date = app.buttons["capture.dueDate"]
+        XCTAssertTrue(date.isSelected)
+        date.press(forDuration: 1)
+        let clear = app.buttons["Clear date"]
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        clear.tap()
+        XCTAssertTrue(date.wait(for: \.isSelected, toEqual: false, timeout: 5))
+        XCTAssertEqual(date.value as? String, "None")
+        XCTAssertEqual(field.value as? String, "Order a doormat tomorrow")
+        app.buttons["capture.add"].tap()
+        app.waitForScreenToClose("screen.capture")
+        let task = app.buttons["Order a doormat"]
+        XCTAssertTrue(task.waitForExistence(timeout: 5))
+        task.tap()
+        app.waitForScreen("screen.taskDetail")
+        XCTAssertTrue(app.detailHasNoDueDate)
+    }
+
     /// Lines pasted at once wait as rows, each read for its own tokens, and
     /// Add saves them all; the typed text stays.
     @MainActor

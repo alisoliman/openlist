@@ -32,6 +32,8 @@
 #
 #   OPENLIST_CAPTURE_IPHONE      iPhone device type (default iPhone 18 Pro)
 #   OPENLIST_CAPTURE_IPAD        iPad device type (default iPad Pro 11-inch (M5))
+#   OPENLIST_CAPTURE_MAC_MEETINGS  week, crowded, long or none for Calendar review sessions
+#   OPENLIST_CAPTURE_MAC_WIDTH     width of the Mac review window (default 1280)
 #   OPENLIST_CAPTURE_SKIP_BUILD  1 reuses the last builds
 #   OPENLIST_CAPTURE_SCREENS     only these screens, by name or number
 #                                ("settings trash 07"), updating the rest of
@@ -79,6 +81,9 @@ MAC_SHOTS=(
     "17-this-week|week|"
     "18-this-month|month|"
     "19-review-expanded|agent-review:expanded|"
+    "20-calendar-day|calendar:day|"
+    "21-calendar-agenda|calendar:agenda|"
+    "22-today-schedule|today:schedule|"
 )
 RUNS_IPHONE=false RUNS_IPAD=false RUNS_MAC=false
 case "$WHAT" in
@@ -319,6 +324,10 @@ capture_mac() {
     rm -rf "$MAC_COPY/Contents/PlugIns/OpenlistWidget.appex"
     /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier solimanali.openlist.dev.capture" \
         -c "Add :OpenlistReviewSession string $session" "$MAC_COPY/Contents/Info.plist"
+    case "${OPENLIST_CAPTURE_MAC_MEETINGS:-}" in
+        week|crowded|long|none)
+            /usr/libexec/PlistBuddy -c "Add :OpenlistReviewMeetings string $OPENLIST_CAPTURE_MAC_MEETINGS" "$MAC_COPY/Contents/Info.plist" ;;
+    esac
     codesign --force --sign - --timestamp=none --options runtime \
         --entitlements build/dev/app.entitlements "$MAC_COPY" > /dev/null 2>&1 || {
         fail_all "Couldn't sign the capture copy of Openlist Dev"
@@ -335,7 +344,7 @@ capture_mac() {
             selected "$name" || continue
             file=$OUT/$variant/$name.png
             open -n -F --env "OpenlistOpenRoute=$route" --env "OpenlistFixtureNow=$FIXTURE_NOW" "$MAC_COPY" --args -settings.appearance "$appearance" \
-                -ApplePersistenceIgnoreState YES "-NSWindow Frame main" "120 120 1280 800 0 0 1920 1050"
+                -ApplePersistenceIgnoreState YES "-NSWindow Frame main" "120 120 ${OPENLIST_CAPTURE_MAC_WIDTH:-1280} 800 0 0 1920 1050"
             sleep $(( first ? 6 : 3 ))
             first=0
             for _ in 1 2 3; do

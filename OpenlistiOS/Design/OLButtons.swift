@@ -5,6 +5,28 @@
 
 import SwiftUI
 
+extension View {
+    /// Scope the animation to the press. Changing a button's title, enabled
+    /// state or selection on release must not animate its whole subtree.
+    func olPress(_ pressed: Bool, scale: CGFloat = OLStyle.pressScale, opacity: Double = 0.85) -> some View {
+        modifier(OLPressEffect(pressed: pressed, scale: scale, opacity: opacity))
+    }
+}
+
+private struct OLPressEffect: ViewModifier {
+    let pressed: Bool
+    let scale: CGFloat
+    let opacity: Double
+    @Environment(\.olStyle) private var style
+
+    func body(content: Content) -> some View {
+        content.animation(OLStyle.press) {
+            $0.scaleEffect(pressed && !style.reduceMotion ? scale : 1)
+                .opacity(pressed ? opacity : 1)
+        }
+    }
+}
+
 /// Every custom tappable's press, the design's one press: 0.96 and a
 /// touch lighter over 100 ms (`OLStyle.press`), and back; just the
 /// lightening under Reduce motion. Disabled, it dims to 0.4, as a text link
@@ -19,14 +41,12 @@ import SwiftUI
 struct OLPressStyle: ButtonStyle {
     var scale: CGFloat = OLStyle.pressScale
     var hover: HoverEffect? = .highlight
-    @Environment(\.olStyle) private var style
     @Environment(\.isEnabled) private var isEnabled
 
     @ViewBuilder func makeBody(configuration: Configuration) -> some View {
         let label = configuration.label
-            .scaleEffect(configuration.isPressed && !style.reduceMotion ? scale : 1)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.4)
-            .animation(style.animation(OLStyle.press), value: configuration.isPressed)
+            .opacity(isEnabled ? 1 : 0.4)
+            .olPress(configuration.isPressed && isEnabled, scale: scale)
         if let hover {
             label.hoverEffect(hover, isEnabled: isEnabled)
         } else {
@@ -90,7 +110,6 @@ struct OLIconButton: View {
 /// The sheet's confirm button. Disabled, it keeps muted text on a grey well.
 struct OLSheetConfirmStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func makeBody(configuration: Configuration) -> some View {
@@ -108,8 +127,7 @@ struct OLSheetConfirmStyle: ButtonStyle {
             .background(isEnabled ? OL.accent : OL.sunken, in: shape)
             .contentShape(.hoverEffect, shape)
             .contentShape(.rect)
-            .scaleEffect(configuration.isPressed && !style.reduceMotion ? OLStyle.pressScale : 1)
-            .animation(style.animation(OLStyle.press), value: configuration.isPressed)
+            .olPress(configuration.isPressed && isEnabled)
             .hoverEffect(.lift, isEnabled: isEnabled)
     }
 }
@@ -131,7 +149,8 @@ struct OLTextLinkStyle: ButtonStyle {
             .padding(.horizontal, 10)
             .frame(minHeight: 44)
             .contentShape(.rect)
-            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
+            .opacity(isEnabled ? 1 : 0.4)
+            .olPress(configuration.isPressed && isEnabled, scale: 1, opacity: 0.6)
             // The highlight behind it under a pointer, as a bar button has.
             .hoverEffect(.highlight, isEnabled: isEnabled)
     }

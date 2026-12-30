@@ -67,10 +67,10 @@ struct FlagLabelsSheet: View {
         let binding = Binding(get: { task.isFlagged }, set: { env.actions.setFlagged($0, for: [task]) })
         return Button { binding.wrappedValue.toggle() } label: {
             HStack(spacing: 12) {
-                Image(systemName: "flag")
+                Image(systemName: flagged ? "flag.fill" : "flag")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(flagged ? OL.ink : OL.icon)
-                    .symbolEffect(.bounce, value: style.reduceMotion ? false : flagged)
+                    .contentTransition(.opacity)
                     .frame(width: 22)
                 Text("Flagged")
                     .font(.body.weight(.semibold))
@@ -88,6 +88,7 @@ struct FlagLabelsSheet: View {
             .contentShape([.interaction, .hoverEffect], .rect(cornerRadius: 18, style: .continuous))
         }
         .buttonStyle(OLPressStyle(scale: 0.98))
+        .olHaptic(.selection, trigger: flagged)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Flagged")
         .accessibilityValue(flagged ? "On" : "Off")

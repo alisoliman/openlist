@@ -183,19 +183,19 @@ struct NXStepOfferCard: View {
                 .font(.system(size: NXType.body, weight: .semibold))
                 .foregroundStyle(NX.textSecondary)
                 .padding(.bottom, 8)
-                .transition(.opacity)
+                .transition(NXMotion.appearing(.opacity, style))
                 VStack(spacing: 0) {
                     ForEach(Array(offer.steps.enumerated()), id: \.element.id) { index, step in
                         NXStepOfferRow(step: step, index: index) {
-                            withAnimation(NXMotion.state(style)) { offer.keep(step.id, add: add) }
+                            withAnimation(NXMotion.layout(style)) { offer.keep(step.id, add: add) }
                             Task { @MainActor in
-                                try? await Task.sleep(for: .milliseconds(500))
-                                withAnimation(NXMotion.state(style)) { offer.settle(step.id) }
+                                try? await Task.sleep(for: .milliseconds(style.slides ? 400 : 180))
+                                withAnimation(NXMotion.layout(style)) { offer.settle(step.id) }
                             }
                         } dismiss: {
-                            withAnimation(NXMotion.state(style)) { offer.dismiss(step.id) }
+                            withAnimation(NXMotion.layout(style)) { offer.dismiss(step.id) }
                         }
-                        .transition(NXMotion.transition(.asymmetric(insertion: .opacity,
+                        .transition(NXMotion.appearing(.asymmetric(insertion: .opacity,
                                                                      removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))),
                                                         style))
                     }
@@ -205,7 +205,7 @@ struct NXStepOfferCard: View {
                 if offer.steps.contains(where: { !$0.kept }) {
                     HStack(spacing: 8) {
                         Button {
-                            withAnimation(NXMotion.state(style)) { offer.keepAll(add: add) }
+                            withAnimation(NXMotion.layout(style)) { offer.keepAll(add: add) }
                         } label: {
                             Text("Keep all").font(.system(size: NXType.body, weight: .semibold)).foregroundStyle(NX.onPrimary)
                                 .frame(height: 34).padding(.horizontal, 16)
@@ -214,7 +214,7 @@ struct NXStepOfferCard: View {
                         }
                         .buttonStyle(NXPressable(.lift))
                         Button {
-                            withAnimation(NXMotion.state(style)) { offer.dismissAll() }
+                            withAnimation(NXMotion.layout(style)) { offer.dismissAll() }
                         } label: {
                             Text("Dismiss").font(.system(size: NXType.body, weight: .semibold)).foregroundStyle(NX.ink)
                                 .frame(height: 34).padding(.horizontal, 16)
@@ -224,12 +224,12 @@ struct NXStepOfferCard: View {
                         .buttonStyle(NXPressable(.dim))
                     }
                     .padding(.top, 14)
-                    .transition(.opacity)
+                    .transition(NXMotion.appearing(.opacity, style))
                 }
             }
         }
-        .animation(NXMotion.state(style), value: offer.shows(target))
-        .animation(NXMotion.state(style), value: offer.steps.map(\.id))
+        .animation(NXMotion.layout(style), value: offer.shows(target))
+        .animation(NXMotion.layout(style), value: offer.steps.map(\.id))
         .onChange(of: title, initial: true) { _, title in offer.ask(target, title: title, existing: existing) }
         // Leaving stops the model's work for it.
         .onDisappear { offer.cancel(target) }
@@ -286,7 +286,7 @@ private struct NXStepOfferRow: View {
         .opacity(arrived ? 1 : 0)
         .offset(y: arrived || !style.slides ? 0 : 6)
         .onAppear {
-            withAnimation((style.slides ? NXMotion.smooth : NXMotion.fade).delay(Double(index) * 0.08)) { arrived = true }
+            withAnimation(NXMotion.stagger(style, index: index)) { arrived = true }
         }
         .accessibilityElement(children: .contain)
     }

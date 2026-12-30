@@ -6,6 +6,40 @@
 import SwiftUI
 import UIKit
 
+/// Shared by a task row and a filing card. The ring follows the finger
+/// directly. Only the change to the filled, ready-to-release state animates.
+/// A choice that needs more information has no progress ring.
+struct OLSwipeCue<Glyph: View>: View {
+    let progress: CGFloat?
+    let armed: Bool
+    var destructive = false
+    @ViewBuilder var glyph: Glyph
+    @Environment(\.olStyle) private var style
+
+    var body: some View {
+        let reach = progress ?? 1
+        glyph
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(armed ? (destructive ? OL.onDanger : OL.onAccent) : OL.icon)
+            .frame(width: 44, height: 44)
+            .background(armed ? (destructive ? OL.danger : OL.accent) : OL.sunken, in: .circle)
+            .scaleEffect(style.reduceMotion || armed ? 1 : 0.6 + 0.25 * reach)
+            .opacity(style.reduceMotion ? (armed ? 1 : 0.6) : 0.4 + 0.6 * reach)
+            .animation(style.fading(OLStyle.snappy), value: armed)
+            .overlay {
+                if let progress, !style.reduceMotion, !armed {
+                    Circle()
+                        .trim(from: 0, to: progress)
+                        .stroke(destructive ? OL.danger : OL.icon, style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                        .rotationEffect(.degrees(-90))
+                        .padding(1)
+                        .opacity(0.65)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+}
+
 // MARK: - Metadata chips
 
 /// Where a task comes from, as a row's metadata: its list's glyph and name
@@ -214,7 +248,7 @@ struct OLTaskChipRow<DueControl: View>: View {
             if let dwell {
                 OLUndoCountdown(window: dwell, title: title, action: onToggle)
                     // Grows in; under Reduce Motion it only fades.
-                    .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.8)))
+                    .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.92)))
             }
         }
         .padding(.leading, OLMetrics.taskIndent(depth))
@@ -350,14 +384,15 @@ struct OLTaskChipRow<DueControl: View>: View {
 /// drains over the undo window, linearly, as a timer does, in the row's
 /// trailing place. Tapping it takes the tick back.
 struct OLUndoCountdown: View {
+    @Environment(\.olStyle) private var style
     let window: ClosedRange<Date>
     let title: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            TimelineView(.animation) { context in
-                let left = Self.left(of: window, at: context.date)
+            TimelineView(.animation(minimumInterval: 1.0 / 24, paused: style.reduceMotion)) { context in
+                let left = style.reduceMotion ? 1 : Self.left(of: window, at: context.date)
                 // PhoneComplete's ring: 26 pt across a 30 pt box, 2.5 pt on
                 // the ink at a tenth, the time left in ink round it.
                 ZStack {
@@ -470,7 +505,7 @@ struct OLSelectionMark: View {
             Circle()
                 .fill(OL.ink)
                 .frame(width: size / 2, height: size / 2)
-                .scaleEffect(isOn ? 1 : 0.2)
+                .scaleEffect(isOn || style.reduceMotion ? 1 : 0.7)
                 .opacity(isOn ? 1 : 0)
         }
         .frame(width: size, height: size)

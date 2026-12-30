@@ -58,6 +58,7 @@ struct PadWorkspace: View {
                     + (navigator.showsTaskColumn ? navigator.taskColumnWidth + 1 - PadLayout.margin : 0))
                 .padding(.bottom, PadLayout.plusBottom)
                 .ignoresSafeArea(.container, edges: .bottom)
+                .animation(style.animation(OLStyle.smooth), value: navigator.showsTaskColumn)
         }
         .overlay(alignment: .bottom) {
             // A page's selection: its select bar in the +'s place, over the
@@ -83,7 +84,6 @@ struct PadWorkspace: View {
         .onChange(of: PadTaskColumnMeasure.width(in: detailWidth - PadLayout.margin), initial: true) { _, width in
             navigator.taskColumnChanged(fits: width != nil, width: width ?? PadTaskColumnMeasure.ideal)
         }
-        .animation(style.fading(OLStyle.snappy), value: navigator.showsTaskColumn)
     }
 }
 
@@ -191,7 +191,8 @@ private struct PadTrayHost: View {
             .padding(.trailing, place.trailing)
             .padding(.bottom, place.bottom)
             .ignoresSafeArea(.container, edges: .bottom)
-            .animation(style.fading(OLStyle.smooth), value: selectBar)
+            .animation(style.animation(OLStyle.smooth), value: selectBar)
+            .animation(style.animation(OLStyle.smooth), value: column)
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                 isKeyboardUp = true
             }
@@ -224,6 +225,7 @@ private struct PadSelectBarHost: View {
         .padding(.bottom, PadLayout.selectBarBottom)
         .ignoresSafeArea(.container, edges: .bottom)
         .animation(style.fading(OLStyle.smooth), value: selecting)
+        .animation(style.animation(OLStyle.smooth), value: navigator.showsTaskColumn)
     }
 }
 
@@ -270,7 +272,7 @@ struct PadPlus: View {
                 .accessibilityHidden(true)
             if isShown {
                 plus(navigator)
-                    .transition(style.reduceMotion ? .opacity : .scale(scale: 0.8).combined(with: .opacity))
+                    .transition(style.reduceMotion ? .opacity : .scale(scale: 0.94).combined(with: .opacity))
             }
         }
         .animation(style.fading(OLStyle.smooth), value: isShown)
@@ -363,6 +365,7 @@ struct PadTaskColumnHost: ViewModifier {
     let isWorkspace: Bool
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
+    @Environment(\.layoutDirection) private var direction
 
     func body(content: Content) -> some View {
         if isWorkspace {
@@ -379,10 +382,12 @@ struct PadTaskColumnHost: ViewModifier {
                         .accessibilityHidden(true)
                     PadTaskColumn(root: root, top: top)
                         .frame(width: navigator.taskColumnWidth)
-                        .transition(style.reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity))
+                        .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade)
+                                    : .offset(x: direction == .rightToLeft ? -24 : 24).combined(with: .opacity))
                 }
             }
-            .animation(style.fading(OLStyle.smooth), value: column.first)
+            // Only opening or closing the column changes the page width.
+            .animation(style.animation(OLStyle.smooth), value: column.isEmpty)
         } else {
             content
         }
@@ -400,19 +405,23 @@ struct PadTaskColumn: View {
 
     var body: some View {
         let navigator = env.navigator
-        PhoneScreen(route: top)
-            .id(top)
-            .environment(\.olSidebarTopBar, top == root
-                ? OLSidebarTopBar(identifier: root.screenIdentifier, closesColumn: true) : nil)
-            .environment(\.olCloseColumn, OLColumnClose { navigator.closeTaskColumn() })
-            .environment(\.olOpenTaskID, nil)
-            .environment(\.olPadPages, [])
-            .safeAreaPadding(.top, PadLayout.mainTop)
-            .safeAreaPadding(.bottom, PadLayout.margin)
-            .background(OLGround().ignoresSafeArea())
-            // The page's poster bleeds sideways to the screen's edges on a
-            // phone; here the column's edges hold it, and only them.
-            .clipShape(SideEdges())
+        ZStack {
+            PhoneScreen(route: top)
+                .id(top)
+                .transition(.opacity)
+        }
+        .animation(OLStyle.crossFade, value: top)
+        .environment(\.olSidebarTopBar, top == root
+            ? OLSidebarTopBar(identifier: root.screenIdentifier, closesColumn: true) : nil)
+        .environment(\.olCloseColumn, OLColumnClose { navigator.closeTaskColumn() })
+        .environment(\.olOpenTaskID, nil)
+        .environment(\.olPadPages, [])
+        .safeAreaPadding(.top, PadLayout.mainTop)
+        .safeAreaPadding(.bottom, PadLayout.margin)
+        .background(OLGround().ignoresSafeArea())
+        // The page's poster bleeds sideways to the screen's edges on a
+        // phone; here the column's edges hold it, and only them.
+        .clipShape(SideEdges())
     }
 
     /// The column's sides, open above and below, so the poster still runs up

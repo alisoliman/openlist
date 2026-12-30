@@ -62,20 +62,6 @@ extension NXDatePanelAnchor {
     }
 }
 
-extension NXMotion {
-    /// What moves aside as something comes or goes: a spring, or nothing
-    /// with Reduce Motion, where what comes or goes only fades (`appearing`).
-    static func layout(_ style: NextStyle, _ animation: Animation = snappy) -> Animation? {
-        style.slides ? animation : nil
-    }
-
-    /// Something coming or going: `transition`, or with Reduce Motion a
-    /// short fade of its own, as nothing around it moves.
-    static func appearing(_ transition: AnyTransition, _ style: NextStyle) -> AnyTransition {
-        style.slides ? transition : .opacity.animation(fade)
-    }
-}
-
 extension NX {
     /// The details card's white .92 glass; the panels' near-black in dark mode.
     static let detailsCard = dynamicAlpha(light: (0xFFFFFF, 0.92), dark: (0x0E0F12, 0.92),
@@ -151,7 +137,6 @@ enum NXDetailsMetrics {
 /// (`NextMain`); moving to another task cross-fades what it shows while
 /// the card stays where it is.
 struct NXTaskDetailsCard: View {
-    @Environment(\.nextStyle) private var style
     @Environment(\.nxPageRoom) private var room
     let task: Block
 
@@ -160,12 +145,11 @@ struct NXTaskDetailsCard: View {
         ZStack {
             NXTaskDetails(task: task, place: .card)
                 .id(task.id)
-                // The task before fades out quickly as the next one fades in,
-                // so the two never read as one.
-                .transition(.asymmetric(insertion: .opacity.animation(NX.ease(200).delay(0.06)),
-                                        removal: .opacity.animation(NX.ease(110))))
+                // Clear the old words first, without queuing a delayed
+                // entrance on each arrow-key press.
+                .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(NX.ease(90))))
         }
-        .animation(NXMotion.state(style), value: task.id)
+        .animation(NXMotion.fade, value: task.id)
         .padding(.top, 16)
         .padding(.bottom, 20)
         .padding(.horizontal, NXDetailsMetrics.side)

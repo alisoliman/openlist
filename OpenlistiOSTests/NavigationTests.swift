@@ -469,7 +469,7 @@ struct NavigationTests {
         navigator.open(.inbox)
         #expect(navigator.captureRequest.defaultDay(now: now) == nil)
         navigator.showCalendarDays()
-        #expect(navigator.captureRequest.defaultDay(now: now) == now)
+        #expect(navigator.captureRequest.defaultDay(now: now) == tomorrow)
 
         navigator.openTimeline(on: nil)
         navigator.selectDay(now, now: now, calendar: calendar)

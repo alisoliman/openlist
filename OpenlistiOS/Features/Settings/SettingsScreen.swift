@@ -278,7 +278,7 @@ struct SettingsLine: View {
                 .font(.subheadline.monospacedDigit())
                 .foregroundStyle(valueTint ?? OL.muted)
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
-                .contentTransition(.numericText())
+                .rollingValue(value)
         }
     }
 }

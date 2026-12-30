@@ -23,6 +23,14 @@ nonisolated enum TaskSwipeMotion {
         return (follows + given) * (translation < 0 ? -1 : 1)
     }
 
-    /// Whether letting go at `translation` acts.
+    /// The cue tracks the finger, including beyond the row's rubber band.
+    static func progress(for translation: CGFloat) -> CGFloat { min(1, abs(translation) / threshold) }
+
     static func commits(_ translation: CGFloat) -> Bool { abs(translation) >= threshold }
+
+    /// Only perform the action the user saw armed. UIKit can deliver a
+    /// different final translation without an intervening change event.
+    static func commits(_ translation: CGFloat, after preview: CGFloat) -> Bool {
+        commits(preview) && commits(translation) && translation.sign == preview.sign
+    }
 }

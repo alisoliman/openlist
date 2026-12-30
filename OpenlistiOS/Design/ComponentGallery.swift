@@ -14,6 +14,7 @@ struct ComponentGallery: View {
     @State private var tab = PhoneTab.today
     @State private var day: Date?
     @State private var search = ""
+    @State private var showsFilter = true
     @State private var foldOpen = false
     @State private var showDone = true
     @State private var showRepeat = true
@@ -130,8 +131,10 @@ struct ComponentGallery: View {
             }
             OLWellChip(OLEstimateSlider.label(90), symbol: "timer")
             OLSegments([(true, "Repeat"), (false, "Remind")], selection: $showRepeat)
-            OLSearchField(text: $search, prompt: "Add words or filters") {
-                OLChip("#travel", style: .token, dot: ListAccent.blue.color)
+            OLSearchField(text: $search, prompt: "Add words or filters", clearTokens: showsFilter ? { showsFilter = false } : nil) {
+                if showsFilter {
+                    OLChipButton(OLChip("#travel", style: .token, dot: ListAccent.blue.color)) { showsFilter = false }
+                }
             }
         }
     }
@@ -255,8 +258,7 @@ struct ComponentGallery: View {
         OLGroup("Dock · tray · sheet header") {
             OLDock(tab: $tab, todayProgress: 0.44, capture: {})
                 .padding(.horizontal, -OLMetrics.gutter)
-            OLTrayView(message: TrayMessage(text: "Restored to Home", seconds: 60, actionTitle: "Undo"), action: {},
-                       announces: false)
+            OLTrayView(message: TrayMessage(text: "Restored to Home", seconds: 60, actionTitle: "Undo"), action: {})
             VStack(alignment: .leading) {
                 OLSheetHeader(confirmTitle: "Add", cancel: {}, confirm: {})
                 Text("Buy yen for the trip fri 6pm ~15m #travel").font(OLFont.captureInput)

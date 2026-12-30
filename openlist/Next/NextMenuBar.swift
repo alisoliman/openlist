@@ -45,8 +45,9 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
     private var clickMonitor: Any?
     /// Where the panel's top-right corner sits, kept as its rows come and go.
     private var anchor: NSPoint?
-    /// When it last closed (the real clock, as clicks keep it).
-    private var closedAt: Date?
+    /// AppKit can resign the key panel before delivering that same press
+    /// to the status item. Consume only that press, once.
+    private var resignedAtItem: ContinuousClock.Instant?
 
     /// Hands the item the library at launch.
     func install(env: AppEnvironment, container: ModelContainer) {
@@ -199,14 +200,18 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             drawnFraction = fraction
             return draw()
         }
-        let from = drawnFraction, start = Date()
-        tween = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
-                let t = min(1, Date().timeIntervalSince(start) / 0.35)
+        let from = drawnFraction, start = ContinuousClock.now
+        draw()
+        tween = Timer.scheduledTimer(withTimeInterval: 1 / 60, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            // The timer is installed on the main run loop. Draw here so a
+            // queued frame can't interrupt a newer change to the same ring.
+            MainActor.assumeIsolated {
+                let t = min(1, (ContinuousClock.now - start) / .milliseconds(350))
                 let eased = 1 - pow(1 - t, 3)
-                self.drawnFraction = from + (self.targetFraction - from) * eased
-                self.draw()
+                self.drawnFraction = from + (fraction - from) * eased
+                // The accessible value and Focus clock need no per-frame updates.
+                self.item?.button?.image = Self.ringImage(fraction: self.drawnFraction, calls: self.drawnCalls > 0)
                 if t >= 1 {
                     self.tween?.invalidate()
                     self.tween = nil
@@ -278,15 +283,21 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
 
     // MARK: The panel
 
-    @objc private func togglePanel() {
-        // A click on the item that took the keyboard from the panel has
-        // just closed it; that click doesn't open it again.
-        if isPanelOpen || closedAt.map({ Date().timeIntervalSince($0) < 0.3 }) == true { closePanel() } else { openPanel() }
+    @objc func togglePanel() {
+        if let resigned = resignedAtItem {
+            resignedAtItem = nil
+            if ContinuousClock.now - resigned < .milliseconds(300) { return }
+        }
+        // A second press can arrive before the first frame or partway
+        // through a fade out. Follow whether the panel accepts input.
+        if let panel, panel.isVisible, !panel.ignoresMouseEvents { closePanel() }
+        else { openPanel() }
     }
 
     /// Opens the panel under the item, growing from it.
     func openPanel() {
         guard let env, let container, let button = item?.button, let itemWindow = button.window else { return }
+        resignedAtItem = nil
         let panel = panel ?? makePanel()
         self.panel = panel
         let draft = draft ?? NXMenuBarDraft(store: env.store, settings: env.settings)
@@ -296,6 +307,7 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
             .modelContainer(container)
             .environment(\.calendar, env.settings.calendar))
         host.sizingOptions = .standardBounds
+        panel.ignoresMouseEvents = false
         panel.contentView = host
         panel.appearance = env.settings.appearance.colorScheme.flatMap { NSAppearance(named: $0 == .dark ? .darkAqua : .aqua) }
         let size = host.fittingSize
@@ -315,8 +327,9 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
         presentation.growsFrom = UnitPoint(x: min(1, max(0, (itemFrame.midX - cardLeft) / NXMenuBarPanel.width)), y: 0)
         button.highlight(true)
         panel.makeKeyAndOrderFront(nil)
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
+        DispatchQueue.main.async { [weak self, weak host] in
+            // Esc or a fresh open can beat this first frame.
+            guard let self, let host, self.panel?.contentView === host else { return }
             withAnimation(NXMotion.panel(env.workbench.style)) { self.presentation.shown = true }
         }
         // A click anywhere else closes it, as a menu does.
@@ -332,18 +345,21 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         clickMonitor = nil
         item?.button?.highlight(false)
-        guard let panel, panel.isVisible else { return }
-        closedAt = Date()
-        guard animated, let env else {
+        guard let panel, panel.isVisible, !animated || !panel.ignoresMouseEvents else { return }
+        panel.ignoresMouseEvents = true
+        guard animated, presentation.shown, let host = panel.contentView else {
             presentation.shown = false
             panel.orderOut(nil)
             // Its queries and clock go with it.
             panel.contentView = nil
             return
         }
-        withAnimation(NXMotion.panel(env.workbench.style)) { presentation.shown = false }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-            guard let self, !self.presentation.shown else { return }
+        withAnimation(NXMotion.dismiss, completionCriteria: .logicallyComplete) {
+            presentation.shown = false
+        } completion: { [weak panel, weak host] in
+            // The window is reused. An old exit must never detach a new
+            // host, even during the next opening frame.
+            guard let panel, let host, panel.contentView === host else { return }
             panel.orderOut(nil)
             panel.contentView = nil
         }
@@ -359,6 +375,7 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
+        panel.animationBehavior = .none
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
@@ -378,6 +395,10 @@ final class NXMenuBarItem: NSObject, NSWindowDelegate {
 
     /// Another window or app took the keyboard.
     func windowDidResignKey(_ notification: Notification) {
+        guard let panel, panel.isVisible, !panel.ignoresMouseEvents else { return }
+        if let frame = item?.button?.window?.frame, frame.contains(NSEvent.mouseLocation) {
+            resignedAtItem = .now
+        }
         closePanel()
     }
 
@@ -595,10 +616,10 @@ struct NXMenuBarPanel: View {
                         .foregroundStyle(NX.textSecondary)
                         .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
                         .padding(.leading, 8)
-                        .transition(.opacity)
+                        .transition(NXMotion.appearing(.opacity, style))
                 }
             }
-            .animation(NXMotion.state(style), value: shown.map(\.id))
+            .animation(NXMotion.layout(style), value: shown.map(\.id))
             if !NXAgentsCorner.ids(env, inPanel: true).isEmpty {
                 NXAgentsCorner(open: actions.openTask).padding(.horizontal, -2).padding(.top, 10)
             }

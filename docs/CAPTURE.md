@@ -57,9 +57,13 @@ When opened over a supported browser, Quick capture tries to attach the front ta
 
 ## Add on iPhone or iPad
 
-The **+** button uses the open list, otherwise Inbox. **Today** and **Calendar** default to today, the timeline uses its day and **Upcoming** follows its filters. On iPhone, hold and drag the dock's **+** between rows to choose a position or to a list's left edge to add a heading.
+The **+** button uses the open list, otherwise Inbox. **Today** and **Calendar** default to today, the timeline uses its day and **Upcoming** follows its filters.
 
-Use the toolbar for a date, list, label, flag or note. Openlist trims trailing space from notes. A date you pick overrides crossed-out date words. Return adds and keeps the sheet open for another task in the same list, with **Undo**. Tap ✓ to add and close, or **Done** when the field is empty after adding. To pause, choose **Cancel › Keep for later**.
+On iPhone, hold and drag the dock's **+** between rows to choose a position or to a list's left edge to add a heading. To send a task straight to Inbox from another list, drag **+** onto **Drop for Inbox** in the dock. Let go when it fills in.
+
+Use the toolbar for a date, list, label, flag or note. A date you pick overrides crossed-out date words. Hold **Date** to clear the date or deadline without deleting what you typed. Openlist trims trailing space from notes.
+
+Return adds and keeps the sheet open for another task in the same list, with **Undo**. Tap ✓ to add and close, or **Done** when the field is empty after adding. To pause, choose **Cancel › Keep for later**.
 
 ## Paste several tasks
 

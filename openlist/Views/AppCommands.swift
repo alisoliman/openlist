@@ -338,19 +338,27 @@ struct AppCommands: Commands {
             // The Calendar's range, stepped as its header's arrows and Today
             // step it, while it's on show.
             let onCalendar = !waits && env.navigator.route == .calendar
-            Button("Previous Week") { inMainWindow { env.workbench.stepCalendar(by: -1) } }
+            Picker("Calendar View", selection: Bindable(env.workbench).calendarDisplay) {
+                ForEach(CalendarDisplay.allCases, id: \.self) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .pickerStyle(.menu)
+            .disabled(!onCalendar)
+            let calendarDay = env.workbench.calendarDisplay == .day
+            Button(calendarDay ? "Previous Day" : "Previous Week") { inMainWindow { env.workbench.stepCalendar(by: -1) } }
                 .disabled(!onCalendar)
-            Button("Next Week") { inMainWindow { env.workbench.stepCalendar(by: 1) } }
+            Button(calendarDay ? "Next Day" : "Next Week") { inMainWindow { env.workbench.stepCalendar(by: 1) } }
                 .disabled(!onCalendar)
-            Button("Jump to Today") { inMainWindow { env.workbench.calendarAnchor = nil } }
-                .disabled(!onCalendar || env.workbench.calendarShows(.now))
+            Button("Jump to Today") { inMainWindow { env.workbench.selectCalendarDate(.now, now: .now) } }
+                .disabled(!onCalendar || env.workbench.calendarAnchor == nil)
             // The Calendar's hours, as a pinch zooms them.
             Button("Zoom In") { env.workbench.zoomCalendar(by: 1) }
                 .keyboardShortcut("+", modifiers: .command)
-                .disabled(!onCalendar || env.workbench.calendarHourHeight >= NXCal.hourHeights.upperBound)
+                .disabled(!onCalendar || env.workbench.calendarDisplay == .agenda || env.workbench.calendarHourHeight >= NXCal.hourHeights.upperBound)
             Button("Zoom Out") { env.workbench.zoomCalendar(by: -1) }
                 .keyboardShortcut("-", modifiers: .command)
-                .disabled(!onCalendar || env.workbench.calendarHourHeight <= NXCal.hourHeights.lowerBound)
+                .disabled(!onCalendar || env.workbench.calendarDisplay == .agenda || env.workbench.calendarHourHeight <= NXCal.hourHeights.lowerBound)
 
             Divider()
 

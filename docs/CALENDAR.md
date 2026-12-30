@@ -2,23 +2,32 @@
 
 The calendar shows your meetings and your planned tasks together. Give a task a time yourself, or let Openlist find a free slot in your hours. When you're ready to work, start **Focus** and the time is recorded.
 
-## The week on the Mac
+## Find a date
 
-Open **Calendar** in the sidebar, or press **⌘2**. It shows seven days, starting on the weekday you chose in Settings.
+Open **Calendar** in the sidebar or dock, or press **⌘2** on the Mac. The week starts on the day you chose in Settings. Each date shows up to three dots to give you a sense of how busy the day is. A filled circle marks the selected date. When you select another day, a ring marks today.
 
-- The arrows step a week back or on. **Today** returns to this week.
-- Pinch, or press **⌘+** and **⌘−**, to zoom the hours.
-- Click a day's heading to list everything on it, including items that overlap. Click a task there, or on the calendar, to open its details.
-- Click the month's name to see its tasks in [Upcoming](#upcoming), for this month or a later one.
-- **Not planned yet**, beside the week, lists open tasks that are planned for today or whose day is near but have no time. In a narrower window, open it with **Unplanned**. It is hidden while task details are open.
+- Choose **Agenda** to see meetings and tasks in time order, followed by tasks without a time. Open **Earlier this week** for days that have passed.
+- Choose a date or a day’s heading to see its hours in **Day**. Return to **Agenda** to see the same week. **Today** brings you back to the current date.
+- Use **+** to add a task for the selected date. A date you type in the title takes priority.
+- Choose the month’s name to see its tasks in [Upcoming](#upcoming). This works for the current month and later months.
+- Open a meeting to see its time, place and calendar. Striped blocks labelled **Busy** mean that the calendar shares availability only.
 
-Titled meetings take their calendar's colour. Striped blocks are time another calendar shows only as busy.
+## On the Mac
 
-## The next seven days on iPhone and iPad
+**Week** puts the seven days side by side. Drag a task from below a date onto the hours to give it a slot. If several items overlap, choose the count beside them to see the rest. On a long day, the hours open near the current time. Scroll up for earlier appointments.
 
-**Calendar** lists today and the six days after it: events and planned tasks by time, then tasks with no time. Pinch out, or tap a day's name, to see its hours. **7 days** takes you back. **This month** opens that month in Upcoming.
+- The arrows move by a week in **Week** and **Agenda**, or by one day in **Day**.
+- Pinch, or press **⌘+** and **⌘−**, to zoom the hours. Use the **View** menu to change views or jump to today.
+- In the hours, click a task to open its details. In **Agenda**, click to select it or double-click to open it.
+- **Not planned yet** shows tasks waiting for a slot. In **Day** it follows the selected date. In a narrower window, open it with **Unplanned**. It is hidden while task details are open.
 
-On iPad with the sidebar showing, drag a task to another day to change its date.
+## On iPhone and iPad
+
+Spread two fingers on **Agenda** to open the selected day’s hours. Pinch in to return. You can also use the **Agenda** and **Day** buttons. The arrows above the dates move a week at a time. At accessibility text sizes, **Day** shows one date with arrows for the previous and next day.
+
+In **Day**, scroll across the tasks above the hours and drag one to a time. If more meetings or tasks overlap than fit side by side, tap the count beside them to see the rest.
+
+A wide iPad window keeps tasks without a time beside the hours. With the sidebar open, drag a task onto a date in **Agenda** to change its day.
 
 ## Today's schedule
 
@@ -27,6 +36,7 @@ On iPad with the sidebar showing, drag a task to another day to change its date.
 On the Mac, press **⌥⌘S** or use the calendar button beside **+** to show the day's schedule. It has what's on now and next, then the rest of the day by the hour.
 
 - **Earlier Today** unfolds the hours already gone.
+- A task with just a time appears at that hour. It leaves the time free until you give it a slot.
 - Rest the pointer on a meeting for its length, place and calendar.
 - Click a task to select it. Double-click to open it.
 - If some of today's tasks have no time, a line below counts them. Its button finds each one a slot.
@@ -50,7 +60,7 @@ Upcoming never changes your schedule. Set the first weekday in **Settings › Ho
 On the Mac:
 
 - **Find a Slot**, in a task's menu, places it in the next free time that fits its hours, your meetings and your other planned tasks.
-- **Plan**, above **Not planned yet**, does that for the whole list.
+- When today is in view, **Plan** above **Not planned yet** finds slots for the whole list. When browsing a later day or week, choose a time on that date with **Plan At…** or drag the task onto its hours.
 - Drag a task from **Not planned yet** onto a day, or choose **Plan At…** from its menu there to pick a time.
 - Drag a task to another time to move it, or use **Move Planned Time…**. The sheet lists anything the new time overlaps.
 - Drag it back to **Not planned yet**, or choose **Remove from Calendar**, to take its time away.
@@ -61,7 +71,7 @@ On iPhone and iPad, a task's **⋯** menu has **Find a slot** and **Plan at a ti
 
 To set only a task's day on the Mac, drag it from another page onto **Calendar** in the sidebar, wait for the week to open, then drop it on a day.
 
-Placing a task at a time doesn't change its date or deadline, and you can undo it. Nothing goes on the calendar until you put it there.
+Placing a task at a time doesn't change its date or deadline, and you can undo it. A task with a time appears on the grid, but only a time block reserves part of the day.
 
 **Plan for Today** (**P** on the Mac) is different: it picks a task for today without giving it a time. The task carries over each day until you finish it or take it off.
 

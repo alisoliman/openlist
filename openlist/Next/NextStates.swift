@@ -348,7 +348,7 @@ struct NXConflictCard: View {
             HStack(alignment: .top, spacing: 12) {
                 ZStack {
                     Circle().strokeBorder(on ? NX.ink : NX.openRing, lineWidth: 1.5)
-                    Circle().fill(NX.ink).padding(4).scaleEffect(on ? 1 : 0.2).opacity(on ? 1 : 0)
+                    Circle().fill(NX.ink).padding(4).scaleEffect(on || !style.slides ? 1 : 0.2).opacity(on ? 1 : 0)
                 }
                 .frame(width: 16, height: 16)
                 .padding(.top, 2)

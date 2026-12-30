@@ -109,7 +109,7 @@ struct NextSettingsWindow: View {
             .background {
                 if on {
                     RoundedRectangle(cornerRadius: 9, style: .continuous).fill(NX.chosenFill)
-                        .matchedGeometryEffect(id: "pane", in: well)
+                        .selectionIndicator("pane", in: well)
                 }
             }
             .contentShape(Rectangle())
@@ -239,7 +239,9 @@ private struct NXSettingsGroups: View {
                                            isExpanded: expanded == detail) { toggle(detail) }
                                 .help("Plan \(category.title.lowercased()) tasks during these hours.")
                                 .id(detail)
-                            if expanded == detail { NXHoursEditor(category: category) }
+                            if expanded == detail {
+                                NXHoursEditor(category: category).transition(NXMotion.appearing(.opacity, style))
+                            }
                         }
                         NXSettingMenu(label: "Week starts on",
                                       value: AppSettings.weekStartName(settings.firstWeekday),
@@ -260,7 +262,9 @@ private struct NXSettingsGroups: View {
                         expanded = .hours(category)
                         // Once the hours have laid out under their row.
                         DispatchQueue.main.async {
-                            withAnimation(NXMotion.panel(style)) { proxy.scrollTo(NXSettingsDetail.hours(category), anchor: .top) }
+                            withAnimation(NXMotion.layout(style, NXMotion.smooth)) {
+                                proxy.scrollTo(NXSettingsDetail.hours(category), anchor: .top)
+                            }
                         }
                     }
                 }
@@ -283,7 +287,7 @@ private struct NXSettingsGroups: View {
                         NXSettingValue(label: "iCloud sync", hint: syncHint(sync, now: context.now), value: syncValue(sync),
                                        isExpanded: expanded == .iCloud) { toggle(.iCloud) }
                     }
-                    if expanded == .iCloud { NXICloudDetails() }
+                    if expanded == .iCloud { NXICloudDetails().transition(NXMotion.appearing(.opacity, style)) }
                     if let maintenance = env.libraryMaintenance {
                         let daily = settings.takesDailySnapshots
                         NXSettingMenu(label: "Back up library",
@@ -309,7 +313,7 @@ private struct NXSettingsGroups: View {
                 NXDataSettings()
             }
         }
-        .animation(NXMotion.state(style), value: expanded)
+        .animation(NXMotion.layout(style), value: expanded)
     }
 
     /// A pane already has its title. The combined screen needs one per section.
@@ -383,7 +387,7 @@ private struct NXAppearanceSegments: View {
                             if on {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous).fill(NX.segmentThumb)
                                     .shadow(color: .black.opacity(0.12), radius: 1.5, y: 1)
-                                    .matchedGeometryEffect(id: "thumb", in: thumb)
+                                    .selectionIndicator("thumb", in: thumb)
                             }
                         }
                         .contentShape(Rectangle())
@@ -755,7 +759,7 @@ struct NXSwitchStyle: ToggleStyle {
                 .animation(style.slides ? NXMotion.state(style) : nil, value: on)
                 .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(NXPressStyle())
             .opacity(isEnabled ? 1 : 0.45)
             .accessibilityRepresentation {
                 Toggle(isOn: configuration.$isOn) { configuration.label }
@@ -789,10 +793,9 @@ struct NXValuePill: View {
             if let swatch { Circle().fill(swatch).frame(width: 9, height: 9) }
             Text(text).monospacedDigit(monospacedDigits)
             if let isExpanded {
-                Image(systemName: "chevron.down")
+                DisclosureChevron(expanded: isExpanded, pointsDownWhenClosed: true)
                     .font(.system(size: NXGlyph.disclosure, weight: .bold))
                     .foregroundStyle(NX.ink(0.4))
-                    .rotationEffect(.degrees(isExpanded ? 180 : 0))
             } else if popsUp {
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: NXGlyph.disclosure, weight: .bold))
@@ -870,8 +873,7 @@ struct NXSettingDetail<Content: View>: View {
 // MARK: - Buttons and fields
 
 /// A settings action drawn as the row's value pill, and like it darker on
-/// hover only outside a settings line. The fill changes at once, with no
-/// pressed dim, as the other Next buttons' do. A destructive button is red.
+/// hover only outside a settings line. A destructive button is red.
 struct NXSettingButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         Pill(configuration: configuration)
@@ -890,14 +892,17 @@ struct NXSettingButtonStyle: ButtonStyle {
                 .frame(height: 12)
                 .font(.system(size: NXType.callout, weight: .medium))
                 .lineLimit(1)
-                .foregroundStyle(destructive ? NX.redText : active ? NX.ink : NX.textSecondary)
                 .padding(.vertical, 6)
                 .padding(.horizontal, 9)
-                .background(destructive ? NX.red.opacity(active ? 0.16 : 0.1) : NX.ink(active ? 0.09 : 0.05),
-                            in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .animation(NXMotion.hover) {
+                    $0.foregroundStyle(destructive ? NX.redText : active ? NX.ink : NX.textSecondary)
+                        .background(destructive ? NX.red.opacity(active ? 0.16 : 0.1) : NX.ink(active ? 0.09 : 0.05),
+                                    in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                }
                 .opacity(isEnabled ? 1 : 0.45)
                 .fixedSize()
                 .contentShape(Rectangle())
+                .nxPress(configuration.isPressed && isEnabled)
                 .onHover { hovering = $0 }
         }
     }

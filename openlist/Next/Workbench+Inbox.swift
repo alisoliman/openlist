@@ -24,10 +24,8 @@ enum NXInboxExit: Equatable {
 }
 
 extension Workbench {
-    /// How long a capture takes to leave its row before it's filed, and
-    /// between captures when they're all filed.
+    /// How long a capture takes to leave its row before it's filed.
     static let inboxExitDuration = 0.22
-    static let inboxFileAllStep = 0.12
 
     /// The Inbox's captures in order, as its page lists them.
     func inboxCaptures(_ library: NextLibrary) -> [Block] {
@@ -177,9 +175,9 @@ extension Workbench {
         }
     }
 
-    /// "File all as suggested": every capture with a suggestion leaves for
-    /// its list one after another, then all are filed as one step, which
-    /// one Undo brings back. Keys and clicks on the Inbox wait for it.
+    /// "File all as suggested": the cards leave in reading order, then
+    /// all are filed as one step. Keep that wait short even in a full
+    /// Inbox, as its keys and clicks wait for the filing.
     func fileAllCapturesAsSuggested(library: NextLibrary, among selectionIDs: Set<UUID>? = nil) {
         guard !isFilingAllCaptures, inboxLeaving.isEmpty else { return }
         let captures = inboxCaptures(library).filter { selectionIDs?.contains($0.id) != false }
@@ -193,14 +191,13 @@ extension Workbench {
         // act on captures mid-way: both go.
         selection = []
         focusID = nil
-        let step = style.slides ? Self.inboxFileAllStep : 0.04
+        let motion = style
         let key = UUID()
         inboxWork[key] = Task { @MainActor [weak self] in
             defer { self?.inboxWork[key] = nil }
-            for (index, entry) in plan.enumerated() {
-                if index > 0 { try? await Task.sleep(for: .seconds(step)) }
-                guard let self, !Task.isCancelled else { return }
-                withAnimation(NXMotion.state(self.style)) { self.inboxLeaving[entry.id] = .file }
+            await NXMotion.animateBatch(plan, style: motion) { entries in
+                guard let self else { return }
+                for entry in entries { self.inboxLeaving[entry.id] = .file }
             }
             try? await Task.sleep(for: .seconds(Self.inboxExitDuration))
             guard let self, !Task.isCancelled else { return }

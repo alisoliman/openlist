@@ -158,7 +158,7 @@ struct NewListSheet: View {
                         .overlay {
                             if isOn {
                                 Circle().strokeBorder(OL.ink, lineWidth: 2)
-                                    .matchedGeometryEffect(id: "picked", in: picks)
+                                    .selectionIndicator("picked", in: picks)
                             }
                         }
                         .contentShape(.hoverEffect, .circle)

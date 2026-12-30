@@ -148,22 +148,23 @@ struct SuggestedStepsOffer: View {
                     StepOffers.shared.settle(id)
                     keep(kept)
                 }, dismiss: {
-                    withAnimation(style.fading(OLStyle.snappy)) { StepOffers.shared.settle(id) }
+                    withAnimation(style.animation(OLStyle.snappy)) { StepOffers.shared.settle(id) }
                 })
+                .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade) : .opacity)
             } else {
                 // While the model thinks: the offer's line, its ✦ pulsing.
                 SuggestedStepsHeader(waiting: true)
-                    .transition(.opacity)
+                    .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade) : .opacity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .task(id: title) {
-            withAnimation(style.fading(OLStyle.snappy)) { steps = nil }
+            withAnimation(style.animation(OLStyle.snappy)) { steps = nil }
             let suggested = await StepSuggestions.suggest(title: title, note: note)
             guard !Task.isCancelled else { return }
             // Nothing to offer: the page goes on as if none was asked for.
             if suggested.isEmpty { return StepOffers.shared.settle(id) }
-            withAnimation(style.fading(OLStyle.smooth)) { steps = suggested }
+            withAnimation(style.animation(OLStyle.smooth)) { steps = suggested }
         }
     }
 }
@@ -209,7 +210,7 @@ struct SuggestedStepsCard: View {
     let keep: ([String]) -> Void
     let dismiss: () -> Void
     @Environment(\.olStyle) private var style
-    @State private var shown = 0
+    @State private var shown = false
     @State private var picks: StepPicks
     /// The beat before a card whose every step is picked settles; any other
     /// tap, Keep all, Dismiss or the card going cancels it.
@@ -229,12 +230,15 @@ struct SuggestedStepsCard: View {
             SuggestedStepsHeader(waiting: false)
             VStack(spacing: 0) {
                 ForEach(Array(left.enumerated()), id: \.element) { index, step in
-                    if index < shown {
-                        row(step)
-                            .transition(style.reduceMotion ? .opacity
-                                : .asymmetric(insertion: .opacity.combined(with: .offset(y: 8)),
-                                              removal: .opacity.combined(with: .scale(scale: 0.98, anchor: .top))))
-                    }
+                    // Reserve the entire group up front so Keep all and
+                    // Dismiss never move away from an approaching finger.
+                    row(step)
+                        .animation(style.fading(OLStyle.smooth.staggered(at: index))) {
+                            $0.opacity(shown ? 1 : 0)
+                                .offset(y: shown || style.reduceMotion ? 0 : 6)
+                        }
+                        .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade)
+                                    : .opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                 }
             }
             .padding(.top, 8)
@@ -246,22 +250,14 @@ struct SuggestedStepsCard: View {
                     .buttonStyle(.olPill(.well))
             }
             .padding(.top, 16)
-            .opacity(shown > 0 ? 1 : 0)
         }
-        .animation(style.fading(OLStyle.snappy), value: left)
-        .animation(style.fading(OLStyle.snappy), value: kept)
+        .animation(style.animation(OLStyle.snappy), value: left)
         .olHaptic(.selection, trigger: kept)
         .disabled(picks.isSettled)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Suggested steps")
+        .onAppear { shown = true }
         .onDisappear { settling?.cancel() }
-        .task {
-            // One after another, 70 ms apart; all at once with Reduce Motion.
-            for index in steps.indices {
-                if !style.reduceMotion, index > 0 { try? await Task.sleep(for: .milliseconds(70)) }
-                withAnimation(style.fading(OLStyle.smooth)) { shown = index + 1 }
-            }
-        }
     }
 
     private func row(_ step: String) -> some View {
@@ -275,7 +271,7 @@ struct SuggestedStepsCard: View {
                     Image(systemName: "checkmark")
                         .font(.system(size: 10, weight: .bold))
                         .foregroundStyle(OL.ink)
-                        .transition(.scale.combined(with: .opacity))
+                        .transition(style.reduceMotion ? .opacity : .scale(scale: 0.7).combined(with: .opacity))
                 }
             }
             .frame(width: 22, height: 22)
@@ -285,7 +281,7 @@ struct SuggestedStepsCard: View {
                 .foregroundStyle(isKept ? OL.ink : OL.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
             Button {
-                withAnimation(style.fading(OLStyle.snappy)) { picks.drop(step) }
+                picks.drop(step)
                 settleIfDone()
             } label: {
                 Image(systemName: "xmark")

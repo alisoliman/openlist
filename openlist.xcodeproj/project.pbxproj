@@ -138,6 +138,7 @@
 				ChatGPT/TaskHandoff.swift,
 				ChatGPT/TaskHandoffSheet.swift,
 				Editor/OutlinePolicy.swift,
+				Interaction/InteractionFeedback.swift,
 				Model/ActivityCompletion.swift,
 				Model/ActivityEvent.swift,
 				Model/ActivityHeatmap.swift,
@@ -192,6 +193,8 @@
 				"Next/Workbench+TaskFields.swift",
 				Openlist.icon,
 				OpenlistDev.icon,
+				Planning/CalendarAgenda.swift,
+				Planning/CalendarControls.swift,
 				Planning/CalendarMonthGrid.swift,
 				Planning/EmptyPage.swift,
 				Planning/PaperIllustration.swift,
@@ -313,8 +316,8 @@
 		41362FD7304B659900C93862 /* openlist */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			exceptions = (
-				0A1051000000000000000090 /* Exceptions for "openlist" folder in "OpenlistiOS" target */,
 				4D4350480000000000000020 /* Exceptions for "openlist" folder in "openlist-mcp" target */,
+				0A1051000000000000000090 /* Exceptions for "openlist" folder in "OpenlistiOS" target */,
 			);
 			path = openlist;
 			sourceTree = "<group>";

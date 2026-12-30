@@ -57,8 +57,7 @@ struct ActivityScreen: View {
                     Text(summary(heatmap))
                         .font(.subheadline)
                         .foregroundStyle(OL.muted)
-                        .contentTransition(.numericText(value: Double(heatmap.streak)))
-                        .animation(style.fading(OLStyle.snappy), value: heatmap.streak)
+                        .rollingCount(heatmap.streak)
                         .padding(.horizontal, OLMetrics.contentInset)
                         .padding(.top, 4)
                         .accessibilityIdentifier("activity.summary")
@@ -134,34 +133,9 @@ struct ActivityScreen: View {
     // MARK: Search
 
     private var searchField: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(OL.muted)
-            TextField("Search finished tasks", text: $query,
-                      prompt: Text("Search finished tasks").foregroundStyle(OL.muted))
-                .font(.subheadline)
-                .foregroundStyle(OL.ink)
-                .focused($searching)
-                .submitLabel(.search)
-                .accessibilityIdentifier("activity.search")
-            if !query.isEmpty {
-                Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(OL.muted)
-                        .frame(width: 44, height: 44)
-                        .contentShape(.rect)
-                        .contentShape(.hoverEffect, .circle)
-                }
-                .buttonStyle(OLPressStyle())
-                .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, 16)
-        .frame(minHeight: 44)
-        .background(OL.Tint.glass.color, in: .capsule)
-        .contentShape(.capsule)
-        .onTapGesture { searching = true }
+        OLSearchCapsule(text: $query, focus: $searching, prompt: "Search finished tasks",
+                        identifier: "activity.search", font: .subheadline)
+            .background(OL.Tint.glass.color, in: .capsule)
     }
 
     /// Every finished task in the twelve weeks whose title has the words,
@@ -246,7 +220,7 @@ struct ActivityScreen: View {
             .font(.title3.weight(.semibold))
             .tracking(-0.3)
             .foregroundStyle(OL.ink)
-            .contentTransition(.numericText(value: Double(count)))
+            .rollingCount(count)
     }
 
     private func headerDetail(_ text: String) -> some View {

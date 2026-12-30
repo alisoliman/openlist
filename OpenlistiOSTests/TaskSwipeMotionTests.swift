@@ -22,4 +22,24 @@ struct TaskSwipeMotionTests {
         #expect(TaskSwipeMotion.commits(-TaskSwipeMotion.threshold))
         #expect(!TaskSwipeMotion.commits(-40))
     }
+
+    @Test func theCueFollowsBothDirectionsRightUpToTheThreshold() {
+        let threshold = TaskSwipeMotion.threshold
+        #expect(TaskSwipeMotion.progress(for: 0) == 0)
+        #expect(TaskSwipeMotion.progress(for: threshold / 2) == 0.5)
+        #expect(TaskSwipeMotion.progress(for: -threshold / 2) == 0.5)
+        #expect(TaskSwipeMotion.progress(for: threshold - 1) < 1)
+        #expect(TaskSwipeMotion.progress(for: -threshold) == 1)
+        #expect(TaskSwipeMotion.progress(for: 5 * threshold) == 1)
+    }
+
+    @Test func theReleaseCannotSwitchActionsOrActBeforeTheCue() {
+        let threshold = TaskSwipeMotion.threshold
+        #expect(TaskSwipeMotion.commits(threshold, after: threshold))
+        #expect(TaskSwipeMotion.commits(-threshold, after: -threshold - 10))
+        #expect(!TaskSwipeMotion.commits(-threshold, after: threshold))
+        #expect(!TaskSwipeMotion.commits(threshold, after: -threshold))
+        #expect(!TaskSwipeMotion.commits(threshold, after: threshold - 1))
+        #expect(!TaskSwipeMotion.commits(threshold - 1, after: threshold))
+    }
 }

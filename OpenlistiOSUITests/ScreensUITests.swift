@@ -85,6 +85,25 @@ final class ScreensUITests: XCTestCase {
     }
 
     @MainActor
+    func testMovingTheMorningCardLeavesOneUndoAndSettlesToday() {
+        let app = launch(environment: ["OpenlistMorning": "1"])
+        let move = app.buttons["morning.moveAll"]
+        XCTAssertTrue(move.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        move.tap()
+        let tray = app.screen("tray")
+        XCTAssertTrue(tray.staticTexts["Moved 3 tasks to today"].waitForExistence(timeout: 5))
+        XCTAssertTrue(move.waitForNonExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "tray.action").count, 1)
+        app.buttons["tray.action"].tap()
+        XCTAssertTrue(tray.waitForNonExistence(timeout: 5))
+        app.dock("inbox").tap()
+        app.waitForScreen("screen.inbox")
+        app.dock("today").tap()
+        app.waitForScreen("screen.today")
+        XCTAssertFalse(move.exists)
+    }
+
+    @MainActor
     func testTodayCompletedTasksExpandInline() {
         let app = launch()
         let today = app.screen("screen.today")
@@ -113,6 +132,124 @@ final class ScreensUITests: XCTestCase {
     // MARK: Timeline
 
     @MainActor
+    func testCalendarWeekAndDayKeepSelectionAndNewTaskDate() {
+        let app = launch()
+        app.dock("calendar").tap()
+        app.waitForScreen("screen.calendar")
+        let today = app.buttons["calendar.date.0"]
+        XCTAssertTrue(today.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        snap(app, "calendar-agenda")
+        app.buttons["calendar.nextWeek"].tap()
+        let next = app.buttons["calendar.date.7"]
+        XCTAssertTrue(next.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        snap(app, "calendar-next-week")
+        app.buttons["calendar.previousWeek"].tap()
+        XCTAssertTrue(today.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        app.buttons["calendar.date.2"].tap()
+        app.waitForScreen("screen.timeline")
+        XCTAssertTrue(app.buttons["calendar.date.2"].isSelected)
+        app.buttons["timeline.days"].tap()
+        app.waitForScreen("screen.calendar")
+        XCTAssertTrue(app.buttons["calendar.date.2"].isSelected)
+        app.pageBarButton("calendar.new").tap()
+        let capture = app.waitForScreen("screen.capture")
+        XCTAssertEqual(capture.buttons["capture.dueDate"].value as? String, "Fri 25")
+        app.swipeCaptureDown()
+        app.waitForScreenToClose("screen.capture")
+        app.buttons["calendar.dayView"].tap()
+        app.waitForScreen("screen.timeline")
+        XCTAssertTrue(app.buttons["calendar.date.2"].isSelected)
+        app.buttons["timeline.returnToToday"].tap()
+        XCTAssertTrue(today.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        snap(app, "calendar-hours")
+    }
+
+    @MainActor
+    func testCalendarAgendaOffersMeetingDetailsAndTaskCompletion() {
+        let app = launch()
+        app.dock("calendar").tap()
+        app.waitForScreen("screen.calendar")
+        let event = app.element(beginningWith: "Design sync, meeting, 14:00 to 15:00")
+        XCTAssertTrue(event.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        event.tap()
+        let open = app.buttons["Open in Calendar"]
+        XCTAssertTrue(open.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        snap(app, "calendar-meeting")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.15)).tap()
+        XCTAssertTrue(open.waitForNonExistence(timeout: 5))
+        let task = "Write interview feedback for Priya"
+        let check = app.buttons["Complete \(task)"]
+        XCTAssertTrue(check.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.withoutAnimationWait {
+            check.tap()
+            let undo = app.buttons["Undo completing \(task)"]
+            XCTAssertTrue(undo.waitForExistence(timeout: 5))
+            undo.tap()
+        }
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testCalendarAllDayAndPrivateEvents() {
+        let app = launch(environment: ["OpenlistReviewMeetings": "crowded"])
+        app.dock("calendar").tap()
+        app.waitForScreen("screen.calendar")
+        let busy = app.element(beginningWith: "Busy, meeting, 12:00 to 13:00")
+        let allDay = app.element(beginningWith: "Team day, all day")
+        let privateDetails = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS %@", "Private ")).firstMatch
+        XCTAssertTrue(allDay.waitForExistence(timeout: 5))
+        XCTAssertTrue(busy.waitForExistence(timeout: 5))
+        XCTAssertFalse(privateDetails.exists)
+        snap(app, "calendar-busy-agenda")
+        app.buttons["calendar.date.0"].tap()
+        app.waitForScreen("screen.timeline")
+        XCTAssertTrue(allDay.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(busy.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertFalse(privateDetails.exists)
+        let more = app.buttons["timeline.overlap"]
+        XCTAssertTrue(more.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        snap(app, "calendar-busy-day")
+        more.tap()
+        let call = app.element(beginningWith: "Call home, meeting, 12:25 to 12:35")
+        XCTAssertTrue(call.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        snap(app, "calendar-overlap")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.15)).tap()
+        XCTAssertTrue(call.waitForNonExistence(timeout: 5))
+        busy.tap()
+        XCTAssertTrue(app.buttons["Open in Calendar"].waitForExistence(timeout: 5))
+        XCTAssertFalse(privateDetails.exists)
+        snap(app, "calendar-busy-details")
+    }
+
+    @MainActor
+    func testCalendarPinchAndTapBothLeaveTheDestinationUsable() {
+        let app = launch()
+        app.dock("calendar").tap()
+        app.waitForScreen("screen.calendar")
+        let today = app.buttons["calendar.day.0"]
+        // XCTest chooses the finger locations and approximates the scale.
+        // Exact release thresholds are covered in InteractionLogicTests.
+        app.screen("screen.calendar").pinch(withScale: 1.6, velocity: 1.2)
+        app.waitForScreen("screen.timeline")
+        XCTAssertTrue(app.buttons["timeline.days"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        // The timeline runs under the dock. The second finger can fall
+        // on the +, but this is one pinch, never a request to add a task.
+        app.screen("timeline.card").pinch(withScale: 0.5, velocity: -1.2)
+        XCTAssertFalse(app.screen("screen.capture").exists)
+        app.waitForScreen("screen.calendar")
+        XCTAssertTrue(today.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.withoutAnimationWait {
+            let start = Date()
+            today.tap()
+            frames("calendar-day", since: start, for: 0.9)
+        }
+        app.waitForScreen("screen.timeline")
+        app.buttons["timeline.days"].tap()
+        XCTAssertTrue(today.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    }
+
+    @MainActor
     func testTimelineDaysAndPlanning() {
         let app = launch()
         app.openHours()
@@ -123,7 +260,12 @@ final class ScreensUITests: XCTestCase {
         XCTAssertTrue(app.screen("tray").waitForExistence(timeout: 5))
         snap(app, "timeline-planned")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Friday'")).firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["Fri"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["calendar.date.2"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        let today = app.buttons["timeline.returnToToday"]
+        XCTAssertTrue(today.waitForExistence(timeout: 5))
+        today.tap()
+        XCTAssertTrue(today.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.element(beginningWith: "Draft Q3 OKRs, Now ·").waitForExistence(timeout: 5))
         app.buttons["timeline.days"].tap()
         app.waitForScreen("screen.calendar")
     }
@@ -167,6 +309,55 @@ final class ScreensUITests: XCTestCase {
     }
 
     // MARK: Working
+
+    @MainActor
+    func testFocusTicksTheStepThenTheTask() {
+        let app = launch(environment: ["OpenlistOpenRoute": "task:Write interview feedback for Priya"])
+        app.waitForScreen("screen.taskDetail", timeout: 45)
+        app.buttons["detail.more"].tap()
+        // The system menu exposes the title alone. The inline row
+        // behind it has the same label and its own identifier.
+        let menuItem = app.buttons.matching(NSPredicate(format: "label == %@ AND identifier != %@",
+                                                       "Add a step", "detail.addSubtaskStart")).firstMatch
+        XCTAssertTrue(menuItem.waitForExistence(timeout: 5))
+        menuItem.tap()
+        let field = app.textFields["detail.addSubtask"]
+        XCTAssertTrue(field.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        app.type("Collect interview notes\n", into: field)
+        XCTAssertTrue(app.buttons["Collect interview notes"].waitForExistence(timeout: 5))
+        app.type("\n", into: field)
+        let start = app.buttons["detail.start"]
+        XCTAssertTrue(start.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let origin = start.frame
+        start.tap()
+        app.waitForScreen("screen.working")
+        let step = app.buttons["focus.step"]
+        XCTAssertTrue(step.waitForExistence(timeout: 5))
+        XCTAssertTrue(step.label.contains("Collect interview notes"))
+        step.tap()
+        let done = app.buttons["working.done"]
+        XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(done.label.contains("Write interview feedback for Priya"))
+        let actions = app.buttons.matching(identifier: "tray.action")
+        XCTAssertEqual(actions.count, 1, "Only the tray on Focus has an action")
+        let stepUndo = actions.firstMatch
+        XCTAssertTrue(stepUndo.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+        stepUndo.tap()
+        XCTAssertTrue(step.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        step.tap()
+        XCTAssertTrue(done.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        done.tap()
+        app.waitForScreenToClose("screen.working")
+        app.waitForScreen("screen.taskDetail")
+        XCTAssertTrue(actions.firstMatch.wait(for: \.isHittable, toEqual: true, timeout: 5), app.debugDescription)
+        XCTAssertEqual(actions.count, 1, "Only the task's page keeps Undo after the zoom")
+        let undo = app.buttons["detail.reopen"]
+        XCTAssertTrue(undo.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(undo.frame.midX, origin.midX, accuracy: 1)
+        XCTAssertEqual(undo.frame.midY, origin.midY, accuracy: 1)
+        undo.tap()
+        XCTAssertTrue(start.wait(for: \.isHittable, toEqual: true, timeout: 5))
+    }
 
     /// Pause shows its glyph alone; Paused and Resume follow.
     @MainActor
@@ -226,22 +417,11 @@ final class ScreensUITests: XCTestCase {
 
         XCTAssertTrue(friday.isSelected)
         let chips = app.buttons.matching(identifier: "plan.chip")
-        showEveryChipToPlan(app)
         XCTAssertTrue(chips.matching(NSPredicate(format: "label BEGINSWITH %@", fridayTitle)).firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(chips.matching(NSPredicate(format: "label BEGINSWITH %@", thursdayTitle)).firstMatch.exists)
 
         timeline.buttons[XCUIApplication.fixtureDay(24)].tap()
-        showEveryChipToPlan(app)
         XCTAssertTrue(chips.matching(NSPredicate(format: "label BEGINSWITH %@", thursdayTitle)).firstMatch.waitForExistence(timeout: 5))
-    }
-
-    /// The tasks to plan wrap onto two rows, the rest behind a "+N" chip:
-    /// shows them all where there is one.
-    @MainActor
-    private func showEveryChipToPlan(_ app: XCUIApplication) {
-        let more = app.buttons.matching(identifier: "plan.more")
-            .matching(NSPredicate(format: "label ENDSWITH %@", "more to plan")).firstMatch
-        if more.waitForExistence(timeout: 2) { more.tap() }
     }
 
     @MainActor

@@ -92,8 +92,11 @@ an error, so it's never red. **Deadline** is the day it's due, shown as red word
 Today. **Someday** shows unscheduled tasks. Choosing **Someday** in the date
 picker clears the planned day and tells Inbox you set the task aside on purpose.
 
-The date picker shows common choices alongside the full month. Choose the month
-name to jump to a different month or year. Browsing leaves the saved date alone.
+The date picker marks the shortcut for the date or deadline you're editing.
+Tasks at different times can share a day. If some are for **Tonight** and others
+for **Today**, neither shortcut is marked. Choose the month name to jump to a
+different month or year. The return arrow brings the selected date back into
+view, or today if there's no selection. Browsing leaves the saved date alone.
 Choosing a day keeps each task's time. In the clock editor, **Set** saves the
 day and time together. **Clear** affects only the active date. A deadline takes
 a whole day. Typing a date previews it before Return.
@@ -112,6 +115,8 @@ exports and templates live in the task's details.
 
 On iPad, **Change date…** in the context menu opens the row's date picker.
 On iPhone, a long press keeps the shortcuts for moving a task with one hand.
+In task details on either device, hold a date or deadline to clear just that
+one. VoiceOver offers the same actions.
 
 ### Source
 
@@ -207,6 +212,8 @@ Motion shows what changed. A screen isn't finished until its interactions move.
 | --- | --- |
 | State changes: a chip, a selection, a list re-sorting | `snappy`, 0.3 s |
 | Sheets and panels | `smooth`, 0.35 s |
+| Closing a quick menu or search overlay | Ease out in 0.16–0.18 s |
+| Switching tasks in an open details card | Cross-fade in 0.18 s |
 | The completion tick and the lifted **+** | `bouncy`, and nothing else |
 | Timers and progress | Linear, but Focus's ring steps once a second during a round |
 | Press | Scale to 0.96 over 100 ms and back |
@@ -214,13 +221,43 @@ Motion shows what changed. A screen isn't finished until its interactions move.
 
 - **Lists never jump.** Rows move and fade in and out. A row that changes section
   travels there when both ends are on screen.
-- **Numbers roll** with `.contentTransition(.numericText())`.
+- **Numbers roll** in place. Use `rollingCount` for a count and `rollingValue`
+  for dates or words with numbers in them.
+- **Items that arrive together** in suggested steps, Mac meeting notes and
+  Mac voice capture start 45 ms apart, with the last starting within 180 ms.
+  The same timing applies when filing suggestions or planning a group of
+  calendar blocks on the Mac. One Undo brings the whole group back.
+  Keep the manual entry button above suggestions so it stays put as they
+  arrive. With Reduce Motion the group fades in together.
+- **Swiping a task** draws a ring as the finger moves. Release when the symbol
+  fills to act, or slide back until it clears to cancel.
+- **Filing** uses the same cue for File and Snooze. When File needs a day
+  or list, the card names the missing choice and the swipe gives no tap.
+- **Undo** has a thin ring that shows how long the button will stay. Resting
+  the pointer over the message or dragging it pauses the timer. Moving away
+  or letting it settle starts a fresh countdown.
 - **Panels grow from what opened them.** The date panel grows from its chip, and
   Focus zooms from the row it was started on.
+- **Quick actions** keep the lifted row centred under the finger. Choose the
+  side with room for the menu before revealing it. Run the chosen action when
+  the menu finishes closing, and discard it if another screen took its place.
+- **Dragging the +** opens a gap between rows. The hint and the Inbox target
+  share the dock so the bottom row stays readable. Letting go outside a
+  target brings the tabs back as the + returns to its place.
+- **Sidebar selection** moves when the destination changes. Resizing the
+  window or adding a list above the selection keeps the highlight on its row.
 - **Finishing a task:** the ring fills and the tick springs in. The row stays,
-  dimmed, while you can undo, then slides into Done today.
-- **Calendars** zoom continuously between days and hours as you pinch.
-- Animate transforms and opacity, not layout.
+  dimmed, while you can undo, then slides into Done today. A Mac selection
+  ticks together. The thin marks beside the rows and Undo start on the same
+  clock, even if you leave the list and come back.
+- **Calendar** keeps the week, selected date and capture destination together.
+  On iPhone and iPad, pinch between Agenda and Day or use the buttons. The
+  header stays in place. Release to keep the view it shows. On the Mac,
+  pinching changes the height of an hour in Week and Day.
+- **Date pickers** ease the dates in from the direction of travel while the
+  weekday headings stay put. Keep one grid active for repeated key presses.
+- Use transforms and opacity for visual feedback. When making room for a
+  drop, move adjacent rows at the same pace as the opening gap.
 
 ### Haptics
 
@@ -231,8 +268,9 @@ They follow the Haptics setting.
 ### Reduce Motion
 
 The system setting or Openlist's own replaces movement and scale with fades of
-200 ms or less. Read `OLStyle` on iPhone and iPad and `NXMotion` on the Mac rather
-than animating directly, and this follows.
+200 ms or less. The swipe symbol still fills at the threshold. Undo stays
+still and lasts just as long. Use `OLStyle` on iPhone and iPad, `NXMotion` on
+the Mac and `InteractionFeedback.swift` for controls shared across platforms.
 
 ## First launch and empty pages
 

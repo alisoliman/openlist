@@ -42,9 +42,11 @@ struct TaskDateCalendar: View {
     let pick: (Date) -> Void
 
     @State private var choosingMonth = false
+    /// One step for each browse, even when jumping back several years.
+    @State private var page: CGFloat = 0
     @State private var meetings = WidgetSnapshotSources.MeetingCache()
     @State private var busy: [Date: Int] = [:]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.interactionAnimation) private var motion
 
     #if os(macOS)
     @FocusState private var focusedDay: Date?
@@ -77,11 +79,14 @@ struct TaskDateCalendar: View {
     var body: some View {
         VStack(spacing: 4) {
             header
-            if choosingMonth {
-                months
-            } else {
-                days
+            ZStack(alignment: .top) {
+                if choosingMonth {
+                    months.transition(.opacity)
+                } else {
+                    days.transition(.opacity)
+                }
             }
+            .animation(.easeOut(duration: 0.16), value: choosingMonth)
         }
         .foregroundStyle(ink)
         .accessibilityElement(children: .contain)
@@ -92,17 +97,26 @@ struct TaskDateCalendar: View {
                 focusedDay = calendar.startOfDay(for: selection)
             }
         }
+        #else
+        .olHaptic(.selection, trigger: start)
         #endif
         .onChange(of: highlight) { _, day in if day != nil { choosingMonth = false } }
     }
 
     // MARK: Browsing
 
+    private func turn(to date: Date) {
+        let next = CalendarMonthGrid.start(of: date, calendar: calendar)
+        if next != start { page += next > start ? 1 : -1 }
+        browse(date)
+    }
+
     private var header: some View {
         let title = start.formatted(choosingMonth ? dateStyle.year() : dateStyle.month(.wide).year())
-        return HStack(spacing: 0) {
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+        return layout {
             Button {
-                withAnimation(.easeOut(duration: reduceMotion ? 0.1 : 0.16)) { choosingMonth.toggle() }
+                choosingMonth.toggle()
             } label: {
                 HStack(spacing: 6) {
                     ViewThatFits(in: .horizontal) {
@@ -111,10 +125,11 @@ struct TaskDateCalendar: View {
                             .lineLimit(large ? 2 : 1)
                     }
                     .font(headingFont)
-                    Image(systemName: choosingMonth ? "chevron.up" : "chevron.down")
+                    .contentTransition(.opacity)
+                    .animation(motion, value: title)
+                    DisclosureChevron(expanded: choosingMonth, pointsDownWhenClosed: true)
                         .font(weekdayFont.bold())
                         .foregroundStyle(muted)
-                        .accessibilityHidden(true)
                 }
                 .padding(.horizontal, 8)
                 .frame(minHeight: cellHeight)
@@ -126,9 +141,14 @@ struct TaskDateCalendar: View {
             .accessibilityLabel(title)
             .accessibilityHint(choosingMonth ? "Show days" : "Choose a month and year")
             .accessibilityIdentifier("dateSheet.month")
-            Spacer(minLength: 0)
-            navigationButton(-1)
-            navigationButton(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 0) {
+                returnButton
+                navigationButton(-1)
+                navigationButton(1)
+            }
+            .fixedSize(horizontal: true, vertical: false)
+            .frame(maxWidth: large ? .infinity : nil, alignment: .trailing)
         }
         #if os(macOS)
         .buttonStyle(NXPressable(.well(8)))
@@ -137,26 +157,50 @@ struct TaskDateCalendar: View {
         #endif
     }
 
+    /// Browsing is reversible in one step. Return to the selected date, or
+    /// today if nothing is selected, without setting or clearing any value.
+    @ViewBuilder private var returnButton: some View {
+        let home = CalendarMonthGrid.clampedDay(selection ?? now, earliest: earliest, latest: latest, calendar: calendar)
+        if !calendar.isDate(home, equalTo: start, toGranularity: .month) {
+            let label = "Return to " + home.formatted(dateStyle.month(.wide).year())
+            Button {
+                choosingMonth = false
+                turn(to: home)
+            } label: {
+                navigationGlyph("arrow.uturn.backward")
+            }
+            .help(label)
+            .accessibilityLabel(label)
+            .accessibilityHint("Shows the month without changing the date")
+            .accessibilityIdentifier("dateSheet.return")
+            .transition(.opacity)
+        }
+    }
+
     private func navigationButton(_ step: Int) -> some View {
         let name = choosingMonth ? (step < 0 ? "Previous year" : "Next year") : (step < 0 ? "Previous month" : "Next month")
         let target = CalendarMonthGrid.browse(from: start, by: step, years: choosingMonth,
                                               earliest: earliest, latest: latest, calendar: calendar)
         return Button {
-            if let target { browse(target) }
+            if let target { turn(to: target) }
         } label: {
-            Image(systemName: step < 0 ? "chevron.backward" : "chevron.forward")
-                .font(numberFont.weight(.semibold))
-                .frame(width: min(cellHeight, 60), height: min(cellHeight, 72))
-                .contentShape(.rect)
-                #if os(iOS)
-                .contentShape(.hoverEffect, .circle)
-                #endif
+            navigationGlyph(step < 0 ? "chevron.backward" : "chevron.forward")
         }
         .disabled(target == nil)
         .opacity(target == nil ? 0.35 : 1)
         .help(name)
         .accessibilityLabel(name)
         .accessibilityIdentifier(step < 0 ? "dateSheet.previous" : "dateSheet.next")
+    }
+
+    private func navigationGlyph(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(numberFont.weight(.semibold))
+            .frame(width: min(cellHeight, 60), height: min(cellHeight, 72))
+            .contentShape(.rect)
+            #if os(iOS)
+            .contentShape(.hoverEffect, .circle)
+            #endif
     }
 
     private var months: some View {
@@ -168,7 +212,7 @@ struct TaskDateCalendar: View {
                 let unavailable = !CalendarMonthGrid.allows(date, unit: .month, earliest: earliest, latest: latest, calendar: calendar)
                 Button {
                     choosingMonth = false
-                    browse(date)
+                    turn(to: date)
                 } label: {
                     Text(date.formatted(dateStyle.month(.abbreviated)))
                         .font(numberFont.weight(.medium))
@@ -194,6 +238,7 @@ struct TaskDateCalendar: View {
         #endif
         .frame(minHeight: cellHeight * 6 + 20)
         .frame(maxHeight: .infinity)
+        .animation(CalendarPageTurn.animation) { $0.modifier(CalendarPageTurn(page)) }
     }
 
     // MARK: Days
@@ -223,6 +268,7 @@ struct TaskDateCalendar: View {
                     dayButton(day)
                 }
             }
+            .animation(CalendarPageTurn.animation) { $0.modifier(CalendarPageTurn(page)) }
         }
         // Neither every keystroke nor every pointer move should fetch the
         // library. The interval includes the adjacent months' visible days.
@@ -322,10 +368,36 @@ struct TaskDateCalendar: View {
         guard let date = CalendarMonthGrid.day(day, movedBy: amount, earliest: earliest, latest: latest, calendar: calendar)
         else { return .ignored }
         if !calendar.isDate(date, equalTo: start, toGranularity: .month) {
-            browse(CalendarMonthGrid.start(of: date, calendar: calendar))
+            turn(to: CalendarMonthGrid.start(of: date, calendar: calendar))
         }
         focusedDay = date
         return .handled
     }
     #endif
+}
+
+/// Keep one live grid so a fast second turn or an arrow key always acts on
+/// the dates on screen. Only the grid surface moves, leaving headings,
+/// weekdays and keyboard focus in place.
+struct CalendarPageTurn: ViewModifier, Animatable {
+    static let animation = Animation.easeOut(duration: 0.18)
+    @Environment(\.reducesInteractionMotion) private var reduced
+    @Environment(\.layoutDirection) private var direction
+    private let target: CGFloat
+    var animatableData: CGFloat
+
+    init(_ page: CGFloat) {
+        target = page
+        animatableData = page
+    }
+
+    /// Rapid key repeats can put the presentation more than a page behind.
+    /// Limit travel to a fraction of a cell so the dates stay readable.
+    var remaining: CGFloat { min(1, max(-1, target - animatableData)) }
+
+    func body(content: Content) -> some View {
+        content
+            .offset(x: reduced ? 0 : remaining * (direction == .rightToLeft ? -8 : 8))
+            .opacity(1 - 0.55 * abs(remaining))
+    }
 }

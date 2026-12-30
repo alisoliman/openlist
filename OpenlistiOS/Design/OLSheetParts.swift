@@ -31,7 +31,6 @@ struct OLPillStyle: ButtonStyle {
     var block = false
     var font: Font = .subheadline.weight(.semibold)
     @Environment(\.isEnabled) private var isEnabled
-    @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func makeBody(configuration: Configuration) -> some View {
@@ -46,9 +45,7 @@ struct OLPillStyle: ButtonStyle {
             .background(background, in: .capsule)
             .contentShape(.capsule)
             .contentShape(.hoverEffect, .capsule)
-            .scaleEffect(configuration.isPressed && !style.reduceMotion ? OLStyle.pressScale : 1)
-            .opacity(configuration.isPressed ? 0.9 : 1)
-            .animation(style.animation(OLStyle.press), value: configuration.isPressed)
+            .olPress(configuration.isPressed && isEnabled, opacity: 0.9)
             .hoverEffect(.lift, isEnabled: isEnabled)
     }
 
@@ -233,7 +230,8 @@ struct OLSegments<Value: Hashable>: View {
                 let option = options[index]
                 let isOn = option.value == selection
                 Button {
-                    withAnimation(style.animation(OLStyle.snappy)) { selection = option.value }
+                    guard !isOn else { return }
+                    selection = option.value
                 } label: {
                     Text(option.title)
                         .font(.subheadline.weight(isOn ? .semibold : .medium))
@@ -248,18 +246,20 @@ struct OLSegments<Value: Hashable>: View {
                                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                                     .fill(scheme == .dark ? OL.raised : Color.white)
                                     .shadow(color: OL.ink.opacity(scheme == .dark ? 0 : 0.12), radius: 1.5, y: 1)
-                                    .matchedGeometryEffect(id: "piece", in: namespace)
+                                    .selectionIndicator("piece", in: namespace)
                             }
                         }
                         .contentShape(.rect)
+                        .contentShape(.hoverEffect, .rect(cornerRadius: 10))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(OLPressStyle())
                 .accessibilityAddTraits(isOn ? .isSelected : [])
                 .accessibilityIdentifier(identifier.map { "\($0).\(index)" } ?? "", isEnabled: identifier != nil)
             }
         }
         .padding(3)
         .background(OL.Tint.wellSheet.color, in: .rect(cornerRadius: 13, style: .continuous))
+        .animation(style.fading(OLStyle.snappy), value: selection)
         .olHaptic(.selection, trigger: selection)
     }
 }
@@ -321,7 +321,7 @@ struct OLChoiceList<Value: Hashable>: View {
                         if isOn {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(OL.Tint.wellStrong.color)
-                                .matchedGeometryEffect(id: "choice", in: namespace)
+                                .selectionIndicator("choice", in: namespace)
                         }
                     }
                     .contentShape([.interaction, .hoverEffect], OLTaskRowMetrics.highlightShape)
@@ -331,7 +331,7 @@ struct OLChoiceList<Value: Hashable>: View {
                 .accessibilityIdentifier(identifier.map { "\($0).\(index)" } ?? "", isEnabled: identifier != nil)
             }
         }
-        .animation(style.animation(OLStyle.snappy), value: selection)
+        .animation(style.fading(OLStyle.snappy), value: selection)
         .olHaptic(.selection, trigger: selection)
     }
 }

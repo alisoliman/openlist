@@ -525,7 +525,7 @@ struct NXDetailsSteps: View {
             }
             ForEach(rows) { row in
                 NXDetailsStepRow(row: row, place: place, parentID: task.id, revealedStep: $revealedStep)
-                    .transition(NXMotion.appearing(NXMotion.row(style), style))
+                    .transition(NXMotion.row(style))
             }
             if depth < OutlinePolicy.maximumDepth, !task.isCompleted, env.handoffs.item(of: task) == nil {
                 let offer = workbench.stepOffer
@@ -555,7 +555,7 @@ struct NXDetailsSteps: View {
                 }
             }
         }
-        .animation(NXMotion.state(style), value: workbench.stepOffer.shows(.task(task.id)))
+        .animation(NXMotion.layout(style), value: workbench.stepOffer.shows(.task(task.id)))
         .animation(NXMotion.layout(style), value: rows.map(\.id))
     }
 
@@ -776,7 +776,7 @@ struct NXDetailsFiles: View {
                 AttachmentRow(attachment: attachment, attaches: index == attachments.count - 1 ? { attach() } : nil) {
                     workbench.removeAttachment(attachment)
                 }
-                .transition(NXMotion.appearing(NXMotion.row(style), style))
+                .transition(NXMotion.row(style))
             }
             if attaching > 0 {
                 HStack(spacing: 12) {
@@ -882,9 +882,8 @@ struct NXDetailsHistory: View {
                 HStack(spacing: 6) {
                     Image(systemName: "clock").font(.system(size: NXGlyph.chip, weight: .medium))
                     Text("History").font(.system(size: NXType.body, weight: .semibold))
-                    Image(systemName: "chevron.right")
+                    DisclosureChevron(expanded: open)
                         .font(.system(size: NXGlyph.disclosure, weight: .semibold))
-                        .rotationEffect(.degrees(open ? 90 : 0))
                 }
                 .foregroundStyle(NX.textSecondary)
                 .frame(minHeight: 24)

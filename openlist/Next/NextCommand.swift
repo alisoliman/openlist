@@ -842,6 +842,7 @@ struct NXCommandLayer: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .allowsHitTesting(navigator.isSearchOpen)
         .animation(style.slides ? .smooth(duration: 0.18) : NXMotion.fade, value: navigator.isSearchOpen)
     }
 }
@@ -893,7 +894,32 @@ private struct NXCommandCard: View {
                         }
                     }
                     .accessibilityLabel(workbench.commandPicksList ? "Move to list" : "Search")
-                NXCap("esc", height: 20)
+                if !workbench.searchQuery.isEmpty {
+                    Button {
+                        overlays.pendingSearchOpen = nil
+                        workbench.searchQuery = ""
+                        focused = true
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: NXGlyph.chip))
+                    }
+                    .buttonStyle(NXIconButtonStyle(size: 28))
+                    .help("Clear search")
+                    .accessibilityLabel("Clear search")
+                    .accessibilityIdentifier("command.clear")
+                }
+                Button {
+                    overlays.pendingSearchOpen = nil
+                    env.navigator.isSearchOpen = false
+                } label: {
+                    NXCap("esc", height: 20)
+                        .frame(height: 28)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(NXPressable(.dim))
+                .help("Close (Esc)")
+                .accessibilityLabel("Close")
+                .accessibilityIdentifier("command.close")
             }
             .frame(height: 56)
             .padding(.horizontal, 16)
@@ -923,17 +949,9 @@ private struct NXCommandCard: View {
                                 NXCommandRow(item: item, needle: needle, on: item.id == highlighted, state: state)
                                     .background {
                                         if item.id == highlighted {
-                                            // The well slides between rows; with Reduce Motion it
-                                            // fades in place, as the sidebar's does.
-                                            if style.slides {
-                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                    .fill(NX.ink(0.1))
-                                                    .matchedGeometryEffect(id: "well", in: well)
-                                            } else {
-                                                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                                                    .fill(NX.ink(0.1))
-                                                    .transition(.opacity)
-                                            }
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .fill(NX.ink(0.1))
+                                                .selectionIndicator("well", in: well)
                                         } else if item.id == hoveredID {
                                             RoundedRectangle(cornerRadius: 12, style: .continuous).fill(NX.ink(0.05))
                                         }
@@ -959,9 +977,9 @@ private struct NXCommandCard: View {
                     }
                     .padding(.top, 8)
                     .padding(.bottom, 4)
-                    // The highlight slides between rows; results come and go without jumping.
-                    .animation(NXMotion.state(style), value: highlighted)
-                    .animation(NXMotion.state(style), value: items.map(\.id))
+                    // Track the arrows, but never fly the well across a new set of results.
+                    .animation(style.slides ? NXMotion.hover : NXMotion.fade, value: highlighted)
+                    .transaction(value: items.map(\.id)) { $0.disablesAnimations = true }
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .frame(maxHeight: 480)

@@ -226,7 +226,7 @@ struct OLFilePill: View {
                     .font(OLFont.note)
                     .foregroundStyle(OL.ink)
                     .frame(maxWidth: pad ? nil : .infinity, alignment: .leading)
-                    .contentTransition(.numericText(value: Double(count)))
+                    .rollingCount(count)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(OL.muted)
@@ -388,19 +388,16 @@ struct OLQuietFold<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(style.fading(OLStyle.fold)) { isExpanded.toggle() }
+                withAnimation(style.animation(OLStyle.fold)) { isExpanded.toggle() }
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "chevron.right")
+                    DisclosureChevron(expanded: isExpanded)
                         .font(.system(size: 12, weight: .bold))
                         .frame(width: 14)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
                     Group {
                         if let count, showsCountWhenExpanded || !isExpanded {
                             Text("\(title) · \(count)")
-                                .monospacedDigit()
-                                .contentTransition(.numericText(value: Double(count)))
-                                .animation(style.fading(OLStyle.snappy), value: count)
+                                .rollingCount(count)
                         } else {
                             Text(title)
                         }
@@ -419,7 +416,8 @@ struct OLQuietFold<Content: View>: View {
             .accessibilityIdentifier(identifier ?? "", isEnabled: identifier != nil)
             if isExpanded {
                 content
-                    .transition(style.reduceMotion ? .opacity : .opacity.combined(with: .offset(y: -8)))
+                    .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade)
+                                : .opacity.combined(with: .offset(y: -8)))
             }
         }
         // Clip the collapsing rows vertically, leaving the rounded ends
@@ -464,7 +462,7 @@ struct OLPageRows<Item: Identifiable, Row: View>: View where Item.ID: Equatable 
         // Rows never jump: one added fades in where it goes, one done slides
         // right as it collapses and the rest close up with it (DESIGN.md,
         // "Finishing", "Lists never jump").
-        .animation(style.fading(OLStyle.snappy), value: items.map(\.id))
+        .animation(style.animation(OLStyle.snappy), value: items.map(\.id))
     }
 
     private var rows: some View {
@@ -495,7 +493,9 @@ extension AnyTransition {
     /// fades (`OLRowCollapse`), sliding `slide` points sideways as it goes
     /// (a done row's 70 to the right); under Reduce Motion it only fades.
     static func olRow(slide: CGFloat = 0, reduceMotion: Bool = false) -> AnyTransition {
-        guard !reduceMotion else { return .opacity }
+        // The row supplies its own fade. Animating the whole list here
+        // would still slide the remaining rows into the vacated space.
+        guard !reduceMotion else { return .opacity.animation(OLStyle.crossFade) }
         let collapse = AnyTransition.modifier(active: OLRowCollapse(shown: 0), identity: OLRowCollapse(shown: 1))
         return .asymmetric(insertion: .opacity,
                            removal: slide == 0 ? collapse : collapse.combined(with: .offset(x: slide)))
@@ -647,7 +647,6 @@ struct OLListTileCard: View {
     let value: String
     let action: () -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.olStyle) private var style
 
     var body: some View {
         Button(action: action) {
@@ -659,8 +658,7 @@ struct OLListTileCard: View {
                         .font(OLFont.trailing)
                         .foregroundStyle(OL.muted)
                         .multilineTextAlignment(.trailing)
-                        .contentTransition(.numericText())
-                        .animation(style.animation(OLStyle.snappy), value: value)
+                        .rollingValue(value)
                 }
                 Text(title)
                     .font(OLFont.rowTitle.weight(.semibold))

@@ -50,11 +50,18 @@ private struct FocusPage: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @ScaledMetric(relativeTo: .largeTitle) private var timerSize: CGFloat = 72
-    /// The task was just ticked off here: Focus goes once the tick lands.
-    @State private var finishing = false
+    /// Completing work stops the clock immediately. Keep the current card
+    /// in place long enough to show the tick, even on the last step.
+    private struct Tick {
+        let id: UUID
+        let work: PhoneWork
+        let finishes: Bool
+    }
+    @State private var tick: Tick?
 
     var body: some View {
-        let work = PhoneWork(env: env, now: now)
+        let finishing = tick?.finishes == true
+        let work = tick?.work ?? PhoneWork(env: env, now: now)
         let focus = env.focus
         VStack(spacing: 0) {
             HStack {
@@ -65,6 +72,8 @@ private struct FocusPage: View {
             }
             if let task = work.task, work.state != .planned {
                 session(task, work: work)
+                    .allowsHitTesting(!finishing)
+                    .accessibilityHidden(finishing)
             } else if let task = work.task {
                 planned(task)
             } else {
@@ -91,7 +100,24 @@ private struct FocusPage: View {
         }
         // Its task done, switched or stopped elsewhere: Focus goes.
         .onChange(of: focus.taskID) { old, new in
-            if old != nil, new == nil, !finishing { env.navigator.dismissCover() }
+            if old != nil, new == nil, !finishing, env.navigator.cover == .working { env.navigator.dismissCover() }
+        }
+        .task(id: tick?.id) {
+            guard let tick else { return }
+            // The two keyframes in OLCheckmark last half a second. A
+            // reduced-motion check only needs its fade.
+            try? await Task.sleep(for: .milliseconds(style.reduceMotion ? 180 : 500))
+            guard !Task.isCancelled else { return }
+            guard tick.finishes else { self.tick = nil; return }
+            // Minimising or starting other work while this check lands
+            // must never dismiss a new cover or stop its clock.
+            guard env.navigator.cover == .working, env.navigator.coverPath.isEmpty else { return }
+            if env.calendar.activeSession != nil || env.calendar.resumableTask != nil {
+                self.tick = nil
+                return
+            }
+            if focus.taskID == tick.id { focus.close() }
+            env.navigator.dismissCover()
         }
     }
 
@@ -145,7 +171,7 @@ private struct FocusPage: View {
             .scrollIndicators(large ? .automatic : .hidden)
         }
         if pinControls { buttons.padding(.top, 12) }
-        stepCard(task)
+        stepCard(task, work: work)
             .padding(.top, 10)
     }
 
@@ -275,41 +301,40 @@ private struct FocusPage: View {
 
     /// The step in hand, "Outline the three themes · Step 4 of 5", whose
     /// ring ticks it off; with no steps left, the task itself.
-    private func stepCard(_ task: Block) -> some View {
+    private func stepCard(_ task: Block, work: PhoneWork) -> some View {
         let steps = library.subtasks(of: task).sorted { $0.sortIndex < $1.sortIndex }
-        let open = steps.firstIndex { !$0.isCompleted && !env.actions.isClosing($0.id) }
+        let open = if let tick {
+            steps.firstIndex { $0.id == tick.id }
+        } else {
+            steps.firstIndex { !$0.isCompleted && !env.actions.isClosing($0.id) }
+        }
         let item = open.map { steps[$0] } ?? task
-        let closing = env.actions.isClosing(item.id)
+        let closing = tick?.id == item.id || env.actions.isClosing(item.id)
         let large = dynamicTypeSize.isAccessibilitySize
         let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(spacing: 12))
         return HStack(spacing: 12) {
             OLCheckbox(closing || item.isCompleted ? .done : .open, size: 20, title: item.displayTitle) {
-                // The task itself ticked off (a repeating one moves on to its
-                // next day rather than closing): Focus goes once the tick lands.
-                let finishes = open == nil && !closing && !task.isCompleted
-                if finishes { finishing = true }
-                env.actions.toggle(item)
-                guard finishes else { return }
-                let focus = env.focus, navigator = env.navigator
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(style.reduceMotion ? 250 : 650))
-                    focus.close()
-                    navigator.dismissCover()
+                guard tick == nil else { return }
+                if !closing && !item.isCompleted {
+                    tick = Tick(id: item.id, work: work, finishes: open == nil)
                 }
+                env.actions.toggle(item)
             }
             .accessibilityIdentifier(open == nil ? "working.done" : "focus.step")
             layout {
                 Text(item.displayTitle)
                     .font(.subheadline)
                     .foregroundStyle(FocusInk.text)
-                    .lineLimit(2)
+                    // Above the pinned controls the timer can scroll.
+                    // Let the step use that extra space in portrait.
+                    .lineLimit(large && verticalSizeClass != .compact ? 3 : 2)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .id(item.id)
                     .transition(.opacity)
                 if let open {
                     Text("Step \(open + 1) of \(steps.count)")
-                        .contentTransition(style.reduceMotion ? .identity : .numericText(value: Double(open)))
+                        .rollingCount(open + 1)
                         .font(OLFont.meta.monospacedDigit())
                         .foregroundStyle(FocusInk.text.opacity(0.6))
                 }

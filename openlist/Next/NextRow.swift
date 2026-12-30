@@ -188,6 +188,7 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         let outlined = opened && !selected
         let handoff = env.handoffs.item(of: task)
         let draft = env.handoffs.draft(of: task)
+        let away = env.handoffs.isAway(id)
         HStack(alignment: .top, spacing: 0) {
             NXCheckbox(filled: task.isCompleted || closing != nil,
                        closing: closing, title: task.displayTitle, agent: handoff, draft: draft) {
@@ -196,8 +197,8 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
                 if env.handoffs.isAway(id) { workbench.inspect(id) } else { workbench.toggle(id) }
             }
             // E only completes, as in the design; Task ▸ Reopen takes one back.
-            .help(task.isCompleted || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
-            .nxToolKey("E", shown: (hovering || focused) && !editing && !task.isCompleted, x: 6)
+            .help(away ? "Open details" : task.isCompleted || closing != nil ? "Reopen (⌘D)" : "Mark as done (E)")
+            .nxToolKey("E", shown: (hovering || focused) && !editing && !task.isCompleted && closing == nil && !away, x: 6)
             .frame(width: 26, alignment: .leading)
             // Centres the 16pt circle on the title's 20pt first line, as the design's 2px does.
             .padding(.top, 2)
@@ -276,7 +277,9 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         }
         .background(alignment: .leading) {
             // Gone at once when the dwell ends or is cancelled, as the design's.
-            if closing != nil { NXDrainRail(duration: style.dwell).transition(.identity) }
+            if closing != nil, let countdown = workbench.closingCountdown[id] {
+                NXDrainRail(countdown: countdown).id(countdown.deadline).transition(.identity)
+            }
         }
         .background {
             let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -305,15 +308,17 @@ struct NXTaskRowChrome<Title: View, Buttons: View>: View {
         .contentShape(Rectangle())
         // rowIn: a freshly captured row slides down into place.
         .opacity(entering ? 0 : 1)
-        .offset(y: entering ? -8 : 0)
-        .scaleEffect(entering ? 0.99 : 1)
+        .offset(y: entering && style.slides ? -8 : 0)
+        .scaleEffect(entering && style.slides ? 0.99 : 1)
         .onAppear { if fresh { enter() } }
         .onChange(of: fresh) { _, isFresh in if isFresh, !entered { enter() } }
         // As the design's `opacity Tms ease, transform Tms cubic-bezier(0.4,0,0.2,1)`:
         // the closing dim and the fly's fade on CSS ease, only its slide and
         // shrink on the standard curve.
         .animation(style.ease(280)) { $0.opacity(flying ? 0 : closing != nil ? 0.62 : 1) }
-        .animation(style.ease(280)) { $0.offset(x: flying ? -56 : 0).scaleEffect(flying ? 0.97 : 1) }
+        .animation(style.ease(280)) {
+            $0.offset(x: flying && style.slides ? -56 : 0).scaleEffect(flying && style.slides ? 0.97 : 1)
+        }
         .zIndex(editing ? 4 : focused ? 3 : 0)
         .onHover { hovering = $0 }
         .onTapGesture {
@@ -485,6 +490,35 @@ enum NXRowWell {
     static let radius: CGFloat = 11
 }
 
+/// A title's strike on lists and task rows. The document measures the text
+/// only while struck. Scale a full-width line so Undo can draw it back even
+/// after that measurement is gone. Keep the ink outside the animation.
+struct NXStrikeLine: View {
+    @Environment(\.nextStyle) private var style
+    let struck: Bool
+    let available: CGFloat
+    var measured: CGFloat?
+
+    var body: some View {
+        let full = available + 2
+        let width = min(available, measured ?? available) + 2
+        if style.slides {
+            Capsule()
+                .frame(width: full, height: 1.5)
+                .scaleEffect(x: struck ? width / full : 0, y: 1, anchor: .leading)
+                .animation(style.ease(struck ? 400 : 240), value: struck)
+        } else {
+            ZStack(alignment: .leading) {
+                if struck {
+                    Capsule().frame(width: width, height: 1.5).transition(.opacity)
+                }
+            }
+            .frame(width: full, height: 1.5, alignment: .leading)
+            .animation(NXMotion.fade, value: struck)
+        }
+    }
+}
+
 /// Task text with an animated strike-through line.
 struct NXStrikeText: View {
     @Environment(\.nextStyle) private var style
@@ -512,17 +546,8 @@ struct NXStrikeText: View {
             .fixedSize(horizontal: false, vertical: true)
             .overlay(alignment: .topLeading) {
                 GeometryReader { geo in
-                    // The strike's top edge sits at 52% of the first line. Only
-                    // its width moves, as the design's: its colour changes at
-                    // once, so a row reopened in its dwell undraws in grey.
-                    Rectangle()
-                        .fill(closing ? style.accentMark : strikeColor)
-                        .frame(width: geo.size.width + 2, height: 1.5)
-                        .mask(alignment: .leading) {
-                            Capsule()
-                                .frame(width: struck ? geo.size.width + 2 : 0)
-                                .animation(style.ease(400), value: struck)
-                        }
+                    NXStrikeLine(struck: struck, available: geo.size.width)
+                        .foregroundStyle(closing ? style.accentMark : strikeColor)
                         .offset(y: min(geo.size.height, line) * 0.52)
                 }
                 .allowsHitTesting(false)
@@ -571,6 +596,8 @@ struct NXOpenRowBackground: View {
 /// The round checkbox with its pop, tick and completion ring.
 struct NXCheckbox: View {
     @Environment(\.nextStyle) private var style
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
     let filled: Bool
     let closing: Bool?
     /// Spoken with the action, e.g. "Complete Buy milk".
@@ -583,6 +610,7 @@ struct NXCheckbox: View {
     var action: () -> Void
 
     var body: some View {
+        let preview = hovering && enabled && !filled && agent == nil && draft == nil
         Button(action: action) {
             ZStack {
                 // The design's row box: its fill's `background 200*ms ease`, and
@@ -594,8 +622,8 @@ struct NXCheckbox: View {
                     }
                 Circle()
                     .strokeBorder(lineWidth: 1.5)
-                    .animation(NX.ease(160)) {
-                        $0.foregroundStyle(filled || agent != nil || draft != nil ? .clear : NX.openRing)
+                    .animation(NXMotion.hover) {
+                        $0.foregroundStyle(filled || agent != nil || draft != nil ? .clear : preview ? NX.ink : NX.openRing)
                     }
                 if let agent {
                     NXHandoffRing(handoff: agent, size: size).opacity(filled ? 0 : 1).animation(NX.ease(140), value: filled)
@@ -603,6 +631,12 @@ struct NXCheckbox: View {
                     NXHandoffRing(working: draft.isWorking, yours: !draft.inProgress, size: size)
                         .opacity(filled ? 0 : 1).animation(NX.ease(140), value: filled)
                 }
+                Image(systemName: "checkmark")
+                    .font(.system(size: size * 0.6, weight: .semibold))
+                    .foregroundStyle(NX.ink)
+                    .opacity(preview ? 0.5 : 0)
+                    .animation(NXMotion.hover, value: preview)
+                    .accessibilityHidden(true)
                 Image(systemName: "checkmark")
                     .font(.system(size: size * 0.6, weight: .heavy))
                     .foregroundStyle(NX.onPrimary)
@@ -615,6 +649,8 @@ struct NXCheckbox: View {
             .contentShape(Rectangle().inset(by: -5))
         }
         .buttonStyle(NXPressStyle())
+        .onHover { hovering = $0 && !filled }
+        .onChange(of: filled) { hovering = false }
         // Filled covers the completion dwell too; clicking then cancels it, so it reads as Reopen.
         .accessibilityLabel("\(filled ? "Reopen" : agent.map { !$0.isYours } == true || draft?.inProgress == true ? "Open" : "Mark as done"), \(title.isEmpty ? "task" : title)")
         // Its value says whether it's done: "selected" is for a row's selection.
@@ -625,16 +661,23 @@ struct NXCheckbox: View {
 /// The accent rail that drains while a finished row waits to settle.
 struct NXDrainRail: View {
     @Environment(\.nextStyle) private var style
-    let duration: Double
+    let countdown: TrayCountdown
     @State private var drained = false
 
     var body: some View {
         Capsule()
             .fill(style.accentMark)
             .frame(width: 2.5)
-            .scaleEffect(x: 1, y: drained ? 0 : 1, anchor: .top)
+            .scaleEffect(x: 1, y: style.slides ? (drained ? 0 : countdown.remaining(at: .now)) : 1, anchor: .top)
             .padding(.vertical, 5)
-            .onAppear { withAnimation(.linear(duration: duration)) { drained = true } }
+            .onChange(of: style.slides, initial: true) { _, slides in
+                guard slides else { drained = false; return }
+                // A row can come back into view partway through its dwell.
+                let seconds = (countdown.deadline - .now) / .seconds(1)
+                guard seconds > 0 else { return }
+                withAnimation(.linear(duration: seconds)) { drained = true }
+            }
+            .accessibilityHidden(true)
     }
 }
 
@@ -1055,14 +1098,9 @@ struct NXGroupView: View {
                         .contentTransition(NXMotion.number(style))
                 }
                 if group.collapsible {
-                    Image(systemName: "chevron.right")
+                    DisclosureChevron(expanded: open)
                         .font(.system(size: NXType.micro, weight: .semibold))
                         .foregroundStyle(NX.ink(0.36))
-                        .rotationEffect(.degrees(open ? 90 : 0))
-                        // Only the chevron turns, in the design's 180ms whatever the
-                        // Motion setting; the rows show or go at once, as its do.
-                        .animation(NX.ease(180), value: open)
-                        .accessibilityHidden(true)
                 }
             }
             if group.collapsible {

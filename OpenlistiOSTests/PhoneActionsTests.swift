@@ -57,6 +57,16 @@ struct PhoneActionsTests {
         #expect(!task.isCompleted)
     }
 
+    @Test func aRowUndoLeavesAnotherMessagesActionAvailable() throws {
+        let phone = try TestPhone(seeded: true)
+        let task = try #require(phone.task("Start Piranesi"))
+        phone.env.actions.tick(task)
+        let other = phone.env.tray.show("Another change") {}
+        phone.env.actions.tick(task)
+        #expect(!phone.env.actions.isClosing(task.id))
+        #expect(phone.env.tray.isActionAvailable(for: other.id))
+    }
+
     /// The flag: on, off, and an old priority cleared with it.
     @Test func flaggingSetsAndClearsTheOneFlag() throws {
         let phone = try TestPhone(seeded: true)
@@ -212,5 +222,60 @@ struct PhoneActionsTests {
         tray.performAction()
         #expect(undone == 0)
         #expect(tray.message == nil)
+    }
+
+    @Test func returningFromACoverDoesNotRepeatAnAnnouncement() {
+        let tray = TrayCenter(messagesStay: true)
+        let step = tray.show("Step completed") {}
+        #expect(tray.takeAnnouncement(for: step.id) == "Step completed. Undo available")
+        #expect(tray.takeAnnouncement(for: step.id) == nil)
+        let next = tray.show("Saved")
+        #expect(tray.takeAnnouncement(for: step.id) == nil)
+        #expect(tray.takeAnnouncement(for: next.id) == "Saved")
+    }
+
+    @Test func outgoingTrayEventsCannotActOnTheReplacement() throws {
+        let tray = TrayCenter(messagesStay: false)
+        var actions: [String] = []
+        let first = tray.show("First") { actions.append("First") }
+        tray.hold(true, for: first.id)
+        #expect(tray.countdown == nil)
+        let second = tray.show("Second") {
+            actions.append("Second")
+            tray.show("Undone")
+        }
+        let countdown = try #require(tray.countdown)
+        tray.hold(true, for: first.id)
+        tray.performAction(for: first.id)
+        #expect(tray.countdown == countdown)
+        #expect(tray.isActionAvailable(for: second.id))
+        tray.hold(true, for: second.id)
+        tray.hold(false, for: first.id)
+        #expect(tray.countdown == nil)
+        let released = ContinuousClock.now
+        tray.hold(false, for: second.id)
+        let restarted = try #require(tray.countdown)
+        #expect(restarted.deadline >= released + .seconds(second.seconds))
+        tray.performAction(for: second.id)
+        tray.performAction(for: second.id)
+        #expect(actions == ["Second"])
+        #expect(tray.message?.text == "Undone")
+    }
+
+    @Test func theRingAndExpiryShareOneWindow() {
+        let start = ContinuousClock.now
+        let countdown = TrayCountdown(seconds: 4, startingAt: start)
+        #expect(countdown.remaining(at: start - .seconds(1)) == 1)
+        #expect(countdown.remaining(at: start + .seconds(1)) == 0.75)
+        #expect(countdown.remaining(at: countdown.deadline) == 0)
+        #expect(countdown.remaining(at: start + .seconds(5)) == 0)
+        #expect(TrayCountdown(seconds: 0).remaining(at: start) == 0)
+
+        let tray = TrayCenter(messagesStay: true)
+        let message = tray.show("Saved") {}
+        tray.hold(true, for: message.id)
+        tray.hold(false, for: message.id)
+        #expect(tray.countdown == nil)
+        #expect(tray.isActionAvailable(for: message.id))
     }
 }
