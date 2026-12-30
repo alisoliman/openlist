@@ -24,6 +24,7 @@ final class DotMCPService {
     private let port: UInt16
     private let inbox: DotInbox
     private let events: DotEvents
+    let pickup = DotPickupTunnel()
     private(set) var status = Status.off
     private(set) var endpoint: String?
     /// A successful client handshake in this session, never a dot subscription.
@@ -51,6 +52,11 @@ final class DotMCPService {
     }
 
     var enabled: Bool { connection.connected && connection.active?.dotToken != nil }
+    var openRequestCount: Int { connection.handoffs.values.filter { inbox.current($0) }.count }
+    var subscriptionEnd: Date? {
+        guard let record = connection.active?.dotSubscription else { return nil }
+        return (try? JSONDecoder().decode(DotSubscription.self, from: record))?.expires
+    }
     var hasAssignments: Bool {
         connection.handoffs.values.contains { job in
             guard job.dot != nil else { return false }
@@ -64,6 +70,11 @@ final class DotMCPService {
     func attach() {
         connection.onDotChange = { [weak self] in self?.refresh() }
         events.onActivityChange = { [weak self] in self?.publishActivity() }
+        events.readyForDelivery = { [weak self] in
+            guard let self else { return false }
+            guard connection.active?.dotPickup != nil else { return true }
+            return await pickup.readyForDelivery()
+        }
         refresh()
     }
 
@@ -84,9 +95,37 @@ final class DotMCPService {
         }
     }
 
-    func forgetSubscription() {
-        do { try events.forget() }
-        catch { connection.notice = "Couldn’t remove the subscription. Unlock this Mac and try again." }
+    /// A change to the catalog needs review before any new or saved tunnel can use it.
+    private var privateCatalog: Bool {
+        Set(DotInbox.Tool.allCases.map(\.rawValue)) == ["list_handoffs", "claim_handoff", "ask_handoff", "return_handoff"]
+    }
+
+    /// No clipboard, shell, URL supplied by the user or general library token.
+    func connectPickup(id: String, key: String) {
+        let current = generation
+        guard authorized(current), status == .running, let token, let endpoint,
+              !connection.dotSubscribed, !pickup.configured, privateCatalog
+        else { return }
+        pickup.configure(id: id, key: key, token: token, endpoint: endpoint) { [weak self] in
+            guard let self, authorized(current) else { return false }
+            return connection.updateWorkspaceAccount { $0.dotPickup = .init(tunnelID: id, runtimeKey: key) }
+        }
+        publishActivity()
+    }
+
+    @discardableResult
+    func forgetSubscription() -> Bool {
+        pickup.close()
+        events.stop()
+        if listeners.isEmpty { resetActivity() }
+        guard connection.updateWorkspaceAccount({ account in
+            account.dotSubscription = nil
+            account.dotPickup = nil
+        }) else {
+            connection.notice = "Pickup stopped. Unlock Keychain to remove the saved connection."
+            return false
+        }
+        return true
     }
 
     func retry() { refresh(restart: true) }
@@ -151,6 +190,7 @@ final class DotMCPService {
             return
         }
         let old = server, prior = lifecycle
+        pickup.close()
         for listener in listeners.values { listener.close() }
         listeners.removeAll()
         resetActivity()
@@ -191,7 +231,11 @@ final class DotMCPService {
                 endpoint = "http://127.0.0.1:\(actual)/mcp"
                 status = .running
                 connection.dotAvailable = true
+                if let saved = connection.active?.dotPickup, let endpoint, privateCatalog {
+                    pickup.configure(id: saved.tunnelID, key: saved.runtimeKey, token: next, endpoint: endpoint)
+                }
                 events.resume()
+                publishActivity()
             } catch {
                 if generation == current { server = nil; status = .unavailable }
             }
@@ -234,7 +278,7 @@ final class DotMCPService {
                     Task { @MainActor in
                         guard let self else { return }
                         self.listeners[id] = nil
-                        if self.listeners.isEmpty { self.resetActivity() }
+                        if self.listeners.isEmpty && !self.pickup.configured { self.resetActivity() }
                     }
                 }
                 listeners[id] = stream
@@ -272,7 +316,7 @@ final class DotMCPService {
     /// not keep the tunnel open indefinitely. A claim keeps it open until
     /// the dot replies, asks a question, or the person takes the task back.
     private func publishActivity(adding id: UUID? = nil) {
-        guard !listeners.isEmpty else { return }
+        guard !listeners.isEmpty || pickup.configured else { return }
         let jobs = connection.handoffs.values.filter { inbox.current($0) }
         let queued = Set(jobs.filter { $0.dot == .queued || $0.dot == .notified }.map(\.id))
         if queued.isEmpty {
@@ -291,6 +335,8 @@ final class DotMCPService {
         let activity = Activity(running: pickupWindow != nil || jobs.contains { $0.dot == .claimed }, subscribed: connection.dotSubscribed)
         let changed = lastActivity != activity
         lastActivity = activity
+        pickup.update(running: activity.running, subscribed: activity.subscribed)
+        guard !listeners.isEmpty else { return }
         let event = "evt_" + UUID().uuidString
         for (key, listener) in listeners where changed || key == id {
             listener.send(id: event, name: "handoff.activity", timestamp: .now,

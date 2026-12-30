@@ -26,7 +26,7 @@ with open(sys.argv[1], "wb") as file:
     plistlib.dump(info, file)
 PY
 xcrun swiftc -swift-version 6 -parse-as-library -target arm64-apple-macos15.0 \
-    Tools/DotSetup/{LocalQueue,Tunnel,SetupWindow}.swift -o "$APP/Contents/MacOS/OpenlistDotSetup"
+    Tools/DotSetup/{LocalQueue,Tunnel,SetupWindow}.swift openlist/Services/DotTunnelHealth.swift -o "$APP/Contents/MacOS/OpenlistDotSetup"
 codesign --force --sign - --timestamp=none --options runtime "$APP"
 codesign --verify --deep --strict "$APP"
 printf 'Built %s\n' "$APP"

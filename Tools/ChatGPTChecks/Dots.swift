@@ -90,7 +90,17 @@ extension ChatGPTChecks {
         oldEdit(false)
         require(connection.recent.isEmpty && connection.handoffs[request.taskID]?.id == replacement.id,
                 "Undo reclaimed work from the new assignment")
+        #if os(macOS)
+        connection.updateWorkspaceAccount {
+            $0.dotToken = "private-queue"
+            $0.dotPickup = .init(tunnelID: "test", runtimeKey: "test")
+        }
+        require(workspace.storage.value?.active?.dotPickup != nil, "Missing saved pickup fixture")
+        #endif
         connection.signOut()
+        #if os(macOS)
+        require(workspace.storage.value?.active?.dotPickup == nil, "Sign-out retained the pickup key")
+        #endif
         require(connection.reviewBackups.allObjects.allSatisfy { $0.snapshot == nil }, "Sign-out retained a private Undo snapshot")
         oldEdit(true)
         require(connection.recent.isEmpty && connection.handoffs.isEmpty, "Redo restored reviews after sign-out")
@@ -236,7 +246,12 @@ extension ChatGPTChecks {
         events.resume()
         require(connection.dotSubscribed && receiver.verified == 1, "Subscription lost across restart")
         let request = work(.code, agent: .dot)
+        events.readyForDelivery = { false }
         require(connection.send(request), "No dot job")
+        try await eventually("No option to retry after tunnel failure") { connection.handoffs[request.taskID]?.dot == .retry }
+        require(receiver.deliveries.isEmpty, "Woke a dot before the queue was reachable")
+        events.readyForDelivery = { true }
+        connection.notifyAgain(connection.handoffs[request.taskID]!)
         try await eventually("Did not retry a transient delivery") { connection.handoffs[request.taskID]?.dot == .notified }
         let sent = receiver.deliveries
         require(sent.count == 2 && sent[0].body == sent[1].body && sent[0].headers["webhook-id"] == sent[1].headers["webhook-id"],

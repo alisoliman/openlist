@@ -20,6 +20,23 @@ extension ChatGPTChecks {
         else { fatalError("Private listener or helper unavailable") }
         let config = try service.configuration()
         require(config.contains(address) && config.contains(token) && config.contains("openlist-handoffs"), "Wrong dot configuration")
+        // Exercise the exact account serialization used by the device-only
+        // Keychain, without writing a real account or connecting to OpenAI.
+        let runtime = ChatGPTAccounts.Account.Pickup(tunnelID: "tunnel_0123456789abcdef0123456789abcdef",
+                                                     runtimeKey: "sk-runtime-fixture0000")
+        var account = connection.active!
+        account.dotPickup = runtime
+        let encoded = try JSONEncoder().encode(account)
+        var restored = try JSONDecoder().decode(ChatGPTAccounts.Account.self, from: encoded)
+        require(restored.dotPickup?.runtimeKey == runtime.runtimeKey, "Saved pickup did not survive an account reload")
+        restored.dotToken = "a different token"
+        require(restored.dotPickup == nil, "Rotating the queue token kept access to the old tunnel")
+        connection.updateWorkspaceAccount { $0.dotPickup = runtime }
+        let exported = try service.configuration(format: .codex) + service.configuration(format: .json)
+        require(!exported.contains(runtime.runtimeKey) && !exported.contains(runtime.tunnelID),
+                "Queue configuration disclosed automatic pickup credentials")
+        require(service.forgetSubscription() && connection.active?.dotPickup == nil &&
+                connection.active?.dotToken == token && connection.dotAvailable, "Disconnect must preserve local pickup")
         let unusual = URL(fileURLWithPath: "/Applications/Team \u{22}Notes\u{22}.app")
         let name = try service.configuration(format: .name)
         let command = try service.configuration(bundle: unusual, format: .command)
@@ -159,12 +176,14 @@ extension ChatGPTChecks {
                 "An unclaimed retry restarted or lost the assignment")
         #endif
         require(inbox.update(latest, with: "Return another draft"), "Couldn't request a second revision")
+        connection.updateWorkspaceAccount { $0.dotPickup = runtime }
         service.setEnabled(false)
         guard case .result(let saved) = connection.handoffs[request.taskID]?.state,
               saved.result == changed.result else { fatalError("Disconnect discarded local review") }
         await service.waitForTransition()
         require(service.endpoint == nil && !connection.dotAvailable && connection.active?.dotToken == nil, "Disconnect didn't revoke")
         require(service.lastCatalogRead == nil, "Disconnect kept the previous client's status")
+        require(connection.active?.dotPickup == nil && !service.pickup.configured, "Rotating the private queue must forget pickup")
         #if HANDOFF_TRANSPORT_CHECKS
         for _ in 0..<100 where !log.ended { try await Task.sleep(for: .milliseconds(20)) }
         require(log.ended, "Disconnect did not close the activity stream")
