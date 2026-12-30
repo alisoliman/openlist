@@ -14,7 +14,7 @@ import SwiftUI
 @Observable
 @MainActor
 final class PhoneNavigator {
-    /// Calendar's next seven days, or a day's hours pinched in from them.
+    /// Calendar's agenda and day share a selection across view changes.
     enum CalendarMode: Hashable { case days, hours }
 
     var tab: PhoneTab = .today
@@ -37,8 +37,8 @@ final class PhoneNavigator {
 
     /// Explicit links from Today and Calendar land on the named period.
     /// Selecting the tab itself leaves the previous view intact.
-    func openUpcoming(_ period: PlanningPeriod) {
-        plan = Plan(period: period)
+    func openUpcoming(_ period: PlanningPeriod, offset: Int = 0) {
+        plan = Plan(period: period, filters: UpcomingFilters(offset: max(0, offset)))
         open(.upcoming)
     }
 
@@ -263,13 +263,13 @@ final class PhoneNavigator {
     }
 
     /// What the dock's + adds for the place on show: a task in the open
-    /// list, today's in Today and Calendar (the hours' day there), else the
+    /// list, today's in Today, the selected day's in Calendar, else the
     /// Inbox's. Beside a task column, the page the task was opened from.
     var captureRequest: CaptureRequest {
         switch mainPath(for: tab).last ?? tabRoot {
         case let .list(id): CaptureRequest(listID: id)
-        case .today, .calendar: CaptureRequest(dueToday: true)
-        case .timeline: CaptureRequest(dueToday: true, dueDay: timelineDay)
+        case .today: CaptureRequest(dueToday: true)
+        case .calendar, .timeline: CaptureRequest(dueToday: true, dueDay: timelineDay)
         case .upcoming: upcomingCapture
         default: CaptureRequest()
         }
@@ -423,7 +423,7 @@ final class PhoneNavigator {
         open(.timeline)
     }
 
-    /// Calendar's seven days; the hours keep their own day.
+    /// Return to the agenda without losing the date.
     func showCalendarDays() {
         dismissModals()
         tab = .calendar

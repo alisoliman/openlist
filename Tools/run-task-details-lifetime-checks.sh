@@ -8,5 +8,6 @@ xcrun swiftc "${CORE[@]}" -o "$OUT/task-details-lifetime-checks" \
   openlist/Services/FragmentClipboard.swift openlist/Services/FragmentContent.swift openlist/Services/FragmentMarkdown.swift \
   openlist/Services/InlineMarkdown.swift openlist/Services/Store+Fragments.swift openlist/Services/Navigator.swift openlist/Next/NextTheme.swift \
   openlist/Next/NextMotion.swift openlist/Next/NextTextLine.swift openlist/Next/NextPanels.swift openlist/Next/Workbench+TaskFields.swift \
+  openlist/Interaction/InteractionFeedback.swift \
   openlist/Services/AppSettings.swift Tools/TaskDetailsLifetimeChecks/LifetimeSupport.swift Tools/TaskDetailsLifetimeChecks/main.swift
 "$OUT/task-details-lifetime-checks"

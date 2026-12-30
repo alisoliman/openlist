@@ -13,14 +13,11 @@ import XCTest
 /// xcodebuild), so the suite's runs pass over it.
 @MainActor
 final class MotionFramesUITests: XCTestCase {
-    private var folder: URL!
-
     @MainActor
     override func setUp() async throws {
         try await super.setUp()
         let path = ProcessInfo.processInfo.environment["OPENLIST_MOTION_DIR"] ?? ""
         try XCTSkipIf(path.isEmpty, "Motion frames are taken only when asked for")
-        folder = URL(fileURLWithPath: path)
         continueAfterFailure = false
     }
 
@@ -195,11 +192,15 @@ final class MotionFramesUITests: XCTestCase {
         app.waitForScreen(screen, timeout: 45)
         return app
     }
+}
 
+@MainActor
+extension XCTestCase {
     /// Screenshots as fast as the simulator gives them, for `duration`
     /// seconds, each named by its milliseconds since `start`.
-    private func frames(_ name: String, since start: Date, for duration: TimeInterval) {
-        let directory = folder.appendingPathComponent(name)
+    func frames(_ name: String, since start: Date, for duration: TimeInterval) {
+        guard let path = ProcessInfo.processInfo.environment["OPENLIST_MOTION_DIR"], !path.isEmpty else { return }
+        let directory = URL(fileURLWithPath: path).appendingPathComponent(name)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let end = Date().addingTimeInterval(duration)
         while Date() < end {

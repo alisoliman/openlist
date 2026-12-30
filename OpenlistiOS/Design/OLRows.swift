@@ -39,9 +39,8 @@ struct OLListGlyph: View {
 /// On Lists it's a button to Find; on Find, a live field with token chips,
 /// and a clear button while it holds anything.
 ///
-/// At the accessibility text sizes the chips take a line of their own above
-/// the words, and the words (and the prompt) wrap rather than shrink or cut
-/// off: a capsule's one line has room for neither.
+/// The filters wrap above the words, leaving space for the next search
+/// term. At accessibility sizes the words and prompt wrap as well.
 struct OLSearchField<Tokens: View>: View {
     @Binding var text: String
     var prompt = "Find a task, note or #label"
@@ -73,25 +72,27 @@ struct OLSearchField<Tokens: View>: View {
     }
 
     var body: some View {
-        Group {
+        VStack(alignment: .leading, spacing: 0) {
+            if clearTokens != nil {
+                OLFlowLayout(spacing: 8, lineSpacing: 16) { tokens }
+                    .padding(.top, 10)
+                    .padding(.bottom, 8)
+            }
             if wraps {
-                VStack(alignment: .leading, spacing: 8) {
-                    if clearTokens != nil { OLFlowLayout { tokens } }
-                    // The glyphs centre on the words' first line.
-                    HStack(alignment: .top, spacing: 8) {
-                        magnifier.frame(height: line)
-                        field
-                        clearButton.frame(height: line)
-                    }
+                // The glyphs centre on the words' first line.
+                HStack(alignment: .top, spacing: 8) {
+                    magnifier.frame(height: line)
+                    field
+                    clearButton.frame(height: line)
                 }
                 .padding(.vertical, 10)
             } else {
                 HStack(spacing: 8) {
                     magnifier
-                    tokens
                     field
                     clearButton
                 }
+                .frame(minHeight: 44)
             }
         }
         .padding(.horizontal, 14)
@@ -115,24 +116,9 @@ struct OLSearchField<Tokens: View>: View {
 
     @ViewBuilder private var clearButton: some View {
         if !text.isEmpty || clearTokens != nil {
-                Button {
-                    text = ""
-                    clearTokens?()
-                    activeFocus.wrappedValue = true
-                } label: {
-                    // A 44 pt target over the capsule's end around the glyph,
-                    // which keeps its own width in the layout.
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: glyph))
-                        .foregroundStyle(OL.muted)
-                        .frame(width: max(44, glyph + 16), height: max(44, glyph + 16))
-                        .contentShape(.rect)
-                        .contentShape(.hoverEffect, .circle)
-                }
-                .buttonStyle(OLPressStyle())
+            OLSearchClear(text: $text, focus: activeFocus, clearTokens: clearTokens)
                 .padding(.horizontal, -14)
                 .padding(.vertical, wraps ? -10 : 0)
-                .accessibilityLabel("Clear")
         }
     }
 
@@ -184,5 +170,71 @@ extension OLSearchField where Tokens == EmptyView {
     init(text: Binding<String>, prompt: String = "Find a task, note or #label", label: String = "Find tasks",
          focus: FocusState<Bool>.Binding? = nil) {
         self.init(text: text, prompt: prompt, label: label, focus: focus, tokens: { EmptyView() })
+    }
+}
+
+/// The compact search in Activity and the pull-down overlay. Tapping the
+/// empty end or clearing a query always brings the insertion point back.
+struct OLSearchCapsule: View {
+    @Binding var text: String
+    let focus: FocusState<Bool>.Binding
+    let prompt: String
+    let identifier: String
+    var font: Font = .body
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .font(font.weight(.medium))
+                .foregroundStyle(OL.muted)
+                .accessibilityHidden(true)
+            TextField(prompt, text: $text, prompt: Text(prompt).foregroundStyle(OL.muted))
+                .font(font)
+                .foregroundStyle(OL.ink)
+                .focused(focus)
+                .submitLabel(.search)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier(identifier)
+            if !text.isEmpty {
+                OLSearchClear(text: $text, focus: focus)
+                    .accessibilityIdentifier(identifier + ".clear")
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 6)
+        .frame(minHeight: 44)
+        .contentShape(.capsule)
+        .onTapGesture { focus.wrappedValue = true }
+        .overlay {
+            Capsule()
+                .strokeBorder(OL.accentRing.opacity(focus.wrappedValue ? 0.4 : 0), lineWidth: 1)
+                .animation(OLStyle.press, value: focus.wrappedValue)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct OLSearchClear: View {
+    @Binding var text: String
+    let focus: FocusState<Bool>.Binding
+    var clearTokens: (() -> Void)?
+    @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 16
+
+    var body: some View {
+        Button {
+            text = ""
+            clearTokens?()
+            focus.wrappedValue = true
+        } label: {
+            Image(systemName: "xmark.circle.fill")
+                .font(.system(size: glyph))
+                .foregroundStyle(OL.muted)
+                .frame(width: max(44, glyph + 16), height: max(44, glyph + 16))
+                .contentShape(.rect)
+                .contentShape(.hoverEffect, .circle)
+        }
+        .buttonStyle(OLPressStyle())
+        .accessibilityLabel("Clear")
     }
 }

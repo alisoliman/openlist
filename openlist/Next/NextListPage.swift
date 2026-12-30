@@ -201,11 +201,10 @@ struct NXListArchivedFold: View {
         let ids = Set(all.map(\.id))
         let tasks = all.filter { task in task.parentID.map { !ids.contains($0) } ?? true }
         VStack(alignment: .leading, spacing: 0) {
-            Button { withAnimation(NXMotion.state(style)) { open.toggle() } } label: {
+            Button { withAnimation(NXMotion.layout(style)) { open.toggle() } } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "chevron.right")
+                    DisclosureChevron(expanded: open)
                         .font(.system(size: NXGlyph.chip, weight: .semibold))
-                        .rotationEffect(.degrees(open ? 90 : 0))
                     Text("Archived · \(archived.displayTitle) · \(tasks.count) \(tasks.count == 1 ? "task" : "tasks")")
                         .font(.system(size: NXType.subhead))
                         .monospacedDigit()
@@ -241,7 +240,7 @@ struct NXListArchivedFold: View {
                         .accessibilityAction { env.workbench.go(.list(archived.id)) }
                     }
                 }
-                .transition(NXMotion.transition(.opacity.combined(with: .offset(y: -6)), style))
+                .transition(NXMotion.appearing(.opacity.combined(with: .offset(y: -6)), style))
             }
         }
         .padding(.top, 14)

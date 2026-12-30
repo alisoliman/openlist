@@ -420,7 +420,7 @@ struct VoiceCaptureScreen: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(OL.onAccent)
-                    .contentTransition(.numericText())
+                    .rollingValue(title)
                     .padding(.horizontal, 16)
                     .frame(maxWidth: .infinity, minHeight: 56)
                     .background(OL.accent, in: Capsule(style: .continuous))

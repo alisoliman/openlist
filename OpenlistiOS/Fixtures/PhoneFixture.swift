@@ -51,6 +51,26 @@ enum PhoneFixture {
         ]
     }
 
+    /// One all-day event and a busy-only interval that overlaps another
+    /// meeting. Only the time of the second event may reach a view.
+    static func crowdedCalendar(now: Date, calendar: Calendar = .current) -> [FixedBusyTime] {
+        let day = calendar.startOfDay(for: now)
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: day),
+              let start = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day) else { return [] }
+        return meetings(now: now, calendar: calendar) + [
+            FixedBusyTime(id: "fixture-all-day", title: "Team day", start: day, end: tomorrow,
+                          calendarTitle: "Work", colorHex: 0xF07A3A),
+            FixedBusyTime(id: "fixture-busy", title: "Private appointment", start: start, end: start.addingTimeInterval(3600),
+                          location: "Private location", calendarTitle: "Private calendar", colorHex: 0x2FA37A, isBusyOnly: true),
+            FixedBusyTime(id: "fixture-call", title: "Check in", start: start.addingTimeInterval(900),
+                          end: start.addingTimeInterval(2700), calendarTitle: "Work", colorHex: 0xF07A3A),
+            FixedBusyTime(id: "fixture-sprint", title: "Sprint review", start: start.addingTimeInterval(1200),
+                          end: start.addingTimeInterval(2700), calendarTitle: "Work", colorHex: 0xD8457A),
+            FixedBusyTime(id: "fixture-call-home", title: "Call home", start: start.addingTimeInterval(1500),
+                          end: start.addingTimeInterval(2100), calendarTitle: "Home", colorHex: 0x2FA37A),
+        ]
+    }
+
     /// A busy day's other meetings, for Today's fold (`TodayEvents`): with
     /// `OpenlistBusyDay=1` in a review session's launch environment, nine
     /// more from 08:00 to 18:30. Debug only.

@@ -52,7 +52,7 @@ struct TrashScreen: View {
                 Text(subtitle)
                     .font(.subheadline)
                     .foregroundStyle(OL.muted)
-                    .contentTransition(.numericText(value: Double(entries.count)))
+                    .rollingCount(entries.count)
                     .padding(.horizontal, OLMetrics.contentInset)
                     .padding(.top, 4)
                     .accessibilityIdentifier("trash.summary")
@@ -65,7 +65,7 @@ struct TrashScreen: View {
             } else if entries.isEmpty {
                 EmptyPage.trash
                     .padding(.top, 18)
-                    .transition(.opacity)
+                    .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade) : .opacity)
             } else {
                 OLSearchField(text: $query, prompt: "Search by name or list", label: "Search Trash")
                     .padding(.horizontal, OLMetrics.contentInset)
@@ -94,7 +94,7 @@ struct TrashScreen: View {
                 .padding(.top, 18)
             }
         }
-        .animation(style.fading(OLStyle.snappy), value: entries.map(\.id))
+        .animation(style.animation(OLStyle.snappy), value: entries.map(\.id))
         .confirmationDialog("Erase everything in Trash for good?", isPresented: $confirmsEmpty, titleVisibility: .visible) {
             Button("Empty Trash", role: .destructive) { erase(entries.map(\.id), all: true) }
         } message: {
@@ -184,10 +184,8 @@ struct TrashScreen: View {
     }
 
     private func restore(_ entry: TrashEntry) {
-        withAnimation(style.fading(OLStyle.snappy)) {
-            _ = env.actions.restore([entry.id])
-            reload()
-        }
+        _ = env.actions.restore([entry.id])
+        reload()
     }
 
     private func erase(_ ids: [UUID], all: Bool) {
@@ -203,7 +201,7 @@ struct TrashScreen: View {
             // Said once, here: the notice would say it again.
             env.store.trashError = nil
         }
-        withAnimation(style.fading(OLStyle.snappy)) { reload() }
+        reload()
     }
 
     private func reload() {

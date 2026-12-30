@@ -79,6 +79,27 @@ func todayScheduleChecks() {
                              isDone: { _ in true })
     expect(done.current.isEmpty && done.next == nil, "A session done, or settling as done, is neither now nor next")
 
+    // A task can have a time without reserving any minutes. Exact
+    // hours must not disappear at either edge of the schedule.
+    func timed(_ name: String, _ date: Date, session: PlannedBlock? = nil) -> TodaySchedule.TaskTime {
+        TodaySchedule.TaskTime(taskID: session?.taskID ?? UUID(), occurrenceID: session?.occurrenceID ?? UUID(),
+                               title: name, time: date)
+    }
+    let deposit = timed("deposit", at(18))
+    let deadlines = TodaySchedule(blocks: [], busy: [], now: now, calendar: calendar,
+                                  times: [timed("early", at(8, 59)), timed("opening", at(9)), deposit, timed("other", at(9, day: 10))])
+    expect(ids(deadlines.shown(in: deadlines.hours(showsEarlier: false))) == ["opening", "deposit"]
+           && ids(deadlines.earlier(than: 9...19)) == ["early"], "A task on the first or the last hour is visible")
+    expect(deadlines.next?.taskID == deposit.taskID && deadlines.next?.start == deadlines.next?.end
+           && deadlines.next?.block == nil && deadlines.current.isEmpty, "A time can be next without reserving a slot")
+    let slotted = TodaySchedule(blocks: [blocks[4]], busy: [], now: now, calendar: calendar,
+                                times: [timed("same occurrence", at(15), session: blocks[4]), timed("late", at(23, 59))])
+    expect(ids(slotted.shown(in: slotted.hours(showsEarlier: true))) == ["draft", "late"],
+           "A session takes precedence for its occurrence and the last minute is visible")
+    let repeated = TodaySchedule.TaskTime(taskID: blocks[4].taskID, occurrenceID: UUID(), title: "repeat", time: at(14))
+    expect(TodaySchedule(blocks: [blocks[4]], busy: [], now: now, calendar: calendar, times: [repeated]).items.count == 2,
+           "A different occurrence of a repeat keeps its own time")
+
     // Another day, as the iPhone's Timeline reads its week: that day's items,
     // with now and next still today's.
     let tomorrow = TodaySchedule(blocks: blocks, busy: busy, now: now, day: at(15, day: 10), calendar: calendar)

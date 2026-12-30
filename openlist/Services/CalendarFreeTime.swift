@@ -58,6 +58,17 @@ enum CalendarFreeTime {
         return low...min(24, max(high, low + 1))
     }
 
+    /// A suggestion for the editable Plan At picker. A manually entered
+    /// time only applies to its own day. No time is reserved here.
+    static func proposedStart(on day: Date, at time: Date?, windows: [AvailabilityWindow], now: Date,
+                              calendar: Calendar) -> Date {
+        if let time, time > now, calendar.isDate(time, inSameDayAs: day) { return time }
+        if calendar.startOfDay(for: day) > now {
+            return CalendarOverlapLayout.time(minute: windows.map(\.startMinute).min() ?? 9 * 60, on: day, calendar: calendar)
+        }
+        return ReminderPicker.upcoming(nil, now: now, calendar: calendar)
+    }
+
     /// The footnote's "09:00–17:30": the earliest start and latest end of
     /// the week's working hours; nil when there are none.
     static func workingHours(_ profile: AvailabilityProfile) -> String? {
@@ -157,10 +168,8 @@ enum CalendarFreeTime {
     /// items' times, for those starting within `pillHeight` of one another.
     /// A focused item that would be hidden trades places with what it
     /// overlaps in a column in view, and nothing else moves.
-    /// With `strip` false the pills are drawn elsewhere (the Mac's day
-    /// head): the columns take the whole width, and the pills are only the
-    /// hidden items they stand for.
-    static func day(_ items: [DayItem], width: CGFloat, strip pills: Bool = true) -> DayLayout {
+    static func day(_ items: [DayItem], width: CGFloat,
+                    minimumColumn: CGFloat = CalendarFreeTime.minimumColumn) -> DayLayout {
         var layout = DayLayout()
         let inner = max(0, width - 6)
         let fits = max(1, Int((inner + columnGap) / (minimumColumn + columnGap)))
@@ -189,7 +198,7 @@ enum CalendarFreeTime {
             }
             let count = columns.count
             let strip: CGFloat
-            if count <= fits || !pills {
+            if count <= fits {
                 strip = 0
             } else if fits >= 2 {
                 strip = pillStrip

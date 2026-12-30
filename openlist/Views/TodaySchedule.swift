@@ -1,15 +1,24 @@
 import Foundation
 
 /// Today's schedule as the Today screen draws it beside the day's tasks: the
-/// meetings from connected calendars and the task sessions the Calendar
-/// draws, on the day of `now`, with what is on now and what comes next.
+/// meetings from connected calendars, Calendar's task sessions and
+/// tasks with a time but no slot, on the day of `now`, with what is on now and what comes next.
 ///
 /// It reads what the Calendar screen reads (`CalendarCoordinator.visibleBlocks`
 /// and the calendars' busy time) and only picks out the day and its moment;
 /// it never plans. Times are by the wall clock, as the day column's hour
 /// labels and now line are (`CalendarOverlapLayout.hours`).
 struct TodaySchedule {
-    enum Kind: Equatable { case meeting, session }
+    enum Kind: Int { case meeting, session, timed }
+
+    /// The time on an open task is a point on the clock. It has no
+    /// duration and contributes nothing to the day's reserved time.
+    struct TaskTime {
+        let taskID: UUID
+        let occurrenceID: UUID
+        let title: String
+        let time: Date
+    }
 
     struct Item: Identifiable {
         let kind: Kind
@@ -25,7 +34,8 @@ struct TodaySchedule {
         /// and next pass over.
         let isDone: Bool
 
-        var taskID: UUID? { block?.taskID }
+        let taskID: UUID?
+
         /// Running work, which is under way whatever its times say.
         var isActive: Bool { block?.isActive ?? false }
         /// A meeting's place as its line names it: a link as the service it
@@ -52,28 +62,45 @@ struct TodaySchedule {
     /// - Parameters:
     ///   - blocks: the blocks the Calendar draws (`visibleBlocks`), any days.
     ///   - busy: the calendars' busy time, any days.
+    ///   - times: open tasks with an explicit time. A session on the
+    ///     same day takes precedence for that occurrence.
     ///   - day: the day to read, when not the day of `now`, as the iPhone's
     ///     Timeline reads the other days of its week. Now and next stay
     ///     `now`'s: a day gone by has neither, a day to come its first item next.
     ///   - title: a session's title, its task's as the Calendar names it.
     ///   - isDone: whether a session is done, as the Calendar draws it.
     init(blocks: [PlannedBlock], busy: [FixedBusyTime], now: Date, day: Date? = nil, calendar: Calendar = .current,
+         times: [TaskTime] = [],
          title: (PlannedBlock) -> String = { $0.titleSnapshot ?? "Task" },
          isDone: (PlannedBlock) -> Bool = \.isCompleted) {
         let day = calendar.startOfDay(for: day ?? now)
         let end = calendar.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400)
         func overlaps(_ start: Date, _ finish: Date) -> Bool { finish > day && start < end }
-        let meetings = busy.filter { overlaps($0.start, $0.end) && !$0.isAllDayHold }.map {
+        // A free/busy calendar may still supply a private title, place
+        // or source name. Omit those fields before building any label,
+        // popover, all-day row or accessibility value.
+        let visible = busy.compactMap { event -> FixedBusyTime? in
+            guard overlaps(event.start, event.end) else { return nil }
+            if !event.isBusyOnly { return event }
+            return FixedBusyTime(id: event.id, title: "Busy", start: event.start, end: event.end, isBusyOnly: true)
+        }
+        let meetings = visible.filter { !$0.isAllDayHold }.map {
             Item(kind: .meeting, meeting: $0, block: nil, id: "meeting-\($0.id)", title: $0.title.isEmpty ? "Busy" : $0.title,
-                 start: $0.start, end: $0.end, isDone: false)
+                 start: $0.start, end: $0.end, isDone: false, taskID: nil)
         }
         let sessions = blocks.filter { overlaps($0.start, $0.end) }.map {
             Item(kind: .session, meeting: nil, block: $0, id: "session-\($0.id)", title: title($0), start: $0.start,
-                 end: $0.end, isDone: isDone($0))
+                 end: $0.end, isDone: isDone($0), taskID: $0.taskID)
         }
-        let items = (meetings + sessions).sorted {
+        var placed = Set(sessions.lazy.filter { !$0.isDone }.compactMap { $0.block?.occurrenceID })
+        let timed = times.compactMap { task -> Item? in
+            guard day <= task.time, task.time < end, placed.insert(task.occurrenceID).inserted else { return nil }
+            return Item(kind: .timed, meeting: nil, block: nil, id: "time-\(task.taskID)", title: task.title,
+                        start: task.time, end: task.time, isDone: false, taskID: task.taskID)
+        }
+        let items = (meetings + sessions + timed).sorted {
             if $0.start != $1.start { return $0.start < $1.start }
-            if $0.kind != $1.kind { return $0.kind == .meeting }
+            if $0.kind != $1.kind { return $0.kind.rawValue < $1.kind.rawValue }
             if $0.end != $1.end { return $0.end > $1.end }
             return $0.id < $1.id
         }
@@ -81,8 +108,8 @@ struct TodaySchedule {
         self.now = now
         self.calendar = calendar
         self.items = items
-        holds = busy.filter { overlaps($0.start, $0.end) && $0.isAllDayHold }.sorted { $0.start < $1.start }
-        let under = items.filter { $0.isCurrent(at: now) }
+        holds = visible.filter(\.isAllDayHold).sorted { $0.start < $1.start }
+        let under = calendar.isDate(day, inSameDayAs: now) ? items.filter { $0.isCurrent(at: now) } : []
         current = under.filter(\.isActive) + under.filter { !$0.isActive }
         next = items.first { !$0.isDone && !$0.isActive && $0.start > now }
     }
@@ -107,8 +134,10 @@ struct TodaySchedule {
         if showsEarlier, let first = items.first { low = min(low, Int(hour(first.start).rounded(.down))) }
         low = min(23, max(0, low))
         var high = max(nowHour + 2, low + 3)
-        for item in items where hour(item.end) > Double(low) {
-            high = max(high, Int(hour(item.end).rounded(.up)))
+        for item in items {
+            let finish = hour(item.end)
+            // A time without a slot needs the hour starting at that time.
+            high = max(high, item.kind == .timed ? Int(finish.rounded(.down)) + 1 : Int(finish.rounded(.up)))
         }
         return low...min(24, max(low + 1, high))
     }
@@ -116,12 +145,19 @@ struct TodaySchedule {
     /// What ends before `hours` begins: the earlier part of the day, folded
     /// away until asked for.
     func earlier(than hours: ClosedRange<Int>) -> [Item] {
-        items.filter { hour($0.end) <= Double(hours.lowerBound) }
+        items.filter { earlier($0, than: hours.lowerBound) }
     }
 
     /// What `hours` shows: anything overlapping them.
     func shown(in hours: ClosedRange<Int>) -> [Item] {
-        items.filter { hour($0.end) > Double(hours.lowerBound) && hour($0.start) < Double(hours.upperBound) }
+        items.filter { !earlier($0, than: hours.lowerBound) && hour($0.start) < Double(hours.upperBound) }
+    }
+
+    /// At the opening hour a task with just a time is visible. An
+    /// appointment that ends at the same instant is already over.
+    private func earlier(_ item: Item, than start: Int) -> Bool {
+        let finish = hour(item.end)
+        return item.kind == .timed ? finish < Double(start) : finish <= Double(start)
     }
 }
 

@@ -13,9 +13,7 @@ import SwiftUI
 /// its grey "Review kept tasks" one, whose hover deepens only the fill, and
 /// `destructive` Trash's red. `link` is a quiet action in the accent's words
 /// on a grey hover, and `quiet` a grey one that darkens on hover,
-/// like the Tasks query's clear ×. Hover swaps the fill at once, with no
-/// pressed dim, as the design's style-hover; unlike `NXHoverButtonStyle`, a
-/// disabled button dims.
+/// like the Tasks query's clear ×. A disabled button dims.
 struct NXPanelButtonStyle: ButtonStyle {
     enum Kind { case primary, secondary, destructive, link, quiet }
     /// `regular` is the design's 8/12 button, `small` its 5/9 pill-sized one,
@@ -42,11 +40,14 @@ struct NXPanelButtonStyle: ButtonStyle {
             configuration.label
                 .font(.system(size: NXType.callout, weight: isText ? .medium : .semibold))
                 .lineLimit(1)
-                .foregroundStyle(foreground(hot))
                 .padding(padding)
-                .background(fill(hot), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                .animation(NXMotion.hover) {
+                    $0.foregroundStyle(foreground(hot))
+                        .background(fill(hot), in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+                }
                 .contentShape(Rectangle())
                 .opacity(isEnabled ? 1 : 0.45)
+                .nxPress(configuration.isPressed && isEnabled)
                 .onHover { hovering = $0 }
         }
 
@@ -111,10 +112,8 @@ struct NXDisclosureButton: View {
         Button { withAnimation(style.ease(220)) { isExpanded.toggle() } } label: {
             HStack(spacing: 5) {
                 Text(title)
-                Image(systemName: "chevron.down")
+                DisclosureChevron(expanded: isExpanded)
                     .font(.system(size: NXGlyph.disclosure, weight: .bold))
-                    .rotationEffect(.degrees(isExpanded ? 0 : -90))
-                    .accessibilityHidden(true)
             }
         }
         .buttonStyle(NXPanelButtonStyle(kind: .quiet, size: .small))
@@ -145,17 +144,17 @@ struct NXPanelRowStyle: ButtonStyle {
     }
 
     private struct PanelRow: View {
+        @Environment(\.isEnabled) private var isEnabled
         let configuration: Configuration
         let isOn: Bool
         let isHighlighted: Bool?
         @State private var hovering = false
 
         var body: some View {
+            let lit = isEnabled && NXPanelRowStyle.greys(highlighted: isHighlighted, hovering: hovering, pressed: configuration.isPressed)
             HStack(spacing: 9) {
                 configuration.label
                     .frame(maxWidth: .infinity, alignment: .leading)
-                // Only the check fades, the design's `opacity 120ms ease`; the
-                // row's fill changes at once.
                 Image(systemName: "checkmark")
                     .font(.system(size: NXType.callout, weight: .bold))
                     .foregroundStyle(NX.ink)
@@ -165,10 +164,14 @@ struct NXPanelRowStyle: ButtonStyle {
             .foregroundStyle(NX.ink)
             .padding(.vertical, 8)
             .padding(.horizontal, 9)
-            .background(NXPanelRowStyle.greys(highlighted: isHighlighted, hovering: hovering, pressed: configuration.isPressed)
-                            ? NX.hoverFill : .clear,
-                        in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .background {
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(lit ? NX.hoverFill : .clear)
+                    // A row following the keyboard keeps up with key repeat.
+                    .animation(isHighlighted == nil ? NXMotion.hover : nil, value: lit)
+            }
             .contentShape(Rectangle())
+            .nxPress(configuration.isPressed && isEnabled)
             .onHover { hovering = $0 }
         }
     }

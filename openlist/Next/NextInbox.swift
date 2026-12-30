@@ -44,9 +44,10 @@ struct NextInboxScreen: View {
                     if !captures.isEmpty {
                         NXInboxCaptures(captures: captures, suggestions: suggestions, now: now)
                             .padding(.top, 26)
+                            .transition(NXMotion.appearing(.opacity, style))
                     }
                 }
-                .animation(NXMotion.state(style), value: [captures.isEmpty, meetings == 0])
+                .animation(NXMotion.layout(style), value: [captures.isEmpty, meetings == 0])
                 // A new capture joins the end, where the new-task row opens.
                 NXNewTaskSlot(top: captures.isEmpty ? 18 : 4, card: NXNewTaskCard(inset: 14, gap: 14))
                 NXOfflineLine()
@@ -194,12 +195,12 @@ private struct NXInboxCaptures: View {
                                open: workbench.focusID == task.id && workbench.inboxLeaving[task.id] == nil,
                                exit: workbench.inboxLeaving[task.id] ?? (queued.contains(task.id) ? nil : exits[task.id] ?? .gone),
                                now: now)
-                    .transition(NXMotion.transition(.asymmetric(insertion: .opacity.combined(with: .offset(x: -40)),
+                    .transition(NXMotion.appearing(.asymmetric(insertion: .opacity.combined(with: .offset(x: -12)),
                                                                 removal: .opacity), style))
             }
         }
-        .animation(NXMotion.state(style), value: captures.map(\.id))
-        .animation(NXMotion.state(style), value: workbench.focusID)
+        .animation(NXMotion.layout(style), value: captures.map(\.id))
+        .animation(NXMotion.layout(style), value: workbench.focusID)
         .onChange(of: workbench.inboxLeaving, initial: true) { _, leaving in exits.merge(leaving) { _, latest in latest } }
     }
 }
@@ -277,7 +278,7 @@ private struct NXInboxCapture: View {
             .simultaneousGesture(TapGesture(count: 2).onEnded { workbench.inspect(id) })
             if open {
                 actions(label: label)
-                    .transition(.opacity)
+                    .transition(NXMotion.appearing(.opacity, style))
             }
         }
         .background {
@@ -413,6 +414,7 @@ extension NX {
 /// under the captures.
 private struct NXInboxNotes: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextStyle) private var style
     @Query private var blocks: [Block]
     let showsEmpty: Bool
 
@@ -427,7 +429,7 @@ private struct NXInboxNotes: View {
             EmptyPage.inbox { env.workbench.newTask() }
                 .modifier(NXWaitForFirstImport())
                 .padding(.top, 12)
-                .transition(.opacity.animation(NXMotion.fade.delay(0.08)))
+                .transition(.opacity.animation(style.slides ? NXMotion.fade.delay(0.08) : NXMotion.fade))
         } else if !lines.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(lines, id: \.id) { block in

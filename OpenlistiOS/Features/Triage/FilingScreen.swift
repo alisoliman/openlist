@@ -72,13 +72,13 @@ struct FilingScreen: View {
                 } trailing: {
                     if offersBatch {
                         Button { fileAll(queue) } label: {
-                            OLRoundGlyph(symbol: "sparkle")
-                                .symbolEffect(.bounce, value: filingAll)
-                                .symbolEffectsRemoved(style.reduceMotion)
+                            OLRoundGlyph(symbol: filingAll ? "tray.and.arrow.down" : "sparkle")
+                                .contentTransition(.opacity)
+                                .animation(style.fading(OLStyle.snappy), value: filingAll)
                         }
                         .buttonStyle(OLPressStyle())
                         .disabled(filingAll)
-                        .accessibilityLabel("File all as suggested")
+                        .accessibilityLabel(filingAll ? "Filing as suggested" : "File all as suggested")
                         .accessibilityIdentifier("triage.fileAll")
                         .transition(.opacity)
                     }
@@ -116,7 +116,6 @@ struct FilingScreen: View {
         .onScrollGeometryChange(for: Bool.self) { geometry in
             geometry.contentOffset.y + geometry.contentInsets.top <= 0.5
         } action: { _, atTop in pageAtTop = atTop }
-        .olHaptic(.selection, trigger: drag?.decision != nil) { old, new in !old && new }
         .modifier(TriageSheets(card: card, draft: $draft, picksDate: $picksDate, picksList: $picksList,
                                shownWhen: card.flatMap { filing($0, mode: mode).when }))
         .onAppear {
@@ -182,18 +181,22 @@ struct FilingScreen: View {
                         .frame(maxWidth: .infinity, minHeight: offset.height)
                         .opacity(min(1, offset.height / 80))
                         .accessibilityHidden(true)
+                } else if let drag, offset.width != 0 {
+                    FilingSwipeCue(drag: drag, mode: mode, canFile: canFile)
+                        .padding(.top, 62)
                 }
             }
+            .olHaptic(.selection, trigger: drag?.armed(canFile: canFile)) { _, choice in choice != nil }
             .gesture(FilingCardPan(canPullDown: mode == .undated && pageAtTop) { value, state in
                 if state == .changed || state == .began {
                     drag = value
                     return
                 }
-                switch state == .ended ? value?.decision : nil {
-                case .file where canFile: file(card, mode: mode)
+                switch state == .ended ? value?.released(after: drag, canFile: canFile) : nil {
+                case .file: file(card, mode: mode)
                 case .snooze: snooze(card, mode: mode)
-                case .trash where mode == .undated && drag?.decision == .trash: trash()
-                default: withAnimation(style.fading(OLStyle.snappy)) { drag = nil }
+                case .trash where mode == .undated: trash()
+                default: withAnimation(style.animation(OLStyle.snappy)) { drag = nil }
                 }
             })
             .background(alignment: .bottom) {
@@ -267,7 +270,7 @@ struct FilingScreen: View {
             try? await Task.sleep(for: .milliseconds(16))
             let saved = withAnimation(style.fading(OLStyle.smooth)) { action() }
             if !saved {
-                withAnimation(style.fading(OLStyle.snappy)) { drag = nil }
+                withAnimation(style.animation(OLStyle.snappy)) { drag = nil }
             } else if direction == .file {
                 env.haptics.play(.success)
             }
@@ -394,6 +397,39 @@ extension OL.Tint {
     }
 }
 
+/// Revealed on the side the card has just uncovered. Until File is
+/// available, explain the missing choice in the same space.
+private struct FilingSwipeCue: View {
+    let drag: FilingCardDrag
+    let mode: TriageMode
+    let canFile: Bool
+    @Environment(\.layoutDirection) private var direction
+
+    var body: some View {
+        let filing = drag.offset.width > 0
+        let leading = filing == (direction == .leftToRight)
+        let blocked = filing && !canFile
+        let armed = drag.armed(canFile: canFile) != nil
+        let missing = mode == .undated ? "Pick a day" : "Pick a list"
+        let symbol = mode == .undated ? "calendar" : "folder"
+        VStack(spacing: 6) {
+            OLSwipeCue(progress: blocked ? nil : drag.horizontalProgress, armed: armed) {
+                Image(systemName: blocked ? symbol : filing ? "tray.and.arrow.down" : "moon.zzz")
+            }
+            Text(blocked ? missing : filing ? "File" : "Snooze")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(armed ? OL.ink : OL.muted)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(width: 84)
+        .frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
+        .opacity(min(1, drag.horizontalProgress * 1.5))
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// The current position stays readable even when the queue is too long
 /// for individual marks. The last action leaves the completed count.
 struct FilingDashes: View {
@@ -416,9 +452,9 @@ struct FilingDashes: View {
                 }
             }
             Text("\(position) of \(total)")
-                .font(OLFont.meta.weight(.semibold).monospacedDigit())
+                .font(OLFont.meta.weight(.semibold))
                 .foregroundStyle(OL.muted)
-                .contentTransition(style.reduceMotion ? .identity : .numericText(value: Double(position)))
+                .rollingCount(position)
         }
         .animation(style.animation(OLStyle.snappy), value: position)
         .accessibilityElement(children: .ignore)

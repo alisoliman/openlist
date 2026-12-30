@@ -482,7 +482,7 @@ private struct NXActivityDayPanel: View {
             .padding(.top, 14)
             if !searching { NXWorkedDay(day: selected, calendar: calendar) }
         }
-        .animation(NXMotion.state(style), value: items.map(\.id))
+        .animation(NXMotion.layout(style), value: items.map(\.id))
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(NX.sidebar, in: RoundedRectangle(cornerRadius: 22, style: .continuous))

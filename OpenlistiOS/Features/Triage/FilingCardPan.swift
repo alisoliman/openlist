@@ -9,6 +9,7 @@ struct FilingCardDrag {
 
     let direction: Direction
     let translation: CGPoint
+    private static let threshold: CGFloat = 110
 
     static func direction(velocity: CGPoint, canPullDown: Bool) -> Direction? {
         if TaskSwipeMotion.isHorizontal(x: velocity.x, y: velocity.y) { return .across }
@@ -26,16 +27,29 @@ struct FilingCardDrag {
     /// Check distance and direction again on release. No momentum or
     /// projected end point can commit a short pull or a sideways swipe.
     var decision: Decision? {
-        let threshold: CGFloat = 110
         switch direction {
         case .across:
-            guard abs(translation.x) > threshold,
+            guard abs(translation.x) > Self.threshold,
                   TaskSwipeMotion.isHorizontal(x: translation.x, y: translation.y) else { return nil }
             return translation.x > 0 ? .file : .snooze
         case .down:
-            guard translation.y > threshold, translation.y > abs(translation.x) * 1.5 else { return nil }
+            guard translation.y > Self.threshold, translation.y > abs(translation.x) * 1.5 else { return nil }
             return .trash
         }
+    }
+
+    var horizontalProgress: CGFloat { min(1, abs(offset.width) / Self.threshold) }
+
+    /// The cue, the haptic and the release must agree, including when a
+    /// destination is missing or the last event has changed direction.
+    func armed(canFile: Bool) -> Decision? {
+        let choice = decision
+        return choice == .file && !canFile ? nil : choice
+    }
+
+    func released(after preview: FilingCardDrag?, canFile: Bool) -> Decision? {
+        guard let choice = armed(canFile: canFile), choice == preview?.decision else { return nil }
+        return choice
     }
 }
 

@@ -71,14 +71,22 @@ final class TaskSwipeUITests: XCTestCase {
     @MainActor
     func testSwipeLeftSelectsAndTheBarActsOnEveryTaskPicked() {
         let app = launch("list:Reading")
-        drag(row("Start Piranesi", in: app), from: 0.8, to: 0.1)
         let count = app.staticTexts["select.count"]
-        XCTAssertTrue(count.waitForExistence(timeout: 5), "Swiping left selects")
-        XCTAssertEqual(count.label, "1 selected")
-        XCTAssertTrue(app.dock("today").waitForNonExistence(timeout: 5))
-        let changeDate = app.buttons["select.Change date"]
-        XCTAssertTrue(changeDate.wait(for: \.isHittable, toEqual: true, timeout: 5),
-                      "The bar offers actions on the task selected by the swipe")
+        // The header can switch even if the tab view keeps the old dock.
+        // Check the actual actions on entry and after cancelling in place.
+        for attempt in 1...3 {
+            drag(row("Start Piranesi", in: app), from: 0.8, to: 0.1)
+            XCTAssertTrue(count.waitForExistence(timeout: 5), "Swiping left selects")
+            XCTAssertEqual(count.label, "1 selected")
+            XCTAssertTrue(app.dock("today").waitForNonExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["select.Change date"].wait(for: \.isHittable, toEqual: true, timeout: 5),
+                          "The bar offers actions on the task selected by the swipe")
+            if attempt < 3 {
+                app.buttons["select.done"].firstMatch.tap()
+                XCTAssertTrue(app.dock("today").wait(for: \.isHittable, toEqual: true, timeout: 5))
+                XCTAssertTrue(count.waitForNonExistence(timeout: 5))
+            }
+        }
         app.buttons["Finish The Overstory"].tap()
         XCTAssertTrue(app.staticTexts["2 selected"].waitForExistence(timeout: 5), "A tap picks another")
         XCTAssertFalse(app.screen("screen.taskDetail").exists, "Selecting, a tap doesn't open the task")
@@ -177,6 +185,103 @@ final class TaskSwipeUITests: XCTestCase {
         XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5), "More opens the date sheet")
     }
 
+    @MainActor
+    func testLiftingALowerRowKeepsItsCentreAndHandsOffToDates() {
+        for reduced in [false, true] {
+            let app = launch("today", reducesMotion: reduced)
+            let title = "Order new water filters"
+            let task = app.buttons[title]
+            reveal(task, in: app)
+            let centre = row(title, in: app).frame.midY
+            task.press(forDuration: 0.7)
+            let lifted = app.screen("lift.row")
+            XCTAssertTrue(lifted.waitForExistence(timeout: 5))
+            XCTAssertEqual(lifted.frame.midY, centre, accuracy: 3, "Scaling must leave the row under the finger")
+            let more = app.buttons["lift.more"]
+            XCTAssertLessThan(more.frame.maxY, lifted.frame.minY)
+            reviewShot(app, reduced ? "lift-above-reduced" : "lift-above")
+            more.tap()
+            XCTAssertTrue(app.screen("dateSheet").waitForExistence(timeout: 5))
+            XCTAssertFalse(lifted.exists)
+            XCTAssertTrue(app.buttons["dateSheet.month"].isHittable)
+        }
+    }
+
+    @MainActor
+    func testDroppingThePlusOutsideTheListRestoresTheDock() {
+        let app = launch("today")
+        let plus = app.dock("capture")
+        let header = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
+        plus.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.7, thenDragTo: header, withVelocity: .slow, thenHoldForDuration: 0.2)
+        XCTAssertTrue(app.dock("today").wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.screen("dock.dragHint").exists)
+        XCTAssertFalse(app.screen("screen.capture").exists)
+        plus.tap()
+        app.waitForScreen("screen.capture")
+    }
+
+    @MainActor
+    func testDraggingThePlusUpAListAddsAtTheGap() {
+        let app = launch("list:Weekend in Kyoto")
+        let before = app.buttons["Renew passports"]
+        let after = app.buttons["Book the ryokan"]
+        XCTAssertTrue(before.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertTrue(after.isHittable)
+        // Cross several rows before holding between the first two. As the
+        // gap opens the finger stays still and the row below moves away.
+        let gap = before.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 1))
+        app.dock("capture").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.7, thenDragTo: gap, withVelocity: .slow, thenHoldForDuration: 0.35)
+        let capture = app.waitForScreen("screen.capture")
+        let title = "Confirm travel dates"
+        app.type(title, into: capture.textViews["capture.field"])
+        capture.buttons["capture.add"].tap()
+        app.waitForScreenToClose("screen.capture")
+        let inserted = app.buttons[title]
+        XCTAssertTrue(inserted.waitForExistence(timeout: 5))
+        XCTAssertLessThan(before.frame.midY, inserted.frame.midY)
+        XCTAssertLessThan(inserted.frame.midY, after.frame.midY)
+    }
+
+    @MainActor
+    func testDraggingThePlusOntoTheDockTargetsInboxFromAList() {
+        let app = launch("list:Weekend in Kyoto")
+        // The Inbox target takes the leading end of the dock while the
+        // same lifted + continues tracking the finger.
+        let centre = CGVector(dx: 0.5, dy: 0.5)
+        let destination = app.dock("today").coordinate(withNormalizedOffset: centre)
+        app.dock("capture").coordinate(withNormalizedOffset: centre)
+            .press(forDuration: 0.7, thenDragTo: destination, withVelocity: .slow, thenHoldForDuration: 0.35)
+        let capture = app.waitForScreen("screen.capture")
+        XCTAssertEqual(capture.buttons["capture.list"].value as? String, "Inbox")
+        let title = "Check the post"
+        app.type(title, into: capture.textViews["capture.field"])
+        capture.buttons["capture.add"].tap()
+        app.waitForScreenToClose("screen.capture")
+        XCTAssertFalse(app.buttons[title].exists)
+        app.openInbox()
+        XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testDroppingThePlusBetweenTasksOpensCaptureWithReducedMotion() {
+        let app = launch("today", reducesMotion: true)
+        let row = app.buttons["Close out Q2 retro actions"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        let gap = row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1))
+        app.dock("capture").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.7, thenDragTo: gap, withVelocity: .slow, thenHoldForDuration: 0.2)
+        let capture = app.waitForScreen("screen.capture")
+        let title = "Collect the meeting notes"
+        app.type(title, into: capture.textViews["capture.field"])
+        capture.buttons["capture.add"].tap()
+        app.waitForScreenToClose("screen.capture")
+        XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.dock("capture").wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.screen("dock.dragHint").exists)
+    }
+
     /// The lifted row's menu does what it says, each with Undo where it
     /// changes the task: a tile, Copy link, Move to list…, Move to Trash,
     /// and Start focus.
@@ -223,8 +328,9 @@ final class TaskSwipeUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ route: String) -> XCUIApplication {
+    private func launch(_ route: String, reducesMotion: Bool = false) -> XCUIApplication {
         let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": route])
+        if reducesMotion { app.launchArguments += ["-settings.reducesMotion", "YES"] }
         app.launch()
         let screen = route.hasPrefix("list:") ? "list" : route
         app.waitForScreen("screen.\(screen)", timeout: 45)

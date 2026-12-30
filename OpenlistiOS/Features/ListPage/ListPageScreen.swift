@@ -103,13 +103,10 @@ struct ListPageScreen: View {
                         .foregroundStyle(OL.muted)
                         .padding(.horizontal, OLMetrics.contentInset)
                         .padding(.top, 8)
-                        .contentTransition(.numericText())
+                        .rollingCount(page.openCount)
                 }
             }
         } content: {
-            if let list, offersSteps {
-                ListSuggestedSteps(list: list)
-            }
             if isEmpty, let list {
                 if list.isEffectivelyArchived {
                     // An inherited archive can only be undone from the parent.
@@ -120,12 +117,18 @@ struct ListPageScreen: View {
                     if offersSteps {
                         Button(EmptyPage.addTask, systemImage: "plus", action: add)
                             .buttonStyle(.olLink(strong: true))
+                            .padding(.top, 10)
                             .accessibilityIdentifier("list.newTask")
                     } else {
                         EmptyPage.list(add: add)
                             .padding(.top, 24)
                     }
                 }
+            }
+            // Suggestions arrive asynchronously. Keep manual entry in the
+            // same place while the group appears or a row is dismissed.
+            if let list, offersSteps {
+                ListSuggestedSteps(list: list)
             }
             if !items.isEmpty {
                 documentCard(document, items: items)
@@ -156,7 +159,7 @@ struct ListPageScreen: View {
         .preference(key: PadInlineEntryKey.self, value: usesHeadingActions && activeEntryVisible)
         // A row coming or going moves the page in one animation, its
         // collapse (`olRow`) and everything under it together.
-        .animation(style.fading(OLStyle.snappy),
+        .animation(style.animation(OLStyle.snappy),
                    value: items.map { AnyHashable($0.id) } + page.completed.map { AnyHashable($0.id) })
         // The iPad's keys reach rows not drawn yet, the done ones while their
         // fold is open, whether or not any are open.

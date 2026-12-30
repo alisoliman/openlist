@@ -251,7 +251,7 @@ final class PhoneActions {
             batch.settleTask?.cancel()
             batches.removeAll { $0 === batch }
             if let resume = batch.resume { calendar.restoreResume(resume) }
-            if !batch.changes.canUndo { tray.dismiss(batch.trayID) }
+            if !batch.changes.canUndo, let id = batch.trayID { tray.dismiss(id) }
         }
     }
 

@@ -34,13 +34,17 @@ struct NXHoursEditor: View {
                 NXOverrideEditor(category: category, draft: editing) {
                     save(editing.wrappedValue)
                 } cancel: {
-                    withAnimation(style.ease(180)) { draft = nil }
+                    withAnimation(NXMotion.layout(style, style.ease(180))) { draft = nil }
                 }
+                .transition(NXMotion.appearing(.opacity, style))
             } else {
                 Button("Add Date Override…") {
-                    withAnimation(style.ease(180)) { draft = NXOverrideDraft(date: .now, windows: [], breaks: []) }
+                    withAnimation(NXMotion.layout(style, style.ease(180))) {
+                        draft = NXOverrideDraft(date: .now, windows: [], breaks: [])
+                    }
                 }
                 .padding(.vertical, 10)
+                .transition(NXMotion.appearing(.opacity, style))
             }
         }
     }
@@ -50,7 +54,7 @@ struct NXHoursEditor: View {
         let name = Calendar.current.weekdaySymbols[weekday - 1]
         return VStack(alignment: .leading, spacing: 0) {
             Button {
-                withAnimation(style.ease(180)) { openDay = isOpen ? nil : weekday }
+                withAnimation(NXMotion.layout(style, style.ease(180))) { openDay = isOpen ? nil : weekday }
             } label: {
                 HStack(spacing: 8) {
                     Text(name).font(.system(size: NXType.body, weight: .medium)).foregroundStyle(NX.ink)
@@ -59,10 +63,9 @@ struct NXHoursEditor: View {
                         .font(.system(size: NXType.callout))
                         .monospacedDigit()
                         .foregroundStyle(NX.textTertiary)
-                    Image(systemName: "chevron.down")
+                    DisclosureChevron(expanded: isOpen, pointsDownWhenClosed: true)
                         .font(.system(size: NXGlyph.disclosure, weight: .bold))
                         .foregroundStyle(NX.ink(0.35))
-                        .rotationEffect(.degrees(isOpen ? 180 : 0))
                 }
                 .padding(.vertical, 8)
                 .contentShape(Rectangle())
@@ -76,7 +79,7 @@ struct NXHoursEditor: View {
                     NXWindowsEditor(title: "Breaks", windows: weekly(weekday, breaks: true))
                 }
                 .padding(.bottom, 10)
-                .transition(.opacity)
+                .transition(NXMotion.appearing(.opacity, style))
             }
         }
         .overlay(alignment: .top) { NXHairline(NX.border) }
@@ -92,7 +95,7 @@ struct NXHoursEditor: View {
             }
             Spacer(minLength: 8)
             Button("Edit") {
-                withAnimation(style.ease(180)) {
+                withAnimation(NXMotion.layout(style, style.ease(180))) {
                     draft = NXOverrideDraft(id: item.id, date: item.date, windows: item.windows, breaks: item.breaks)
                 }
             }
@@ -122,7 +125,7 @@ struct NXHoursEditor: View {
             profile.overrides.removeAll { $0.id == draft.id || Calendar.current.isDate($0.date, inSameDayAs: day) }
             profile.overrides.append(AvailabilityOverride(date: day, windows: draft.windows, breaks: draft.breaks))
         }
-        withAnimation(style.ease(180)) { self.draft = nil }
+        withAnimation(NXMotion.layout(style, style.ease(180))) { self.draft = nil }
     }
 
     private func change(_ edit: (inout AvailabilityProfile) -> Void) {

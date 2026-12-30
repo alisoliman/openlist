@@ -37,9 +37,13 @@ private struct PhoneShell: View {
     @State private var windowWidth: CGFloat?
     /// Focus zooms from the ▶ that opened it (`olFocusSource`).
     @Namespace private var focusZoom
+    /// The cover draws the tray until it has finished closing. The route
+    /// itself clears at the start of the zoom, while both pages are visible.
+    @State private var coverPresented = false
 
     var body: some View {
         @Bindable var navigator = env.navigator
+        let zoom = style.reduceMotion ? nil : OLFocusZoom(namespace: focusZoom)
         overlays(Group {
             if !isLaidOut {
                 // A regular window's layout waits for its width, so a narrow
@@ -53,6 +57,7 @@ private struct PhoneShell: View {
         }
         .onGeometryChange(for: CGFloat.self, of: \.size.width) { windowWidth = $0 })
         .environment(screenBars)
+        .environment(\.olTrayCovered, coverPresented)
         .overlay(alignment: .top) {
             if env.chatGPT.banner != nil, navigator.sheet == nil, navigator.cover == nil {
                 HandoffBanner(connection: env.chatGPT) { navigator.show(.handoffs) }
@@ -95,9 +100,11 @@ private struct PhoneShell: View {
                 .environment(\.appClock, env.clock)
                 .symbolEffectsRemoved(style.reduceMotion)
         }
-        .fullScreenCover(item: rootCover) { cover in
+        .fullScreenCover(item: rootCover, onDismiss: { coverPresented = false }) { cover in
             PhoneCoverContent(cover: cover)
-                .environment(\.olFocusZoom, OLFocusZoom(namespace: focusZoom))
+                .onAppear { coverPresented = true }
+                .environment(\.olTrayCovered, false)
+                .environment(\.olFocusZoom, zoom)
                 .environment(env)
                 .environment(\.phoneLibrary, library)
                 .environment(\.olStyle, style)
@@ -156,7 +163,7 @@ private struct PhoneShell: View {
         .modifier(RepeatMovePresenter(isActive: env.navigator.sheet == nil && env.navigator.cover == nil
                                           && env.navigator.dateSheet == nil && env.navigator.voice == nil))
         .environment(\.olStyle, style)
-        .environment(\.olFocusZoom, OLFocusZoom(namespace: focusZoom))
+        .environment(\.olFocusZoom, zoom)
         // Symbols' bounces and morphs go with the in-app Reduce motion as
         // they do with the system's.
         .symbolEffectsRemoved(style.reduceMotion)
@@ -231,9 +238,9 @@ private struct PhoneShell: View {
     private var dockWorkspace: some View {
         let environment = env
         @Bindable var navigator = environment.navigator
-        let selecting = environment.selection.isActive
         let searching = navigator.search != nil
-        let showsDock = navigator.showsDock && !isKeyboardUp && !selecting && !searching
+        let showsDock = navigator.showsDock && !isKeyboardUp && !searching
+        let reservesBar = showsDock || environment.selection.isActive
         return TabView(selection: $navigator.tab) {
             ForEach(PhoneTab.allCases) { tab in
                 Tab(tab.title, systemImage: tab.symbol, value: tab) {
@@ -242,33 +249,22 @@ private struct PhoneShell: View {
                         // The inset below doesn't pass through to the tab's scroll view.
                         // The select bar takes the dock's room, so the
                         // selection's hint ends above it.
-                        .environment(\.olDockRoom, showsDock || selecting
-                                     ? OLMetrics.dockHeight - dockDrop : 0)
+                        .environment(\.olDockRoom, reservesBar ? OLMetrics.dockHeight - dockDrop : 0)
                         .environment(\.olScrollToTop, navigator.scrollToTopRequests(for: tab))
                 }
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            ZStack {
-                // Under Reduce Motion they cross-fade in place.
-                let rises: AnyTransition = style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
-                if showsDock {
-                    DockHost()
-                        .transition(rises)
-                } else if selecting {
-                    PhoneSelectBar()
-                        .transition(rises)
-                }
-            }
-            // Let the dock sit 28 pt above the screen's edge.
-            .offset(y: dockDrop)
+            BottomBarHost(showsDock: showsDock)
+                .offset(y: dockDrop)
         }
-        .animation(style.fading(OLStyle.smooth), value: showsDock)
-        .animation(style.fading(OLStyle.smooth), value: selecting)
+        // The timeline extends under the dock. A pinch can start with one
+        // finger on the + and the other among the hours.
+        .modifier(CalendarPinch(navigator: navigator))
         .overlay(alignment: .bottom) {
             TrayHost(announces: navigator.sheet == nil && navigator.cover == nil && navigator.dateSheet == nil
                      && navigator.search == nil && !navigator.hasPageDateSheet)
-                .padding(.bottom, trayLift(showsDock: showsDock || selecting,
+                .padding(.bottom, trayLift(showsDock: reservesBar,
                                            screenBar: navigator.showsScreenBar && !isKeyboardUp))
         }
         // The dragged + over everything, following the finger
@@ -279,10 +275,9 @@ private struct PhoneShell: View {
                     .position(location)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
-                    .animation(environment.plusDrag.isReturning ? style.fading(OLStyle.bouncy) : nil, value: location)
+                    .transition(.identity)
             }
         }
-        .animation(style.fading(OLStyle.smooth), value: searching)
     }
 
     /// What floats over either layout: a held row lifted over the dimmed,
@@ -293,6 +288,7 @@ private struct PhoneShell: View {
         // The page clears as the lifted row is put down, with its card.
         let lifted = navigator.lift.map { !$0.isLeaving } ?? false
         return content
+            .allowsHitTesting(navigator.lift == nil && navigator.search == nil)
             .blur(radius: lifted && !style.reduceMotion ? 3 : 0)
             .overlay {
                 if lifted {
@@ -309,17 +305,26 @@ private struct PhoneShell: View {
                 if let lift = navigator.lift {
                     GeometryReader { proxy in
                         PhoneLiftOverlay(lift: lift, size: proxy.size)
+                            .id(lift.id)
                     }
                     .ignoresSafeArea()
-                    .transition(.opacity)
+                    // The measured menu and row animate themselves.
+                    .transition(.identity)
                 }
             }
             .overlay {
-                if let search = navigator.search {
-                    SearchScreen(request: search)
-                        .id(search.id)
-                        .transition(.opacity)
+                // Only Search fades. Opening a result can replace the
+                // underlying navigation stack in this very update.
+                ZStack {
+                    if let search = navigator.search {
+                        SearchScreen(request: search)
+                            .id(search.id)
+                            .transition(.opacity)
+                    }
                 }
+                .allowsHitTesting(navigator.search != nil)
+                .animation(style.fading(navigator.search == nil ? OLStyle.dismiss : OLStyle.snappy),
+                           value: navigator.search?.id)
             }
             // Under First launch, nothing but it for VoiceOver.
             .accessibilityHidden(env.showsWelcome)
@@ -334,8 +339,6 @@ private struct PhoneShell: View {
                     .transition(.opacity)
                 }
             }
-            .animation(style.fading(OLStyle.snappy), value: lifted)
-            .animation(style.fading(OLStyle.smooth), value: navigator.search != nil)
     }
 
     /// Settings no longer has its own Reduce motion and Haptics, which only
@@ -437,8 +440,15 @@ struct PhoneTabStack: View {
 
     /// Calendar's seven days, or a day's hours pinched in from them
     /// (`CalendarZoom`).
-    private var calendar: some View {
-        CalendarZoom(navigator: env.navigator)
+    @ViewBuilder private var calendar: some View {
+        let zoom = CalendarZoom(navigator: env.navigator)
+        if showsWorkspaceToolbar {
+            // On iPad the gesture belongs to the page alone, clear of the
+            // sidebar and a task open beside it.
+            zoom.modifier(CalendarPinch(navigator: env.navigator))
+        } else {
+            zoom
+        }
     }
 }
 
@@ -619,11 +629,35 @@ private struct KeyboardShortcuts: View {
     }
 }
 
+/// The tab view can retain its inset while a row's pan ends. Observe
+/// selection inside the inset so its actions change with the page header,
+/// even when both bars reserve exactly the same space.
+private struct BottomBarHost: View {
+    let showsDock: Bool
+    @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olStyle) private var style
+
+    var body: some View {
+        let selecting = env.selection.isActive
+        let rises: AnyTransition = style.reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity)
+        ZStack {
+            if selecting {
+                PhoneSelectBar().transition(rises)
+            } else if showsDock {
+                DockHost().transition(rises)
+            }
+        }
+        .animation(style.fading(OLStyle.smooth), value: selecting)
+        .animation(style.fading(OLStyle.smooth), value: showsDock)
+    }
+}
+
 /// The dock, with Today's progress for its ring, and the list the +
 /// captures into.
 private struct DockHost: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
+    @Environment(\.olStyle) private var style
 
     var body: some View {
         let navigator = env.navigator
@@ -638,6 +672,7 @@ private struct DockHost: View {
                capture: { navigator.open(.capture(navigator.captureRequest)) },
                plus: OLDockPlus(lifted: env.plusDrag.isLifted, dragging: env.plusDrag.isDragging,
                                 inboxTargeted: env.plusDrag.target == .inbox,
+                                hint: PhonePlusDrag.hint(on: navigator.visibleRoute),
                                 handlers: dragHandlers,
                                 actions: plusActions,
                                 reportHome: { env.plusDrag.home = $0 },
@@ -664,11 +699,11 @@ private struct DockHost: View {
             move(to: point)
         }, dropped: { point in
             move(to: point)
-            guard let target = drag.drop() else { return }
+            guard let target = drag.drop(animated: !style.reduceMotion) else { return }
             haptics.play(.soft)
             env.navigator.open(.capture(request(for: target)))
         }, settled: {
-            drag.settle()
+            drag.settle(animated: !style.reduceMotion)
         })
     }
 
@@ -720,28 +755,121 @@ struct TrayHost: View {
     /// A toast this host leaves to another: the page's, already up when the
     /// date sheet over it opened. One that takes its place rises here.
     var ignoring: TrayMessage.ID?
+    @Environment(\.olTrayCovered) private var covered
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
 
     var body: some View {
         let tray = env.tray
-        let shown = tray.message.flatMap { $0.id == ignoring ? nil : $0 }
+        // A covered page must not leave a second Undo in the hierarchy,
+        // even while its replacement is coming into view.
+        let shown = tray.message.flatMap { covered || $0.id == ignoring ? nil : $0 }
         ZStack {
             if let message = shown {
-                OLTrayView(message: message, action: { tray.performAction() }, dismiss: { tray.dismiss(message.id) },
-                           announces: announces)
-                    .id(message.id)
-                    .padding(.horizontal, OLMetrics.gutter)
-                    // Rises 12 pt as it fades in, and leaves fading down.
-                    .transition(style.reduceMotion ? .opacity
-                        : .asymmetric(insertion: .offset(y: 12).combined(with: .opacity),
-                                      removal: .offset(y: 10).combined(with: .opacity)))
+                // A new message while the tray is up replaces it in place.
+                // Only the first appearance and final dismissal travel.
+                ZStack {
+                    OLTrayView(message: message, action: { tray.performAction(for: message.id) },
+                               dismiss: { tray.dismiss(message.id) },
+                               countdown: tray.countdown, hold: { tray.hold($0, for: message.id) })
+                        .onChange(of: announces, initial: true) { _, front in
+                            if front, let words = tray.takeAnnouncement(for: message.id) {
+                                AccessibilityNotification.Announcement(words).post()
+                            }
+                        }
+                        .id(message.id)
+                        .transition(.opacity)
+                }
+                .animation(OLStyle.crossFade, value: message.id)
+                .padding(.horizontal, OLMetrics.gutter)
+                // Rises 12 pt as it fades in, and leaves fading down.
+                .transition(style.reduceMotion ? .opacity
+                    : .asymmetric(insertion: .offset(y: 12).combined(with: .opacity),
+                                  removal: .offset(y: 10).combined(with: .opacity)))
             }
         }
         // The outgoing toast crosses the dock while animating away. Once
         // dismissed it must not swallow a tap intended for the tab below.
-        .allowsHitTesting(shown != nil)
-        .animation(style.fading(OLStyle.snappy), value: shown?.id)
+        .allowsHitTesting(shown != nil && !covered)
+        .accessibilityHidden(covered)
+        .animation(style.fading(shown == nil ? OLStyle.dismiss : OLStyle.snappy), value: shown != nil)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var olCalendarPinching = false
+}
+
+private extension EnvironmentValues {
+    @Entry var olTrayCovered = false
+    @Entry var olCalendarPinch: Double?
+}
+
+/// A slow spread can put a finger on each of two neighbouring task rows
+/// for long enough to lift one before UIKit detects any magnification.
+/// While two fingers are down, leave their motion to MagnifyGesture.
+private struct CalendarTouchPair: UIGestureRecognizerRepresentable {
+    let enabled: Bool
+    @Binding var active: Bool
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let pair = UILongPressGestureRecognizer()
+        pair.numberOfTouchesRequired = 2
+        pair.minimumPressDuration = 0
+        pair.cancelsTouchesInView = false
+        pair.delegate = context.coordinator
+        pair.isEnabled = enabled
+        return pair
+    }
+
+    func updateUIGestureRecognizer(_ pair: UILongPressGestureRecognizer, context: Context) {
+        pair.isEnabled = enabled
+    }
+
+    func handleUIGestureRecognizerAction(_ pair: UILongPressGestureRecognizer, context: Context) {
+        let held = pair.state == .began || pair.state == .changed
+        if active != held { active = held }
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool { true }
+    }
+}
+
+/// Keep both fingers in one gesture even when the timeline scrolls under
+/// the dock. Gesture state also resets when the system cancels the pinch.
+private struct CalendarPinch: ViewModifier {
+    let navigator: PhoneNavigator
+    @GestureState private var pinch: Double?
+    @State private var pair = false
+
+    func body(content: Content) -> some View {
+        let enabled = navigator.tab == .calendar && navigator.mainPath(for: .calendar).isEmpty && navigator.isQuiet
+        let hours = navigator.calendarMode == .hours
+        content
+            .environment(\.olCalendarPinch, pinch)
+            .environment(\.olCalendarPinching, enabled && (pair || pinch != nil))
+            .onChange(of: enabled) { _, enabled in
+                if !enabled { pair = false }
+            }
+            .gesture(CalendarTouchPair(enabled: enabled, active: $pair))
+            .highPriorityGesture(
+                MagnifyGesture(minimumScaleDelta: 0.005)
+                    .updating($pinch) { value, pinch, _ in
+                        pinch = OLZoomDepth.depth(for: value.magnification, fromHours: hours)
+                    }
+                    .onEnded { value in
+                        // Keep the page the user saw as they lifted their
+                        // fingers, even when the last finger slips.
+                        let final = pinch ?? OLZoomDepth.depth(for: value.magnification, fromHours: hours)
+                        guard OLZoomDepth.showsHours(at: final) != hours else { return }
+                        if hours { navigator.showCalendarDays() } else { navigator.openTimeline(on: navigator.timelineDay) }
+                    },
+                isEnabled: enabled
+            )
     }
 }
 
@@ -749,81 +877,63 @@ struct TrayHost: View {
 /// (DESIGN.md, "Motion"):
 /// pinching out of the days grows them and brings the hours up through
 /// them as the fingers spread, pinching in on the hours does the reverse,
-/// and letting go settles on whichever is nearer. A tap on a day's name or
-/// the hours' "7 days" goes the same way at once. Reduce Motion cross-fades
-/// instead of scaling.
+/// and letting go keeps the view whose header is showing. A tap on a
+/// date or the view switch takes the same path. Reduce Motion only fades.
 private struct CalendarZoom: View {
     let navigator: PhoneNavigator
     @Environment(\.olStyle) private var style
-    /// How far a pinch under way has gone toward the other depth, 0…1. A
-    /// pinch that's cancelled springs back (`body`'s animation).
-    @GestureState private var pinch: Double?
-    /// Where the zoom is, 0 for the days and 1 for the hours.
-    @State private var depth: Double = 0
-    /// Pinches just ended, however they ended: for a moment after, the
-    /// fingers lifting don't tap the page under them.
-    @State private var settling = 0
+    @Environment(\.olCalendarPinch) private var pinch
+    /// The fraction of the hours view on screen, independent of which
+    /// destination the navigator has chosen.
+    @State private var depth: Double
+    @State private var settling: UUID?
+
+    init(navigator: PhoneNavigator) {
+        self.navigator = navigator
+        // Opening a link to a particular day starts there immediately.
+        _depth = State(initialValue: navigator.calendarMode == .hours ? 1 : 0)
+    }
 
     var body: some View {
         let hours = navigator.calendarMode == .hours
-        let target: Double = hours ? 1 : 0
-        let shown = pinch.map { hours ? 1 - $0 : $0 } ?? target
-        // From the moment a pinch is seen until just after it ends, neither
-        // depth takes a touch: the pinch's fingers are no tap.
-        let touchable = pinch == nil && settling == 0
-        // Each depth's content scales and fades; the header doesn't, and the
-        // nearer depth's is the one on show (`OLZoomDepth`).
-        let scale = style.reduceMotion ? 0 : 1.0
+        let target = hours ? 1.0 : 0.0
+        // Mount the destination before animating. Keep the source until the
+        // last frame, with neither page taking a pinch's trailing touches.
+        let moving = pinch != nil || depth != target || settling != nil
         ZStack {
-            if shown < 1 || depth < 1 {
+            if !hours || moving {
                 CalendarScreen()
-                    .environment(\.olZoomDepth, OLZoomDepth(share: 1 - shown, scale: 1 + 0.25 * shown * scale,
-                                                            leads: shown < 0.5))
-                    .allowsHitTesting(!hours && touchable)
+                    .environment(\.olZoomDepth, OLZoomDepth(hours: false, depth: depth, reduced: style.reduceMotion))
+                    .allowsHitTesting(!hours && !moving)
                     .accessibilityHidden(hours)
+                    .transition(.identity)
             }
-            if shown > 0 || depth > 0 {
+            if hours || moving {
                 TimelineScreen()
-                    .environment(\.olZoomDepth, OLZoomDepth(share: shown, scale: 1 - 0.15 * (1 - shown) * scale,
-                                                            leads: shown >= 0.5))
-                    .allowsHitTesting(hours && touchable)
+                    .environment(\.olZoomDepth, OLZoomDepth(hours: true, depth: depth, reduced: style.reduceMotion))
+                    .allowsHitTesting(hours && !moving)
                     .accessibilityHidden(!hours)
+                    .transition(.identity)
             }
         }
         .background(OLGround().ignoresSafeArea())
-        // A pinch let go short of the other depth springs back, or with
-        // Reduce Motion fades back.
-        .animation(pinch == nil ? style.fading(OLStyle.snappy) : nil, value: pinch == nil)
-        // Ahead of the rows' own: two fingers on a row pinch, never tap it.
-        .highPriorityGesture(
-            MagnifyGesture()
-                .updating($pinch) { value, pinch, _ in
-                    pinch = Self.share(value.magnification, fromHours: hours)
-                }
-                .onEnded { value in
-                    guard Self.share(value.magnification, fromHours: hours) > 0.35 else { return }
-                    withAnimation(style.fading(OLStyle.snappy)) {
-                        if hours { navigator.showCalendarDays() } else { navigator.openTimeline(on: nil) }
-                    }
-                }
-        )
-        // Ended or cancelled alike.
-        .onChange(of: pinch == nil) { _, ended in
-            guard ended else { return }
-            settling += 1
-            Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(400))
-                settling -= 1
+        .contentShape(.rect)
+        .onChange(of: pinch) { _, pinch in
+            guard let pinch else { return }
+            settling = nil
+            depth = pinch
+        }
+        // A tap, a finished pinch and a cancelled pinch all settle from the
+        // last visible depth. A new gesture takes over immediately.
+        .onChange(of: pinch == nil ? target : nil) { _, target in
+            guard let target, depth != target else { return }
+            let id = UUID()
+            settling = id
+            withAnimation(style.fading(OLStyle.snappy), completionCriteria: .logicallyComplete) {
+                depth = target
+            } completion: {
+                if settling == id { settling = nil }
             }
         }
-        .onChange(of: target, initial: true) { _, new in
-            withAnimation(style.fading(OLStyle.snappy)) { depth = new }
-        }
-    }
-
-    /// Out of the days, in from the hours: how far toward the other depth.
-    static func share(_ magnification: CGFloat, fromHours: Bool) -> Double {
-        let share = fromHours ? (1 - magnification) / 0.5 : (magnification - 1) / 0.6
-        return min(1, max(0, share))
     }
 }

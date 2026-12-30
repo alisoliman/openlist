@@ -369,11 +369,15 @@ Both apps' samples describe the same person and moment, so change them together:
 Tools/capture-screens.sh build/shots           # iPhone, iPad and Mac
 Tools/capture-screens.sh build/shots mac
 OPENLIST_CAPTURE_SCREENS="today calendar" Tools/capture-screens.sh build/shots mac
+OPENLIST_CAPTURE_SCREENS="03 20 21 22" OPENLIST_CAPTURE_MAC_MEETINGS=crowded \
+  OPENLIST_CAPTURE_MAC_WIDTH=990 Tools/capture-screens.sh build/calendar mac
 ```
 
 It photographs each screen in light and dark, plus larger text and Increase Contrast
 on iPhone, and writes `index.json` naming each file. The Mac needs Screen Recording
-permission for your terminal.
+permission for your terminal. The last example captures Calendar in Week, Day and
+Agenda, then Today with its schedule open. Set the Mac window width in points
+(default 1280). The meetings sample accepts `week`, `crowded`, `long` and `none`.
 
 ### Launch variables
 
@@ -382,8 +386,8 @@ Both platforms:
 | Variable | Effect |
 | --- | --- |
 | `OpenlistFixtureNow` | Pins the clock. `2026-09-23T10:40:00` is the sample's moment |
-| `OpenlistOpenRoute` | Opens a screen, such as `today`, `calendar`, `inbox`, `lists`, `list:<title>`, `task:<title>`, `settings` |
-| `OpenlistReviewMeetings` | `NO` for no calendar connected. On the Mac, `week` fills the week. It's an Info.plist key on the Mac |
+| `OpenlistOpenRoute` | Opens a screen, such as `today`, `calendar`, `inbox`, `lists`, `list:<title>`, `task:<title>`, `settings`. On the Mac, also `calendar:agenda`, `calendar:day` and `today:schedule` |
+| `OpenlistReviewMeetings` | `NO` for no calendar connected. `crowded` includes overlapping and busy-only events. On the Mac, `week` fills the week. Use the Info.plist key on the Mac |
 | `OpenlistReviewOffline=1` | Shows the Offline line |
 | `OpenlistReviewSynced=1` | Mac only: shows the sidebar's Synced cloud, for screenshots |
 | `OpenlistVoiceFixture` | Tasks to "hear", one a line, without a microphone. A last line starting `~` is still being said |

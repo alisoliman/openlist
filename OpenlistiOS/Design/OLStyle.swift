@@ -36,6 +36,8 @@ struct OLStyle: Equatable {
     static let snappy = Animation.snappy(duration: 0.3)
     /// A sheet or panel coming or going.
     static let smooth = Animation.smooth(duration: 0.35)
+    /// A short exit for an overlay that must clear before its action.
+    static let dismiss = Animation.easeOut(duration: 0.18)
     /// The completion tick and the lifted +.
     static let bouncy = Animation.bouncy(duration: 0.4)
     /// Under Reduce Motion: a cross-fade under 200 ms.

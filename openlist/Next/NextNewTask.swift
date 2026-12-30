@@ -306,10 +306,9 @@ extension Workbench {
             return NXNewTaskPlace(route: route, listID: filters.listID ?? inboxID,
                                   day: filters.captureDay(period: period, now: now, calendar: calendar), labelID: filters.labelID)
         case .calendar:
-            // The day in view: today while the week shows it, else its first day.
-            let start = calendarStart(now: now)
-            let end = calendar.date(byAdding: .day, value: 7, to: start) ?? start
-            let day = today >= start && today < end ? today : calendar.startOfDay(for: start)
+            // The selected day stays the capture target across Agenda,
+            // Week and Day, even for another day in this week.
+            let day = calendar.startOfDay(for: calendarStart(now: now))
             return NXNewTaskPlace(route: route, listID: inboxID, day: day)
         case let .label(id):
             return NXNewTaskPlace(route: route, listID: inboxID, labelID: id)
@@ -758,7 +757,7 @@ struct NXNewTaskCard: View {
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) { washLevel = 1 }
-        withAnimation(.easeOut(duration: 0.9).delay(0.35)) { washLevel = 0 }
+        withAnimation(style.slides ? .easeOut(duration: 0.55).delay(0.25) : NXMotion.fade) { washLevel = 0 }
     }
 
     // MARK: Note
@@ -790,10 +789,9 @@ struct NXNewTaskCard: View {
             Button { draft.toggleFlag() } label: {
                 Image(systemName: flagged ? "flag.fill" : "flag").font(.system(size: NXGlyph.row))
                     .contentTransition(.symbolEffect(.replace))
-                    .symbolEffect(.bounce, value: flagged)
                     .symbolEffectsRemoved(!style.slides)
             }
-            .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: flagged ? NX.ink : NX.textTertiary))
+            .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: flagged ? NX.ink : NX.textTertiary, on: flagged))
             .help(flagged ? "Unflag  !" : "Flag  !")
             .accessibilityLabel(flagged ? "Unflag" : "Flag")
             .accessibilityHint("Or type an exclamation mark in the title.")
@@ -824,7 +822,7 @@ struct NXNewTaskCard: View {
             }
             .menuStyle(.button)
             .menuIndicator(.hidden)
-            .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: repeats != nil ? NX.icon : NX.textTertiary))
+            .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: repeats != nil ? NX.icon : NX.textTertiary, on: repeats != nil))
             .fixedSize()
             .help("Repeat")
             .accessibilityLabel("Repeat")
@@ -833,7 +831,7 @@ struct NXNewTaskCard: View {
             Button { toggleNote(draft) } label: {
                 Image(systemName: "doc.plaintext").font(.system(size: NXGlyph.row))
             }
-            .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: draft.writesNote ? NX.icon : NX.textTertiary))
+            .buttonStyle(NXIconButtonStyle(size: 28, radius: 9, foreground: draft.writesNote ? NX.icon : NX.textTertiary, on: draft.writesNote))
             .help(inNote ? "Back to the title  ⌘↑" : draft.writesNote ? "Go to the note  ⌘↓" : "Add a note  ⌘↓")
             .accessibilityLabel(inNote ? "Back to the title" : draft.writesNote ? "Go to the note" : "Add a note")
             .accessibilityHint(inNote ? "Command-Up Arrow" : "Command-Down Arrow")
@@ -1084,7 +1082,7 @@ struct NXNewTaskSlot: View {
 extension View {
     /// The rows below the new-task row part for it, and close up after it.
     func nxPartsForNewTask(_ workbench: Workbench, style: NextStyle) -> some View {
-        animation(NXMotion.state(style), value: workbench.shownNewTask?.id)
+        animation(NXMotion.layout(style), value: workbench.shownNewTask?.id)
     }
 }
 
@@ -1124,7 +1122,7 @@ private struct NXNewTaskHintsFade: View {
             .frame(height: NXNewTaskHints.selectionHeight)
             .scaleEffect(y: selecting ? 1 : NXNewTaskHints.fadeHeight / NXNewTaskHints.selectionHeight,
                          anchor: .bottom)
-            .animation(NXMotion.state(style), value: selecting)
+            .animation(style.slides ? NXMotion.snappy : nil, value: selecting)
             .opacity(selecting || showsPage ? 1 : 0)
             .animation(NXMotion.hover, value: showsPage)
             .allowsHitTesting(false)

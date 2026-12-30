@@ -215,12 +215,12 @@ struct NXAgentsCorner: View {
             }
             ForEach(shown, id: \.self) { id in
                 NXAgentsRow(id: id, action: open)
-                    .transition(NXMotion.transition(.opacity.combined(with: .offset(x: 28)), style))
+                    .transition(NXMotion.appearing(.opacity.combined(with: .offset(x: 12)), style))
             }
             if ids.count > Self.limit {
                 Button(showsAll ? "Show less" : "\(ids.count - shown.count) more") {
                     if open == nil { env.workbench.go(.handoffs) }
-                    else { withAnimation(NXMotion.state(style)) { showsAll.toggle() } }
+                    else { withAnimation(NXMotion.layout(style)) { showsAll.toggle() } }
                 }
                 .buttonStyle(NXHoverButtonStyle(hover: .clear, padding: EdgeInsets(top: 4, leading: 36, bottom: 2, trailing: 8),
                                                 foreground: NX.textSecondary, hoverForeground: NX.ink))
@@ -228,7 +228,7 @@ struct NXAgentsCorner: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(NXMotion.state(style), value: ids)
+        .animation(NXMotion.layout(style), value: ids)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Agents")
     }
@@ -241,10 +241,10 @@ struct NXAgentsCorner: View {
             HStack(spacing: 6) {
                 Text("Agents").font(.system(size: NXType.callout, weight: .semibold))
                 if waiting > 0 {
-                    Text(waiting, format: .number).monospacedDigit()
+                    Text(waiting, format: .number).rollingCount(waiting)
                         .font(.system(size: NXType.caption, weight: .semibold)).foregroundStyle(NX.onPrimary)
                         .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
-                        .background(NX.ink, in: Capsule()).contentTransition(.numericText())
+                        .background(NX.ink, in: Capsule())
                 }
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: NXGlyph.disclosure, weight: .semibold))
@@ -353,14 +353,14 @@ struct NXHandoffBackRows: View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(tasks, id: \.id) { task in
                 NXTodayRow(task: task, day: day)
-                    // The rows part first, then it comes in from the sidebar's side.
-                    .transition(NXMotion.transition(.asymmetric(
-                        insertion: .opacity.combined(with: .offset(x: -40)).animation(NXMotion.snappy.delay(0.16)),
-                        removal: .opacity.combined(with: .offset(x: 70))), style))
+                    // Enter from the sidebar's side as the rows part.
+                    .transition(NXMotion.appearing(.asymmetric(
+                        insertion: .opacity.combined(with: .offset(x: -12)),
+                        removal: .opacity.combined(with: .offset(x: 12))), style))
             }
         }
         .padding(.top, tasks.isEmpty ? 0 : 14)
-        .animation(NXMotion.state(style), value: tasks.map(\.id))
+        .animation(NXMotion.layout(style), value: tasks.map(\.id))
     }
 }
 

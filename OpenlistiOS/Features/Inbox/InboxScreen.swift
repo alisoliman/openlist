@@ -139,7 +139,7 @@ private struct InboxPage: View {
                 Label(title, systemImage: "square.stack")
                 Text(title)
             }
-            .contentTransition(.numericText(value: Double(count)))
+            .rollingCount(count)
         }
         .buttonStyle(.olPill(.ink, block: block))
         .fixedSize(horizontal: !block, vertical: true)

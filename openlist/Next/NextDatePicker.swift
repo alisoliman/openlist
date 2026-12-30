@@ -131,19 +131,23 @@ struct NXDatePanel: View {
         let tomorrow = NXFormat.day(offset: 1, now: now)
         let nextWeek = TaskWhen.nextWeekDay(from: now, calendar: calendar)
         let editingTime = request.timeDraft != nil
+        let selection = request.timeDraft.map {
+            TaskDateSelection(when: .day($0, calendar: calendar), deadline: nil, calendar: calendar)
+        } ?? current
         return VStack(spacing: 2) {
-            quickDay("Today", "sun.max", today)
+            quickDay("Today", "sun.max", today, selection)
             if !deadline && !editingTime {
-                shortcut("Tonight", "moon", selected: current.when?.isEvening == true && current.day == today) {
-                    workbench.applyDatePanel(.tonight(now: now, calendar: calendar))
+                let tonight = TaskWhen.tonight(now: now, calendar: calendar)
+                shortcut("Tonight", "moon", selected: current.selects(tonight, deadline: false, calendar: calendar)) {
+                    workbench.applyDatePanel(tonight)
                 }
             }
-            quickDay("Tomorrow", "sunrise", tomorrow)
+            quickDay("Tomorrow", "sunrise", tomorrow, selection)
             if let weekend = DateParser.parse("this weekend", reference: now, calendar: calendar).date,
                calendar.startOfDay(for: weekend) > tomorrow {
-                quickDay("This Weekend", "sofa", weekend)
+                quickDay("This Weekend", "sofa", weekend, selection)
             }
-            quickDay("Next Week", "calendar.badge.plus", nextWeek)
+            quickDay("Next Week", "calendar.badge.plus", nextWeek, selection)
             if !deadline && !editingTime {
                 shortcut("Someday", "infinity", selected: current.when?.isSomeday == true) {
                     workbench.applyDatePanel(.someday)
@@ -163,8 +167,9 @@ struct NXDatePanel: View {
         }
     }
 
-    private func quickDay(_ name: String, _ symbol: String, _ date: Date) -> some View {
-        shortcut(name, symbol) { workbench.pickDatePanelDate(date) }
+    private func quickDay(_ name: String, _ symbol: String, _ date: Date, _ selection: TaskDateSelection) -> some View {
+        let selected = selection.selects(.day(date, calendar: calendar), deadline: deadline, calendar: calendar)
+        return shortcut(name, symbol, selected: selected) { workbench.pickDatePanelDate(date) }
             .help(date.formatted(date: .complete, time: .omitted))
             .accessibilityValue(date.formatted(date: .complete, time: .omitted))
     }

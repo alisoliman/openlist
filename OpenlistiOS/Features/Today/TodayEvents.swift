@@ -92,8 +92,8 @@ struct TodayEvents: View {
                                 isOver: item.end <= now)
                         // Closing, they're gone before the fold has risen
                         // past them.
-                        .transition(.asymmetric(insertion: .opacity,
-                                                removal: .opacity.animation(style.fading(.smooth(duration: 0.15)))))
+                        .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade)
+                                    : .asymmetric(insertion: .opacity, removal: .opacity.animation(.smooth(duration: 0.15))))
                 }
             }
             .clipped()
@@ -103,7 +103,7 @@ struct TodayEvents: View {
                     .transition(.opacity)
             }
         }
-        .animation(style.fading(OLStyle.smooth), value: fold)
+        .animation(style.animation(OLStyle.smooth), value: fold)
         .onChange(of: folds) { _, folds in if !folds { isOpen = false } }
         .olHaptic(.selection, trigger: toggles)
         .accessibilityElement(children: .contain)
@@ -116,12 +116,11 @@ struct TodayEvents: View {
     private func toggle(_ fold: Fold, isOpen: Bool) -> some View {
         Button {
             toggles += 1
-            withAnimation(style.fading(OLStyle.smooth)) { self.isOpen.toggle() }
+            withAnimation(style.animation(OLStyle.smooth)) { self.isOpen.toggle() }
         } label: {
             HStack(spacing: 0) {
-                Image(systemName: "chevron.right")
+                DisclosureChevron(expanded: isOpen)
                     .font(.caption.weight(.semibold))
-                    .rotationEffect(.degrees(isOpen ? 90 : 0))
                     // Under the bars, which don't grow with the text, so the
                     // words start where the times do: it stops growing
                     // before it would reach them.

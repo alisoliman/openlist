@@ -310,13 +310,12 @@ struct NXFocusLayer: View {
             if let focus, !focus.shrunk {
                 NextFocusPage(focus: focus)
                     .transition(NXMotion.transition(.asymmetric(
-                        insertion: .scale(scale: 0.86, anchor: focus.origin).combined(with: .opacity),
+                        insertion: .scale(scale: 0.95, anchor: focus.origin).combined(with: .opacity),
                         removal: .modifier(active: NXFocusExit(active: true), identity: NXFocusExit(active: false))
                             .combined(with: .opacity)), style))
             }
         }
-        .animation(NXMotion.panel(style), value: focus?.shrunk)
-        .animation(NXMotion.panel(style), value: focus == nil)
+        .animation(focus?.shrunk == false ? NXMotion.panel(style) : NXMotion.dismiss, value: focus?.shrunk == false)
     }
 }
 
@@ -328,7 +327,7 @@ private struct NXFocusExit: ViewModifier {
 
     func body(content: Content) -> some View {
         let toMenuBar = env.workbench.focus?.shrunk == true
-        content.scaleEffect(active ? (toMenuBar ? 0.12 : 0.94) : 1, anchor: toMenuBar ? .topTrailing : .center)
+        content.scaleEffect(active ? (toMenuBar ? 0.9 : 0.98) : 1, anchor: toMenuBar ? .topTrailing : .center)
     }
 }
 
@@ -405,7 +404,7 @@ private struct NXFocusRing360: View {
             let clock = focus.clock(at: now)
             let left = clock.remaining(at: now)
             let fraction = clock.remainingFraction(at: now)
-            let sweep: Animation? = clock.isPaused ? NXMotion.fade : style.slides ? .linear(duration: 1) : nil
+            let sweep: Animation? = clock.isPaused || !style.slides ? nil : .linear(duration: 1)
             ZStack {
                 Circle().stroke(NXFocusInk.track, lineWidth: 6)
                 Circle()
@@ -416,7 +415,7 @@ private struct NXFocusRing360: View {
                     // drains on between the seconds. A round's end moves less
                     // than a point a second, so it steps rather than have the
                     // ring drawn at every frame. With Reduce Motion all step.
-                    .animation(sweep, value: clock)
+                    .animation(sweep, value: clock.label)
                     .animation(clock.phase == .rest ? sweep : nil, value: fraction)
                 VStack(spacing: 0) {
                     if clock.phase == .focus {
@@ -467,7 +466,7 @@ private struct NXPomodoroDots: View {
                     .frame(width: current ? 18 : 8, height: 8)
             }
         }
-        .animation(NXMotion.tick(style), value: [clock.round, clock.phase == .focus ? 0 : 1, finished ? 1 : 0])
+        .animation(NXMotion.layout(style), value: [clock.round, clock.phase == .focus ? 0 : 1, finished ? 1 : 0])
         .accessibilityHidden(true)
     }
 }
@@ -537,7 +536,9 @@ private struct NXFocusTask: View {
 
     var body: some View {
         let steps = task.listID.map { env.store.children(of: task.id, listID: $0).filter(\.isTask) } ?? []
-        let current = steps.first { !$0.isCompleted }?.id
+        // The tick and the next step move together, including during Undo's
+        // window, before the completion is written.
+        let current = steps.first { !env.workbench.isDoneOrClosing($0) }?.id
         VStack(alignment: .leading, spacing: 0) {
             if let list {
                 Text(list.displayTitle)
@@ -574,7 +575,7 @@ private struct NXFocusStep: View {
     let isCurrent: Bool
 
     var body: some View {
-        let done = step.isCompleted
+        let done = env.workbench.isDoneOrClosing(step)
         Button { env.workbench.toggle(step.id) } label: {
             HStack(spacing: 12) {
                 ZStack {
@@ -592,6 +593,7 @@ private struct NXFocusStep: View {
                 Text(step.displayTitle)
                     .font(.system(size: isCurrent ? NXType.row + 1 : NXType.row, weight: isCurrent ? .semibold : .regular))
                     .foregroundStyle(done ? NXFocusInk.dim : isCurrent ? NXFocusInk.text : NXFocusInk.secondary)
+                    .animation(NXMotion.fade, value: done)
                     .lineLimit(1)
             }
             .frame(height: 40)

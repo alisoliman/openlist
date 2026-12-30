@@ -33,9 +33,8 @@ struct NXAgentBanner: View {
                     withAnimation(NXMotion.state(style)) { expanded.toggle() }
                 } label: {
                     HStack(spacing: 10) {
-                        Image(systemName: "chevron.right")
+                        DisclosureChevron(expanded: expanded)
                             .font(.system(size: NXGlyph.check, weight: .semibold))
-                            .rotationEffect(.degrees(expanded ? 90 : 0))
                         Text(title)
                             .fixedSize()
                             .font(.system(size: NXType.body, weight: .semibold))

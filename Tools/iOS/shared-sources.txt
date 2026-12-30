@@ -36,6 +36,7 @@ OpenlistiOS openlist ChatGPT/HandoffWorkspace.swift
 OpenlistiOS openlist ChatGPT/HandoffsScreen.swift
 OpenlistiOS openlist ChatGPT/TaskHandoff.swift
 OpenlistiOS openlist ChatGPT/TaskHandoffSheet.swift
+OpenlistiOS openlist Interaction/InteractionFeedback.swift
 OpenlistiOS openlist Model/ActivityCompletion.swift
 OpenlistiOS openlist Model/ActivityEvent.swift
 OpenlistiOS openlist Model/ActivityHeatmap.swift
@@ -155,6 +156,8 @@ OpenlistiOS openlist Services/WidgetCommandProcessor.swift
 OpenlistiOS openlist Services/WidgetSnapshotPublisher.swift
 OpenlistiOS openlist Editor/OutlinePolicy.swift
 OpenlistiOS openlist Planning/UpcomingTasks.swift
+OpenlistiOS openlist Planning/CalendarAgenda.swift
+OpenlistiOS openlist Planning/CalendarControls.swift
 OpenlistiOS openlist Planning/CalendarMonthGrid.swift
 OpenlistiOS openlist Planning/EmptyPage.swift
 OpenlistiOS openlist Planning/PaperIllustration.swift

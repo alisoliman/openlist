@@ -195,7 +195,7 @@ struct ListAppearanceSheet: View {
                     Circle()
                         .strokeBorder(OLColorPair.color(accent.hex), lineWidth: 2)
                         .frame(width: 40, height: 40)
-                        .matchedGeometryEffect(id: "ring", in: picks)
+                        .selectionIndicator("ring", in: picks)
                 }
                 Circle()
                     .fill(OLColorPair.color(accent.hex))
@@ -245,7 +245,7 @@ struct ListAppearanceSheet: View {
                             shape.fill(OL.sunken)
                             if isOn {
                                 shape.fill(colour.opacity(0.15))
-                                    .matchedGeometryEffect(id: "symbol", in: picks)
+                                    .selectionIndicator("symbol", in: picks)
                             }
                         }
                         .contentShape(shape)

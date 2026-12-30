@@ -300,13 +300,32 @@ struct MergeFollowUpTests {
         #expect(!VoiceCaptureScreen.canRetry(.microphoneDenied) && !VoiceCaptureScreen.canRetry(.noMicrophone))
     }
 
-    /// Pull-down search opens at a pull a finger makes easily, and putting
-    /// a lifted row down takes the panel's spring, a short fade under
-    /// Reduce Motion.
-    @Test func pullAndPutDownTimings() {
+    @Test func aShortPullOpensSearch() {
         #expect(PullToSearch.threshold == 48)
-        #expect(PhoneLiftOverlay.leaveMilliseconds(reduceMotion: false) <= 350)
-        #expect(PhoneLiftOverlay.leaveMilliseconds(reduceMotion: true) <= 200)
+    }
+
+    @Test func aLiftActsOnlyOnceAfterItsOwnDismissal() {
+        let navigator = PhoneNavigator()
+        let first = PhoneLift(taskID: UUID(), frame: .zero)
+        var actions = 0
+        navigator.lift = first
+        navigator.finishLift(first.id) { actions += 1 }
+        #expect(navigator.lift == first && actions == 0)
+        navigator.lift?.isLeaving = true
+        navigator.lift = nil
+        navigator.finishLift(first.id) { actions += 1 }
+        #expect(actions == 0)
+
+        let next = PhoneLift(taskID: first.taskID, frame: .zero, isLeaving: true)
+        navigator.lift = next
+        navigator.finishLift(first.id) { actions += 1 }
+        #expect(navigator.lift == next && actions == 0)
+        navigator.finishLift(next.id) {
+            #expect(navigator.lift == nil)
+            actions += 1
+        }
+        navigator.finishLift(next.id) { actions += 1 }
+        #expect(actions == 1)
     }
 
     /// Keep all on a new list's suggested steps, an editor's edit through

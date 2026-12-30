@@ -154,8 +154,7 @@ struct PadSidebar: View {
                 Text("\(count)")
                     .font(.system(size: countSize, weight: .semibold).monospacedDigit())
                     .foregroundStyle(OL.ink)
-                    .contentTransition(.numericText(value: Double(count)))
-                    .animation(style.fading(OLStyle.snappy), value: count)
+                    .rollingCount(count)
             }
         } action: {
             open(.inbox)
@@ -208,8 +207,7 @@ struct PadSidebar: View {
                         .font(OLFont.trailing)
                         .foregroundStyle(OL.muted)
                         .fixedSize()
-                        .contentTransition(.numericText(value: Double(open)))
-                        .animation(style.animation(OLStyle.snappy), value: open)
+                        .rollingCount(open)
                 }
             } action: {
                 env.navigator.show(.list(list.id))
@@ -427,7 +425,8 @@ private struct PadSelectionWell: ViewModifier {
                         }
                         .animation(OLStyle.crossFade, value: selection.item)
                     } else {
-                        well.animation(OLStyle.snappy, value: rect)
+                        // Keep up with resizing and rows appearing above.
+                        well.animation(OLStyle.snappy, value: selection.item)
                     }
                 }
             }

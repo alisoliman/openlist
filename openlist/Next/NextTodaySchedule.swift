@@ -12,7 +12,7 @@ private enum NXDay {
     /// title keeps to one line with its time trailing, and two overlapping
     /// items side by side each keep a readable half.
     static let column: CGFloat = 320
-    static let hourHeight: CGFloat = 40
+    static let hourHeight: CGFloat = 52
     /// The hour labels' gutter, which the now and next lines' labels share,
     /// so their titles line up with the day's items.
     static let gutter: CGFloat = 44
@@ -51,6 +51,7 @@ private enum NXDay {
 /// while the hours scroll on their own, starting an hour before now.
 private struct NXTodaySchedule: View {
     @Environment(AppEnvironment.self) private var env
+    @Environment(\.nextLibrary) private var library
     @Environment(\.nextStyle) private var style
     let now: Date
     let toPlan: [UUID]
@@ -186,15 +187,19 @@ private struct NXTodaySchedule: View {
     }
 
     private func makeSchedule() -> TodaySchedule {
-        let cal = Calendar.current
+        let cal = env.settings.calendar
         let day = cal.startOfDay(for: now)
         let end = cal.date(byAdding: .day, value: 1, to: day) ?? day.addingTimeInterval(86_400)
         let coordinator = env.calendar
         let store = env.store
         let closing = env.workbench.closing
+        let times = library.open.compactMap { task -> TodaySchedule.TaskTime? in
+            guard task.includesTime, let time = task.dueDate, day <= time, time < end, closing[task.id] == nil else { return nil }
+            return TodaySchedule.TaskTime(taskID: task.id, occurrenceID: task.occurrenceID, title: task.displayTitle, time: time)
+        }
         return TodaySchedule(blocks: coordinator.visibleBlocks,
                              busy: meetings.busyTimes(in: DateInterval(start: day, end: end), from: coordinator.externalCalendars),
-                             now: now, calendar: cal,
+                             now: now, calendar: cal, times: times,
                              title: { store.block(id: $0.taskID)?.displayTitle ?? $0.titleSnapshot ?? "Task" },
                              isDone: { block in
                                  block.isCompleted || store.block(id: block.taskID)?.isCompleted == true || closing[block.taskID] != nil
@@ -394,7 +399,7 @@ private struct NXScheduleSummary: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 5) {
-                    if item.kind == .session, let list {
+                    if item.taskID != nil, let list {
                         Circle().fill(list.nxColor).frame(width: 6, height: 6)
                             .accessibilityHidden(true)
                     }
@@ -434,6 +439,7 @@ private struct NXScheduleSummary: View {
 /// The rest of the day on its hours: hour lines and labels, meetings and
 /// sessions in lanes as the Calendar lays them out, and the now line.
 private struct NXScheduleGrid: View {
+    @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
     @Environment(\.displayScale) private var displayScale
     let schedule: TodaySchedule
@@ -457,13 +463,22 @@ private struct NXScheduleGrid: View {
     }
 
     var body: some View {
-        let layout = arrange()
+        let events = items.compactMap(\.meeting)
+        let blocks = items.compactMap(\.block)
+        let timed = items.compactMap { item -> NXCalendarTime? in
+            guard item.kind == .timed, let id = item.taskID, let task = env.store.block(id: id) else { return nil }
+            return NXCalendarTime(task: task, time: item.start)
+        }
+        let slots = NXCal.hourItems(events: events, blocks: blocks, timed: timed, env: env, minimumHeight: 22, top: top)
+        let layout = Dictionary(slots.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let nowHour = schedule.hour(now)
         let nowY: CGFloat? = nowHour >= Double(hours.lowerBound) && nowHour <= Double(hours.upperBound) ? top(now) : nil
         HStack(alignment: .top, spacing: 0) {
             gutter(nowY: nowY)
                 .frame(width: NXDay.gutter, height: height, alignment: .topTrailing)
             GeometryReader { geo in
+                let day = CalendarFreeTime.day(slots, width: geo.size.width, minimumColumn: NXCal.scheduleMinimum)
+                let stops = layout.count + day.overflows.count
                 ZStack(alignment: .topLeading) {
                     // What's gone by today, a shade darker.
                     if let nowY { NX.ink(0.018).frame(height: nowY) }
@@ -475,32 +490,31 @@ private struct NXScheduleGrid: View {
                     // The now line runs between the day's items, not through
                     // their words; its dot and the time in the gutter stay on top.
                     if let nowY {
-                        Rectangle().fill(NX.red)
+                        Rectangle().fill(NX.ink)
                             .frame(width: max(0, geo.size.width - 1), height: 1.5)
                             .offset(y: nowY - 0.75)
                             .allowsHitTesting(false)
                     }
                     ForEach(items) { item in
-                        if let slot = item.layoutID.flatMap({ layout[$0] }) {
-                            entry(item, height: slot.height, width: width(slot, geo.size.width))
-                                .frame(width: width(slot, geo.size.width), height: slot.height)
-                                .offset(x: x(slot, geo.size.width), y: slot.top)
-                                .zIndex(item.kind == .session ? 2 : 1)
+                        if let slot = layout[item.layoutID], let frame = day.frames[item.layoutID] {
+                            entry(item, height: slot.height, width: frame.width)
+                                .frame(width: frame.width, height: slot.height)
+                                .offset(x: frame.x, y: slot.top)
+                                .zIndex(1 + Double(frame.layer))
+                                .accessibilitySortPriority(Double(stops - frame.reading))
                         }
                     }
+                    NXCalendarOverflows(day: day, events: events, blocks: blocks, timed: timed, now: now)
                     if let nowY {
-                        Circle().fill(NX.red)
+                        Circle().fill(NX.ink)
                             .frame(width: 7, height: 7)
                             .offset(x: -3.5, y: nowY - 3.5)
                             .allowsHitTesting(false)
-                            .zIndex(5)
+                            .zIndex(Double(stops + 1))
                     }
                 }
                 .frame(width: geo.size.width, height: height, alignment: .topLeading)
-                // Blocks that move, as a replan or a plan moves them, glide
-                // there; with Reduce Motion they're simply there.
-                .animation(style.slides ? style.ease(320) : nil,
-                           value: layout.mapValues { [$0.top, $0.height, Double($0.lane), Double($0.laneCount)] })
+                .animation(NXMotion.layout(style), value: NXCal.positions(layout, in: day))
             }
             .frame(height: height)
         }
@@ -517,7 +531,9 @@ private struct NXScheduleGrid: View {
                 .accessibilityHidden(true)
             }
         }
-        .padding(.vertical, NXDay.labelRoom)
+        .padding(.top, NXDay.labelRoom)
+        // A task at 23:59 still needs room for its entire label.
+        .padding(.bottom, max(NXDay.labelRoom, (layout.values.map { $0.top + $0.height }.max() ?? 0) - height))
     }
 
     @ViewBuilder
@@ -531,6 +547,8 @@ private struct NXScheduleGrid: View {
                 .anchorPreference(key: NXMeetingFramesKey.self, value: .bounds) { [item.id: $0] }
         } else if let block = item.block {
             NXScheduleSession(block: block, title: item.title, height: height, width: width, now: now, emphasis: emphasis)
+        } else if let id = item.taskID, let task = env.store.block(id: id) {
+            NXTimedTask(entry: NXCalendarTime(task: task, time: item.start), width: width, now: now, inSchedule: true)
         }
     }
 
@@ -552,36 +570,18 @@ private struct NXScheduleGrid: View {
                     .foregroundStyle(NX.onPrimary)
                     .padding(.vertical, 2)
                     .padding(.horizontal, 4)
-                    .background(NX.red, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .background(NX.ink, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
                     .padding(.trailing, 4)
                     .offset(y: nowY - 7.5)
                     .accessibilityLabel("Now, \(NXFormat.clock(now))")
             }
         }
     }
-
-    private func x(_ slot: CalendarOverlapLayout.Placement, _ width: CGFloat) -> CGFloat {
-        slot.laneCount > 1 ? width * CGFloat(slot.lane) / CGFloat(slot.laneCount) + 2 : 3
-    }
-
-    private func width(_ slot: CalendarOverlapLayout.Placement, _ width: CGFloat) -> CGFloat {
-        max(0, slot.laneCount > 1 ? width / CGFloat(slot.laneCount) - 4 : width - 4)
-    }
-
-    /// Lanes over the items' times, as the Calendar's day column has them.
-    private func arrange() -> [String: CalendarOverlapLayout.Placement] {
-        let y = { (time: Date) in Double(top(time)) }
-        let laid = items.compactMap { item -> CalendarOverlapLayout.Item? in
-            if let meeting = item.meeting { return .event(meeting, y: y) }
-            return item.block.map { .block($0, y: y) }
-        }
-        return Dictionary(CalendarOverlapLayout.arrange(laid).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    }
 }
 
 private extension TodaySchedule.Item {
     /// The id the Calendar's lanes know it by.
-    var layoutID: String? { meeting?.id ?? block?.id }
+    var layoutID: String { meeting?.id ?? block?.id ?? id }
 }
 
 /// Content scrolling under what stays put above a scroll view fades out over
@@ -618,78 +618,120 @@ private struct NXMeetingFramesKey: PreferenceKey {
 }
 
 /// What's under way, what comes next, and the rest, drawn heavier to lighter.
-private enum NXScheduleEmphasis { case current, next, none }
+enum NXScheduleEmphasis { case current, next, none }
 
-/// A meeting: a quiet grey box with a hairline edge, its title in the
-/// secondary ink, darker and in full ink while it's on. One gone by keeps
-/// its box as Design sync's, over the day's darker past, so a short one in
-/// a lane beside a task's card reads as a meeting of its own, not a label.
-private struct NXScheduleMeeting: View {
+extension FixedBusyTime {
+    var nxRule: Color {
+        guard !isBusyOnly, let colorHex else { return NX.textTertiary }
+        return Color(nsColor: NSColor(hex: colorHex))
+    }
+}
+
+/// A meeting reads the same in Today's schedule and in Calendar. A
+/// narrow lane spends its space on the name. A wider one adds the
+/// duration and place. Private busy time carries no calendar identity.
+struct NXScheduleMeeting: View {
     let meeting: FixedBusyTime
     let height: CGFloat
-    /// Its lane's width: a narrow one keeps its room for the title.
     let width: CGFloat
     let now: Date
     let emphasis: NXScheduleEmphasis
 
     var body: some View {
         let past = meeting.end <= now
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        let title = Text(meeting.title.isEmpty ? "Busy" : meeting.title)
-            .font(.system(size: NXType.caption, weight: emphasis == .current ? .semibold : .medium))
-            .foregroundStyle(emphasis == .current ? NX.ink : past ? NX.textTertiary : NX.textSecondary)
-        Group {
-            if height >= 32 {
-                VStack(alignment: .leading, spacing: 1) {
-                    title
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .padding(.vertical, NXDay.titleLeading / 2)
-                    Text(NXDay.range(meeting.start, meeting.end))
-                        .font(.system(size: NXType.micro, weight: .medium))
-                        .monospacedDigit()
-                        .foregroundStyle(NX.textTertiary)
-                        .lineSpacing(NXDay.timeLeading)
-                        .padding(.vertical, NXDay.timeLeading / 2)
-                }
-            } else {
-                // Too short for a second line: its start trails the title.
+        let live = emphasis == .current
+        let busy = meeting.isBusyOnly
+        let title = busy || meeting.title.isEmpty ? "Busy" : meeting.title
+        let shape = RoundedRectangle(cornerRadius: height < 30 ? 6 : 8, style: .continuous)
+        let narrow = width < 92
+        let compact = height < 39
+        let roomy = width > 240 && height >= 46
+        let padding: CGFloat = narrow ? 4 : 8
+        let showTime = !compact && width > 82
+        let titleWidth = width - padding * 2 - (busy ? 0 : 7)
+        let lines = NXCal.wraps(title, in: titleWidth) && height >= (showTime ? 56 : 42) ? 2 : 1
+        HStack(alignment: .center, spacing: narrow ? 3 : 6) {
+            if !busy {
+                Capsule().fill(meeting.nxRule)
+                    .frame(width: narrow ? 2 : 3)
+                    .padding(.vertical, 1)
+            }
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    title.lineLimit(1).truncationMode(.tail)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    if width >= 150 {
+                    Text(title)
+                        .font(.system(size: roomy ? NXType.subhead : narrow ? NXType.caption : NXType.callout,
+                                      weight: live ? .semibold : .medium))
+                        .foregroundStyle(past ? NX.textSecondary : NX.ink)
+                        .lineSpacing(1)
+                        .lineLimit(lines)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if compact, width >= 176 {
+                        Spacer(minLength: 0)
                         Text(NXFormat.clock(meeting.start))
-                            .font(.system(size: NXType.micro, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(NX.textTertiary)
+                            .font(.system(size: NXType.caption).monospacedDigit())
+                            .foregroundStyle(NX.textSecondary)
                             .fixedSize()
                     }
                 }
-                .padding(.vertical, NXDay.titleLeading / 2)
+                if showTime {
+                    Text(detail)
+                        .font(.system(size: roomy ? NXType.callout : NXType.caption))
+                        .monospacedDigit()
+                        .foregroundStyle(NX.textSecondary)
+                        .lineLimit(1)
+                }
             }
+            .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: compact ? .leading : .topLeading)
         }
-        // A short one's line sits inside its box, clear of its edge.
-        .padding(.vertical, height >= 32 ? 3 : 1)
-        .padding(.horizontal, 7)
-        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
-        .background(NX.ink(emphasis == .current ? 0.085 : 0.055), in: shape)
-        // Solid, so the now line passes under it.
-        .background(NX.paper, in: shape)
+        .padding(.vertical, compact ? 2 : 5)
+        .padding(.horizontal, padding)
+        .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+        .background {
+            if busy { CalendarBusyHatch().fill(NX.ink(0.045)) }
+        }
+        .background(NX.ink(live ? 0.095 : 0.055))
+        .background(NX.paper)
         .clipShape(shape)
-        .overlay { NXHairlineBorder(shape, NX.border) }
         .contentShape(shape)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(meeting.title.isEmpty ? "Busy" : meeting.title)
+        .accessibilityLabel(title)
         .accessibilityValue(NXMeetingDetails.spoken(meeting))
+    }
+
+    private var detail: String {
+        let time = NXDay.range(meeting.start, meeting.end)
+        guard !meeting.isBusyOnly, width > 240, let place = meeting.place else { return time }
+        return time + " · " + place
     }
 }
 
-/// A planned task session, drawn as the Calendar draws it (`NXSessionLook`):
-/// a grey card with the task's checkbox in its list's colour, work under way
-/// solid ink (raised, with an ink rule, in dark mode), done a green tint, a
-/// slot gone by without work dashed red. On Today what's on now, and next,
-/// is outlined a step heavier. A click selects its task, a double-click
-/// opens it, as a row's do.
+/// Keep the same hit area and mark across the two hour grids.
+struct NXSessionCheck: View {
+    let done: Bool
+    let look: NXSessionLook
+    let check: () -> Void
+
+    var body: some View {
+        ZStack {
+            if done {
+                Circle().animation(NX.ease(200)) { $0.foregroundStyle(NX.ink) }
+                Image(systemName: "checkmark").font(.system(size: NXGlyph.tick, weight: .bold))
+                    .foregroundStyle(NX.onPrimary)
+            } else {
+                Circle().strokeBorder(look.circle, lineWidth: 1.3)
+            }
+        }
+        .frame(width: 12, height: 12)
+        .padding(.top, 1)
+        // Wider than the circle it draws, as a row's checkbox is.
+        .contentShape(Circle().inset(by: -5))
+        .onTapGesture(perform: check)
+        .help(done ? "Reopen" : "Mark as done")
+    }
+}
+
+/// A time block on Today uses the same contrast, checkbox and state
+/// markers as Calendar. Today's current and next slots also get a ring.
 private struct NXScheduleSession: View {
     @Environment(AppEnvironment.self) private var env
     @Environment(\.nextStyle) private var style
@@ -703,15 +745,9 @@ private struct NXScheduleSession: View {
     let now: Date
     let emphasis: NXScheduleEmphasis
     @State private var hovering = false
-    /// Whether it has come in: nil until its entrance decides, so a block
-    /// planned just now starts out of sight rather than drawn for a frame.
-    @State private var entered: Bool?
 
     var body: some View {
         let workbench = env.workbench
-        // Placed just now, by itself or among a Fit's blocks, as the Calendar reads it.
-        let fresh = workbench.freshBlockTaskID == block.taskID || workbench.freshBlockQueue.contains(block.taskID)
-        let shown = entered ?? !fresh
         let task = env.store.block(id: block.taskID)
         let closing = workbench.closing[block.taskID] != nil
         let done = block.isCompleted || task?.isCompleted == true || closing
@@ -738,10 +774,6 @@ private struct NXScheduleSession: View {
         let focusSpread: CGFloat = focused ? 2 : 0
         let focusOpacity: Double = focused ? 1 : 0
         let shade: Double = hovering ? -0.03 : 0
-        let settled = shown || !style.slides
-        let rise: CGFloat = settled ? 0 : -6
-        let scale: CGFloat = settled ? 1 : 0.99
-        let presence: Double = shown ? 1 : 0
 
         VStack(alignment: .leading, spacing: 1) {
             heading(done: done, look: look)
@@ -785,18 +817,11 @@ private struct NXScheduleSession: View {
                 .allowsHitTesting(false)
         }
         .brightness(shade)
-        // Planned just now: it arrives, as the Calendar's blocks do; with
-        // Reduce Motion it fades in.
-        .offset(y: rise)
-        .scaleEffect(scale)
-        .opacity(presence)
+        .modifier(NXPlannedArrival(taskID: block.taskID))
         .contentShape(shape)
         .onHover { hovering = $0 }
         .onTapGesture { workbench.click(block.taskID, command: NXModifiers.command, shift: NXModifiers.shift) }
         .simultaneousGesture(TapGesture(count: 2).onEnded { workbench.inspect(block.taskID) })
-        // A task that starts over as that changes, as the Calendar's blocks
-        // come in, and leaves the block in once it's no longer new.
-        .task(id: fresh) { await enter(workbench, fresh: fresh) }
         .help("\(title) · \(NXDay.range(block.start, block.end))")
         .contextMenu { menu(movable: movable, hasTask: task != nil) }
         .accessibilityElement(children: .ignore)
@@ -810,22 +835,7 @@ private struct NXScheduleSession: View {
 
     private func heading(done: Bool, look: NXSessionLook) -> some View {
         HStack(alignment: .top, spacing: 5) {
-            ZStack {
-                if done {
-                    // From the accent to green as the completion settles, as the Calendar's.
-                    Circle().animation(NX.ease(200)) { $0.foregroundStyle(NX.ink) }
-                    Image(systemName: "checkmark").font(.system(size: NXGlyph.tick, weight: .bold))
-                        .foregroundStyle(NX.onPrimary)
-                } else {
-                    Circle().strokeBorder(look.circle, lineWidth: 1.3)
-                }
-            }
-            .frame(width: 12, height: 12)
-            .padding(.top, 1)
-            // Wider than the circle it draws, as a row's checkbox is.
-            .contentShape(Circle().inset(by: -5))
-            .onTapGesture(perform: check)
-            .help(done ? "Reopen" : "Mark as done")
+            NXSessionCheck(done: done, look: look, check: check)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(title)
                     .font(.system(size: NXType.caption, weight: .semibold))
@@ -855,25 +865,11 @@ private struct NXScheduleSession: View {
         if movable {
             Button("Remove from Calendar", systemImage: "calendar.badge.minus") { workbench.unplace(block) }
         }
-        Button("Show in Calendar", systemImage: "calendar") { workbench.showOnCalendar(block.start) }
+        Button("Show in Calendar", systemImage: "calendar") { workbench.showCalendarTime(block.start) }
         if hasTask {
             Divider()
             NXTaskMenu(ids: [block.taskID], surface: .calendar, session: block)
         }
-    }
-
-    private func enter(_ workbench: Workbench, fresh: Bool) async {
-        guard fresh else {
-            if entered == false { withAnimation(NXMotion.state(style)) { entered = true } } else { entered = true }
-            return
-        }
-        entered = false
-        // One after another, as the Calendar's; all at once under Reduce Motion.
-        let place = workbench.freshBlockQueue.firstIndex(of: block.taskID) ?? 0
-        let delay: Double = style.slides ? Double(place) * 0.14 : 0
-        try? await Task.sleep(for: .milliseconds(Int(delay * 1000) + 16))
-        guard !Task.isCancelled else { return }
-        withAnimation(NXMotion.state(style)) { entered = true }
     }
 
     private func note(done: Bool, working: Bool, missed: Bool) -> String? {
@@ -899,18 +895,20 @@ private struct NXScheduleSession: View {
 
 /// A meeting's details, beside it while the pointer rests there: its title,
 /// time and length, how far off it is, and where and which calendar.
-private struct NXMeetingDetails: View {
+struct NXMeetingDetails: View {
     let meeting: FixedBusyTime
     let now: Date
 
     var body: some View {
         let minutes = Int((meeting.end.timeIntervalSince(meeting.start) / 60).rounded())
         VStack(alignment: .leading, spacing: 6) {
-            Text(meeting.title.isEmpty ? "Busy" : meeting.title)
+            Text(meeting.isBusyOnly || meeting.title.isEmpty ? "Busy" : meeting.title)
                 .font(.system(size: NXType.body, weight: .semibold))
                 .foregroundStyle(NX.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 3) {
+            if meeting.isAllDayHold {
+                Text("All day").font(.system(size: NXType.callout)).foregroundStyle(NX.textSecondary)
+            } else {
                 Text("\(NXDay.range(meeting.start, meeting.end)) · \(NXDay.span(minutes))")
                     .font(.system(size: NXType.callout, weight: .medium))
                     .monospacedDigit()
@@ -919,7 +917,7 @@ private struct NXMeetingDetails: View {
                     .font(.system(size: NXType.callout))
                     .foregroundStyle(NX.textTertiary)
             }
-            if meeting.place != nil || meeting.calendarTitle != nil {
+            if !meeting.isBusyOnly, meeting.place != nil || meeting.calendarTitle != nil {
                 VStack(alignment: .leading, spacing: 4) {
                     if let place = meeting.place { detail("mappin.and.ellipse", place) }
                     if let calendar = meeting.calendarTitle { detail("calendar", calendar) }
@@ -949,6 +947,9 @@ private struct NXMeetingDetails: View {
 
     /// "In 40 min", "Now · 25 min left", "Ended 10 min ago".
     static func when(_ meeting: FixedBusyTime, now: Date) -> String {
+        if !Calendar.current.isDate(meeting.start, inSameDayAs: now), meeting.start > now || meeting.end <= now {
+            return NXFormat.dayLabel(meeting.start, now: now)
+        }
         if meeting.start > now { return "In \(NXDay.span(NXDay.minutes(from: now, to: meeting.start)))" }
         if meeting.end > now { return "Now · \(NXDay.span(NXDay.minutes(from: now, to: meeting.end))) left" }
         return "Ended " + NXFormat.relative(meeting.end, now: now)
@@ -956,8 +957,9 @@ private struct NXMeetingDetails: View {
 
     /// The details as VoiceOver reads them with the meeting.
     static func spoken(_ meeting: FixedBusyTime) -> String {
-        ["\(NXFormat.clock(meeting.start)) to \(NXFormat.clock(meeting.end))", meeting.place,
-         meeting.calendarTitle.map { "\($0) calendar" }].compactMap { $0 }.joined(separator: ", ")
+        let time = meeting.isAllDayHold ? "All day" : "\(NXFormat.clock(meeting.start)) to \(NXFormat.clock(meeting.end))"
+        if meeting.isBusyOnly { return time }
+        return [time, meeting.place, meeting.calendarTitle.map { "\($0) calendar" }].compactMap { $0 }.joined(separator: ", ")
     }
 }
 

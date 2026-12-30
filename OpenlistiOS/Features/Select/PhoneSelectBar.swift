@@ -110,15 +110,13 @@ struct PhoneSelectBar: View {
 struct OLSelectionHeader: View {
     let count: Int
     let done: () -> Void
-    @Environment(\.olStyle) private var style
 
     var body: some View {
         HStack(spacing: 8) {
             Text("\(count) selected")
                 .font(.headline)
                 .foregroundStyle(OL.ink)
-                .contentTransition(.numericText(value: Double(count)))
-                .animation(style.fading(OLStyle.snappy), value: count)
+                .rollingCount(count)
                 .padding(.leading, OLMetrics.contentInset)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityIdentifier("select.count")

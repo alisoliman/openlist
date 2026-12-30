@@ -29,10 +29,14 @@ final class PhonePlusDrag {
     private(set) var location: CGPoint?
     private(set) var target: Target?
     /// Springing home after a drop elsewhere.
-    private(set) var isReturning = false
+    private var returnID: UUID?
+    var isReturning: Bool { returnID != nil }
     /// Where the + rests, and where "Drop for Inbox" is, in the window.
     @ObservationIgnored var home: CGRect = .zero
     @ObservationIgnored var inboxZone: CGRect = .zero
+    /// Hit-test against the rows before they part. The reported frames
+    /// include any half-open gap and change as the finger passes a row.
+    @ObservationIgnored private var baseline: (scope: String, rows: [(id: UUID, frame: CGRect)])?
 
     var isDragging: Bool { location != nil }
 
@@ -44,21 +48,34 @@ final class PhonePlusDrag {
     nonisolated static let emptyPageTop: CGFloat = 160
 
     func lift() {
+        baseline = nil
+        returnID = nil
+        location = nil
         isLifted = true
-        isReturning = false
     }
 
     /// The + at `point`, over the page whose rows are `rows` (top to
     /// bottom, in the window) as `scope`; `headings` when it's a list's page.
-    func move(to point: CGPoint, scope: String?, rows: [(id: UUID, frame: CGRect)], headings: Bool) {
+    func move(to point: CGPoint, scope: String?, rows live: [(id: UUID, frame: CGRect)], headings: Bool) {
         location = point
-        if inboxZone.insetBy(dx: -8, dy: -8).contains(point) {
+        if !inboxZone.isEmpty, inboxZone.insetBy(dx: -8, dy: -8).contains(point) {
             target = .inbox
             return
         }
-        guard let scope else {
+        // The list can scroll behind the dock. Returning the + to its
+        // own spot must cancel, even with a row directly underneath.
+        guard let scope, home.isEmpty || point.y < home.minY else {
             target = nil
             return
+        }
+        let rows: [(id: UUID, frame: CGRect)]
+        if let baseline, baseline.scope == scope,
+           baseline.rows.elementsEqual(live, by: { $0.id == $1.id && $0.frame.size == $1.frame.size }) {
+            rows = baseline.rows
+        } else {
+            // A row could have left the page while + was held.
+            rows = live
+            baseline = (scope, live)
         }
         // An empty page takes it anywhere over its body, under its title:
         // the first task, or on a list's left edge, its first heading.
@@ -72,49 +89,38 @@ final class PhonePlusDrag {
             target = nil
             return
         }
-        // Where the gap is now: the rows under it have moved down by it, so
-        // they're read where they were, and it doesn't jump back and forth.
-        var current: Int?
-        if case let .gap(gapScope, before, after, _) = target, gapScope == scope {
-            current = before.flatMap { id in rows.firstIndex { $0.id == id } }
-                ?? after.flatMap { id in rows.firstIndex { $0.id == id }.map { $0 + 1 } }
-        }
-        let index = Self.gapIndex(for: point.y, rows: rows.map(\.frame), current: current)
+        let index = rows.firstIndex { $0.frame.midY > point.y } ?? rows.count
         let heading = headings && point.x < Self.headingEdge
         target = .gap(scope: scope, before: index < rows.count ? rows[index].id : nil,
                       after: index > 0 ? rows[index - 1].id : nil, heading: heading)
     }
 
-    /// Which gap `y` falls in among rows `frames`, the gap open at `current`.
-    nonisolated static func gapIndex(for y: CGFloat, rows frames: [CGRect], current: Int?) -> Int {
-        for (index, frame) in frames.enumerated() {
-            let shift = current.map { index >= $0 ? gap : 0 } ?? 0
-            if frame.midY - shift > y { return index }
-        }
-        return frames.count
-    }
-
     /// Let go: where it adds, if anywhere; the + goes home either way.
-    func drop() -> Target? {
+    func drop(animated: Bool = true) -> Target? {
         let target = self.target
-        settle(animated: target == nil)
+        settle(animated: animated && target == nil)
         return target
     }
 
     /// Back home: springing there from where it was let go, or at once.
     func settle(animated: Bool = true) {
+        baseline = nil
+        inboxZone = .zero
         target = nil
         isLifted = false
-        guard animated, location != nil else {
+        guard animated, location != nil, !home.isEmpty else {
+            returnID = nil
             location = nil
             return
         }
-        isReturning = true
-        location = CGPoint(x: home.midX, y: home.midY)
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .milliseconds(380))
-            guard let self, self.isReturning else { return }
-            self.isReturning = false
+        let id = UUID()
+        withAnimation(OLStyle.bouncy, completionCriteria: .logicallyComplete) {
+            returnID = id
+            location = CGPoint(x: home.midX, y: home.midY)
+        } completion: { [weak self] in
+            // A second drag can already be on its own way home.
+            guard let self, self.returnID == id else { return }
+            self.returnID = nil
             self.location = nil
         }
     }
@@ -154,23 +160,50 @@ private struct PhoneDropGap: ViewModifier {
 
     func body(content: Content) -> some View {
         let target = env.plusDrag.target
-        var above = false, below = false, heading = false
+        var edge: VerticalEdge?
+        var heading = false
         if case let .gap(gapScope, before, after, isHeading) = target, gapScope == scope {
-            above = before == id
-            below = before == nil && after == id
-            heading = isHeading
+            if before == id { edge = .top }
+            if before == nil && after == id { edge = .bottom }
+            heading = edge != nil && isHeading
         }
         return content
-            .padding(.top, above ? PhonePlusDrag.gap : 0)
-            .padding(.bottom, below ? PhonePlusDrag.gap : 0)
-            .overlay(alignment: above ? .top : .bottom) {
-                if above || below {
+            .modifier(PartingRow(edge: edge, heading: heading))
+            .animation(style.animation(.easeOut(duration: 0.16)), value: edge)
+    }
+}
+
+/// Give the stack the actual space occupied on each frame. Animating
+/// padding on just one row would move its neighbours to their final
+/// positions immediately, drawing titles over each other on a fast drag.
+private struct PartingRow: ViewModifier, Animatable {
+    let edge: VerticalEdge?
+    let heading: Bool
+    var animatableData: AnimatablePair<CGFloat, CGFloat>
+
+    init(edge: VerticalEdge?, heading: Bool) {
+        self.edge = edge
+        self.heading = heading
+        animatableData = AnimatablePair(edge == .top ? PhonePlusDrag.gap : 0,
+                                       edge == .bottom ? PhonePlusDrag.gap : 0)
+    }
+
+    func body(content: Content) -> some View {
+        let top = max(0, animatableData.first)
+        let bottom = max(0, animatableData.second)
+        content
+            .padding(.top, top)
+            .padding(.bottom, bottom)
+            .overlay(alignment: edge == .top ? .top : .bottom) {
+                if let edge {
+                    let room = edge == .top ? top : bottom
                     OLInsertionLine(heading: heading)
-                        .transition(.opacity)
+                        .frame(height: room)
+                        .clipped()
+                        .opacity(min(1, room / 32))
+                        .transition(.identity)
                 }
             }
-            .animation(style.fading(OLStyle.snappy), value: above)
-            .animation(style.fading(OLStyle.snappy), value: below)
     }
 }
 
@@ -180,6 +213,14 @@ extension View {
 }
 
 extension PhonePlusDrag {
+    /// Only list pages take headings. Other task pages take a new row,
+    /// and on a page without rows the dock offers just the Inbox.
+    static func hint(on route: PhoneRoute) -> String? {
+        guard PhoneSelection.scope(for: route) != nil else { return nil }
+        if case .list = route { return "Left edge for a heading" }
+        return "Drop between tasks"
+    }
+
     /// What dragging the + does, as VoiceOver actions on it: "Add to
     /// Inbox", and on a list's page, "New heading" at its end.
     static func spokenActions(on route: PhoneRoute, inboxListID: UUID?) -> [(name: String, request: CaptureRequest)] {

@@ -12,9 +12,11 @@ struct PhoneTaskSwipe: ViewModifier {
     let background: Color
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.olStyle) private var style
+    @Environment(\.layoutDirection) private var direction
     @Environment(\.olSelectionScope) private var selectionScope
-    @State private var offset: CGFloat = 0
-    @State private var armed = false
+    @State private var travel: CGFloat = 0
+    private var offset: CGFloat { TaskSwipeMotion.offset(for: travel) }
+    private var armed: Bool { TaskSwipeMotion.commits(travel) }
 
     /// Ticked, dwelling or done, a row has nothing to swipe to.
     private var isOpen: Bool { !task.isCompleted && !env.actions.isClosing(task.id) }
@@ -24,8 +26,9 @@ struct PhoneTaskSwipe: ViewModifier {
         let right = env.taskSwipes.right, left = env.taskSwipes.left
         ZStack {
             if offset != 0 {
+                let leading = (offset > 0) == (direction == .leftToRight)
                 glyph(offset > 0 ? right : left)
-                    .frame(maxWidth: .infinity, alignment: offset > 0 ? .leading : .trailing)
+                    .frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
                     .padding(.horizontal, 6)
                     .transition(.opacity)
             }
@@ -51,29 +54,19 @@ struct PhoneTaskSwipe: ViewModifier {
                 }
             }
         }
-        .onChange(of: task.isCompleted) { settle() }
+        .onChange(of: isOpen && !selecting) { settle() }
     }
 
     /// What the swipe reveals: its glyph on a 44 pt disc, scaling up as the
     /// row goes and filling in ink once letting go would act.
     private func glyph(_ action: TaskSwipeAction) -> some View {
-        let reach = min(1, abs(offset) / TaskSwipeMotion.follows)
-        let destructive = action == .trash
-        return Group {
+        OLSwipeCue(progress: TaskSwipeMotion.progress(for: travel), armed: armed, destructive: action == .trash) {
             if action == .date {
                 OLCalendarGlyph().frame(width: 19, height: 19)
             } else {
                 Image(systemName: action == .star && task.isFlagged ? "flag.slash" : action.symbol)
-                    .font(.system(size: 17, weight: .semibold))
             }
         }
-            .foregroundStyle(armed ? (destructive ? OL.onDanger : OL.onAccent) : OL.icon)
-            .frame(width: 44, height: 44)
-            .background(armed ? (destructive ? OL.danger : OL.accent) : OL.sunken, in: .circle)
-            .scaleEffect(style.reduceMotion ? 1 : armed ? 1 : 0.6 + 0.25 * reach)
-            .opacity(style.reduceMotion ? (armed ? 1 : 0.6) : 0.4 + 0.6 * reach)
-            .animation(style.fading(OLStyle.bouncy), value: armed)
-            .accessibilityHidden(true)
     }
 
     private func isAvailable(_ action: TaskSwipeAction) -> Bool {
@@ -101,16 +94,15 @@ struct PhoneTaskSwipe: ViewModifier {
         switch state {
         case .began, .changed:
             let action = translation > 0 ? env.taskSwipes.right : env.taskSwipes.left
-            guard isAvailable(action) else { return settle() }
-            offset = TaskSwipeMotion.offset(for: translation)
-            let next = TaskSwipeMotion.commits(translation)
-            if next != armed {
-                if next { env.haptics.play(.selection) }
-                armed = next
+            guard isOpen, !selecting, isAvailable(action) else { return settle() }
+            if TaskSwipeMotion.commits(translation), !armed || translation.sign != travel.sign {
+                env.haptics.play(.selection)
             }
+            travel = translation
         case .ended:
             let action = translation > 0 ? env.taskSwipes.right : env.taskSwipes.left
-            let acts = armed && TaskSwipeMotion.commits(translation) && isAvailable(action)
+            let acts = isOpen && !selecting && isAvailable(action)
+                && TaskSwipeMotion.commits(translation, after: travel)
             settle()
             guard acts else { return }
             if action == .date {
@@ -140,9 +132,8 @@ struct PhoneTaskSwipe: ViewModifier {
 
     /// Back where it was, on a spring.
     private func settle() {
-        armed = false
-        guard offset != 0 else { return }
-        withAnimation(style.reduceMotion ? nil : OLStyle.snappy) { offset = 0 }
+        guard travel != 0 else { return }
+        withAnimation(style.animation(OLStyle.snappy)) { travel = 0 }
     }
 }
 

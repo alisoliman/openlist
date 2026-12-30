@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import SwiftUI
 @testable import OpenlistWorkbench
 
 // A widget's tick, Start, Pause, Resume and Done go through the window's own
@@ -141,14 +142,74 @@ check(errands.allSatisfy { !store.placements(taskID: $0.id).isEmpty }, "and Redo
 
 try await runWorkbenchAdjudicationChecks()
 try await runVoiceWorkbenchChecks()
-runWindowWorkbenchChecks()
 
 // Drive the window's motion policy through settings.
+let previousMotion = settings.reducesMotion
 settings.reducesMotion = false
 check(workbench.style.slides == !workbench.systemReducesMotion
       && workbench.ms(321) == (workbench.systemReducesMotion ? 128 : 193),
       "The window follows system motion and rounds the scaled duration")
+
+// Focus reads these states while the first tick is still on its way in.
+workbench.separateUndoStep()
+workbench.toggle(errands[0].id)
+check(!errands[0].isCompleted && workbench.isDoneOrClosing(errands[0])
+      && !workbench.isDoneOrClosing(errands[1]), "Focus can show the tick and advance before the write")
+workbench.toggle(errands[0].id)
+check(!workbench.isDoneOrClosing(errands[0]), "clicking the same step again immediately reopens it")
+
+// A batch responds in full, even if its final row is immediately clicked
+// again. Undo and the rows start on the same clock, including after scrolling.
+let batchIDs = (errands + marathons).map(\.id)
+workbench.separateUndoStep()
+workbench.complete(batchIDs)
+let batchTimer = workbench.trayCountdown
+check(batchTimer != nil && batchIDs.allSatisfy {
+    workbench.closing[$0] != nil && workbench.closingCountdown[$0] == batchTimer
+}, "all the ticks and their Undo share one deadline from the first frame")
+let reopened = batchIDs.last!
+workbench.click(reopened, command: false, shift: false)
+let strikeDeadline = ContinuousClock.now + .seconds(2)
+while workbench.closing.values.contains(false), ContinuousClock.now < strikeDeadline {
+    try await Task.sleep(for: .milliseconds(10))
+}
+check(batchIDs.dropLast().allSatisfy { workbench.closing[$0] == true },
+      "the other tasks strike together after their checks")
+check(workbench.closing[reopened] == nil && workbench.closingCountdown[reopened] == nil,
+      "a row reopened during the check stays open when the batch strikes")
+let batchMessage = workbench.tray!.id
+workbench.holdTray(true, for: batchMessage)
+check(workbench.trayHeld && workbench.closingCountdown[batchIDs[0]] == batchTimer,
+      "holding Undo keeps the message available without restarting a task's rail")
+workbench.undoFromTray(batchMessage)
+check(workbench.closing.isEmpty && workbench.closingCountdown.isEmpty,
+      "one Undo stops every remaining rail")
+
 settings.reducesMotion = true
 check(!workbench.style.slides && workbench.ms(320) == 128, "Reduce Motion shortens transitions and removes slides")
+let reduced = workbench.style
+check(NXMotion.layout(reduced) == nil && NXMotion.layout(reduced, NXMotion.smooth) == nil,
+      "a change of room never moves the page or scrolls it under Reduce Motion")
+check(NXMotion.state(reduced) == NXMotion.fade && NXMotion.panel(reduced) == NXMotion.fade
+      && NXMotion.tick(reduced) == NXMotion.fade, "selection, panels and ticks share one short fade")
+check(NXMotion.layout(NextStyle(), NXMotion.smooth) == NXMotion.smooth,
+      "the panel keeps its own spring with motion enabled")
+check(NXMotion.stagger(reduced, index: 12) == NXMotion.fade,
+      "reduced motion presents the entire group at once")
+check(NXMotion.stagger(NextStyle(), index: 12) == NXMotion.stagger(NextStyle(), index: 4),
+      "a long list does not keep its last rows hidden while earlier ones arrive")
+workbench.separateUndoStep()
+workbench.complete(batchIDs)
+check(batchIDs.allSatisfy { workbench.closing[$0] == true },
+      "Reduce Motion checks and strikes the whole selection without a stagger")
+workbench.flushClosings()
+check(workbench.closingCountdown.isEmpty && (errands + marathons).allSatisfy(\.isCompleted),
+      "writing the batch ends every rail")
+workbench.undoLast()
+check((errands + marathons).allSatisfy { !$0.isCompleted }, "the written batch keeps its single Undo")
+settings.reducesMotion = previousMotion
+
+// Keep this last. The final window check deletes the fixture library.
+runWindowWorkbenchChecks()
 
 print("✅ \(checks) widget workbench checks passed")

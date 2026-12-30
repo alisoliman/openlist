@@ -18,9 +18,11 @@ private final class RowFrame {
 struct PhoneTaskLift: ViewModifier {
     let task: Block
     @Environment(PhoneEnvironment.self) private var env
+    @Environment(\.olStyle) private var style
     @Environment(\.olSelectionScope) private var selectionScope
     @Environment(\.olPadPages) private var padPages
     @Environment(\.padKeys) private var padKeys
+    @Environment(\.olCalendarPinching) private var pinching
     @State private var box = RowFrame()
 
     func body(content: Content) -> some View {
@@ -30,7 +32,9 @@ struct PhoneTaskLift: ViewModifier {
         // picker or Search (`canLift`), under which the lift, drawn over the
         // window, couldn't be seen or put down.
         let navigator = env.navigator
-        let enabled = !task.isCompleted && !env.actions.isClosing(task.id) && !env.selection.isSelecting(in: selectionScope)
+        // Two fingers can spread very slowly on the same row. Cancel
+        // the pending long press as soon as the calendar starts zooming.
+        let enabled = !pinching && !task.isCompleted && !env.actions.isClosing(task.id) && !env.selection.isSelecting(in: selectionScope)
             && !PadTaskRow.applies(keys: padKeys, padPages: padPages) && navigator.canLift
         content
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { box.frame = $0 }
@@ -40,16 +44,22 @@ struct PhoneTaskLift: ViewModifier {
                 // Read again as it ends: something may have come up meanwhile.
                 guard enabled, env.navigator.canLift, env.navigator.lift == nil else { return }
                 env.haptics.play(.impact)
-                env.navigator.lift = PhoneLift(taskID: task.id, frame: box.frame)
+                present()
             }, isEnabled: enabled)
             .accessibilityActions {
                 if enabled {
                     Button("Show quick actions") {
                         guard env.navigator.canLift, env.navigator.lift == nil else { return }
-                        env.navigator.lift = PhoneLift(taskID: task.id, frame: box.frame)
+                        present()
                     }
                 }
             }
+    }
+
+    private func present() {
+        withAnimation(style.fading(OLStyle.snappy)) {
+            env.navigator.lift = PhoneLift(taskID: task.id, frame: box.frame)
+        }
     }
 }
 
@@ -153,7 +163,7 @@ struct PhoneLiftOverlay: View {
     @Environment(\.olStyle) private var style
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var shown = false
-    @State private var menuHeight: CGFloat = 360
+    @State private var menuHeight: CGFloat?
     /// Putting the row down: a second tap meanwhile does nothing.
     @State private var closing = false
     /// Trash's warning.
@@ -170,8 +180,9 @@ struct PhoneLiftOverlay: View {
         // sizes, where neither may, on the roomier side, scrolling.
         let roomBelow = size.height - 24 - (rowTop + rowHeight + 10)
         let roomAbove = rowTop - 10 - 54
-        let below = menuHeight < roomBelow || (menuHeight >= roomAbove && roomBelow >= roomAbove)
-        let shownHeight = min(menuHeight, max(160, below ? roomBelow : roomAbove))
+        let height = menuHeight ?? 360
+        let below = height < roomBelow || (height >= roomAbove && roomBelow >= roomAbove)
+        let shownHeight = min(height, max(160, below ? roomBelow : roomAbove))
         let menuTop = below ? rowTop + rowHeight + 10 : max(54, rowTop - 10 - shownHeight)
         ZStack(alignment: .topLeading) {
             // The page, dimmed: a tap there puts the row down.
@@ -183,31 +194,38 @@ struct PhoneLiftOverlay: View {
                 row(task)
                     .frame(width: size.width - 32, alignment: .leading)
                     .frame(minHeight: rowHeight)
-                    .offset(x: 16, y: rowTop)
+                    // Scale around the row itself, independent of how far
+                    // down the screen the finger was.
                     .scaleEffect(shown && !style.reduceMotion ? 1.02 : 1, anchor: .center)
+                    .offset(x: 16, y: rowTop)
                     // Put down, it settles and fades into the row under it.
-                    .opacity(lift.isLeaving ? 0 : 1)
+                    .opacity(shown ? 1 : 0)
                 ScrollView {
                     menu(task)
                         .onGeometryChange(for: CGFloat.self, of: \.size.height) { menuHeight = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .scrollDisabled(menuHeight <= shownHeight)
+                .scrollDisabled(height <= shownHeight)
                 .frame(width: large ? size.width - 32 : min(Self.menuWidth, size.width - 32), height: shownHeight)
                 .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .shadow(color: OL.Pair.ink.color.opacity(0.2), radius: 25, y: 20)
-                .scaleEffect(shown || style.reduceMotion ? 1 : 0.86, anchor: below ? .topLeading : .bottomLeading)
-                    .opacity(shown ? 1 : 0)
-                    .offset(x: 16, y: menuTop)
+                .scaleEffect(shown || style.reduceMotion ? 1 : 0.96, anchor: below ? .top : .bottom)
+                .opacity(shown ? 1 : 0)
+                .offset(x: 16, y: menuTop)
             }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .allowsHitTesting(!closing)
         .olHaptic(.warning, trigger: trashed)
-        .onAppear {
-            withAnimation(style.fading(OLStyle.bouncy)) { shown = true }
+        // Measure before revealing the menu. A taller text size can put
+        // it on the other side of the row.
+        .onChange(of: menuHeight != nil) { _, measured in
+            guard measured, !closing else { return }
+            withAnimation(style.fading(OLStyle.snappy)) { shown = true }
         }
-        .onChange(of: task == nil) { _, gone in if gone { env.navigator.lift = nil } }
+        .onChange(of: task == nil, initial: true) { _, gone in
+            if gone, env.navigator.lift?.id == lift.id { env.navigator.lift = nil }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityAction(.escape) { close() }
@@ -233,6 +251,7 @@ struct PhoneLiftOverlay: View {
                 .shadow(color: OL.Pair.ink.color.opacity(shown ? 0.2 : 0), radius: 20, y: 20)
         }
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("lift.row")
     }
 
     private func menu(_ task: Block) -> some View {
@@ -330,34 +349,30 @@ struct PhoneLiftOverlay: View {
         .accessibilityIdentifier("lift.\(title)")
     }
 
-    /// Puts the row down, then does `then`: the menu goes back into the
-    /// row, the card settles and fades into it and the page clears, as one
-    /// panel leaving (`.smooth`); only once they've gone does what was
-    /// chosen move the rows, so the card never lies over a row moving
-    /// under it.
+    /// Clear the menu, row and scrim together before acting on the list.
+    /// An interrupted entrance can finish much sooner than a fixed delay.
     private func close(then: (@MainActor () -> Void)? = nil) {
-        guard !closing else { return }
+        guard !closing, env.navigator.lift?.id == lift.id else { return }
         closing = true
         let navigator = env.navigator
         let liftID = lift.id
-        withAnimation(style.fading(OLStyle.smooth)) {
+        withAnimation(style.fading(OLStyle.dismiss), completionCriteria: .logicallyComplete) {
             shown = false
             navigator.lift?.isLeaving = true
-        }
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(Self.leaveMilliseconds(reduceMotion: style.reduceMotion)))
-            // Put away meanwhile (a link, a notification) or replaced by
-            // another lift: what was chosen here no longer applies.
-            guard navigator.lift?.id == liftID else { return }
-            // Already out of sight: gone without a fade of its own.
-            var instant = Transaction()
-            instant.disablesAnimations = true
-            withTransaction(instant) { navigator.lift = nil }
-            then?()
+        } completion: {
+            navigator.finishLift(liftID, then: then)
         }
     }
+}
 
-    /// How long putting the row down takes before what was chosen happens:
-    /// the panel's spring, or Reduce Motion's cross-fade.
-    static func leaveMilliseconds(reduceMotion: Bool) -> Int { reduceMotion ? 180 : 320 }
+extension PhoneNavigator {
+    /// A link or another lift can take the menu's place during dismissal.
+    /// Only the one that actually left may carry out its action, once.
+    func finishLift(_ id: UUID, then action: (@MainActor () -> Void)?) {
+        guard let lift, lift.id == id, lift.isLeaving else { return }
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { self.lift = nil }
+        action?()
+    }
 }

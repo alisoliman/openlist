@@ -44,6 +44,30 @@ check(CalendarFreeTime.window(now: saturday, busy: [span(at(2026, 12, 5, 13), 30
 check(CalendarFreeTime.window(now: saturday, busy: [], dayEnd: dayEnd)?.end == dayEnd, "with nothing on, free until the day's hours end")
 
 let nineToFive = [AvailabilityWindow(startMinute: 9 * 60, endMinute: 17 * 60 + 30)]
+let planningNow = at(2026, 12, 4, 10, 40)
+let plannedDay = at(2026, 12, 5, 0)
+check(CalendarFreeTime.proposedStart(on: plannedDay, at: nil, windows: nineToFive, now: planningNow,
+                                     calendar: calendar) == at(2026, 12, 5, 9),
+      "Plan At suggests the selected day’s first working hour")
+check(CalendarFreeTime.proposedStart(on: plannedDay, at: at(2026, 12, 5, 13, 30), windows: nineToFive, now: planningNow,
+                                     calendar: calendar) == at(2026, 12, 5, 13, 30),
+      "Plan At preserves the task’s time on the selected day")
+check(CalendarFreeTime.proposedStart(on: planningNow, at: at(2026, 12, 5, 13, 30), windows: [], now: planningNow,
+                                     calendar: calendar) == at(2026, 12, 4, 10, 45),
+      "A time for another day does not override today’s next quarter hour")
+check(NXCal.openingOffset(range: 6...23, hourHeight: 64, around: planningNow, calendar: calendar) == 192,
+      "A long day opens near the current hour")
+let fullMorning = NXDayExtras.height(rows: 9)
+check(NXCal.openingOffset(range: 9...18, hourHeight: 64, around: planningNow, calendar: calendar,
+                          beforeHours: fullMorning) == fullMorning,
+      "A long list of all-day items cannot push the current hour out of view")
+check(NXCal.openingOffset(range: 9...23, hourHeight: 64, around: at(2026, 12, 4, 21, 15), calendar: calendar,
+                          beforeHours: fullMorning) == fullMorning + 11 * 64,
+      "A link to a late meeting opens an hour before it, accounting for all-day items")
+check(NXCal.openingOffset(range: 9...18, hourHeight: 64, around: planningNow, calendar: calendar) == 0
+      && NXCal.openingOffset(range: 6...23, hourHeight: 64, around: nil, calendar: calendar) == 0
+      && NXCal.openingOffset(range: nil, hourHeight: 64, around: planningNow, calendar: calendar) == 0,
+      "No offset for a short morning, another date or Agenda")
 check(CalendarFreeTime.hourRange(windows: nineToFive, items: [], now: nil, calendar: calendar) == 9...18,
       "working hours 09:00–17:30 draw 09:00 to 18:00, as the artboard")
 check(CalendarFreeTime.hourRange(windows: [AvailabilityWindow(startMinute: 540, endMinute: 1020)], items: [], now: nil,
@@ -716,15 +740,20 @@ for width in activityWidths {
 let laptopCalendar = NXCalendarLayout(width: 990 - NXShellMetrics.sidebarColumn, inspecting: false)
 check(!laptopCalendar.docked && laptopCalendar.canExpand && laptopCalendar.split,
       "At 990 points the calendar keeps planning below the header, inside the page")
+let dayCalendar = NXCalendarLayout(width: 1280 - NXShellMetrics.sidebarColumn, inspecting: false, display: .day)
+check(dayCalendar.docked && !dayCalendar.canExpand && dayCalendar.content >= 500,
+      "A single day leaves room for the planning list on a laptop")
+let pastDay = NXCalendarLayout(width: 1280 - NXShellMetrics.sidebarColumn, inspecting: false, display: .day, canPlan: false)
+check(!pastDay.docked && !pastDay.canExpand && pastDay.content > dayCalendar.content,
+      "Reading a past day leaves the full width for its hours")
+let inspectedDay = NXCalendarLayout(width: 1280 - NXShellMetrics.sidebarColumn, inspecting: true, display: .day)
+check(!inspectedDay.docked && !inspectedDay.canExpand, "The inspector makes room by closing the planning list")
 let desktopCalendar = NXCalendarLayout(width: 1480 - NXShellMetrics.sidebarColumn, inspecting: false)
 check(desktopCalendar.docked && !desktopCalendar.canExpand, "A wide week keeps its planning column")
-for index in [nil] + (0..<7).map({ Optional($0) }) {
-    let minimum = NXCalendarLayout.gridWidth(today: index)
-    check(minimum <= laptopCalendar.content && minimum <= desktopCalendar.content,
-          "A whole week fits with any number of past days")
-}
+check(NXCalendarLayout.gridWidth <= laptopCalendar.content && NXCalendarLayout.gridWidth <= desktopCalendar.content,
+      "A complete week of equal, readable days fits on laptop and desktop")
 let detailCalendar = NXCalendarLayout(width: 360, inspecting: true)
-check(!detailCalendar.docked && !detailCalendar.canExpand && detailCalendar.content < NXCalendarLayout.gridWidth(today: 2),
+check(!detailCalendar.docked && !detailCalendar.canExpand && detailCalendar.content < NXCalendarLayout.gridWidth,
       "Beside details, only the week grid needs to scroll sideways")
 check(NXCal.moreHeight(rows: 3) == 110 && NXCal.moreHeight(rows: 40) == 334, "the +N list fits its rows, and scrolls past ten")
 // Selecting never moves what's in view: J/K over four staggered tasks walks all four, each where it was.
@@ -749,6 +778,16 @@ let behindMeetings = [DayItem(id: "m1", top: 0, height: 64, tier: 1), DayItem(id
 check(CalendarFreeTime.day(behindMeetings, width: 108).frames["m1"] != nil && dayViolation(behindMeetings, width: 108) == nil,
       "but not in a meeting's")
 // Overflowing, the columns that fit beside the strip all show, at the compact padding.
+let narrowWeekMeetings = CalendarFreeTime.day([DayItem(id: "review", top: 0, height: 60, tier: 1),
+                                                DayItem(id: "design", top: 15, height: 30, tier: 1)],
+                                               width: 104, minimumColumn: 56)
+check(narrowWeekMeetings.frames["review"].map { $0.width >= 56 } == true && narrowWeekMeetings.overflows.first?.hidden == ["design"],
+      "Two meetings in a narrow week keep a readable title and a count at the hidden meeting's start")
+let scheduleCrowd = CalendarFreeTime.day(crowd, width: 320 - 44, minimumColumn: NXCal.scheduleMinimum)
+check(Set(scheduleCrowd.frames.keys) == ["working", "meeting"]
+      && scheduleCrowd.frames.values.allSatisfy { $0.width >= NXCal.scheduleMinimum }
+      && scheduleCrowd.overflows.map(\.hidden) == [["second", "task"]],
+      "Today keeps a readable task and meeting with one count for every other appointment at that time")
 let atWidth120 = CalendarFreeTime.day((0..<4).map { DayItem(id: "w\($0)", top: 0, height: 64) }, width: 120)
 check(atWidth120.frames.count == 2 && atWidth120.frames.values.allSatisfy { $0.width >= CalendarFreeTime.minimumColumn && $0.shared },
       "at 120pt, two 40pt columns and the strip")
@@ -769,6 +808,18 @@ let shownTask = UUID(), pilledTask = UUID()
 check(NextCalendarScreen.blockRows([blockAt("shown", shownTask, 600), blockAt("pilled", pilledTask, 600)], from: todayStart,
                                    to: todayStart.addingTimeInterval(86_400), pilled: ["pilled"]) == [shownTask],
       "J/K passes by a block in a +N pill")
+let pointTask = Block(kind: .task, text: "Call before lunch")
+let timeMarker = NXCalendarTime(task: pointTask, time: todayStart.addingTimeInterval(9 * 3600))
+check(NextCalendarScreen.blockRows([blockAt("shown", shownTask, 600)], from: todayStart,
+                                   to: todayStart.addingTimeInterval(86_400), pilled: [], timed: [timeMarker]) == [pointTask.id, shownTask],
+      "A task with a time participates in keyboard navigation before a later slot")
+check(NextCalendarScreen.blockRows([], from: todayStart, to: todayStart.addingTimeInterval(86_400),
+                                   pilled: [timeMarker.id], timed: [timeMarker]).isEmpty,
+      "A hidden time marker is reached through the overlap count")
+let agendaMeetingTomorrow = FixedBusyTime(id: "future", title: "Design review", start: todayStart.addingTimeInterval(38 * 3600),
+                                 end: todayStart.addingTimeInterval(39 * 3600))
+check(NXMeetingDetails.when(agendaMeetingTomorrow, now: todayStart) == NXFormat.dayLabel(agendaMeetingTomorrow.start, now: todayStart),
+      "Calendar details use a date for a future meeting outside today")
 check(NXCal.wraps("Draft Q3 OKRs", in: 60) && !NXCal.wraps("Design sync", in: 30) && NXCal.wraps("Design sync", in: .infinity),
       "a title wraps between words, and keeps to one line rather than breaking a word its column can't hold")
 check(CalendarFreeTime.titleLines(height: 60, padding: 6, line: 15) == 3 && CalendarFreeTime.titleLines(height: 20, padding: 6, line: 15) == 1,
@@ -1720,11 +1771,20 @@ menuBar.openPanel()
 check(eventually(menuBar.isPanelOpen && menuBar.hasPanelContent), "a click opens its panel")
 menuBar.reviewFocusField()
 menuBar.reviewEscape()
-// isPanelOpen clears at the start of the exit animation. Reopening before
-// the hosting view is detached can race the deferred orderOut.
 check(eventually(!menuBar.isPanelOpen && !menuBar.hasPanelContent), "Esc closes it while New task has the keyboard")
-menuBar.openPanel()
+menuBar.togglePanel()
 check(eventually(menuBar.isPanelOpen && menuBar.hasPanelContent), "The menu bar panel reopens after Escape")
+menuBar.togglePanel()
+menuBar.togglePanel()
+spin(0.35)
+check(menuBar.isPanelOpen && menuBar.hasPanelContent, "finishing an old exit leaves the replacement panel open")
+menuBar.closePanel(animated: false)
+menuBar.togglePanel()
+menuBar.togglePanel()
+spin(0.1)
+check(!menuBar.isPanelOpen && !menuBar.hasPanelContent, "closing before the first frame cancels the queued reveal")
+menuBar.togglePanel()
+check(eventually(menuBar.isPanelOpen), "a new opening still takes input")
 paletteEnv.settings.showsMenuBarExtra = false
 check(eventually(!menuBar.isShown), "and turning it off takes it away")
 check(!menuBar.hasPanelContent, "the open panel with it, its queries and clock let go")

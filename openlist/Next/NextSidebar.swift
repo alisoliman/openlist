@@ -85,7 +85,7 @@ struct NextSidebar: View {
                         }
                         listsBlock
                     }
-                    .modifier(NXSidebarSelectionWell())
+                    .modifier(NXSidebarSelectionWell(route: route))
                     .padding(.bottom, 12)
                 }
                 .scrollIndicators(.never)
@@ -101,7 +101,9 @@ struct NextSidebar: View {
                     guard let id, let section = env.store.allSections().first(where: { $0.id == id }) else { return }
                     workbench.namingSectionID = nil
                     startRename(.section(id), draft: section.title)
-                    DispatchQueue.main.async { withAnimation(style.ease(240)) { proxy.scrollTo(id, anchor: .center) } }
+                    DispatchQueue.main.async {
+                        withAnimation(NXMotion.layout(style, style.ease(240))) { proxy.scrollTo(id, anchor: .center) }
+                    }
                 }
             }
             if showsAgents { NXAgentsCorner() }
@@ -210,7 +212,6 @@ struct NextSidebar: View {
             Group {
                 if today {
                     NXProgressRing(progress: fraction, color: on ? NX.ink : NX.textSecondary)
-                        .animation(NXMotion.state(style), value: fraction)
                         // The ring opens Activity, the row Today.
                         .padding(6)
                         .contentShape(Circle())
@@ -408,13 +409,9 @@ struct NextSidebar: View {
                 Text(title)
                     .font(.system(size: NXType.callout, weight: .semibold))
                     .foregroundStyle(NX.textSecondary)
-                Image(systemName: "chevron.right")
+                DisclosureChevron(expanded: open)
                     .font(.system(size: NXGlyph.disclosure, weight: .bold))
                     .foregroundStyle(NX.textTertiary)
-                    .rotationEffect(.degrees(open ? 90 : 0))
-                    // Only the chevron turns, over the design's 160ms whatever the
-                    // Motion setting; the lists show or go at once, as its do.
-                    .animation(NX.ease(160), value: open)
                 Spacer()
             }
             .padding(.top, 4)
@@ -731,12 +728,13 @@ struct NXBump: ViewModifier {
     @State private var plays = 0
 
     func body(content: Content) -> some View {
+        let slides = style.slides
         content
             .keyframeAnimator(initialValue: 1.0, trigger: plays) { view, scale in
-                view.scaleEffect(scale)
+                view.scaleEffect(slides ? scale : 1)
             } keyframes: { _ in
-                CubicKeyframe(1.35, duration: 0.17)
-                CubicKeyframe(1, duration: 0.25)
+                CubicKeyframe(1.14, duration: 0.1)
+                CubicKeyframe(1, duration: 0.18)
             }
             .onChange(of: trigger) { if active && style.slides { plays += 1 } }
             .onAppear { if active && style.slides { plays += 1 } }
@@ -755,31 +753,29 @@ private struct NXSidebarSelectionKey: PreferenceKey {
 /// to the next one chosen (`NXMotion.snappy`), or fades with Reduce Motion.
 private struct NXSidebarSelectionWell: ViewModifier {
     @Environment(\.nextStyle) private var style
+    let route: AppRoute
 
     func body(content: Content) -> some View {
         content.backgroundPreferenceValue(NXSidebarSelectionKey.self) { anchor in
             GeometryReader { geo in
                 if let anchor {
                     let rect = geo[anchor]
+                    let well = RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(NX.chosenFill)
+                        .frame(width: rect.width, height: rect.height)
+                        .offset(x: rect.minX, y: rect.minY)
                     if style.slides {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(NX.chosenFill)
-                            .frame(width: rect.width, height: rect.height)
-                            .offset(x: rect.minX, y: rect.minY)
-                            .animation(NXMotion.snappy, value: rect)
+                        // Only a new choice slides. A resize or a row
+                        // added above should carry the well with the row.
+                        well.animation(NXMotion.snappy, value: route)
                             .transition(.opacity)
                     } else {
                         // With Reduce Motion it doesn't travel: it fades out of
                         // one row and into the next, each well drawn in place.
                         ZStack(alignment: .topLeading) {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(NX.chosenFill)
-                                .frame(width: rect.width, height: rect.height)
-                                .offset(x: rect.minX, y: rect.minY)
-                                .id(rect.minY)
-                                .transition(.opacity)
+                            well.id(route).transition(.opacity)
                         }
-                        .animation(NXMotion.fade, value: rect)
+                        .animation(NXMotion.fade, value: route)
                     }
                 }
             }

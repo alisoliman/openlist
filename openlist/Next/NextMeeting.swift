@@ -271,21 +271,29 @@ struct NXMeetingIndicator: View {
 private struct NXRecordingDot: View {
     @Environment(\.nextStyle) private var style
     let pulsing: Bool
-    @State private var beat = false
 
     var body: some View {
         Circle().fill(NX.deadline)
             .frame(width: 9, height: 9)
             .background {
-                Circle().fill(NX.deadline.opacity(0.3))
-                    .scaleEffect(beat && pulsing && style.slides ? 2.2 : 1)
-                    .opacity(beat && pulsing && style.slides ? 0 : 1)
-            }
-            .onAppear {
-                guard pulsing, style.slides else { return }
-                withAnimation(.easeOut(duration: 1.2).repeatForever(autoreverses: false)) { beat = true }
+                if pulsing && style.slides { Glow().transition(.identity) }
             }
             .accessibilityHidden(true)
+    }
+
+    /// The loop lives only while recording. Resuming or changing the
+    /// motion preference starts a fresh pulse from the dot.
+    private struct Glow: View {
+        @State private var beat = false
+
+        var body: some View {
+            Circle().fill(NX.deadline.opacity(0.3))
+                .scaleEffect(beat ? 2.2 : 1)
+                .opacity(beat ? 0 : 1)
+                .onAppear {
+                    withAnimation(.easeOut(duration: 1.2).repeatForever(autoreverses: false)) { beat = true }
+                }
+        }
     }
 }
 
@@ -353,12 +361,12 @@ struct NXMeetingPage: View {
                     VStack(spacing: 0) {
                         ForEach(Array(items.enumerated()), id: \.element.id) { index, task in
                             NXMeetingActionRow(task: task, index: index)
-                                .transition(NXMotion.transition(.asymmetric(insertion: .opacity,
+                        .transition(NXMotion.appearing(.asymmetric(insertion: .opacity,
                                                                              removal: .opacity.combined(with: .offset(x: -48))), style))
                         }
                     }
                     .frame(maxWidth: 760, alignment: .leading)
-                    .animation(NXMotion.state(style), value: items.map(\.id))
+                    .animation(NXMotion.layout(style), value: items.map(\.id))
                 }
                 heading("Your notes").padding(.top, 26)
                 TextField("Add your notes", text: $notes.value, axis: .vertical)
@@ -408,8 +416,7 @@ struct NXMeetingPage: View {
                 HStack(spacing: 8) {
                     Image(systemName: "doc.plaintext").font(.system(size: NXGlyph.chip))
                     Text("Transcript").font(.system(size: NXType.subhead))
-                    Image(systemName: "chevron.right").font(.system(size: NXGlyph.disclosure, weight: .bold))
-                        .rotationEffect(.degrees(showsTranscript ? 90 : 0))
+                    DisclosureChevron(expanded: showsTranscript).font(.system(size: NXGlyph.disclosure, weight: .bold))
                 }
                 .foregroundStyle(NX.ink)
                 .contentShape(Rectangle())
@@ -511,7 +518,7 @@ private struct NXMeetingActionRow: View {
         .opacity(arrived ? 1 : 0)
         .offset(y: arrived || !style.slides ? 0 : 6)
         .onAppear {
-            withAnimation((style.slides ? NXMotion.smooth : NXMotion.fade).delay(Double(index) * 0.09)) { arrived = true }
+            withAnimation(NXMotion.stagger(style, index: index)) { arrived = true }
         }
         .accessibilityElement(children: .contain)
         .id(task.id)
@@ -577,12 +584,12 @@ struct NXMeetingInboxCards: View {
             ForEach(waiting) { list in
                 NXMeetingInboxCard(list: list)
                     // Filed, it leaves toward its list.
-                    .transition(NXMotion.transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: -8)),
+                    .transition(NXMotion.appearing(.asymmetric(insertion: .opacity.combined(with: .offset(y: -8)),
                                                                  removal: .opacity.combined(with: .offset(x: -60))), style))
             }
         }
         .padding(.top, waiting.isEmpty ? 0 : 26)
-        .animation(NXMotion.state(style), value: waiting.map(\.id))
+        .animation(NXMotion.layout(style), value: waiting.map(\.id))
     }
 }
 

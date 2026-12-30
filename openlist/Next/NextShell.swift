@@ -49,9 +49,9 @@ struct NextShell: View {
                 // With no sidebar to hold them, the traffic lights sit on the toolbar.
                 .environment(\.nxTrafficLightsInset, showsSidebar || chrome.isFullScreen ? 0 : chrome.trailingEdge)
         }
-        // Under ⌘K the window blurs, and its panel floats over all of it.
-        .blur(radius: env.navigator.isSearchOpen && style.slides ? 2 : 0)
-        .animation(NX.ease(180), value: env.navigator.isSearchOpen)
+        // Under ⌘K only the backdrop animates, leaving navigation and
+        // restored scroll positions independent of the search panel.
+        .modifier(NXSearchBackdrop(active: env.navigator.isSearchOpen && style.slides))
         .overlay { NXCommandLayer(overlays: overlays) }
         .overlay(alignment: .topTrailing) {
             if env.chatGPT.banner != nil {
@@ -169,13 +169,23 @@ struct NextShell: View {
         else if roomy { folded = false }
         guard folded != workbench.isSidebarFoldedForRoom else { return }
         if folded { endSidebarEditing() }
-        withAnimation(workbench.style.ease(280)) { workbench.isSidebarFoldedForRoom = folded }
+        withAnimation(NXMotion.layout(workbench.style, workbench.style.ease(280))) {
+            workbench.isSidebarFoldedForRoom = folded
+        }
     }
 
     /// Ends a rename in the sidebar as it folds, so the name is saved rather
     /// than left in a field nobody can see.
     private func endSidebarEditing() {
         if overlays.editsSidebarField() { overlays.host?.window?.makeFirstResponder(nil) }
+    }
+}
+
+private struct NXSearchBackdrop: ViewModifier {
+    let active: Bool
+
+    func body(content: Content) -> some View {
+        content.animation(NX.ease(180)) { $0.blur(radius: active ? 2 : 0) }
     }
 }
 
@@ -426,6 +436,13 @@ struct NXPage<Content: View>: View {
     }
 }
 
+/// A page with several date ranges can choose where a new range
+/// opens. Keep the user's position as its contents or scale change.
+struct NXPageStart {
+    let key: AnyHashable
+    var offset: CGFloat = 0
+}
+
 /// A page's scroll view and what it does: a click-to-clear background,
 /// scroll-to-focus, scrolling to what a search hit or link reveals in a list
 /// document, and, as a native extra, the place Back and Forward return it
@@ -436,6 +453,7 @@ struct NXPageScroll<Content: View>: View {
     @Environment(\.nextStyle) private var style
     /// Row IDs in on-screen order, published for j/k and ⌘A.
     let rowIDs: [UUID]
+    let start: NXPageStart?
     /// Distance from the top of the page to its first line.
     let topMargin: CGFloat
     /// Room below the last row, clear of the page hints and selection bar.
@@ -464,8 +482,10 @@ struct NXPageScroll<Content: View>: View {
     private var isShown: Bool { pageRoute == nil || pageRoute == env.navigator.route }
 
     init(rowIDs: [UUID] = [], topMargin: CGFloat = NXShellMetrics.taskPageTop + NXShellMetrics.titleOffset,
-         footerRoom: CGFloat = 120, fillHeight: CGFloat? = nil, yields: Bool = false, @ViewBuilder content: () -> Content) {
+         footerRoom: CGFloat = 120, fillHeight: CGFloat? = nil, yields: Bool = false, start: NXPageStart? = nil,
+         @ViewBuilder content: () -> Content) {
         self.rowIDs = rowIDs
+        self.start = start
         self.topMargin = topMargin
         self.footerRoom = footerRoom
         self.fillHeight = fillHeight
@@ -489,6 +509,7 @@ struct NXPageScroll<Content: View>: View {
         // existing top margin outside the scrolling area.
         let topInset = workbench.showsSidebar ? 0 : NXWindowChrome.barHeight
         let bottomInset = selecting && footerRoom > 0 ? NXNewTaskHints.selectionHeight : footerRoom
+        let scroll = NXMotion.layout(style, style.ease(180))
         ScrollViewReader { proxy in
             ScrollView {
                 content
@@ -510,11 +531,11 @@ struct NXPageScroll<Content: View>: View {
             .scrollIndicators(.automatic)
             .scrollDisabled(yields && !scrolling)
             .onScrollPhaseChange { _, phase in scrolling = phase.isScrolling }
-            .modifier(NXScrollRestoration(revealing: readyRevealID != nil))
+            .modifier(NXScrollRestoration(revealing: readyRevealID != nil, start: start))
             .background { NXPageBackground() }
             .onChange(of: workbench.focusID) { _, id in
                 guard let id, rowIDs.contains(id) else { return }
-                withAnimation(style.ease(180)) { proxy.scrollTo(id) }
+                withAnimation(scroll) { proxy.scrollTo(id) }
             }
             .onChange(of: workbench.selection) { old, new in
                 guard isShown, selecting else { return }
@@ -525,13 +546,16 @@ struct NXPageScroll<Content: View>: View {
                 // The first pick also raises the footer. Wait for its inset.
                 DispatchQueue.main.async {
                     guard workbench.selection.contains(id) else { return }
-                    withAnimation(style.ease(180)) { proxy.scrollTo(id) }
+                    withAnimation(scroll) { proxy.scrollTo(id) }
                 }
             }
             // The new-task row stays in view as it opens and moves on (MacNewTask).
             .onChange(of: workbench.shownNewTask?.place) { _, place in
                 guard place != nil else { return }
-                DispatchQueue.main.async { withAnimation(style.ease(180)) { proxy.scrollTo(NXNewTaskCard.scrollID) } }
+                DispatchQueue.main.async {
+                    guard workbench.shownNewTask?.place == place else { return }
+                    withAnimation(scroll) { proxy.scrollTo(NXNewTaskCard.scrollID) }
+                }
             }
             .onChange(of: rowIDs) { old, ids in
                 guard isShown else { return }
@@ -545,7 +569,7 @@ struct NXPageScroll<Content: View>: View {
                 // A row focused before it was drawn, like a line just added,
                 // comes into view once it is.
                 guard let id = workbench.focusID, ids.contains(id), !old.contains(id) else { return }
-                withAnimation(style.ease(180)) { proxy.scrollTo(id) }
+                withAnimation(scroll) { proxy.scrollTo(id) }
             }
             .task(id: readyRevealID) {
                 guard readyRevealID != nil, let request = env.navigator.contentReveal else { return }
@@ -574,16 +598,19 @@ struct NXPageScroll<Content: View>: View {
     }
 }
 
-/// A page's entrance: up 6pt and in, over 260ms.
+/// Only the page surface enters. Its controls, keyboard focus and restored
+/// scroll position can update independently during the first frame.
 struct NXPageEntrance: ViewModifier {
     @Environment(\.nextStyle) private var style
     @State private var appeared = false
 
     func body(content: Content) -> some View {
+        let rise: CGFloat = appeared || !style.slides ? 0 : 4
         content
-            .offset(y: appeared ? 0 : 6)
-            .opacity(appeared ? 1 : 0)
-            .onAppear { withAnimation(style.ease(260)) { appeared = true } }
+            .animation(style.slides ? style.ease(260) : NXMotion.fade) {
+                $0.offset(y: rise).opacity(appeared ? 1 : 0)
+            }
+            .onAppear { appeared = true }
     }
 }
 
@@ -718,6 +745,7 @@ private struct NXScrollRestoration: ViewModifier {
     @Environment(AppEnvironment.self) private var env
     /// A reveal is about to scroll the page to what it shows.
     let revealing: Bool
+    let start: NXPageStart?
     @State private var position = ScrollPosition()
     /// The route the page reports its offset for, once it has opened where
     /// it should.
@@ -732,10 +760,15 @@ private struct NXScrollRestoration: ViewModifier {
             }
             .onAppear {
                 let current = env.navigator.route
-                if let offset = env.navigator.takeScrollRestoration(for: current), !revealing {
+                let restored = env.navigator.takeScrollRestoration(for: current)
+                if let offset = restored ?? start?.offset, !revealing {
                     position.scrollTo(y: offset)
                 }
                 route = current
+            }
+            .onChange(of: start?.key) {
+                guard let start, route == env.navigator.route, !revealing else { return }
+                position.scrollTo(y: start.offset)
             }
     }
 }
@@ -797,8 +830,7 @@ struct NXEmptyState: View {
         .background(NX.ink(0.03), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         .accessibilityElement(children: .combine)
         .opacity(shown ? 1 : 0)
-        // The design's fadeIn, whatever the Motion setting.
-        .onAppear { withAnimation(NX.ease(240)) { shown = true } }
+        .onAppear { withAnimation(NXMotion.fade) { shown = true } }
     }
 }
 
@@ -835,13 +867,13 @@ struct NXCentredEmpty: View {
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .opacity(shown ? 1 : 0)
-        .onAppear { withAnimation(NX.ease(240)) { shown = true } }
+        .onAppear { withAnimation(NXMotion.fade) { shown = true } }
     }
 }
 
 /// The design's Trash box ("Trash is empty."), for the empty and failed
 /// states of a page: 400 13/1.5, 34 pt in from a 1 pt dashed
-/// border, radius 14, fading in over 240ms whenever it appears.
+/// border, radius 14, fading in when it appears.
 struct NXDashedEmpty: View {
     let text: String
     @State private var shown = false
@@ -861,7 +893,6 @@ struct NXDashedEmpty: View {
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(NX.ink(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
             .opacity(shown ? 1 : 0)
-            // The design's fadeIn, whatever the Motion setting.
-            .onAppear { withAnimation(NX.ease(240)) { shown = true } }
+            .onAppear { withAnimation(NXMotion.fade) { shown = true } }
     }
 }

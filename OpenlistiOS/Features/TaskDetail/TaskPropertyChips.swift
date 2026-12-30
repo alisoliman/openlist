@@ -90,23 +90,25 @@ struct TaskPropertyChips: View {
                 OLChipSymbol(name: task.isEvening ? "moon" : task.isSomeday ? "archivebox" : "calendar",
                              tint: label == nil ? OL.muted : nil)
             }
-            .contentTransition(.numericText())
+            .rollingValue(label ?? "Date")
         }
         .buttonStyle(OLPressStyle())
         // A done task has no day to change, nor a deadline, as on the Mac.
         .disabled(task.isCompleted)
-        // No × for it on the canvas: VoiceOver's actions, or "none" typed in
-        // the date sheet, take the day off.
-        .accessibilityActions {
-            // Whatever the chip shows: a day, Someday, or Today picked
-            // without a date of its own.
-            if !task.isCompleted, label != nil {
-                Button("Clear date") { Self.clearDate(task, actions: env.actions) }
-            }
-        }
+        .contextMenu { clearDayButton(label) }
+        .accessibilityActions { clearDayButton(label) }
         .accessibilityLabel("Date, \(label ?? "None")\(task.dueDate == nil && label == "Today" ? ", picked without a date" : "")")
         .accessibilityHint("Changes the day it’s planned for")
         .accessibilityIdentifier("detail.when")
+    }
+
+    /// Also covers Someday and a Today pick without a date of its own.
+    @ViewBuilder private func clearDayButton(_ label: String?) -> some View {
+        if !task.isCompleted, label != nil {
+            Button("Clear date", systemImage: "calendar.badge.minus") {
+                Self.clearDate(task, actions: env.actions)
+            }
+        }
     }
 
     /// No day, and not Someday, with Undo: the date chip's Clear date.
@@ -118,11 +120,22 @@ struct TaskPropertyChips: View {
         let label = TaskDeadline.label(deadline, now: now, calendar: env.settings.calendar)
         return Button { open(.deadline) } label: {
             OLWellChip(label, tint: OL.danger) { EmptyView() }
+                .rollingValue(label)
         }
         .buttonStyle(OLPressStyle())
         .disabled(task.isCompleted)
+        .contextMenu { clearDeadlineButton }
+        .accessibilityActions { clearDeadlineButton }
         .accessibilityLabel("Deadline, \(label)")
         .accessibilityIdentifier("detail.deadline")
+    }
+
+    @ViewBuilder private var clearDeadlineButton: some View {
+        if !task.isCompleted, task.deadline != nil {
+            Button("Clear deadline", systemImage: "calendar.badge.minus") {
+                env.actions.setDeadline([task], to: nil)
+            }
+        }
     }
 
     // MARK: List
@@ -179,13 +192,11 @@ struct TaskPropertyChips: View {
     private var flagChip: some View {
         Button { open(.labels) } label: {
             OLWellChip("Flagged") {
-                OLChipSymbol(name: "flag")
-                    .symbolEffect(.bounce, value: task.isFlagged)
-                    .symbolEffectsRemoved(style.reduceMotion)
+                OLChipSymbol(name: "flag.fill")
             }
         }
         .buttonStyle(OLPressStyle())
-        .transition(style.reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
+        .transition(style.reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
         .accessibilityLabel("Flagged")
         .accessibilityHint("Opens the flag and labels")
         .accessibilityIdentifier("detail.flag")

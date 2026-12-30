@@ -6,6 +6,7 @@
 import Foundation
 import CoreGraphics
 import SwiftData
+import SwiftUI
 import Testing
 @testable import OpenlistiOS
 
@@ -14,6 +15,46 @@ import Testing
 /// capture's dates.
 @MainActor
 struct InteractionLogicTests {
+    @Test func groupArrivalsAreBoundedAndReduceMotionRemovesTheDelay() {
+        #expect(OLStyle.smooth.staggered(at: 1) == OLStyle.smooth.delay(0.045))
+        #expect(OLStyle.smooth.staggered(at: 5) == OLStyle.smooth.delay(0.18))
+        #expect(OLStyle.smooth.staggered(at: 100) == OLStyle.smooth.staggered(at: 4))
+        #expect(OLStyle(reduceMotion: true).fading(OLStyle.smooth.staggered(at: 5)) == OLStyle.crossFade)
+    }
+
+    @Test func calendarZoomSharesOneHeaderAndStaysStillUnderReduceMotion() {
+        for (start, small, full) in [(false, 1.24, 1.6), (true, 0.8, 0.5)] {
+            #expect(OLZoomDepth.showsHours(at: OLZoomDepth.depth(for: small, fromHours: start)) == start)
+            #expect(OLZoomDepth.showsHours(at: OLZoomDepth.depth(for: full, fromHours: start)) != start)
+        }
+        for depth in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let days = OLZoomDepth(hours: false, depth: depth, reduced: false)
+            let hours = OLZoomDepth(hours: true, depth: depth, reduced: false)
+            #expect(days.share + hours.share == 1)
+            #expect(days.leads != hours.leads && hours.leads == (depth >= 0.5))
+            #expect(days.scale >= 1 && hours.scale <= 1)
+            for showsHours in [false, true] {
+                let still = OLZoomDepth(hours: showsHours, depth: depth, reduced: true)
+                #expect(still.scale == 1)
+                #expect(still.share == (showsHours ? hours : days).share)
+            }
+        }
+    }
+
+    @Test func repeatedCalendarTurnsStayWithinOneStepAndCanReverse() {
+        var forward = CalendarPageTurn(3)
+        #expect(forward.remaining == 0)
+        forward.animatableData = 0.4
+        #expect(forward.remaining == 1)
+        forward.animatableData = 2.75
+        #expect(forward.remaining == 0.25)
+        var back = CalendarPageTurn(2)
+        back.animatableData = forward.animatableData
+        #expect(back.remaining == -0.75)
+        back.animatableData = 4
+        #expect(back.remaining == -1)
+    }
+
     // MARK: Finishing (`PhoneComplete`)
 
     /// A row's tick keeps its Undo on the row's countdown: no toast says it
@@ -282,15 +323,32 @@ struct InteractionLogicTests {
     // MARK: The dragged + (`PhoneMagicPlus`)
 
     @Test func theGapFollowsTheFingerWithoutJumping() {
-        let rows = (0..<4).map { CGRect(x: 0, y: 100 + CGFloat($0) * 52, width: 390, height: 52) }
-        #expect(PhonePlusDrag.gapIndex(for: 90, rows: rows, current: nil) == 0)
-        #expect(PhonePlusDrag.gapIndex(for: 140, rows: rows, current: nil) == 1)
-        #expect(PhonePlusDrag.gapIndex(for: 400, rows: rows, current: nil) == 4)
-        // Open at 1, the rows under it have moved down a gap; where they
-        // were still decides, so the gap stays put under the finger.
-        let parted = rows.enumerated().map { $0.offset >= 1 ? $0.element.offsetBy(dx: 0, dy: PhonePlusDrag.gap) : $0.element }
-        #expect(PhonePlusDrag.gapIndex(for: 140, rows: parted, current: 1) == 1)
-        #expect(PhonePlusDrag.gapIndex(for: 200, rows: parted, current: 1) == 2)
+        let drag = PhonePlusDrag()
+        let ids = (0..<4).map { _ in UUID() }
+        func move(_ y: CGFloat, shifts: [CGFloat] = [0, 0, 0, 0]) {
+            let rows = ids.indices.map { index in
+                (id: ids[index], frame: CGRect(x: 0, y: 100 + CGFloat(index) * 52 + shifts[index], width: 390, height: 52))
+            }
+            drag.move(to: CGPoint(x: 160, y: y), scope: "screen.today", rows: rows, headings: false)
+        }
+        drag.lift()
+        move(90)
+        #expect(drag.target == .gap(scope: "screen.today", before: ids[0], after: nil, heading: false))
+        // Cross a row before the previous gap opens, then hold the
+        // finger still as the new gap finishes opening.
+        for shift in [0, 13, 26, 39, PhonePlusDrag.gap] {
+            move(140, shifts: [0, shift, shift, shift])
+            #expect(drag.target == .gap(scope: "screen.today", before: ids[1], after: ids[0], heading: false))
+        }
+        move(200, shifts: [0, 52, 52, 52])
+        #expect(drag.target == .gap(scope: "screen.today", before: ids[2], after: ids[1], heading: false))
+        move(340)
+        #expect(drag.target == .gap(scope: "screen.today", before: nil, after: ids[3], heading: false))
+        drag.settle(animated: false)
+        // A later drag of the same rows takes their new positions.
+        drag.lift()
+        move(140, shifts: [40, 40, 40, 40])
+        #expect(drag.target == .gap(scope: "screen.today", before: ids[0], after: nil, heading: false))
     }
 
     @Test func aDropAddsBetweenRowsOnTheInboxOrNowhere() {
@@ -313,6 +371,37 @@ struct InteractionLogicTests {
         #expect(!drag.isLifted)
     }
 
+    @Test func theDockDoesNotDropOntoTasksBehindIt() {
+        let drag = PhonePlusDrag()
+        drag.home = CGRect(x: 310, y: 740, width: 60, height: 60)
+        drag.lift()
+        drag.inboxZone = CGRect(x: 20, y: 740, width: 175, height: 60)
+        let rows = [(id: UUID(), frame: CGRect(x: 0, y: 730, width: 390, height: 52))]
+        drag.move(to: CGPoint(x: 120, y: 762), scope: "screen.today", rows: rows, headings: false)
+        #expect(drag.target == .inbox)
+        drag.move(to: CGPoint(x: 340, y: 770), scope: "screen.today", rows: rows, headings: false)
+        #expect(drag.drop(animated: false) == nil)
+        drag.lift()
+        drag.move(to: CGPoint(x: 120, y: 762), scope: "screen.today", rows: rows, headings: false)
+        #expect(drag.target == nil, "The old Inbox frame expired when the drag ended")
+    }
+
+    @Test func aCancelledPlusReturnsInPlaceWithReducedMotion() {
+        let drag = PhonePlusDrag()
+        drag.home = CGRect(x: 310, y: 740, width: 60, height: 60)
+        drag.lift()
+        drag.move(to: CGPoint(x: 140, y: 60), scope: nil, rows: [], headings: false)
+        #expect(drag.drop(animated: false) == nil)
+        #expect(!drag.isLifted && !drag.isDragging && !drag.isReturning)
+
+        drag.lift()
+        let point = CGPoint(x: 185, y: 260)
+        drag.move(to: point, scope: "screen.today", rows: [], headings: false)
+        #expect(drag.location == point)
+        #expect(drag.drop(animated: false) == .gap(scope: "screen.today", before: nil, after: nil, heading: false))
+        #expect(!drag.isDragging && !drag.isReturning)
+    }
+
     /// An empty list takes the + anywhere over its body: its first task, or
     /// on the left edge its first heading.
     @Test func anEmptyListTakesADrop() {
@@ -332,6 +421,9 @@ struct InteractionLogicTests {
     /// anywhere, a heading on a list's page.
     @Test func thePlusSaysWhatDraggingItDoes() {
         let inbox = UUID(), list = UUID()
+        #expect(PhonePlusDrag.hint(on: .today) == "Drop between tasks")
+        #expect(PhonePlusDrag.hint(on: .list(list)) == "Left edge for a heading")
+        #expect(PhonePlusDrag.hint(on: .lists) == nil)
         let today = PhonePlusDrag.spokenActions(on: .today, inboxListID: inbox)
         #expect(today.map(\.name) == ["Add to Inbox"])
         #expect(today.first?.request.listID == inbox)

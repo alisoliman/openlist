@@ -343,6 +343,10 @@ final class AppEnvironment {
                                            "settings": .settings]
         // Settings opens its window once the main window, which opens it, is up.
         if parts[0] == "settings" { return Self.later(1) { [workbench] in workbench.go(.settings) } }
+        if parts[0] == "today", name == "schedule" { workbench.showsTodaySchedule = true }
+        if parts[0] == "calendar" {
+            workbench.calendarDisplay = CalendarDisplay.allCases.first { $0.rawValue.lowercased() == name } ?? .week
+        }
         if let route = screens[parts[0]] { return workbench.go(route) }
         switch parts[0] {
         case "list":

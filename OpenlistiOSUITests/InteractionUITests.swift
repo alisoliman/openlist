@@ -14,6 +14,38 @@ final class InteractionUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// Keep a suggestion, dismiss another and take the rest. Removing
+    /// rows must leave each action attached to the step it names.
+    @MainActor
+    func testSuggestedStepsKeepTheirActionsWhenARowLeaves() {
+        let app = XCUIApplication.reviewSession(environment: [
+            "OpenlistOpenRoute": "lists",
+            "OpenlistStepSuggestions": "Order seeds|Buy compost|Plant herbs|Water pots",
+        ])
+        app.launch()
+        app.waitForScreen("screen.lists", timeout: 45)
+        app.buttons["lists.new"].tap()
+        app.type("Balcony garden", into: app.textFields["newList.name"])
+        app.buttons["newList.create"].tap()
+        app.waitForScreen("screen.list")
+        let keep = app.buttons["Keep Plant herbs"]
+        XCTAssertTrue(keep.wait(for: \.isHittable, toEqual: true, timeout: 8))
+        let add = app.buttons["list.newTask"]
+        let original = add.frame
+        XCTAssertLessThan(original.maxY, app.buttons["Keep Order seeds"].frame.minY)
+        keep.tap()
+        app.buttons["Dismiss Buy compost"].tap()
+        XCTAssertTrue(app.buttons["Don’t keep Plant herbs"].isSelected)
+        XCTAssertEqual(add.frame.midY, original.midY, accuracy: 1)
+        app.buttons["Keep all"].tap()
+        for task in ["Order seeds", "Plant herbs", "Water pots"] {
+            XCTAssertTrue(app.buttons[task].waitForExistence(timeout: 5))
+            XCTAssertEqual(app.buttons.matching(NSPredicate(format: "label == %@", task)).count, 1)
+        }
+        XCTAssertFalse(app.buttons["Buy compost"].exists)
+        XCTAssertFalse(app.buttons["Keep all"].exists)
+    }
+
     /// A new list offers its first task. Select stays disabled, and the
     /// card reports the task count even if the list holds notes.
     @MainActor
@@ -92,6 +124,13 @@ final class InteractionUITests: XCTestCase {
         clear.tap()
         XCTAssertTrue(search.staticTexts["search.none"].waitForNonExistence(timeout: 5))
         XCTAssertTrue(search.buttons["search.filter.all"].isSelected)
+        field.typeText("piranesi")
+        let reset = search.buttons["search.field.clear"]
+        XCTAssertTrue(reset.waitForExistence(timeout: 5))
+        reset.tap()
+        XCTAssertTrue(reset.waitForNonExistence(timeout: 5))
+        field.typeText("piranesi")
+        XCTAssertTrue(search.buttons["Complete Start Piranesi"].waitForExistence(timeout: 5))
     }
 
     @MainActor

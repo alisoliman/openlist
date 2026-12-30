@@ -65,11 +65,9 @@ struct ListDocumentTextRow: View {
             } label: {
                 HStack(spacing: 8) {
                     title
-                    Image(systemName: "chevron.right")
+                    DisclosureChevron(expanded: !row.block.isCollapsed)
                         .font(OLFont.meta)
                         .foregroundStyle(OL.muted)
-                        .rotationEffect(.degrees(row.block.isCollapsed ? 0 : 90))
-                        .accessibilityHidden(true)
                 }
                 .padding(.vertical, 4)
                 .frame(minWidth: 44, maxWidth: pad || addTask != nil ? nil : .infinity, minHeight: 44, alignment: .leading)

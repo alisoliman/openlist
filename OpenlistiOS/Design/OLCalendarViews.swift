@@ -10,10 +10,7 @@ import SwiftUI
 enum OLWeekStrip {
     /// The week holding `date`, from `calendar.firstWeekday`.
     static func week(containing date: Date, calendar: Calendar) -> [Date] {
-        let day = calendar.startOfDay(for: date)
-        let offset = (calendar.component(.weekday, from: day) - calendar.firstWeekday + 7) % 7
-        guard let start = calendar.date(byAdding: .day, value: -offset, to: day) else { return [day] }
-        return (0..<7).compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
+        CalendarWeek.days(count: 7, from: date, calendar: calendar)
     }
 }
 
@@ -24,18 +21,20 @@ struct OLDayStepper: View {
     let calendar: Calendar
     var identifierPrefix = "agenda"
     var hasHaptics = true
-    @Environment(\.olStyle) private var style
+    var showsReturn = true
 
     var body: some View {
         HStack(spacing: 8) {
             OLIconButton("chevron.backward", label: "Previous day", iconSize: 15) { step(-1) }
                 .accessibilityIdentifier("\(identifierPrefix).previousDay")
             VStack(spacing: 0) {
-                Text(OLFormat.eyebrowDate(selection, calendar: calendar))
+                let date = OLFormat.eyebrowDate(selection, calendar: calendar)
+                Text(date)
                     .font(OLFont.groupHeader)
                     .multilineTextAlignment(.center)
+                    .rollingValue(date)
                     .accessibilityAddTraits(.isHeader)
-                if !calendar.isDate(selection, inSameDayAs: today) {
+                if showsReturn && !calendar.isDate(selection, inSameDayAs: today) {
                     Button("Back to today") { choose(calendar.startOfDay(for: today)) }
                         .font(OLFont.link)
                         .foregroundStyle(OL.accentText)
@@ -57,7 +56,7 @@ struct OLDayStepper: View {
     }
 
     private func choose(_ day: Date) {
-        withAnimation(style.animation(OLStyle.press)) { selection = day }
+        selection = day
     }
 }
 
@@ -66,13 +65,13 @@ struct OLDayStepper: View {
 /// One block on the timeline card.
 struct OLTimelineItem: Identifiable, Equatable {
     enum Kind: Equatable {
-        /// Done: a green tint, struck through, its checkbox ticked.
+        /// Done: struck through, its checkbox ticked.
         case done
         /// The work on now: solid ink, as tall as it runs.
         case working
-        /// A task's slot: a grey card with its checkbox in its list's colour.
+        /// A task's slot with a checkbox.
         case planned
-        /// A slot gone by without work: dashed red, carried forward.
+        /// A slot gone by without work: dashed, carried forward.
         case missed
         /// A meeting: a quiet grey block, as tall as it runs.
         case event
@@ -105,6 +104,8 @@ struct OLTimelineItem: Identifiable, Equatable {
     /// A meeting's place and calendar, for its details.
     var location: String?
     var calendarTitle: String?
+    var allDay = false
+    var busyOnly = false
 }
 
 /// Where a block sits: its top and height, and its column `index` of
@@ -115,6 +116,59 @@ struct OLTimelineFrame: Equatable {
     var height: CGFloat
     var index = 0
     var count = 1
+}
+
+/// Keep overlapping items legible on a phone. Reserve space for a
+/// single 44 pt control at each collision, only in clusters that need it.
+struct OLTimelineColumns {
+    struct More: Identifiable {
+        let id: String
+        let top: CGFloat
+        var items: [OLTimelineItem]
+    }
+
+    var blocks: [String: CGRect] = [:]
+    var more: [More] = []
+
+    init(items: [OLTimelineItem], frames: [String: OLTimelineFrame], width: CGFloat) {
+        let gap: CGFloat = 4
+        let lane: CGFloat = 92
+        let button = OLTimeline.minimumHeight
+        let fits = max(1, Int((width + gap) / (lane + gap)))
+        let withButton = max(1, Int((width - button) / (lane + gap)))
+        let working = items.first { $0.kind == .working }.flatMap { frames[$0.id] }
+        var hidden: [(OLTimelineItem, CGFloat)] = []
+        for item in items {
+            guard let frame = frames[item.id] else { continue }
+            let crowded = frame.count > fits
+            let count = crowded ? withButton : frame.count
+            let column = (crowded ? width - button : width + gap) / CGFloat(count)
+            var index = frame.index
+            // A running task stays reachable even when it started after
+            // all visible lanes filled. Only displace what it covers.
+            if crowded, let working, working.index >= count {
+                if item.id == working.id {
+                    index = count - 1
+                } else if index == count - 1, frame.top < working.top + working.height,
+                          working.top < frame.top + frame.height {
+                    index = count
+                }
+            }
+            guard index < count else {
+                hidden.append((item, frame.top))
+                continue
+            }
+            blocks[item.id] = CGRect(x: CGFloat(index) * column, y: frame.top,
+                                     width: max(0, column - gap), height: frame.height)
+        }
+        for (item, top) in hidden.sorted(by: { ($0.1, $0.0.id) < ($1.1, $1.0.id) }) {
+            if let last = more.last, top - last.top < button {
+                more[more.count - 1].items.append(item)
+            } else {
+                more.append(More(id: item.id, top: top, items: [item]))
+            }
+        }
+    }
 }
 
 /// Stretch only the gaps where a one-line block would cover the next
@@ -151,6 +205,25 @@ struct OLTimelineScale {
     func position(_ clock: CGFloat) -> CGFloat { convert(clock, inverse: false) }
     func clock(_ position: CGFloat) -> CGFloat { convert(position, inverse: true) }
 
+    /// Fit complete hour labels in the iPad's opening viewport. A
+    /// short meeting can stretch the space *between* those labels.
+    /// Near midnight the scroll view is pinned to the bottom instead.
+    func fittingHeight(in height: CGFloat, from hour: Int, through end: Int, hourHeight: CGFloat) -> CGFloat {
+        let edges = 2 * OLTimeline.inset
+        let available = max(0, height - edges)
+        let top = position(CGFloat(hour) * hourHeight)
+        let bottom = position(CGFloat(end) * hourHeight)
+        let span: CGFloat
+        if top + available >= bottom {
+            let first = (clock(max(0, bottom - available)) / hourHeight).rounded(.up)
+            span = bottom - position(first * hourHeight)
+        } else {
+            let last = (clock(top + available) / hourHeight).rounded(.down)
+            span = position(last * hourHeight) - top
+        }
+        return span > 0 ? min(height, span + edges) : height
+    }
+
     private func convert(_ value: CGFloat, inverse: Bool) -> CGFloat {
         guard value > 0 else { return value }
         var x: CGFloat = 0, y: CGFloat = 0
@@ -164,36 +237,31 @@ struct OLTimelineScale {
     }
 }
 
-/// The hour grid: a rule every hour from the gutter's edge, 52 pt in at the
-/// default text size, the hour in mono beside it.
+/// The hour and current-time labels share the same gutter. As the
+/// minute hand approaches an hour, leave its line but yield its label.
 struct OLTimelineGrid: View {
     let hours: ClosedRange<Int>
-    var hourHeight: CGFloat = 44
+    var hourHeight: CGFloat = 60
     var scale = OLTimelineScale()
-    /// Width of the hours column.
-    var gutter: CGFloat = 52
-    /// The hour's line: 16 pt at the default text size.
-    @ScaledMetric(relativeTo: .caption2) private var labelHeight: CGFloat = 16
+    var gutter: CGFloat = 50
+    var currentY: CGFloat?
+    @ScaledMetric(relativeTo: .caption) private var labelHeight: CGFloat = 16
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             ForEach(Array(hours), id: \.self) { hour in
                 let y = scale.position(CGFloat(hour - hours.lowerBound) * hourHeight)
-                Rectangle()
-                    .fill(OL.line)
-                    .frame(height: 1)
-                    .padding(.leading, gutter)
-                    .offset(y: y)
-                // Kept to the gutter before the rule, which widens as the
-                // text grows, so the hour grows too; only past the gutter's
-                // widest does it shrink to fit rather than run under the blocks.
-                Text(String(format: "%02d:00", hour))
-                    .font(OLFont.hour)
-                    .foregroundStyle(OL.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .frame(width: gutter - 10 - 4, height: labelHeight, alignment: .leading)
-                    .offset(x: 10, y: y - labelHeight / 2)
+                Rectangle().fill(OL.line).frame(height: 1)
+                    .padding(.leading, gutter).offset(y: y)
+                if abs((currentY ?? .infinity) - y) > labelHeight + 3 {
+                    Text(String(format: "%02d:00", hour))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(OL.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
+                        .frame(width: gutter - 10, height: labelHeight, alignment: .leading)
+                        .offset(x: OLMetrics.contentInset, y: y - labelHeight / 2)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -201,13 +269,8 @@ struct OLTimelineGrid: View {
     }
 }
 
-/// The colours a task's block wears, as the Mac's Calendar and Today draw a
-/// session (`NXSessionLook`): a grey card with its checkbox in its list's
-/// colour, done a green tint, a slot gone by without work dashed red. Work
-/// under way is solid ink in light; in dark, where solid ink is a white
-/// slab, the brightest thing on the screen, it's the raised fill with ink
-/// words and an ink rule down its leading edge (`rule`). What's on now, and
-/// next, is outlined a step heavier.
+/// A task uses a checkbox, a meeting a calendar rule. Running sessions
+/// have an ink fill in light mode, a raised fill and ink rule in dark.
 struct OLSessionLook {
     let kind: OLTimelineItem.Kind
     var emphasis: OLTimelineItem.Emphasis = .none
@@ -224,14 +287,14 @@ struct OLSessionLook {
     private var plain: Bool { !working && !done && !missed }
 
     var foreground: Color { inverted ? OL.onAccent : done ? OL.muted : OL.ink }
-    var fill: Color { inverted ? OL.accent : working ? OL.raised : done ? OL.success.opacity(0.1) : OL.surface }
+    var fill: Color { inverted ? OL.ink : working ? OL.raised : done ? OL.sunken : OL.card }
     var ring: Color {
         if working || missed { return .clear }
-        if done { return OL.success.opacity(0.28) }
+        if done { return .clear }
         return switch emphasis {
         case .now: OL.ink.opacity(0.6)
         case .next: OL.ink.opacity(0.3)
-        case .none: OL.ink.opacity(0.12)
+        case .none: .clear
         }
     }
     var ringWidth: CGFloat { plain && emphasis == .now ? 1.5 : 1 }
@@ -258,9 +321,9 @@ struct OLTimelineBlock: View {
     @Environment(\.colorScheme) private var colorScheme
 
     /// Tall enough for the time on a line of its own.
-    static let twoLines: CGFloat = 38
+    static let twoLines: CGFloat = 48
     /// Wide enough for a start time after the title on one line.
-    static let trailingRoom: CGFloat = 150
+    static let trailingRoom: CGFloat = 194
 
     private func clock(_ date: Date) -> String { CompactText.clock(date, calendar: calendar) }
 
@@ -269,35 +332,35 @@ struct OLTimelineBlock: View {
     var body: some View {
         let look = OLSessionLook(kind: item.kind, emphasis: item.emphasis,
                                  isDark: colorScheme == .dark)
-        let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         let missed = item.kind == .missed
         let twoLines = height >= Self.twoLines && item.kind != .timed
         return VStack(alignment: .leading, spacing: 1) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
                 checkbox(look)
                 Text(item.title)
-                    .font(OLFont.timelineBlock)
+                    .font(OLFont.meta.weight(item.emphasis == .none ? .medium : .semibold))
                     .strikethrough(item.kind == .done, color: OL.muted)
                     .foregroundStyle(look.foreground)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if !twoLines, let trailing, width >= Self.trailingRoom || item.kind == .timed {
+                if !twoLines, let trailing, width >= Self.trailingRoom {
                     time(trailing, color: look.detail, fixed: true)
                 }
             }
             if twoLines {
                 time([item.kind == .working ? nil : range, note].compactMap(\.self).joined(separator: " · "),
                      color: look.detail)
-                    .padding(.leading, 19)
+                    .padding(.leading, 24)
             }
         }
-        .padding(.vertical, 3)
-        .padding(.leading, look.rule == nil ? 7 : 10)
-        .padding(.trailing, 7)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.vertical, twoLines ? 6 : 2)
+        .padding(.leading, look.rule == nil ? 10 : 13)
+        .padding(.trailing, 9)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: twoLines ? .topLeading : .leading)
         .background(look.fill, in: shape)
         // Solid underneath a tint, so the grid and the now-line pass under it.
-        .background(OL.surface, in: shape)
+        .background(OL.ground, in: shape)
         .overlay {
             if missed {
                 shape.strokeBorder(OLSessionLook.missedDash, style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
@@ -317,7 +380,7 @@ struct OLTimelineBlock: View {
     /// task beside it. A compact block gives it the whole line's height.
     @ViewBuilder private var checkTarget: some View {
         if let check, item.kind != .done {
-            let side = min(height, width >= Self.trailingRoom ? 44 : OLTimeline.minimumHeight)
+            let side = min(height, 44)
             Color.clear
                 .frame(width: min(side, width / 2), height: side)
                 .contentShape(.interaction, .rect)
@@ -363,7 +426,7 @@ struct OLTimelineBlock: View {
                 Circle().strokeBorder(look.circle, lineWidth: 1.4)
             }
         }
-        .frame(width: 13, height: 13)
+        .frame(width: 16, height: 16)
         .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4 }
     }
 }
@@ -376,12 +439,14 @@ struct OLMeetingDetails: View {
     let end: Date
     var location: String?
     var calendarTitle: String?
+    var allDay = false
     let now: Date
     var calendar: Calendar = .current
 
     init(_ item: OLTimelineItem, now: Date, calendar: Calendar = .current) {
         self.init(title: item.title, start: item.start, end: item.end, location: item.location,
                   calendarTitle: item.calendarTitle, now: now, calendar: calendar)
+        allDay = item.allDay
     }
 
     init(title: String, start: Date, end: Date, location: String? = nil, calendarTitle: String? = nil, now: Date,
@@ -402,7 +467,9 @@ struct OLMeetingDetails: View {
                 .font(OLFont.rowTitleStrong)
                 .foregroundStyle(OL.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 3) {
+            if allDay {
+                Text("All day").font(OLFont.note.weight(.medium)).foregroundStyle(OL.ink)
+            } else {
                 Text("\(OLFormat.range(start, end, calendar: calendar)) · \(OLFormat.span(minutes))")
                     .font(OLFont.note.weight(.medium))
                     .monospacedDigit()
@@ -482,21 +549,28 @@ struct OLTimelineGhost: View {
     }
 }
 
-/// The ink now-line: 2 pt from the gutter's edge (52 pt at the default text
-/// size), with an 8 pt dot on its start.
+/// Keep the current minute legible even when a session covers the rule.
 struct OLNowLine: View {
     let now: Date
-    var gutter: CGFloat = 52
+    var gutter: CGFloat = 50
+    var calendar: Calendar = .current
 
     var body: some View {
-        // The ink, as the design canvas keeps red for deadlines.
         Rectangle()
             .fill(OL.ink)
-            .frame(height: 2)
+            .frame(height: 1.5)
             .overlay(alignment: .leading) {
-                Circle().fill(OL.ink).frame(width: 8, height: 8).offset(x: -5)
+                Circle().fill(OL.ink).frame(width: 7, height: 7).offset(x: -3.5)
             }
             .padding(.leading, gutter)
+            .overlay(alignment: .leading) {
+                Text(CompactText.clock(now, calendar: calendar))
+                    .font(.caption.weight(.semibold)).monospacedDigit()
+                    .lineLimit(1).minimumScaleFactor(0.85)
+                    .frame(width: gutter - 10, alignment: .leading)
+                    .padding(.leading, OLMetrics.contentInset)
+            }
+            .allowsHitTesting(false)
             .accessibilityElement()
             .accessibilityLabel("Now, \(now.formatted(date: .omitted, time: .shortened))")
     }
@@ -505,10 +579,10 @@ struct OLNowLine: View {
 /// Layout and VoiceOver descriptions for the day timeline.
 enum OLTimeline {
     static let inset: CGFloat = 10
-    static let trailing: CGFloat = 10
-    /// The shortest block: the smallest target the HIG allows (Accessibility
-    /// › Mobility: 28 by 28 pt), however short its time.
-    static let minimumHeight: CGFloat = 28
+    static let trailing: CGFloat = 4
+    /// Even a short meeting needs a full touch target. The scale also
+    /// maps dragging through these expanded intervals back to clock time.
+    static let minimumHeight: CGFloat = 44
 
     /// Lanes follow real intervals. Only a point in time needs its drawn
     /// height to keep coincident tasks from covering one another.

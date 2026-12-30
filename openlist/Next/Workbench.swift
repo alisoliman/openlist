@@ -125,8 +125,7 @@ final class Workbench {
     var pulseListID: UUID?
     var pulseRevision = 0
     var freshBlockTaskID: UUID?
-    /// The tasks Plan just placed, in time order, whose blocks come in one
-    /// after another (MacCalendar).
+    /// The tasks Plan just placed, in time order for Calendar and Today.
     var freshBlockQueue: [UUID] = []
     /// An hour's height on the Calendar, which pinch and ⌘+/⌘− change.
     var calendarHourHeight: CGFloat = NXCal.hourHeight
@@ -172,11 +171,12 @@ final class Workbench {
     // MARK: Tray & log
 
     var tray: TrayMessage? {
-        didSet { if tray == nil { trayHeld = false } }
+        didSet { if tray == nil { trayCountdown = nil } }
     }
+    private(set) var trayCountdown: TrayCountdown?
     /// Set while the pointer rests on the tray, which keeps it up, Undo
     /// and all, until the pointer leaves.
-    private(set) var trayHeld = false
+    var trayHeld: Bool { tray != nil && trayCountdown == nil }
     private(set) var log: [ChangeEntry] = []
     /// When this session began. Changes counts saved history from then on as
     /// this session's.
@@ -193,7 +193,7 @@ final class Workbench {
     var inboxLeaving: [UUID: NXInboxExit] = [:]
     /// Changes, every change saved, is open in its sheet (⌘K, View ▸ Changes).
     var showsChanges = false
-    /// "File all as suggested" is filing them, one after another.
+    /// Row actions wait while "File all as suggested" moves the group.
     var isFilingAllCaptures = false
     /// The captures the latest Inbox action took away, which its Undo
     /// brings back: the Inbox selects one again as it returns, on show.
@@ -215,12 +215,24 @@ final class Workbench {
     }
     /// The Completed groups' shared fold; nil until the user folds one.
     var completedFold: NXCompletedFold?
-    let calendarDays = 7
+    /// Agenda and Week cover the same local week. Day follows its
+    /// selected date for navigation, placement reveals and new tasks.
+    var calendarDisplay: CalendarDisplay = .week {
+        didSet { if oldValue != calendarDisplay { calendarRequestedTime = nil } }
+    }
+    /// A link to a particular slot opens at its hour. Navigation and
+    /// subsequent visits use the ordinary opening position again.
+    var calendarRequestedTime: Date?
+    var calendarDays: Int { calendarDisplay == .day ? 1 : 7 }
+    var showsEarlierCalendarDays = false
     /// A day the Calendar shows its range from instead of today: stepped to,
     /// or where Plan put a task. Nil follows today, as does one set on an
     /// earlier day (`calendarStart(now:)`).
     var calendarAnchor: Date? {
-        didSet { calendarAnchorSetAt = .now }
+        didSet {
+            calendarAnchorSetAt = .now
+            calendarRequestedTime = nil
+        }
     }
     @ObservationIgnored private(set) var calendarAnchorSetAt = Date.now
     /// The hours a list's menu asked to edit, which Settings opens in view.
@@ -372,8 +384,9 @@ final class Workbench {
     /// Every change whose window entry only moves tasks into or out of Trash,
     /// by its log mark; each entry keeps its mark alive.
     @ObservationIgnored private let trashUndos = NSHashTable<LogMark>.weakObjects()
-    /// The pop and strike of each row in the dwell.
-    @ObservationIgnored private var closingTasks: [UUID: Task<Void, Never>] = [:]
+    /// Read by a row when `closing` changes, including when a page opens
+    /// partway through the same Undo window.
+    @ObservationIgnored private(set) var closingCountdown: [UUID: TrayCountdown] = [:]
     @ObservationIgnored private var flashTasks: [String: Task<Void, Never>] = [:]
     /// Ids each flash key still has to clear when its timer fires.
     @ObservationIgnored private var flashPending: [String: Set<UUID>] = [:]
@@ -555,6 +568,7 @@ final class Workbench {
     /// as long as its task is still there.
     func routeDidChange() {
         guard shownRoute != navigator.route else { return }
+        if navigator.route != .calendar { calendarRequestedTime = nil }
         if let period = navigator.route.planningPeriod {
             if lastPeriod != period { upcomingFilters.browse() }
             lastPeriod = period
@@ -697,46 +711,57 @@ final class Workbench {
 
     func showTray(_ text: String, icon: String, tone: TrayTone = .neutral, undoable: Bool = false,
                   destination: TrayDestination? = nil, dwell: Double? = nil, batch: Int? = nil) {
+        // Completion and Trash post their own messages immediately
+        // after logging. Pin them to that step as well, even for equal labels.
         let message = TrayMessage(text: text, icon: icon, tone: tone, undoable: undoable, destination: destination,
-                                  dwell: dwell, batch: batch)
+                                  dwell: dwell, batch: batch ?? (undoable ? latestBatch : nil))
         withAnimation(NXMotion.state(style)) { tray = message }
-        trayTask?.cancel()
-        // The hold was the toast's this one replaces (its Undo, taken under
-        // the pointer): a new message counts down from the start.
-        trayHeld = false
-        // A dwell of its own is exact (the date toast's 4 s); the Undo
-        // window's waits out the tray's arrival too.
-        dismissTray(message.id, after: dwell ?? style.dwell + 0.3)
+        startCountdown(for: message)
     }
 
     /// The pointer came onto the tray or left it. On it, the tray stays;
     /// leaving starts its countdown over, so a reach for Undo late in the
     /// countdown never finds it gone.
     func holdTray(_ hovering: Bool, for id: TrayMessage.ID) {
-        // Off the tray it's never held, with a tray up or none.
-        guard let message = tray else {
-            if !hovering { trayHeld = false }
-            return
-        }
         // A toast on its way out speaks for itself, not the one now up.
-        guard message.id == id, hovering != trayHeld else { return }
-        trayHeld = hovering
-        trayTask?.cancel()
-        if !hovering { dismissTray(message.id, after: message.dwell ?? style.dwell + 0.3) }
+        guard let message = tray, message.id == id, hovering != trayHeld else { return }
+        if hovering {
+            trayTask?.cancel()
+            trayCountdown = nil
+        } else {
+            startCountdown(for: message)
+        }
     }
 
-    private func dismissTray(_ id: TrayMessage.ID, after delay: Double) {
+    private func startCountdown(for message: TrayMessage) {
+        trayTask?.cancel()
+        // A date toast lasts exactly four seconds. The usual undo window
+        // waits out the tray's arrival too.
+        let countdown = TrayCountdown(seconds: message.dwell ?? style.dwell + 0.3)
+        trayCountdown = countdown
         trayTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
-            guard !Task.isCancelled, let self, self.tray?.id == id else { return }
+            try? await Task.sleep(until: countdown.deadline, clock: .continuous)
+            guard !Task.isCancelled, let self, self.tray?.id == message.id else { return }
             withAnimation(NXMotion.state(self.style)) { self.tray = nil }
         }
     }
 
+    func canUndoFromTray(_ id: TrayMessage.ID) -> Bool {
+        guard let tray, tray.id == id, tray.undoable, let batch = tray.batch else { return false }
+        return batch == latestBatch && canUndo
+    }
+
+    /// Validate again on mouse-up, after committing any active editor.
+    /// Neither a replacement message nor a newly recorded edit is this Undo.
+    func undoFromTray(_ id: TrayMessage.ID) {
+        guard canUndoFromTray(id) else { return }
+        document?.commitLine()
+        guard canUndoFromTray(id) else { return }
+        undoManager?.undo()
+    }
+
     func dismissTray() {
         trayTask?.cancel()
-        // Gone from under the pointer, it holds nothing that comes after it.
-        trayHeld = false
         withAnimation(NXMotion.state(style)) { tray = nil }
     }
 
@@ -840,8 +865,7 @@ final class Workbench {
         trashes = []
         for restore in restoring { restore.task?.cancel() }
         restoring = []
-        for task in closingTasks.values { task.cancel() }
-        closingTasks = [:]
+        closingCountdown = [:]
         closing = [:]
         flying = []
         undoManager?.removeAllActions()
@@ -1008,7 +1032,8 @@ final class Workbench {
         // took, with Undo to take it back again. A tray the step raised
         // itself, like work that can no longer switch, stays instead.
         if tray?.id == trayBeforeRedo {
-            showTray("Redid — \(mark.label)", icon: "arrow.uturn.forward", tone: .neutral, undoable: true)
+            showTray("Redid — \(mark.label)", icon: "arrow.uturn.forward", tone: .neutral, undoable: true,
+                     batch: mark.batch)
         }
         undoRevision += 1
     }
@@ -1185,34 +1210,34 @@ final class Workbench {
             settle(completion)
             return
         }
-        let strike = Int(ms(130))
-        for (index, id) in plain.enumerated() {
-            let stagger = Int(Double(index) * ms(75))
-            closingTasks[id]?.cancel()
-            // The first row pops in this turn, so a screen that drops closing
-            // rows, like the Inbox triage card, never shows it open again.
-            // A plain change, as the design's: a row eases its pop, dim, fill
-            // and tick through its own animations, while what drops a closing
-            // task, like the Calendar's Planned now banner, goes at once.
-            if index == 0 { closing[id] = false }
-            closingTasks[id] = Task { [weak self] in
-                if index > 0 {
-                    try? await Task.sleep(for: .milliseconds(stagger))
-                    guard !Task.isCancelled, let self else { return }
-                    self.closing[id] = false
-                }
-                try? await Task.sleep(for: .milliseconds(strike))
-                guard !Task.isCancelled, let self else { return }
-                withAnimation(self.style.ease(340)) { self.closing[id] = true }
-                self.closingTasks[id] = nil
-            }
+        // Every selected row responds to the click now. A long selection
+        // must not delay the last check or stretch the batch past its tray.
+        // Holding or replacing that tray later leaves the row timers alone.
+        let countdown = trayCountdown ?? TrayCountdown(seconds: style.dwell + 0.3)
+        let pops = style.slides
+        let strike = ContinuousClock.now + .milliseconds(Int(ms(130)))
+        for id in plain {
+            closingCountdown[id] = countdown
+            closing[id] = !pops
         }
-        // The batch settles as a unit once its last row has struck and dwelt.
-        let delay = Double(plain.count - 1) * ms(75) + ms(130) + style.dwell * 1000 + 300
         completion.settleTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(Int(delay)))
+            if pops {
+                try? await Task.sleep(until: strike, clock: .continuous)
+                guard !Task.isCancelled, let self else { return }
+                // A row can already have been reopened, or ticked again
+                // in a new batch, while the check was appearing.
+                for id in completion.pending { self.closing[id] = true }
+            }
+            try? await Task.sleep(until: countdown.deadline, clock: .continuous)
             guard !Task.isCancelled, let self else { return }
             self.settle(completion)
+        }
+    }
+
+    private func clearClosing(_ ids: [UUID]) {
+        for id in ids {
+            closingCountdown[id] = nil
+            closing[id] = nil
         }
     }
 
@@ -1221,10 +1246,9 @@ final class Workbench {
     /// work the completion set aside comes back unless `restoresWork`
     /// is false, as when the rows go to Trash instead.
     func cancelClosing(_ ids: [UUID], restoresWork: Bool = true) {
-        for id in ids { closingTasks.removeValue(forKey: id)?.cancel() }
         // A plain change, as the design's cancelClose: the rail goes at once
         // and the row eases its dim, fill, tick and strike back itself.
-        for id in ids { closing[id] = nil }
+        clearClosing(ids)
         for completion in completions where completion.pending.contains(where: ids.contains) {
             let dropped = completion.pending.filter(ids.contains)
             completion.pending.removeAll(where: dropped.contains)
@@ -1252,14 +1276,13 @@ final class Workbench {
         completions.removeAll { $0 === completion }
         let ids = completion.pending
         completion.pending = []
-        for id in ids { closingTasks.removeValue(forKey: id)?.cancel() }
         write(ids.compactMap { store.block(id: $0) }, on: completion.changes, at: completion.date, activity: completion.activity)
         noteLogWrite(completion.mark)
         // A plain change, as the design's settle: the row leaves its group at
         // once, the page closes up under it and the counts change without
         // rolling. What stays on screen, like a done subtask in the document,
         // eases through its own animations, and the header's bar through its 560ms.
-        for id in ids { closing[id] = nil }
+        clearClosing(ids)
         undoRevision += 1
     }
 
@@ -1320,9 +1343,8 @@ final class Workbench {
         let pending = completion.pending
         completion.cancelled = pending
         completion.pending = []
-        for id in pending { closingTasks.removeValue(forKey: id)?.cancel() }
         // A plain change, as the design's Undo, as cancelClosing's.
-        for id in pending { closing[id] = nil }
+        clearClosing(pending)
         // Its saved history is one change, as the batch's Redo's is.
         store.withActivityBatch(UUID()) {
             while completion.changes.canUndo { completion.changes.undo() }

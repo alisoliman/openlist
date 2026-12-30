@@ -692,6 +692,64 @@ final class IPadShellUITests: XCTestCase {
         app.waitForScreen("screen.today")
     }
 
+    func testPinchingCalendarKeepsTheSidebarUsable() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 45)
+        let calendar = sidebar("calendar", in: app)
+        calendar.tap()
+        let days = app.waitForScreen("screen.calendar")
+        reviewShot(nil, "ipad-agenda", settle: 400_000)
+        days.pinch(withScale: 1.6, velocity: 1.2)
+        app.waitForScreen("screen.timeline")
+        XCTAssertTrue(calendar.isSelected)
+        XCTAssertTrue(app.buttons["timeline.days"].wait(for: \.isHittable, toEqual: true, timeout: 5))
+        reviewShot(nil, "ipad-day", settle: 400_000)
+        app.screen("timeline.card").pinch(withScale: 0.5, velocity: -1.2)
+        app.waitForScreen("screen.calendar")
+        XCTAssertTrue(calendar.isSelected)
+        XCUIDevice.shared.orientation = .portrait
+        let date = app.buttons["calendar.date.1"]
+        XCTAssertTrue(date.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        reviewShot(app, "ipad-agenda-portrait", settle: 400_000)
+        date.tap()
+        app.waitForScreen("screen.timeline")
+        XCTAssertTrue(date.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        reviewShot(app, "ipad-tomorrow-portrait", settle: 400_000)
+        app.buttons["timeline.returnToToday"].tap()
+        XCTAssertTrue(app.buttons["calendar.date.0"].wait(for: \.isSelected, toEqual: true, timeout: 5))
+        reviewShot(app, "ipad-day-portrait", settle: 400_000)
+        sidebar("today", in: app).tap()
+        app.waitForScreen("screen.today")
+    }
+
+    func testPlanningBesideTheHours() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 45)
+        sidebar("calendar", in: app).tap()
+        app.waitForScreen("screen.calendar")
+        app.buttons["calendar.date.0"].tap()
+        app.waitForScreen("screen.timeline")
+        let hours = app.screen("timeline.card")
+        let task = app.buttons.matching(identifier: "plan.chip").firstMatch
+        XCTAssertTrue(task.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertGreaterThanOrEqual(task.frame.minX, hours.frame.maxX, "The planning list sits beside the hours")
+        let title = task.label.components(separatedBy: ", ").dropLast().joined(separator: ", ")
+        let time = hours.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.63))
+        task.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 1.2, thenDragTo: time, withVelocity: .slow, thenHoldForDuration: 1.0)
+        let planned = app.screen("tray").staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Planned “\(title)” · Today"))
+        XCTAssertTrue(planned.firstMatch.waitForExistence(timeout: 5))
+        reviewShot(nil, "ipad-planned", settle: 400_000)
+    }
+
     /// Rows drag onto Today to be planned for today, and onto a day of
     /// Calendar to be dated it.
     func testDraggingARowOntoTodayAndACalendarDay() throws {
@@ -712,11 +770,11 @@ final class IPadShellUITests: XCTestCase {
         sidebar("calendar", in: app).tap()
         app.waitForScreen("screen.calendar")
         let ryokan = app.buttons["Book the ryokan"]
-        XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "calendar.day.6").firstMatch
-            .waitForExistence(timeout: 5), "Every day shows beside the sidebar, empty ones too")
+        let dates = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'calendar.date.'"))
+        XCTAssertEqual(dates.count, 7, "Every day in the chosen week is a date target, empty ones too")
         // Today's, far enough up that the held row lifts out of its menu,
         // and clear of the page's foot, where a drag scrolls the page.
-        let day = app.descendants(matching: .any).matching(identifier: "calendar.day.0").firstMatch
+        let day = app.buttons["calendar.date.0"]
         drag(ryokan, onto: day)
         let dated = app.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS %@", "“Book the ryokan” planned for today")).firstMatch

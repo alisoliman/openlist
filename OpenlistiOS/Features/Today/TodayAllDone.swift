@@ -42,7 +42,7 @@ struct TodayAllDone: View {
                         .font(.subheadline)
                         .fixedSize(horizontal: false, vertical: true)
                         .foregroundStyle(OL.muted)
-                        .contentTransition(.numericText(value: Double(tomorrowCount)))
+                        .rollingCount(tomorrowCount)
                         .padding(.top, 6)
                         .accessibilityIdentifier("today.tomorrow")
                 }

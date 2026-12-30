@@ -163,6 +163,7 @@ final class PhoneEnvironment {
         switch environment["OpenlistReviewMeetings"] {
         case "NO": return nil
         case "none": return ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: [])
+        case "crowded": return ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: PhoneFixture.crowdedCalendar(now: now))
         case "links": return ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: PhoneFixture.meetings(now: now, links: true))
         default: return ExternalCalendarSource(defaults: defaults, fixtureBusyTimes: PhoneFixture.meetings(now: now))
         }

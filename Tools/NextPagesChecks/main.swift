@@ -531,4 +531,32 @@ revisited.inboxListID = inbox.id
 check(navigator.listViewMode(for: inbox.id) == .document && revisited.listViewMode(for: inbox.id) == .document,
       "Leaving the reveal preserves the saved Inbox presentation through relaunch")
 
+// Calendar and File all share the timing of a whole group. Long lists
+// get a single last update, and no item is lost at that boundary.
+check(InteractionStagger.groups(count: 0, animated: true).isEmpty, "an empty group does no work")
+check(InteractionStagger.groups(count: 2, animated: true) == [0..<1, 1..<2], "short groups keep reading order")
+check(InteractionStagger.groups(count: 50, animated: true) == [0..<1, 1..<2, 2..<3, 3..<4, 4..<50]
+      && InteractionStagger.delay(at: 49) == 0.18, "the last group starts within 180 ms")
+check(InteractionStagger.groups(count: 50, animated: false) == [0..<50], "Reduce Motion has one update")
+
+let batch = (0..<50).map { offset in
+    let task = Block(kind: .task, text: "Book the boiler service \(offset)", listID: inbox.id, sortIndex: index + Double(offset + 1))
+    store.context.insert(task)
+    return task
+}
+store.save()
+let ids = Set(batch.map(\.id))
+let previousMotion = workbench.settings.reducesMotion
+for reduced in [false, true] {
+    workbench.settings.reducesMotion = reduced
+    workbench.fileAllCapturesAsSuggested(library: library(), among: ids)
+    waitForInbox()
+    check(batch.allSatisfy { $0.listID != inbox.id } && boiler.listID == inbox.id,
+          "File all moves the entire selection and leaves the rest, Reduce Motion \(reduced)")
+    undoManager.undo()
+    check(batch.allSatisfy { $0.listID == inbox.id } && workbench.inboxReturning == ids,
+          "one Undo brings back all 50 captures, Reduce Motion \(reduced)")
+}
+workbench.settings.reducesMotion = previousMotion
+
 print("✅ \(checks) Inbox, ⌘K and Quick capture checks passed")

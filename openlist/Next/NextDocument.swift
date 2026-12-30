@@ -133,13 +133,13 @@ private struct NXDocumentLines: View {
         }
         .padding(.top, 24)
         // The rows below part for the new-task row, and close up after it.
-        .animation(NXMotion.state(style), value: newTask?.place.after)
-        .animation(NXMotion.state(style), value: newTask == nil)
+        .animation(NXMotion.layout(style), value: newTask?.place.after)
+        .animation(NXMotion.layout(style), value: newTask == nil)
         // The open task's card: one raised white shape behind its lines.
         .backgroundPreferenceValue(NXListCardKey.self) { anchors in
             NXListCardBackground(anchors: anchors, depth: card.depth)
         }
-        .animation(NXMotion.state(style), value: workbench.expandedTaskID)
+        .animation(NXMotion.layout(style), value: workbench.expandedTaskID)
         // A task's card closes once the focus goes to a line outside it.
         .onChange(of: workbench.focusID) { _, focus in
             guard let focus, workbench.expandedTaskID != nil, card.roles[focus] == nil,
@@ -566,10 +566,8 @@ private struct NXDocumentCaret: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "chevron.right")
+            DisclosureChevron(expanded: open)
                 .font(.system(size: NXType.caption, weight: .semibold))
-                .rotationEffect(.degrees(open ? 90 : 0))
-                .animation(NX.ease(180), value: open)
                 .frame(width: 16, height: 16)
                 .foregroundStyle(hovering ? NX.ink : NX.ink(0.34))
                 .background(hovering ? NX.ink(0.06) : .clear, in: RoundedRectangle(cornerRadius: 5, style: .continuous))
@@ -670,18 +668,8 @@ private struct NXDocumentStrike: View {
         // inset centres it.
         let glyph = NX.lineHeight(NXEditor.bodyPointSize)
         GeometryReader { geo in
-            // Only its width moves, as the design's: its colour changes at
-            // once, so a line reopened in its dwell undraws in grey. The
-            // stroke spans the line, so it's there to undraw once the text's
-            // width is gone.
-            Rectangle()
-                .fill(closing ? style.accentMark : NX.ink(0.36))
-                .frame(width: geo.size.width + 2, height: 1.5)
-                .mask(alignment: .leading) {
-                    Capsule()
-                        .frame(width: struck ? width + 2 : 0)
-                        .animation(style.ease(400), value: struck)
-                }
+            NXStrikeLine(struck: struck, available: geo.size.width, measured: width)
+                .foregroundStyle(closing ? style.accentMark : NX.ink(0.36))
                 .offset(y: (NXEditor.lineHeight(for: .task) - glyph) / 2 + glyph * 0.52)
         }
         .allowsHitTesting(false)
@@ -1248,10 +1236,8 @@ private struct NXSlashCard: View {
     }
 }
 
-/// The design's popIn, from the top-left corner, each time a card opens,
-/// at its own speed whatever the Motion setting, as the other cards play
-/// theirs. A card over its line pops in from the bottom-left, toward the
-/// line. With Reduce Motion it only fades.
+/// The slash menu grows a little from its line. Keep the commands readable
+/// while typing narrows them down. With Reduce Motion it only fades.
 private struct NXPopIn: ViewModifier {
     @Environment(\.nextStyle) private var style
     var fromBelow = false
@@ -1260,7 +1246,7 @@ private struct NXPopIn: ViewModifier {
     func body(content: Content) -> some View {
         let settled = shown || !style.slides
         content
-            .scaleEffect(settled ? 1 : 0.86, anchor: fromBelow ? .bottomLeading : .topLeading)
+            .scaleEffect(settled ? 1 : 0.96, anchor: fromBelow ? .bottomLeading : .topLeading)
             .opacity(shown ? 1 : 0)
             .onAppear { withAnimation(NXMotion.state(style)) { shown = true } }
     }

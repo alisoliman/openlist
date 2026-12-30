@@ -61,11 +61,12 @@ struct OLCheckmark: View {
     @Environment(\.olStyle) private var style
 
     var body: some View {
+        let showBurst = state == .done && !style.reduceMotion
         ZStack {
             Circle().fill(fill)
             Circle().strokeBorder(ring, lineWidth: 1.5)
             OLTick()
-                .trim(from: 0, to: state == .done ? 1 : 0)
+                .trim(from: 0, to: state == .done || style.reduceMotion ? 1 : 0)
                 .stroke(OL.onSuccess,
                         style: StrokeStyle(lineWidth: 2.4 * tickSize / 24, lineCap: .round, lineJoin: .round))
                 .frame(width: tickSize, height: tickSize)
@@ -77,12 +78,12 @@ struct OLCheckmark: View {
         // A tick lands (`PhoneComplete`'s step 2): the box gives under the
         // finger and springs past full size, to the artboard's 28 of 24,
         // inside a 6 pt halo of the ink at .08, then settles. Under Reduce
-        // motion the tick draws as before, without the pop.
+        // motion the tick and fill only fade.
         .background {
             Circle()
                 .fill(OL.ink.opacity(0.08))
                 .keyframeAnimator(initialValue: Burst(), trigger: ticks) { ring, burst in
-                    ring.scaleEffect(burst.scale).opacity(burst.opacity)
+                    ring.scaleEffect(burst.scale).opacity(showBurst ? burst.opacity : 0)
                 } keyframes: { _ in
                     KeyframeTrack(\.scale) {
                         MoveKeyframe(1)
@@ -98,7 +99,7 @@ struct OLCheckmark: View {
                 }
         }
         .keyframeAnimator(initialValue: 1.0, trigger: ticks) { box, scale in
-            box.scaleEffect(scale)
+            box.scaleEffect(showBurst ? scale : 1)
         } keyframes: { _ in
             MoveKeyframe(0.86)
             SpringKeyframe(28.0 / 24, duration: 0.2, spring: .bouncy)
@@ -276,7 +277,8 @@ struct OLRowPressStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
+            .opacity(isEnabled ? 1 : 0.4)
+            .olPress(configuration.isPressed && isEnabled, scale: 1, opacity: 0.6)
             .hoverEffect(.highlight, isEnabled: isEnabled)
     }
 }
