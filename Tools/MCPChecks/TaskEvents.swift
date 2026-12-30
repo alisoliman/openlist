@@ -149,6 +149,8 @@ func checkTaskEvents(port: UInt16, schema: Schema) async throws {
     var subscriptions = Set<String>()
     for topic in ["task.created", "task.completed", "task.overdue", "task.created"] {
         let result = try await rpc("events/subscribe", arguments(topic))["result"] as! [String: Any]
+        check(result["refreshBefore"] as? String == clock.addingTimeInterval(86_400).ISO8601Format(),
+              "task webhooks return whole-second UTC expiration")
         subscriptions.insert(result["id"] as! String)
     }
     check(subscriptions.count == 3 && mcp.subscriptionCount == 3 && receiver.verifications == 4,

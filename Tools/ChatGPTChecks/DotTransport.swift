@@ -113,7 +113,12 @@ extension ChatGPTChecks {
                 "Extra library tool in dot catalog")
         let catalog = (replies[2]["result"] as? [String: Any])?["events"] as? [[String: Any]]
         require(catalog?.first?["name"] as? String == DotSubscription.event, "Missing event")
-        require(receiver.verified == 1 && replies[3]["result"] != nil && replies[7]["result"] != nil && !connection.dotSubscribed,
+        let acknowledgement = replies[3]["result"] as? [String: Any]
+        let deadline = acknowledgement?["refreshBefore"] as? String
+        require(deadline?.wholeMatch(of: /[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z/) != nil &&
+                acknowledgement?["cursor"] is NSNull && acknowledgement?["truncated"] as? Bool == false,
+                "Expected a whole-second UTC subscription acknowledgement over MCP")
+        require(receiver.verified == 1 && replies[7]["result"] != nil && !connection.dotSubscribed,
                 "Failed to verify or unsubscribe")
         #if HANDOFF_TRANSPORT_CHECKS
         for _ in 0..<100 where log.states.count < 5 { try await Task.sleep(for: .milliseconds(20)) }

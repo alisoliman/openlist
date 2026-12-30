@@ -221,6 +221,25 @@ extension ChatGPTChecks {
             let item = try? await DotSubscription.prepare(bad, owner: "fixture", saved: nil, now: now, post: transport)
             require(item == nil, "Accepted bad signing parameters")
         }
+        // Include fractional clock time even when the requested TTL is a whole number.
+        let start = Date(timeIntervalSince1970: 1_800_000_000.375)
+        let clockReceiver = EventReceiver()
+        for (milliseconds, wire) in [
+            (125, "2027-01-15T08:00:00.500Z"),
+            (2_000, "2027-01-15T08:00:02Z"),
+            (60_375, "2027-01-15T08:01:00Z"),
+            (86_400_000, "2027-01-16T08:00:00Z"),
+            (172_800_000, "2027-01-16T08:00:00Z"),
+        ] {
+            var args = subscription()
+            args["ttlMs"] = milliseconds
+            let grant = try await DotSubscription.prepare(args, owner: "fixture", saved: nil, now: start) {
+                try await clockReceiver.post($0)
+            }
+            let end = start.addingTimeInterval(min(Double(milliseconds) / 1000, 86_400))
+            require(grant.expires > start && grant.expires <= end && end.timeIntervalSince(grant.expires) < 1 &&
+                    grant.acknowledgement["refreshBefore"] as? String == wire, "Incorrect webhook lifetime or timestamp precision")
+        }
         let wrongEcho = try? await DotSubscription.prepare(subscription(), owner: "fixture", saved: nil, now: now) { _ in
             .init(status: 200, data: Data(#"{"challenge":"wrong"}"#.utf8))
         }
@@ -239,8 +258,23 @@ extension ChatGPTChecks {
         require(initial["id"] as? String == second["id"] as? String && initial["cursor"] is NSNull, "Subscription identity drift")
         require(connection.dotSubscribed && receiver.verified == 1, "Unverified subscription or repeated challenge")
         let stored = try JSONDecoder().decode(DotSubscription.self, from: connection.active!.dotSubscription!)
+        require(second["refreshBefore"] as? String == stored.expires.ISO8601Format() && stored.expires <= Date.now.addingTimeInterval(86_400),
+                "The subscription returned to ChatGPT differs from the saved grant")
+        let identity = [stored.owner, stored.url.absoluteString, DotSubscription.event, "{}"].joined(separator: "\n")
+        let digest = SHA256.hash(data: Data(identity.utf8))
+        let rawID = String(stored.id.dropFirst(4))
+            .replacingOccurrences(of: "-", with: "+")
+            .replacingOccurrences(of: "_", with: "/")
+        require(stored.id.wholeMatch(of: /sub_[A-Za-z0-9_-]{43}/) != nil &&
+                Data(base64Encoded: rawID + "=") == Data(digest), "Subscription identifier lost identity bytes")
+        let original = "sub_" + digest.map { String(format: "%02x", $0) }.joined()
+        let old = DotSubscription(id: original, owner: stored.owner, url: stored.url, key: stored.key,
+                                  expires: stored.expires, verified: stored.verified, previous: nil, rotateUntil: nil)
+        let renewed = try await DotSubscription.prepare(subscription(), owner: stored.owner, saved: old, now: .now, post: transport)
+        require(renewed.id == original && receiver.verified == 1, "Changed a live legacy grant on refresh")
         let rotated = try await DotSubscription.prepare(subscription(byte: 66), owner: "test", saved: stored, now: .now, post: transport)
         let sample = try rotated.delivery(id: UUID(), started: now, now: .now)
+        require(sample.headers["X-MCP-Subscription-Id"] == stored.id, "Rotation changed the subscription ID")
         require(sample.headers["webhook-signature"]?.split(separator: " ").count == 2, "Missing rotation window")
         events.stop()
         events.resume()

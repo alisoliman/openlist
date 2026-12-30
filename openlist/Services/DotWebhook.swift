@@ -98,11 +98,27 @@ nonisolated struct DotSubscription: Codable, Equatable, Sendable {
         }
         let identity = [owner, url.absoluteString, name, scope].joined(separator: "\n")
         let digest = SHA256.hash(data: Data(identity.utf8))
-        let id = "sub_" + digest.map { String(format: "%02x", $0) }.joined()
+        let legacy = "sub_" + digest.map { String(format: "%02x", $0) }.joined()
+        // Keep existing grants and library event identifiers stable. Encode
+        // the full digest more compactly for a new handoff subscription.
+        let id: String
+        if name == Self.event && prior?.id != legacy {
+            let compact = Data(digest).base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-")
+                .replacingOccurrences(of: "/", with: "_")
+                .replacingOccurrences(of: "=", with: "")
+            id = "sub_" + compact
+        } else {
+            id = legacy
+        }
         let rotating = prior.map { $0.key != key } ?? false
         let previousValid = (prior?.rotateUntil ?? .distantPast) > now
         let cached = prior.map { now.timeIntervalSince($0.verified) < 300 && now >= $0.verified } ?? false
-        let item = Self(id: id, owner: owner, url: url, key: key, expires: now.addingTimeInterval(lifetime),
+        // Use whole seconds for ordinary grants without extending the TTL.
+        // Keep precision when rounding could cost more than half a short grant.
+        let end = now.addingTimeInterval(lifetime)
+        let expires = lifetime >= 2 ? Date(timeIntervalSince1970: end.timeIntervalSince1970.rounded(.down)) : end
+        let item = Self(id: id, owner: owner, url: url, key: key, expires: expires,
                         verified: cached ? prior?.verified ?? now : now,
                         previous: rotating ? prior?.key : (previousValid ? prior?.previous : nil),
                         rotateUntil: rotating ? now.addingTimeInterval(300) : (previousValid ? prior?.rotateUntil : nil))
@@ -128,8 +144,12 @@ nonisolated struct DotSubscription: Codable, Equatable, Sendable {
     }
 
     var acknowledgement: [String: Any] {
-        ["id": id, "refreshBefore": expires.ISO8601Format(.iso8601(timeZone: .gmt, includingFractionalSeconds: true)),
-         "cursor": NSNull(), "truncated": false]
+        let seconds = expires.timeIntervalSince1970
+        let precise = seconds != seconds.rounded()
+        // The .iso8601(timeZone:…) factory omits the zone from the output.
+        // ChatGPT needs an explicit UTC suffix to save a verified subscription.
+        let refresh = expires.ISO8601Format(.init(includingFractionalSeconds: precise, timeZone: .gmt))
+        return ["id": id, "refreshBefore": refresh, "cursor": NSNull(), "truncated": false]
     }
 
     func delivery(id: UUID, started: Date, now: Date) throws -> Post {
