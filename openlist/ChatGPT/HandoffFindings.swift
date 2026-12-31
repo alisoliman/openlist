@@ -12,7 +12,9 @@ nonisolated struct HandoffFindings {
         let label, value: String
     }
 
-    struct Option {
+    struct Option: Identifiable {
+        /// Ordinal across every table in this immutable response.
+        let id: Int
         let title: String
         let fields: [Field]
 
@@ -55,16 +57,63 @@ nonisolated struct HandoffFindings {
 
     /// Show the options side by side in the queue. Their fields, caveats
     /// and links stay in the full comparison and saved note.
-    var optionSummary: String {
-        let titles = blocks.flatMap { block -> [String] in
-            guard case .options(let rows) = block else { return [] }
-            return rows.map(\.title)
-        }
+    var optionSummary: String { summary(selecting: []) }
+
+    func summary(selecting selection: Set<Int>) -> String {
+        let titles = options.filter { selection.isEmpty || selection.contains($0.id) }.map(\.title)
+        guard !titles.isEmpty else { return "Check your selection." }
         let names = titles.prefix(3).joined(separator: " · ")
         return titles.count > 3 ? names + " · \(titles.count - 3) more" : names
     }
 
     var text: String { blocks.map(\.text).joined(separator: "\n\n") }
+
+    var options: [Option] {
+        blocks.flatMap { block in
+            if case .options(let rows) = block { return rows }
+            return []
+        }
+    }
+
+    /// Only one short, consistent table can be summarized as a single
+    /// decision inside the task. Leave mixed results in full review.
+    var comparisonPreview: [Option]? {
+        let tables = blocks.compactMap { block -> [Option]? in
+            if case .options(let rows) = block { return rows }
+            return nil
+        }
+        guard tables.count == 1, let rows = tables.first, (1...4).contains(rows.count),
+              let label = rows.first?.fields.first?.label,
+              rows.allSatisfy({ $0.fields.first?.label == label }) else { return nil }
+        return rows
+    }
+
+    /// Keep surrounding context and caveats. Omit only sources cited
+    /// exclusively by rows the user left behind. Number the retained links
+    /// in their original order, including sources not attached to any row.
+    func shortlist(_ selected: Set<Int>, sourceCount: Int) -> (text: String, sources: [Int])? {
+        guard !selected.isEmpty, selected.isSubset(of: options.map(\.id)) else { return nil }
+        let details = blocks.compactMap { block -> String? in
+            if case .options(let rows) = block {
+                let keep = rows.filter { selected.contains($0.id) }
+                return keep.isEmpty ? nil : Block.options(keep).text
+            }
+            return block.text
+        }.joined(separator: "\n\n")
+        let references = Set(details.matches(of: /\[(\d{1,3})\]/).compactMap { Int($0.1) })
+        let outside = Set(sourcesOutsideOptions(count: sourceCount))
+        let kept = (0..<sourceCount).filter { references.contains($0 + 1) || outside.contains($0) }
+        // If a row has no direct attribution, never guess which source to drop.
+        if options.contains(where: { selected.contains($0.id) && $0.sourceIndices(count: sourceCount).isEmpty }) {
+            return (details, Array(0..<sourceCount))
+        }
+        let indices = Dictionary(uniqueKeysWithValues: kept.enumerated().map { ($1 + 1, $0 + 1) })
+        let text = details.replacing(/\[(\d{1,3})\]/) { match in
+            guard let number = Int(match.1), let position = indices[number] else { return String(match.0) }
+            return "[\(position)]"
+        }
+        return (text, kept)
+    }
 
     init?(_ note: String) {
         guard note.utf8.count <= 64 * 1024, note.contains("|"), note.contains("---") else { return nil }
@@ -91,7 +140,7 @@ nonisolated struct HandoffFindings {
                 guard let values = Self.cells(lines[end]), values.count == headers.count,
                       let title = values.first, !title.isEmpty else { return nil }
                 let fields = zip(headers.dropFirst(), values.dropFirst()).map { Field(label: $0, value: $1) }
-                rows.append(Option(title: title, fields: fields))
+                rows.append(Option(id: count, title: title, fields: fields))
                 count += 1
                 guard count <= 32 else { return nil }
                 end += 1
@@ -139,6 +188,11 @@ nonisolated extension HandoffDraft {
     /// Once the user changes it, their edit is the new source of truth.
     var editableNote: String {
         get { findings?.text ?? note }
-        set { if newValue != editableNote { note = newValue } }
+        set {
+            if newValue != editableNote {
+                selection = []
+                note = newValue
+            }
+        }
     }
 }

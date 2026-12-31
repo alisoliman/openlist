@@ -43,14 +43,12 @@ final class ChatGPTConnection {
     var dotAvailable = false
     var dotSubscribed = false
     var workspaceNotice: String?
-    @ObservationIgnored var lastQuestionAlert: ContinuousClock.Instant?
     struct Banner: Identifiable {
         let id: UUID
         let text: String
         let taskID: UUID?
     }
     var banner: Banner?
-    @ObservationIgnored var onSuggestion: ((HandoffProposal) -> Void)?
     @ObservationIgnored var viewingHandoffs = false
     @ObservationIgnored var visibleTaskID: UUID?
     var revealTaskID: UUID?
@@ -61,6 +59,13 @@ final class ChatGPTConnection {
     var busy: Bool { opening || signingIn || signingOut }
     var active: ChatGPTAccounts.Account? { accounts.active }
     var connected: Bool { enabled && ready && active?.tokens?.allowed == true && !defaults.bool(forKey: Self.pendingSignOut) }
+    /// Only inside a task's More menu. Explicitly turning the feature
+    /// off removes this invitation, leaving Settings as the way back in.
+    var offersTaskSignIn: Bool {
+        storage != nil && !connected && !signingOut && !hasWork &&
+            (enabled || defaults.object(forKey: Self.setting) == nil)
+    }
+
     var selectedModel: ChatGPTAPI.Model? { models.first { $0.id == active?.model } ?? models.first }
 
     @ObservationIgnored private var login: Task<Void, Never>?
@@ -89,12 +94,23 @@ final class ChatGPTConnection {
         if enabled { load() }
     }
 
+    @ObservationIgnored private var connectingOnOpen = false
+
+    /// A single, explicit click can enable the account and begin OAuth.
+    /// Normal launches, unlock retries and restored accounts never open a browser.
+    func connect() {
+        guard !enabled, !busy else { return }
+        connectingOnOpen = true
+        setEnabled(true)
+        if !opening { connectingOnOpen = false }
+    }
+
     func setEnabled(_ value: Bool) {
         guard enabled != value, !signingOut else { return }
         enabled = value
         defaults.set(value, forKey: Self.setting)
         if value { load() }
-        else { signOut(all: true) }
+        else { connectingOnOpen = false; signOut(all: true) }
     }
 
     func load() {
@@ -122,6 +138,8 @@ final class ChatGPTConnection {
 
     private func finishOpening(_ value: ChatGPTAccounts?) {
         opening = false
+        let connect = connectingOnOpen
+        connectingOnOpen = false
         defer {
             let completion = whenOpened
             whenOpened = nil
@@ -135,6 +153,7 @@ final class ChatGPTConnection {
         ready = true
         if !enabled || defaults.bool(forKey: Self.pendingSignOut) { signOut(all: true) }
         else if connected { openWorkspace() }
+        else if connect { signIn(as: active?.id, consent: true) }
     }
 
     func persist(_ next: ChatGPTAccounts) throws {
@@ -392,6 +411,16 @@ final class ChatGPTConnection {
         var state: State = .running
         var stage: TaskHandoff.Stage = .contacting
         var sentBrief: HandoffJournal.Brief?
+        var changes = [String]()
+        var previous: HandoffReview.Version?
+
+        var canRestore: Bool {
+            #if os(macOS)
+            previous != nil || conversation?.previous != nil
+            #else
+            previous != nil
+            #endif
+        }
 
         var inProgress: Bool {
             if case .running = state { return true }
@@ -401,6 +430,10 @@ final class ChatGPTConnection {
         /// Waiting for pickup takes the task off Today without suggesting
         /// that somebody is already doing the work.
         var isWorking: Bool { inProgress && (dot == nil || dot == .claimed) }
+
+        var canReopenPlan: Bool {
+            inProgress && request.agent == .chatGPT && sentBrief != nil && !canRestore
+        }
 
         var runningLabel: String {
             #if os(macOS)
@@ -477,9 +510,66 @@ final class ChatGPTConnection {
             next.dotInput = current.dotInput
         }
         #endif
-        let handoff = next
+        start(next, client: client)
+        return true
+    }
+
+    /// Direct requests cannot be amended mid-stream. Cancel locally, keep
+    /// the approved answers and require another explicit send. A result
+    /// that won the race must stay available for review.
+    @discardableResult
+    func stopAndEdit(_ job: Handoff) -> Bool {
+        let id = job.request.taskID
+        guard connected, !busy, let current = handoffs[id], current.id == job.id,
+              current.canReopenPlan, currentTask?(current.request) == true,
+              let plan = try? current.sentBrief?.restored(),
+              plan.taskID == id, plan.listID == current.request.listID, plan.title == current.request.title else { return false }
+        planner.reopen(plan)
+        discard(current)
+        return true
+    }
+
+    /// Keep a single reversible version. The new turn has the same owner,
+    /// destination and action. Its payload is assembled when the user sends.
+    @discardableResult
+    func refine(_ job: Handoff, change: String) -> Bool {
+        let words = change.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id = job.request.taskID
+        guard connected, !busy, let client = active?.id, runs[id] == nil,
+              let current = handoffs[id], current.id == job.id, current.request.agent == .chatGPT,
+              case .result(let review) = current.state, currentTask?(current.request) == true else { return false }
+        let revision = TaskHandoff.Revision(draft: review.revisionText, requests: current.changes + [words])
+        guard revision.fits(current.request) else { return false }
+        var next = Handoff(request: current.request)
+        next.sentBrief = current.sentBrief
+        next.previous = HandoffReview.Version(review, started: current.started)
+        next.changes = revision.requests
+        start(next, client: client, revision: revision)
+        return true
+    }
+
+    @discardableResult
+    func restoreDraft(_ job: Handoff) -> Bool {
+        let id = job.request.taskID
+        guard let current = handoffs[id], current.id == job.id else { return false }
+        #if os(macOS)
+        if current.dot != nil { return DotInbox(connection: self).restorePrevious(current) }
+        #endif
+        guard let previous = current.previous, current.request.agent == .chatGPT else { return false }
+        runs.removeValue(forKey: id)?.cancel()
+        var restored = Handoff(started: previous.started, request: current.request)
+        restored.sentBrief = current.sentBrief
+        restored.changes = Array(current.changes.dropLast())
+        restored.state = .result(previous.review())
+        install(restored)
+        return true
+    }
+
+    private func start(_ handoff: Handoff, client: String, revision: TaskHandoff.Revision? = nil) {
+        let work = handoff.request
+        let taskID = work.taskID
         install(handoff)
-        if work.agent == .dot { return true }
+        if work.agent == .dot { return }
         runs[taskID] = Task { [self] in
             let state: Handoff.State
             do {
@@ -487,7 +577,8 @@ final class ChatGPTConnection {
                     guard let self, handoffs[taskID]?.id == handoff.id, !Task.isCancelled else { return }
                     handoffs[taskID]?.stage = stage
                 }
-                state = .result(HandoffReview(try await perform(work, client: client, progress: report)))
+                let draft = try await perform(work, client: client, revision: revision, progress: report)
+                state = .result(handoff.review(of: draft))
             } catch {
                 state = .failed(error as? ChatGPTError ?? .unavailable)
             }
@@ -496,21 +587,22 @@ final class ChatGPTConnection {
             runs[taskID] = nil
             receive(handoff, state: state)
         }
-        return true
     }
 
-    private func perform(_ work: TaskHandoff, client: String, progress: @escaping TaskHandoff.Report) async throws -> HandoffDraft {
+    private func perform(_ work: TaskHandoff, client: String, revision: TaskHandoff.Revision?,
+                         progress: @escaping TaskHandoff.Report) async throws -> HandoffDraft {
+        try Task.checkCancellation()
         #if DEBUG
         if let sample = storage as? HandoffSample {
             progress(work.action == .research ? .searching : .working)
-            return try await sample.run(work)
+            return try await sample.run(work, revision: revision)
         }
         #endif
         guard work.agent != .dot else { throw ChatGPTError.unsupported }
         let bearer = try await access(for: client)
         try Task.checkCancellation()
         switch work.agent {
-        case .chatGPT: return try await api.run(work, bearer: bearer, progress: progress)
+        case .chatGPT: return try await api.run(work, bearer: bearer, revision: revision, progress: progress)
         case .dot: throw ChatGPTError.unsupported
         case .codex:
             #if os(macOS)
@@ -537,7 +629,6 @@ final class ChatGPTConnection {
         for job in handoffs.values { withdraw(job.id) }
         handoffs.removeAll()
         planner.clear()
-        lastQuestionAlert = nil
         forgetReviewBackups()
         recent.removeAll()
         revealTaskID = nil
@@ -557,8 +648,40 @@ final class HandoffReview {
     var result: HandoffDraft { didSet { changed?() } }
     var excluded = Set<Int>() { didSet { changed?() } }
     var asTasks = false { didSet { changed?() } }
+    /// Shared by the task and full review. Unsent words stay in memory
+    /// for this version only, never in the journal or the task note.
+    var pendingChange = ""
 
     init(_ result: HandoffDraft) { self.result = result }
+
+    /// Changes use the visible content only. Source metadata, private
+    /// notes, unchecked checklist items and dropped options stay local.
+    var revisionText: String {
+        if !result.tasks.isEmpty { return result.titles(excluding: excluded).joined(separator: "\n") }
+        if result.selection.isEmpty { return result.editableNote }
+        return result.findings?.shortlist(result.selection, sourceCount: result.sources.count)?.text ?? ""
+    }
+
+    struct Version: Codable {
+        let started: Date
+        let result: HandoffDraft
+        let excluded: Set<Int>
+        let asTasks: Bool
+
+        init(_ review: HandoffReview, started: Date) {
+            self.started = started
+            result = review.result
+            excluded = review.excluded
+            asTasks = review.asTasks
+        }
+
+        func review() -> HandoffReview {
+            let copy = HandoffReview(result)
+            copy.excluded = excluded
+            copy.asTasks = asTasks
+            return copy
+        }
+    }
 
     var checklistLabel: String {
         let count = result.tasks.count
@@ -569,7 +692,7 @@ final class HandoffReview {
     var preview: String {
         let text: String
         if result.tasks.isEmpty {
-            text = result.findings?.optionSummary ?? result.note
+            text = result.findings?.summary(selecting: result.selection) ?? result.note
         } else {
             let included = result.titles(excluding: excluded)
             text = included.isEmpty ? "Choose which items to keep." : included.prefix(3).joined(separator: " · ")

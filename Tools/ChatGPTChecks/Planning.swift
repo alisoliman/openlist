@@ -46,6 +46,16 @@ extension ChatGPTChecks {
         let title = try JSONDecoder().decode([String: String].self, from: Data(input[0]["content"]!.utf8))
         require(title == ["title": sample] && input.count == 1 && json["tools"] == nil && json["store"] as? Bool == false,
                 "The classification exceeded its title-only boundary")
+        let wishes = "Two adults, 14–17 March. Stay near the ferry."
+        let directed = try HandoffPlan.request(title: sample, model: "test", bearer: "test", direction: wishes)
+        let body = try JSONSerialization.jsonObject(with: directed.httpBody!) as! [String: Any]
+        let messages = body["input"] as! [[String: String]]
+        let data = try JSONDecoder().decode([String: String].self, from: Data(messages[0]["content"]!.utf8))
+        require(data == ["title": sample, "request": wishes] && body["tools"] == nil && messages.count == 1,
+                "Only the title and the person's own request belong in explicit planning")
+        rejects(.invalidReply) {
+            _ = try HandoffPlan.request(title: sample, model: "test", bearer: "test", direction: String(repeating: "a", count: 4097))
+        }
         let valid = HandoffPlan(intent: .research, ask: "Compare three stays.", questions: [
             .init(kind: .guests, label: "Who’s staying?"),
             .init(kind: .stay, label: "When?"),
@@ -71,8 +81,8 @@ extension ChatGPTChecks {
         let first = HandoffCandidate(taskID: UUID(), listID: UUID(), title: sample)
         let second = HandoffCandidate(taskID: UUID(), listID: UUID(), title: "Take bins out")
         var sent: [String] = []
-        var prompts = 0
-        connection.onSuggestion = { _ in prompts += 1 }
+        var alerts = 0
+        connection.onAttention = { _ in alerts += 1 }
         planner.check = { title in
             sent.append(title)
             return title == sample ? valid : HandoffPlan(intent: .none, ask: "", questions: [])
@@ -80,13 +90,29 @@ extension ChatGPTChecks {
         require(!planner.automatic && !planner.suggest(first, automatic: true), "Auto sharing began without enabling it")
         planner.setAutomatic(true)
         require(connection.connected && planner.automatic && planner.entries.isEmpty, "Enabling scanned the library")
+        require(!planner.suggest(first, automatic: true, direction: wishes), "An automatic check accepted additional text")
         require(planner.suggest(first, automatic: true) && !planner.suggest(first, automatic: true), "Duplicate capture")
         require(planner.suggest(second, automatic: true), "Second creation not queued")
         try await eventually("Serial planner stalled") { sent.count == 2 && planner.entries[second.taskID] == nil }
-        require(sent == [sample, second.title] && prompts == 1 && connection.handoffs.isEmpty, "Sent work or announced a no-match")
+        require(sent == [sample, second.title] && alerts == 0 && connection.banner == nil && connection.handoffs.isEmpty, "Sent work or announced a no-match")
         let brief = planner.entries[first.taskID]!.brief!
         require(brief.missing == [0, 1] && !brief.canSend, "An untouched control supplied an answer")
-        require(connection.attentionCount == 1, "One task with two questions should have one badge")
+        require(connection.attentionCount == 0 && connection.statusSummary == "1 suggestion",
+                "An unrequested suggestion interrupted the user")
+        var stay = HandoffFieldValue()
+        let arrival = Date(timeIntervalSince1970: 1_820_000_000)
+        let end = Calendar.current.date(byAdding: .day, value: 3, to: arrival)!
+        stay.pickStayDay(arrival)
+        require(stay.stayRange(in: .current) == nil && stay.nights == nil, "One click implied a stay")
+        stay.pickStayDay(end)
+        require(stay.nights == 3 && stay.stayRange(in: .current)?.upperBound == Calendar.current.startOfDay(for: end),
+                "Two calendar clicks did not make a range")
+        stay.pickStayDay(end)
+        require(stay.nights == nil && stay.end == nil, "A fresh range silently carried over the last length")
+        stay.pickStayDay(arrival)
+        require(stay.start == Calendar.current.startOfDay(for: arrival) && stay.end == nil, "An earlier date didn't restart selection")
+        stay.setNights(4)
+        require(stay.stayRange(in: .current) != nil && stay.nights == 4, "Length and dates drifted apart")
         brief.answers[0].choose(.family)
         brief.answers[0].children = 2
         var calendar = Calendar(identifier: .gregorian)
@@ -140,9 +166,8 @@ extension ChatGPTChecks {
         require(restored.banner?.id == brief.id, "Removing an unrelated update dismissed this question")
         restored.acknowledge(first.taskID)
         require(restored.banner == nil && withdrawn == [unrelated, brief.id], "Opening the question left an alert")
-        let now = ContinuousClock.now
-        require(restored.allowQuestionAlert(at: now) && !restored.allowQuestionAlert(at: now + .seconds(59))
-                && restored.allowQuestionAlert(at: now + .seconds(60)), "Unbounded or permanently muted question alerts")
+        require(restored.attentionCount == 0 && restored.statusSummary == "1 suggestion",
+                "A restored suggestion became an assignment")
         restored.planner.dismiss(first.taskID)
         require(restored.taskForAlert(brief.id) == nil, "A dismissed alert opened another request")
         var submitted = ChatGPTConnection.Handoff(request: work(.research))
@@ -173,8 +198,8 @@ extension ChatGPTChecks {
             require(title == candidate.title, "The replacement used an old prompt")
             return valid
         }
-        let replacement = try await restored.planner.alternative(candidate, replacing: edited.id)
-        guard case .proposed(let next) = replacement, next.plan.intent == .research,
+        let replacement = try await restored.planner.alternative(candidate, replacing: edited.id, direction: wishes)
+        guard case .proposed(let next) = replacement, next.plan.intent == .research, next.extra == wishes,
               case .result(let prior) = restored.handoffs[candidate.taskID]?.state, prior.excluded == [0] else {
             fatalError("Preparing research lost an edited checklist")
         }
@@ -187,12 +212,35 @@ extension ChatGPTChecks {
         planner.dismiss(first.taskID)
         planner.delay = .seconds(30)
         require(planner.suggest(first, automatic: true), "Cannot queue a title")
+        require(planner.entries[first.taskID]?.visibleInActivity == false && connection.runningCount == 0,
+                "An automatic check flashed as work before there was anything to offer")
         planner.setAutomatic(false)
         require(planner.entries.isEmpty && sent.count == 2, "Continued sharing after opt-out")
         require(planner.suggest(second, automatic: false), "Manual checks should remain available")
         try await eventually("No-match never completed") { if case .noMatch = planner.entries[second.taskID]?.phase { true } else { false } }
         require(connection.attentionCount == 0, "An unmatched title should not add a badge")
         planner.dismiss(second.taskID)
+
+        // A quota error is one connection issue. It should never leave a
+        // backlog of failed tasks or swallow a request the user typed.
+        planner.delay = .zero
+        planner.setAutomatic(true)
+        var blocked = 0
+        planner.check = { _ in blocked += 1; throw ChatGPTError.limit }
+        let third = HandoffCandidate(taskID: UUID(), listID: first.listID, title: "Plan the team lunch")
+        require(planner.suggest(first, automatic: true) && planner.suggest(second, automatic: true) &&
+                planner.suggest(third, automatic: false, direction: wishes), "Couldn't queue a mixed batch")
+        try await eventually("A quota error should stop the batch") { planner.automaticFailure == .limit }
+        guard case .failed(.limit) = planner.entries[third.taskID]?.phase else {
+            fatalError("A blocked plan erased an explicit request")
+        }
+        require(blocked == 1 && planner.entries.count == 1 && planner.entries[third.taskID]?.direction == wishes &&
+                connection.attentionCount == 0 && connection.runningCount == 0 && alerts == 0,
+                "A failed automatic check created work or lost the typed request")
+        planner.dismiss(third.taskID)
+        planner.setAutomatic(false)
+        require(planner.automaticFailure == nil, "Turning off title sharing left a stale alert")
+
         var stale = false
         planner.eligible = { _ in !stale }
         planner.check = { _ in stale = true; return valid }

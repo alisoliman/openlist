@@ -346,7 +346,7 @@ struct NXHandoffFooter: View {
                                sendLabel: "Send to \(handoff.agent.name)",
                                hint: "Send a message to this agent in the same chat",
                                sending: handoffs.sendingReplies.contains(handoff.id),
-                               onFocus: { handoffs.replyRequest = .init(assignment: handoff.id) }, send: send)
+                               onFocus: { handoffs.replyRequest = .init(field: .assignment(handoff.id)) }, send: send)
                     .disabled(!handoffs.canReply(to: handoff))
                 switch handoff.state {
                 case .opened, .working: button("Stop") { handoffs.takeBack(task.id) }.help("Stops it and gives the task back. Its work so far stays where it is")
@@ -359,7 +359,7 @@ struct NXHandoffFooter: View {
         .padding(.top, 12)
         .overlay(alignment: .top) { NXHairline(NX.border) }
         .onChange(of: handoffs.replyRequest, initial: true) { _, request in
-            guard let request, request.assignment == handoff.id else { return }
+            guard let request, request.field == .assignment(handoff.id) else { return }
             DispatchQueue.main.async {
                 guard request.recent, handoffs.replyRequest == request, env.workbench.inspectedTaskID == task.id,
                       handoffs.canReply(to: handoff) else { return }
@@ -371,10 +371,7 @@ struct NXHandoffFooter: View {
     }
 
     private func replyFocus(_ focused: Bool) {
-        let handoffs = env.handoffs
-        if focused { handoffs.writingReply = handoff.id }
-        else if handoffs.writingReply == handoff.id { handoffs.writingReply = nil }
-        if handoffs.replyRequest?.assignment == handoff.id { handoffs.replyRequest = nil }
+        env.handoffs.setWriting(focused, in: .assignment(handoff.id))
     }
 
     private var prompt: String {
@@ -506,27 +503,42 @@ struct NXDotMessage: View {
     var inspector = false
     @FocusState private var writing: Bool
     @State private var failure: String?
+    @State private var showingPickup = false
     private var inbox: DotInbox { DotInbox(connection: env.chatGPT) }
 
     var body: some View {
-        if let input = job.dotInput {
+        message.modifier(NXDotPickupGuide(showing: $showingPickup))
+    }
+
+    @ViewBuilder private var message: some View {
+        let pickup = env.dotPickupMode
+        if pickup == .reconnect {
+            Button("Reconnect my dot…") { showingPickup = true }
+                .font(HandoffStyle.label)
+                .handoffPress()
+                .accessibilityIdentifier("handoff.reconnect")
+        } else if pickup.canSend, let input = job.dotInput {
             @Bindable var input = input
+            let manual = pickup == .manual
+            let prompt = job.inProgress ? "Message my dot…" : "Ask for a change…"
             VStack(alignment: .leading, spacing: 4) {
-                NXAgentMessage(prompt: job.inProgress ? "Message my dot…" : "Ask for a change…",
-                               text: $input.text, writing: $writing, sendLabel: "Send to my dot",
-                               hint: "Queue an update for your dot. Only the latest request can return a draft.",
+                NXAgentMessage(prompt: manual ? "Queue for my dot…" : prompt,
+                               text: $input.text, writing: $writing, sendLabel: manual ? "Queue for pickup" : "Send to my dot",
+                               hint: "Your dot sees your message and its own draft. Edits and selections stay on this Mac.",
                                identifier: "handoff.dotMessage", showsKey: inspector,
                                onFocus: {
-                                   if inspector { env.handoffs.replyRequest = .init(assignment: job.id) }
-                               }, send: { send(input) })
+                                   if inspector { env.handoffs.replyRequest = .init(field: .assignment(job.id)) }
+                               }, send: { send(input, shown: pickup) })
                 if let failure {
                     Text(failure).font(HandoffStyle.meta).foregroundStyle(NX.redText)
                         .fixedSize(horizontal: false, vertical: true)
+                } else if manual && writing && !input.text.isEmpty {
+                    Text("Manual pickup").font(HandoffStyle.meta).foregroundStyle(NX.textSecondary)
                 }
             }
             .onChange(of: input.text) { failure = nil }
             .onChange(of: env.handoffs.replyRequest, initial: true) { _, request in
-                guard inspector, let request, request.assignment == job.id else { return }
+                guard inspector, let request, request.field == .assignment(job.id) else { return }
                 DispatchQueue.main.async {
                     guard request.recent, env.handoffs.replyRequest == request,
                           env.workbench.inspectedTaskID == job.request.taskID, inbox.canUpdate(job) else { return }
@@ -540,15 +552,12 @@ struct NXDotMessage: View {
 
     private func focus(_ focused: Bool) {
         guard inspector else { return }
-        let center = env.handoffs
-        if focused { center.writingReply = job.id }
-        else if center.writingReply == job.id { center.writingReply = nil }
-        if center.replyRequest?.assignment == job.id { center.replyRequest = nil }
+        env.handoffs.setWriting(focused, in: .assignment(job.id))
     }
 
-    private func send(_ input: DotInput) {
+    private func send(_ input: DotInput, shown: AppEnvironment.PickupMode) {
         guard !input.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        guard inbox.canUpdate(job) else {
+        guard env.dotPickupMode.allowsDelivery(shown: shown), inbox.canUpdate(job) else {
             failure = "Check the task and connection."
             return
         }

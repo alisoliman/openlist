@@ -56,7 +56,7 @@ struct HandoffTicket: Identifiable {
 
     static func all(_ connection: ChatGPTConnection) -> [Self] {
         let jobs = connection.handoffs.values.map { Self($0) }
-        let plans = connection.planner.entries.values.map(Self.init)
+        let plans = connection.planner.entries.values.filter(\.visibleInActivity).map(Self.init)
         return (jobs + plans).sorted { $0.started > $1.started }
     }
 
@@ -96,7 +96,8 @@ struct HandoffTicket: Identifiable {
             symbol = job.request.action.symbol
             let count = review.result.sources.count
             let description = count > 0 ? "\(count) \(count == 1 ? "source" : "sources")" : job.label
-            status = "\(agent) · \(description)"
+            let kept = review.result.selection.count
+            status = kept == 0 ? "\(agent) · \(description)" : "\(agent) · \(kept) selected"
             preview = includingPreview ? review.preview : ""
             action = "Review"
         }
@@ -112,12 +113,12 @@ struct HandoffTicket: Identifiable {
         case .checking:
             group = .working
             symbol = "clock"
-            status = "Looking for a way to help"
-            preview = "Checking the title only"
+            status = "Checking the title"
+            preview = ""
             action = "View"
         case .proposed(let brief):
             let count = brief.missing.count
-            group = brief.canSend ? .suggestions : .needsYou
+            group = .suggestions
             symbol = brief.plan.intent.action?.symbol ?? "paperplane"
             let kind = brief.plan.intent.action?.name ?? "Suggestion"
             if count > 0 { status = "\(kind) · \(count) \(count == 1 ? "question" : "questions")" }
@@ -125,9 +126,9 @@ struct HandoffTicket: Identifiable {
             preview = brief.ask.isEmpty ? "Add a request before sending." : brief.ask
             action = brief.canSend ? "Review" : count == 0 ? "Edit" : "Answer"
         case .failed(let reason):
-            group = .needsYou
+            group = .suggestions
             symbol = "exclamationmark.circle"
-            status = "Couldn’t suggest a handoff"
+            status = "Suggestion unavailable"
             preview = reason.localizedDescription
             action = "Check"
         case .noMatch:

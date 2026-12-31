@@ -66,7 +66,7 @@ final class HandoffSample: ChatGPTAccountStorage {
     }
 
     /// Both sample responders use the same prices, dates and cancellation terms.
-    static func stays(_ work: TaskHandoff, updates: [String] = [], defaultNights: Int? = nil)
+    static func stays(_ work: TaskHandoff, updates: [String] = [], defaultNights: Int? = nil, prior: String? = nil)
         -> (text: String, sources: [HandoffDraft.Source]) {
         let lines = work.instructions.split(separator: "\n")
         let stay = lines.first { $0.hasPrefix("When are you staying?") }
@@ -81,8 +81,16 @@ final class HandoffSample: ChatGPTAccountStorage {
             (name: "Kauri Court", rate: 195, location: "Near the gardens", terms: "Nonrefundable"),
             (name: "Little Harbour", rate: 250, location: "On the waterfront", terms: "Free until the day before arrival")
         ]
-        var choices = Array(offers.indices)
+        // A revision gets only the selected draft. Never reintroduce a
+        // discarded stay while demonstrating a narrower search.
+        var choices = offers.indices.filter { index in prior?.contains(offers[index].name) ?? true }
+        let priorChoices = choices
         if flexible { choices.removeAll { offers[$0].terms == "Nonrefundable" } }
+        if choices.isEmpty, let index = priorChoices.first {
+            let stay = offers[index]
+            let source = HandoffDraft.Source("https://stay-\(index + 1).example/rooms", title: stay.name, end: nil)!
+            return ("None of the selected stays has free cancellation. \(stay.name) is nonrefundable. [1]\n\nFictional sample.", [source])
+        }
         if cheapest, let best = choices.min(by: { offers[$0].rate < offers[$1].rate }) { choices = [best] }
         let rows = choices.enumerated().map { row, index in
             let offer = offers[index]
@@ -91,7 +99,7 @@ final class HandoffSample: ChatGPTAccountStorage {
         let sources = choices.map { index in
             HandoffDraft.Source("https://stay-\(index + 1).example/rooms", title: offers[index].name, end: nil)!
         }
-        let title = cheapest ? "Lowest sample price" : flexible ? "Free cancellation" : "Three fictional stays"
+        let title = cheapest ? "Lowest sample price" : flexible ? "Free cancellation" : "Sample stays"
         let length = nights.map { $0 == 1 ? "1 night" : "\($0) nights" } ?? "Per night"
         let text = """
         \(title) · \(length)
@@ -105,7 +113,7 @@ final class HandoffSample: ChatGPTAccountStorage {
         return (text, sources)
     }
 
-    func run(_ work: TaskHandoff) async throws -> HandoffDraft {
+    func run(_ work: TaskHandoff, revision: TaskHandoff.Revision? = nil) async throws -> HandoffDraft {
         try await Task.sleep(for: mode == "slow" ? .seconds(600) : .seconds(1))
         if mode == "limit" { throw ChatGPTError.limit }
         switch work.action {
@@ -115,7 +123,8 @@ final class HandoffSample: ChatGPTAccountStorage {
             """, action: .checklist)
         case .research:
             if work.title.localizedCaseInsensitiveContains("Auckland") || mode == "comparison" {
-                let comparison = Self.stays(work, defaultNights: mode == "comparison" ? 3 : nil)
+                let comparison = Self.stays(work, updates: revision?.requests ?? [],
+                                            defaultNights: mode == "comparison" ? 3 : nil, prior: revision?.draft)
                 return try HandoffDraft(text: comparison.text, action: .research, sources: comparison.sources, searched: true)
             }
             let url = "https://www.japan.travel/en/guide/japanese-ryokan/"

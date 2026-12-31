@@ -185,20 +185,16 @@ struct NXAgentsCorner: View {
         // title in the background, and don't surface a “no match” as work.
         let plans = env.chatGPT.planner.entries.values.filter { entry in
             guard !active.contains(entry.candidate.taskID), env.workbench.closing[entry.candidate.taskID] == nil else { return false }
-            switch entry.phase {
-            case .checking: return !entry.automatic
-            case .noMatch: return false
-            case .failed, .proposed: return true
-            }
+            return entry.visibleInActivity
         }.sorted { $0.created > $1.created }
-        let needs = plans.filter { $0.brief?.canSend != true }.map(\.candidate.taskID)
-        let suggestions = plans.filter { $0.brief?.canSend == true }.map(\.candidate.taskID)
+        // Unsent offers never displace a reply, review or active assignment.
+        let suggestions = plans.map(\.candidate.taskID)
         let returned = visible.filter { !handoffs.isAway($0) }
         let questions = returned.filter { id in
             if let draft = env.chatGPT.handoffs[id] { return !draft.readyToReview }
             return handoffs.item(id)?.state != .back
         }
-        return questions + needs + returned.filter { !questions.contains($0) } + visible.filter(handoffs.isAway) + suggestions
+        return questions + returned.filter { !questions.contains($0) } + visible.filter(handoffs.isAway) + suggestions
     }
 
     var body: some View {

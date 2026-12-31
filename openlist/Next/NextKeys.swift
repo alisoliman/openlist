@@ -82,6 +82,13 @@ final class NextKeyHandler {
             }
         }
         backgroundObservers = [
+            NotificationCenter.default.addObserver(forName: NSPopover.willShowNotification, object: nil, queue: .main) { [weak self] note in
+                guard let popover = note.object as? NSPopover else { return }
+                MainActor.assumeIsolated {
+                    self?.cancelPendingShortcuts()
+                    self?.env.workbench.presentedPopover = popover
+                }
+            },
             NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: nil, queue: .main, using: ends),
             NotificationCenter.default.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main, using: ends),
             NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: .main) { [weak self] _ in
@@ -113,7 +120,7 @@ final class NextKeyHandler {
     /// True when the event was handled and should not travel further.
     private func handle(_ event: NSEvent) -> Bool {
         guard let window = view?.window, event.window === window, window.attachedSheet == nil,
-              NSApp.modalWindow == nil else { return false }
+              NSApp.modalWindow == nil, env.workbench.presentedPopover?.isShown != true else { return false }
         let workbench = env.workbench
         let navigator = env.navigator
         let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
@@ -362,14 +369,24 @@ final class NextKeyHandler {
 
     private func isCurrentReply(_ request: HandoffCenter.ReplyRequest) -> Bool {
         guard let task = env.workbench.inspectedTaskID else { return false }
-        return env.handoffs.live[task]?.id == request.assignment || env.chatGPT.handoffs[task]?.id == request.assignment
+        switch request.field {
+        case .request(let id):
+            return task == id && env.chatGPT.connected && !env.handoffs.hasDraft(id) && env.handoffs.live[id] == nil
+        case .assignment(let id):
+            return env.handoffs.live[task]?.id == id || env.chatGPT.handoffs[task]?.id == id
+        }
     }
 
     /// A click, menu or window change supersedes the shortcut. Never let a
     /// delayed focus request take the keyboard back or replay into a new field.
     private func cancelPendingShortcuts() {
         if env.workbench.gPressedAt != nil { env.workbench.endGoChord() }
-        if env.handoffs.replyRequest != nil { env.handoffs.replyRequest = nil }
+        if let pending = env.handoffs.replyRequest {
+            if case .request(let id) = pending.field, env.workbench.handoffRequest == id {
+                env.workbench.handoffRequest = nil
+            }
+            env.handoffs.replyRequest = nil
+        }
         if heldReply != nil {
             heldReply = nil
             heldKeys.removeAll()
@@ -426,7 +443,7 @@ final class NextKeyHandler {
             guard let window else { self.heldKeys = []; self.heldReply = nil; return }
             let document = self.env.workbench.document
             let waiting = self.isAwaitingKeyboard(in: window)
-                || (reply != nil && self.env.handoffs.writingReply == reply?.assignment && !(window.firstResponder is NSText))
+                || (reply != nil && self.env.handoffs.writingReply == reply?.field && !(window.firstResponder is NSText))
             if waiting, reply?.recent ?? (Date.now.timeIntervalSince(start) < 0.4) {
                 self.releaseHeldKeys(in: window, since: start, reply: reply)
                 return
@@ -436,7 +453,7 @@ final class NextKeyHandler {
             self.heldKeys = []
             self.heldReply = nil
             if let reply {
-                guard !waiting, self.isCurrentReply(reply), self.env.handoffs.writingReply == reply.assignment,
+                guard !waiting, self.isCurrentReply(reply), self.env.handoffs.writingReply == reply.field,
                       window.attachedSheet == nil, NSApp.modalWindow == nil,
                       let editor = window.firstResponder as? NSText else { return }
                 for key in keys where window.firstResponder === editor { window.sendEvent(key) }

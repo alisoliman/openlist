@@ -129,6 +129,11 @@ struct HandoffsScreen: View {
             }
             if connection.enabled && !connection.connected {
                 Text("Sign in again in Settings to continue.").font(HandoffStyle.body)
+            } else if let issue = connection.planner.automaticFailure {
+                Label("Couldn’t suggest help. \(issue.localizedDescription)", systemImage: "info.circle")
+                    .font(HandoffStyle.meta)
+                    .foregroundStyle(HandoffStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if tickets.isEmpty, !hasPast {
                 empty
@@ -195,7 +200,11 @@ struct HandoffsScreen: View {
         #endif
         Button("Open task", systemImage: "arrow.up.forward.square") { openTask(ticket.taskID) }
         if let job = connection.handoffs[ticket.taskID], case .running = job.state {
-            Button("Stop handoff", systemImage: "stop.circle", role: .destructive) { connection.discard(job) }
+            if job.canRestore {
+                Button("Keep previous draft", systemImage: "arrow.uturn.backward") { connection.restoreDraft(job) }
+            } else {
+                Button("Stop handoff", systemImage: "stop.circle", role: .destructive) { connection.discard(job) }
+            }
         } else if connection.planner.entries[ticket.taskID] != nil {
             Button("Dismiss suggestion", systemImage: "xmark") { connection.planner.dismiss(ticket.taskID) }
         }

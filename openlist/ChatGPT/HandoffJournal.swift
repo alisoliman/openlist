@@ -67,6 +67,8 @@ struct HandoffJournal {
         var error: ChatGPTError?
         var question: Brief?
         var sentBrief: Brief?
+        var changes: [String]?
+        var previous: HandoffReview.Version?
         #if os(macOS)
         var conversation: DotConversation?
         #endif
@@ -77,6 +79,8 @@ struct HandoffJournal {
             request = job.request
             dot = job.dot
             sentBrief = job.sentBrief
+            changes = job.changes.isEmpty ? nil : job.changes
+            previous = job.previous
             #if os(macOS)
             conversation = job.conversation
             #endif
@@ -95,6 +99,10 @@ struct HandoffJournal {
             var job = ChatGPTConnection.Handoff(id: id, started: started, request: request)
             job.dot = dot
             job.sentBrief = sentBrief
+            if request.agent == .chatGPT {
+                job.changes = changes ?? []
+                job.previous = previous
+            }
             #if os(macOS)
             if request.agent == .dot { job.conversation = conversation }
             #endif

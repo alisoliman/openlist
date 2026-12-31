@@ -436,7 +436,9 @@ final class AppEnvironment {
         notificationDelegate.onCalendarAction = { [weak calendarNotifications] action, identifier, taskID, occurrenceID in
             calendarNotifications?.handle(action: action, identifier: identifier, taskID: taskID, occurrenceID: occurrenceID)
         }
-        chatGPT.wireNotices(delegate: notificationDelegate) { [weak self] taskID in
+        chatGPT.wireNotices(delegate: notificationDelegate, inspectedTask: { [weak self] in
+            self?.workbench.inspectedTaskID
+        }) { [weak self] taskID in
             guard let self else { return }
             bootstrap()
             chatGPT.revealTaskID = taskID

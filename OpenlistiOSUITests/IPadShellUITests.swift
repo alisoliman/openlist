@@ -482,6 +482,50 @@ final class IPadShellUITests: XCTestCase {
         reviewShot(nil, "ipad-note-large-text")
     }
 
+    func testHandoffSelectionFollowsTheTaskAcrossRotation() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession(environment: [
+            "OpenlistOpenRoute": "task:Book the ryokan", "OpenlistReviewHandoff": "connected",
+        ])
+        app.launch()
+        let detail = app.waitForScreen("screen.taskDetail", timeout: 45)
+        let list = listShortcut("Weekend in Kyoto", in: app)
+        XCTAssertTrue(list.isSelected)
+        XCTAssertTrue(sidebar("handoffs", in: app).isHittable)
+        let ask = app.buttons["detail.handoff"]
+        XCTAssertTrue(ask.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        ask.tap()
+        let actions = app.buttons["handoff.actions"]
+        XCTAssertTrue(actions.waitForExistence(timeout: 10))
+        actions.tap()
+        app.buttons["handoff.checklist"].tap()
+        let send = app.buttons["handoff.send"]
+        XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 10))
+        send.tap()
+        let item = app.buttons["detail.include.1"]
+        let add = app.buttons["detail.addSteps"]
+        XCTAssertTrue(item.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertGreaterThanOrEqual(item.frame.minX, detail.frame.minX)
+        XCTAssertLessThanOrEqual(item.frame.maxX, detail.frame.maxX)
+        item.tap()
+        XCTAssertEqual(add.label, "Add 3 steps")
+        reviewShot(nil, "ipad-handoff-steps")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(item.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertTrue(list.isSelected)
+        XCTAssertEqual(item.value as? String, "Excluded")
+        XCTAssertEqual(add.label, "Add 3 steps")
+        app.buttons["detail.handoffStatus"].tap()
+        let save = app.buttons["handoff.apply"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        XCTAssertEqual(save.label, "Add 3 steps")
+        app.buttons["handoff.close"].tap()
+        XCTAssertTrue(add.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertEqual(item.value as? String, "Excluded")
+    }
+
     func testRotatingKeepsTheListAndTaskOpenedAtLaunch() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .portrait

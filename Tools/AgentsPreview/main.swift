@@ -7,12 +7,13 @@ import Darwin
 
 // Local-only fixture for the combined beta. Running as an app gives the
 // same workbench a normal Dock tile. No network or file grants.
-func startSession() -> Never {
+func startSession(firstUse: Bool = false) -> Never {
     let path = Bundle.main.executableURL!.path
     let base = (NSTemporaryDirectory() as NSString).appendingPathComponent("OpenlistOfflineTour")
     let id = UUID().uuidString
     let folder = (base as NSString).appendingPathComponent(id)
     setenv("OpenlistReviewHandoff", "off", 1)
+    setenv("OpenlistOfflineFirstUse", firstUse ? "1" : "0", 1)
     setenv("OpenlistOfflineRun", id, 1)
     let words: [UnsafeMutablePointer<CChar>?] = [strdup(path), strdup(folder), strdup(id), nil]
     words.withUnsafeBufferPointer { buffer in
@@ -27,6 +28,7 @@ final class Memory: T3CredentialStorage {
 }
 
 @Observable final class Tour {
+    let firstUse = ProcessInfo.processInfo.environment["OpenlistOfflineFirstUse"] == "1"
     let workspace: AppEnvironment
     let model: ModelContainer
     let welcome: Block
@@ -89,6 +91,17 @@ final class Memory: T3CredentialStorage {
         _ = task("Check the new app icon in dark mode", lantern)
         _ = task("Pick up oat milk", home)
         env.bootstrap()
+        sample.stepDot = { [weak self] id in
+            guard let self, dotPaused else { return }
+            do { try advanceDot(id); failed = false }
+            catch { failed = true }
+        }
+        if firstUse {
+            let trip = task("Find hotels in Auckland", home)
+            env.workbench.go(.list(home.id))
+            env.workbench.inspect(trip.id)
+            return
+        }
         env.workbench.go(.today)
         env.settings.handsOffTasks = true
         env.settings.disabledProjectAgents = []
@@ -121,18 +134,14 @@ final class Memory: T3CredentialStorage {
         try advanceDot(chat.handoffs[lunch.id]?.id)
         try seed(notes, action: .enrich, request: "Draft a short announcement about label filters.")
         try advanceDot(chat.handoffs[notes.id]?.id)
-        sample.stepDot = { [weak self] id in
-            guard let self, dotPaused else { return }
-            do { try advanceDot(id); failed = false }
-            catch { failed = true }
-        }
         chat.onDotChange = { [weak self] in self?.scheduleDots() }
         chat.planner.setAutomatic(true)
         // Capture through the real save observer. The account, title classifier
         // and responders are local samples in this isolated app.
         let stay = CaptureSnapshot(title: "Find hotels in Auckland", date: Calendar.current.startOfDay(for: Date()), source: .quickCapture)
-        _ = try store.saveCapture(stay, destinationID: home.id)
-        env.workbench.go(.handoffs)
+        let trip = try store.saveCapture(stay, destinationID: home.id)
+        env.workbench.go(.list(home.id))
+        env.workbench.inspect(trip.id)
         Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(600))
             guard let self else { return }
@@ -302,27 +311,39 @@ struct TourBar: View {
                     .background(NX.surface)
                     .frame(width: 720, height: min(715, (NSScreen.main?.visibleFrame.height ?? 830) - 112))
                 }
-            Toggle("Pause dot", isOn: paused).toggleStyle(.checkbox)
-                .help("Step through pickup and replies manually.")
-                .accessibilityIdentifier("tour.pause")
-            let dots = tour.pendingDots
-            if dots.count > 1 {
-                Menu("My dot · \(dots.count) tasks") {
-                    ForEach(dots) { job in
-                        Button { advance(job) } label: {
-                            Text(verbatim: "\(nextStep(job)) · \(job.request.title)")
+            Menu("Simulate") {
+                Button(tour.firstUse ? "Restart with agents" : "Restart before sign-in") {
+                    tour.finish()
+                    startSession(firstUse: !tour.firstUse)
+                }
+                .accessibilityIdentifier("tour.signIn")
+                if tour.chat.dotAvailable {
+                    Divider()
+                    Toggle("Pause dot", isOn: paused)
+                        .help("Step through pickup and replies manually.")
+                        .accessibilityIdentifier("tour.pause")
+                }
+                let dots = tour.pendingDots
+                if dots.count > 1 {
+                    Menu("My dot · \(dots.count) tasks") {
+                        ForEach(dots) { job in
+                            Button { advance(job) } label: {
+                                Text(verbatim: "\(nextStep(job)) · \(job.request.title)")
+                            }
                         }
-                    }
-                }.fixedSize().accessibilityIdentifier("tour.dots")
-            } else if let dot = dots.first {
-                Button(nextStep(dot)) { advance(dot) }
-                    .help(dot.request.title).accessibilityIdentifier("tour.dot")
-            } else if let job = tour.chat.handoffs[tour.welcome.id], case .questions = job.state {
-                Button("Answer dot") { tour.workspace.showAgentTask(tour.welcome.id) }
+                    }.fixedSize().accessibilityIdentifier("tour.dots")
+                } else if let dot = dots.first {
+                    Button(nextStep(dot)) { advance(dot) }
+                        .help(dot.request.title).accessibilityIdentifier("tour.dot")
+                } else if let job = tour.chat.handoffs[tour.welcome.id], case .questions = job.state {
+                    Button("Answer dot") { tour.workspace.showAgentTask(tour.welcome.id) }
+                }
+                if tour.pendingCode != nil {
+                    Button("Return project result") { tour.finishCoding() }.accessibilityIdentifier("tour.project")
+                }
             }
-            if tour.pendingCode != nil {
-                Button("Return project result") { tour.finishCoding() }.accessibilityIdentifier("tour.project")
-            }
+            .fixedSize()
+            .accessibilityIdentifier("tour.simulate")
             Button { tour.finish(); startSession() } label: { Image(systemName: "arrow.counterclockwise") }
                 .accessibilityLabel("Restart offline tour").help("Start over with fresh sample data").accessibilityIdentifier("tour.reset")
         }
@@ -364,7 +385,14 @@ final class TourApp: NSObject, NSApplicationDelegate {
             win.contentView = NSHostingView(rootView: VStack(spacing: 0) {
                 RootView().environment(t.workspace).modelContainer(t.model)
                 TourBar(tour: t)
-            })
+            }
+            .environment(\.calendar, t.workspace.settings.calendar)
+            // A sandboxed app can still ask a browser to go online. Never
+            // open a real account or a fictional source from a sample.
+            .environment(\.openURL, OpenURLAction { _ in
+                t.workspace.workbench.showTray("Links are offline in this preview", icon: "network.slash")
+                return .discarded
+            }))
             win.center()
             win.makeKeyAndOrderFront(nil)
         } catch {

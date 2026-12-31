@@ -37,22 +37,17 @@ extension ChatGPTConnection {
         }
     }
 
-    func allowQuestionAlert(at now: ContinuousClock.Instant) -> Bool {
-        if let previous = lastQuestionAlert, now - previous < .seconds(60) { return false }
-        lastQuestionAlert = now
-        return true
-    }
-
     private var activeRequestCount: Int {
         handoffs.values.count { if case .running = $0.state { true } else { false } }
     }
 
     var runningCount: Int {
-        activeRequestCount + planner.entries.values.count { if case .checking = $0.phase { true } else { false } }
+        activeRequestCount + planner.entries.values.count { $0.isExplicitCheck }
     }
 
+    /// Only work the person actually started can ask for attention.
     var attentionCount: Int {
-        handoffs.count - activeRequestCount + planner.needsInputCount
+        handoffs.count - activeRequestCount
     }
 
     var statusSummary: String {
@@ -66,10 +61,9 @@ extension ChatGPTConnection {
         }
         for item in planner.entries.values {
             switch item.phase {
-            case .checking: checking += 1
-            case .proposed(let brief) where !brief.canSend: waiting += 1
-            case .failed: waiting += 1
-            default: suggested += 1
+            case .checking: if item.isExplicitCheck { checking += 1 }
+            case .failed, .proposed: suggested += 1
+            case .noMatch: break
             }
         }
         var pieces = [String]()
@@ -81,9 +75,9 @@ extension ChatGPTConnection {
         return pieces.isEmpty ? "No active handoffs" : pieces.joined(separator: " · ")
     }
 
-    func makePlan(for title: String, valid: () -> Bool) async throws -> HandoffPlan {
+    func makePlan(for title: String, direction: String = "", valid: () -> Bool) async throws -> HandoffPlan {
         #if DEBUG
-        if let sample = storage as? HandoffSample { return try await sample.plan(title) }
+        if let sample = storage as? HandoffSample { return try await sample.plan([title, direction].joined(separator: " ")) }
         #endif
         guard let id = active?.id, connected else { throw ChatGPTError.signedOut }
         try await loadModels()
@@ -91,7 +85,7 @@ extension ChatGPTConnection {
         let bearer = try await access(for: id)
         try Task.checkCancellation()
         guard valid(), active?.id == id else { throw CancellationError() }
-        return try await api.plan(title: title, model: model, bearer: bearer)
+        return try await api.plan(title: title, model: model, bearer: bearer, direction: direction)
     }
 
     @discardableResult
@@ -267,5 +261,50 @@ extension ChatGPTConnection {
         forgetReviewBackups()
         recent.removeAll()
         checkpoint()
+    }
+}
+
+extension ChatGPTConnection.Handoff {
+    /// Revisions can reorder, add or remove rows. Carry local choices to
+    /// matching items without modifying the draft a dot can claim.
+    @MainActor
+    func review(of draft: HandoffDraft) -> HandoffReview {
+        let review = HandoffReview(draft)
+        if let previous {
+            review.keepChoices(from: previous.result, excluded: previous.excluded, asTasks: previous.asTasks)
+        }
+        #if os(macOS)
+        if let prior = conversation?.previous {
+            review.keepChoices(from: prior.edited, excluded: prior.excluded, asTasks: prior.asTasks, submitted: prior.submitted)
+        }
+        #endif
+        return review
+    }
+}
+
+private extension HandoffReview {
+    func keepChoices(from prior: HandoffDraft, excluded skipped: Set<Int>, asTasks: Bool, submitted: HandoffDraft? = nil) {
+        if !result.tasks.isEmpty {
+            self.asTasks = asTasks
+            // A dot sees its original steps. Direct revisions see the user's edited titles.
+            let titles = submitted?.tasks ?? prior.tasks
+            let old = Dictionary(grouping: titles.indices) { HandoffDraft.key(titles[$0]) }
+            for (index, title) in result.tasks.enumerated() {
+                guard let matches = old[HandoffDraft.key(title)], matches.count == 1, let row = matches.first,
+                      prior.tasks.indices.contains(row) else { continue }
+                if skipped.contains(row) { excluded.insert(index) }
+                // Keep a private rename only if the dot left the step unchanged.
+                if titles[row] == title, prior.tasks[row] != title { result.tasks[index] = prior.tasks[row] }
+            }
+        } else if !prior.selection.isEmpty, let before = prior.findings, let after = result.findings {
+            func uniqueRows(_ findings: HandoffFindings) -> [String: Int] {
+                Dictionary(grouping: findings.options) { HandoffDraft.key($0.title) }
+                    .compactMapValues { $0.count == 1 ? $0.first?.id : nil }
+            }
+            let rows = uniqueRows(after)
+            result.selection = Set(uniqueRows(before).compactMap { title, id in
+                prior.selection.contains(id) ? rows[title] : nil
+            })
+        }
     }
 }

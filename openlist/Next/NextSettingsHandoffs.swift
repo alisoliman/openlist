@@ -18,7 +18,7 @@ struct NXHandoffSettings: View {
 
     var body: some View {
         let handoffs = env.handoffs
-        NXSettingsGroup(title: "Projects", footer: handoffs.agents.isEmpty ? nil :
+        NXSettingsGroup(title: "", footer: handoffs.agents.isEmpty ? nil :
                             "Shares the task, its note, subtasks, links, files and parent title.") {
             ForEach(HandoffAgent.allCases) { agent in
                 row(agent)

@@ -240,7 +240,9 @@ final class PhoneEnvironment {
     }
 
     private func installNotificationDelegate() {
-        chatGPT.wireNotices(delegate: notificationDelegate) { [weak self] taskID in
+        chatGPT.wireNotices(delegate: notificationDelegate, inspectedTask: { [weak self] in
+            self?.navigator.visibleRoute.taskID
+        }) { [weak self] taskID in
             guard let self else { return }
             bootstrap()
             chatGPT.revealTaskID = taskID

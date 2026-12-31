@@ -109,7 +109,13 @@ struct DotInbox {
         case .checklist:
             "Put 1 to 12 concise, ordered steps in tasks. Start each step with a verb."
         case .research:
-            "Use current public web sources. Put a concise comparison in text, citing each finding with [1], [2] and so on. Supply sources in that order with a title and URL for each. Say when a price or date cannot be verified."
+            """
+            Use current public web sources. In text, put comparisons in a small Markdown table. \
+            Each row starts with one option and its most useful fact. Keep its details and citations \
+            in that row so a subset can be saved. Avoid counting options in headings. Cite each finding \
+            with [1], [2] and so on. Supply sources in that order with a title and URL for each. \
+            Say when a price or date cannot be verified.
+            """
         case .enrich, .code:
             action.prompt + " Put the draft in text."
         }
@@ -263,7 +269,7 @@ struct DotInbox {
         var thread = job.conversation ?? DotConversation()
         thread.submitted = draft
         connection.handoffs[request.taskID]?.conversation = thread
-        connection.receive(job, state: .result(HandoffReview(draft)))
+        connection.receive(job, state: .result(job.review(of: draft)))
         return ["status": "ready_for_review"]
     }
 

@@ -14,9 +14,8 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     check(HandoffSample.current != nil && !chat.enabled && desk.isOn && env.showsAgents, "coding only has a destination")
     guard HandoffSample.current != nil else { return }
     checkRingMotion(stage)
-    chat.setEnabled(true)
-    chat.signIn()
-    chat.showWelcome = false
+    let reply = try store.saveCapture(.init(title: "Plan the team welcome"), destinationID: home.id)
+    checkTaskSignIn(stage, task: reply)
     check(chat.connected && !chat.planner.automatic, "connecting does not enable either automatic title sharing or the dot")
     check(!chat.dotAvailable, "no dot connection is inferred")
     check(env.agentTickets.contains { $0.taskID == assigned.id && $0.coding != nil }, "the coding job appears in Agents")
@@ -40,19 +39,20 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     check(titles == [hotel.text] && planner.entries[code.id] == nil && planner.entries[page.id] == nil,
           "no double classification, project title, web clip or note shared")
     check(desk.suggests(hotel) && !desk.isAway(hotel.id), "a suggestion never removes a task from Today")
-    check(env.agentTickets.filter { $0.taskID == hotel.id && $0.group == .needsYou }.count == 1, "a single row for a proposal with two questions")
+    check(env.agentTickets.filter { $0.taskID == hotel.id && $0.group == .suggestions }.count == 1, "a single row for a proposal with two questions")
     check(NXAgentsCorner.ids(env).contains(hotel.id), "the questions are reachable in the live sidebar")
-    check(env.agentAttentionCount == desk.yours + 1, "both sidebar sizes count only one request for the hotel")
+    check(env.agentAttentionCount == 0 && desk.yours == 0, "an offer is never a task waiting on the user")
     check(HandoffTicket.Group.allCases == [.needsYou, .ready, .working, .suggestions],
           "answers and reviews precede running work and optional suggestions")
     planner.setAutomatic(false)
 
-    let reply = try store.saveCapture(.init(title: "Plan the team welcome"), destinationID: home.id)
     let request = TaskHandoff(taskID: reply.id, listID: home.id, title: reply.text, note: nil,
                               instructions: "Prepare a checklist.", action: .checklist, agent: .dot, model: "")
     let settings = env.settings
     check(settings.defaultHarness == .automatic && !chat.codexDraftsEnabled, "a fresh library never opts into the Codex draft runner")
     check(!env.harnesses.contains(.draft(.dot)) && !env.harnesses.contains(.draft(.codex)), "unconnected or disabled harnesses stay out of the menu")
+    check(env.prefersDraft(reply) && !env.opensProjectChooser(reply), "an ordinary task should not start a coding project")
+    check(!env.prefersDraft(code) && env.opensProjectChooser(code), "respect a saved project on its own list")
     settings.defaultHarness = .draft(.chatGPT)
     check(env.prefersDraft(reply) && NXCommandState(env: env, targets: [reply]).directHandoff == .start, "H and the Task menu use the selected draft harness")
     chat.dotAvailable = true
@@ -60,9 +60,17 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     check(env.prefersDraft(reply) && !env.opensProjectChooser(reply) && env.defaultDraftAgent == .dot && env.harnesses.contains(.draft(.dot)),
           "a new task offers the selected dot without sending or changing consent")
     check(!planner.automatic && chat.handoffs[reply.id] == nil, "choosing a default is never a send or title check")
+    check(env.dotPickupMode == .manual, "a local listener alone is never automatic pickup")
+    chat.dotSubscribed = true
+    check(env.dotPickupMode == .automatic, "a verified subscription enables automatic pickup")
+    check(!env.dotPickupMode.allowsDelivery(shown: .manual) && env.dotPickupMode.allowsDelivery(shown: .automatic)
+          && !AppEnvironment.PickupMode.manual.allowsDelivery(shown: .automatic)
+          && !AppEnvironment.PickupMode.reconnect.allowsDelivery(shown: .reconnect),
+          "the button must describe the current delivery mode")
+    chat.dotSubscribed = false
     chat.dotAvailable = false
-    check(env.defaultDraftAgent == .chatGPT && !env.harnesses.contains(.draft(.dot)) && settings.defaultHarness == .draft(.dot),
-          "an offline destination isn't offered and reconnecting keeps its preference")
+    check(env.dotPickupMode == .unavailable && env.defaultDraftAgent == .dot && !env.harnesses.contains(.draft(.dot)) && settings.defaultHarness == .draft(.dot),
+          "an offline destination stays addressed to the user's dot until an explicit switch")
     chat.dotAvailable = true
     check(AppSettings().defaultHarness == .draft(.dot), "routing survives relaunch")
     settings.clearDraftDefault(for: .codex)
@@ -149,8 +157,8 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     let draft = try HandoffDraft(text: #"{"tasks":["Meet the team","Walk through the project"]}"#, action: .checklist)
     chat.receive(pickedUp, state: .result(HandoffReview(draft)))
     check(desk.back(among: [reply]).map(\.id) == [reply.id] && !desk.isAway(reply.id), "a result returns for review")
-    check(env.agentAttentionCount == desk.yours + 1 && chat.attentionCount == 2,
-          "the returned draft counts once alongside the unanswered questions")
+    check(env.agentAttentionCount == desk.yours && chat.attentionCount == 1,
+          "only the returned draft needs attention")
     check(desk.own((0, 0), day: [], all: [reply]).total == 1 && !reply.isCompleted, "review does not complete a task")
     check(NXTodayProgress.of([reply], workbench: workbench, now: .now) == (0, 1),
           "sidebar and menu bar count a returned task even when it has no planned day")
@@ -169,7 +177,21 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     check(!returned.isWorking && !HandoffTicket(returned).isWorking, "both rings stop when a result returns")
     let sidebar = HandoffTicket(returned, includingPreview: false)
     check(sidebar.group == .ready && sidebar.preview.isEmpty, "the sidebar needs no result preview to show a return")
+    check(returned.stepsInTask(store) === review, "the task and full review share one checklist")
+    let prior = HandoffEdit(request: request, result: review.result, placement: .steps, excluded: [])
+    review.asTasks = true
+    check(returned.stepsInTask(store) == nil && !prior.save(for: returned, in: env),
+          "a second window cannot turn separate tasks into steps")
+    review.asTasks = false
     review.excluded = [1]
+    check(!prior.save(for: returned, in: env) && store.children(of: reply.id, listID: home.id).isEmpty,
+          "a stale Add button cannot re-include an unchecked step")
+    if shots != nil {
+        workbench.openHandoffTask(reply)
+        stage.picture("task-steps")
+        workbench.inspect(nil)
+        stage.spin()
+    }
     let edit = HandoffEdit(request: request, result: review.result, placement: .steps, excluded: review.excluded)
     let manager = UndoManager()
     manager.groupsByEvent = false
@@ -203,7 +225,8 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
     chat.discard(job)
     try checkDotMessages(stage, task: reply, request: request)
     check(desk.refusal(reply) == nil && !desk.isAway(reply.id), "discard releases ownership")
-    try checkDotTrip(chat, task: hotel)
+    checkAskFromTask(stage, task: reply)
+    try checkDotTrip(stage, task: hotel)
     try checkImportedDotChange(stage, task: reply, request: request)
     check(titles == [hotel.text], "No classification for an imported task or title change")
     chat.dotAvailable = false
@@ -241,15 +264,85 @@ private func checkImportedDotChange(_ stage: Stage, task: Block, request: TaskHa
           "An old reply cannot land on the new title")
 }
 
+/// Dismissing the first-use plan notice must give the *real* field editor
+/// the first keystroke. SwiftUI can report focus before AppKit is ready.
+@MainActor
+private func checkTaskSignIn(_ stage: Stage, task: Block) {
+    let desk = stage.workbench, chat = stage.env.chatGPT
+    let title = task.text
+    desk.openHandoffTask(task)
+    desk.handoffRequest = task.id
+    stage.spin(0.5)
+    check(!chat.enabled && chat.offersTaskSignIn && !chat.hasWork, "Opening Ask on a fresh task doesn't connect or share")
+    chat.connect()
+    stage.wait("Show usage at first sign-in", 3) { chat.showWelcome && stage.window.attachedSheet != nil }
+    guard let notice = stage.window.attachedSheet else { return }
+    stage.spin(0.4)
+    stage.post("return", to: notice)
+    stage.wait("Return to the same task's request with a working keyboard", 4) {
+        !chat.showWelcome && stage.window.attachedSheet == nil && !notice.isVisible &&
+        stage.handoffs.writingReply == .request(task.id) && stage.window.firstResponder is NSText
+    }
+    let editor = stage.window.firstResponder as? NSText
+    check(editor?.string.isEmpty == true && editor?.isEditable == true, "The new request is empty and editable")
+    // The accessory test runner can be left with no key window after a
+    // sheet. Order the original window as Stage.show does, without choosing
+    // a responder for the app or replacing the editor it focused.
+    stage.window.makeKeyAndOrderFront(nil)
+    stage.wait("The test window must receive keys in the original request editor", 4) {
+        stage.window.isKeyWindow && stage.window.firstResponder === editor
+    }
+    stage.type("a date")
+    check(desk.shownNewTask == nil, "Space opened a new task while writing")
+    check(desk.inspectedTaskID == task.id && !task.isCompleted && task.text == title, "Typing edited or closed the task")
+    check(!chat.hasWork, "Signing in or typing triggered an unrequested handoff")
+    check(editor === stage.window.firstResponder, "A shortcut moved focus from the request to \(String(describing: stage.window.firstResponder.map { type(of: $0) }))")
+    check(editor?.string == "a date", "Expected a date in the request, received \(String(describing: editor?.string))")
+    desk.inspect(nil)
+    stage.spin()
+}
+
+/// H starts an unsent request. Even with a default agent there is no
+/// classification, delegation or edit until the person chooses an action.
+@MainActor
+private func checkAskFromTask(_ stage: Stage, task: Block) {
+    let env = stage.env, workbench = env.workbench, chat = env.chatGPT
+    let initial = task.text, initialNote = task.note
+    stage.focus(task)
+    stage.beginReply("add")
+    stage.wait("H keeps the first letters in the open task’s request", 3) {
+        workbench.inspectedTaskID == task.id && workbench.handoffRequest == nil &&
+        env.handoffs.writingReply == .request(task.id) && (stage.window.firstResponder as? NSText)?.string == "add"
+    }
+    if stage.window.firstResponder is NSText {
+        stage.type(" a lunch break")
+        check((stage.window.firstResponder as? NSText)?.string == "add a lunch break", "Type directly into Ask")
+    }
+    workbench.inspect(nil)
+    stage.spin()
+    check(task.text == initial && task.note == initialNote && chat.planner.entries[task.id] == nil && chat.handoffs[task.id] == nil,
+          "Typing a request or closing the task never shares it or changes the task")
+}
+
 /// Use the same brief, sample prices and four tools as the offline tour.
 @MainActor
-private func checkDotTrip(_ chat: ChatGPTConnection, task: Block) throws {
+private func checkDotTrip(_ stage: Stage, task: Block) throws {
+    let chat = stage.env.chatGPT
     guard let trip = chat.planner.entries[task.id]?.brief, let list = task.listID else {
         return check(false, "Missing Auckland brief")
     }
+    stage.workbench.go(.list(list))
+    stage.env.showAgentTask(task.id)
+    stage.wait("A suggestion opens in its task without changing the list") {
+        stage.workbench.inspectedTaskID == task.id && stage.env.navigator.route == .list(list)
+    }
+    // Let the outgoing inspector finish its transition before capture.
+    if shots != nil { stage.spin(0.9) }
+    stage.picture("task-suggestion")
     trip.answers[0].choose(.pair)
     trip.answers[1].arrive(.now)
     trip.answers[1].setNights(4)
+    stage.picture("task-ready")
     let request = TaskHandoff(taskID: task.id, listID: list, title: task.text, note: nil,
                               instructions: trip.instructions, action: .research, agent: .dot, model: "")
     guard chat.send(request, brief: trip) else { return check(false, "Couldn't hand the completed brief to a dot") }
@@ -270,8 +363,97 @@ private func checkDotTrip(_ chat: ChatGPTConnection, task: Block) throws {
         guard case .result(let review) = chat.handoffs[task.id]?.state else { return check(false, "No comparison") }
         check(review.result.sources.count == 3 - index && review.result.note.contains("NZ$920"),
               "Four nights and each update affect the stays and their sources")
+        if index == 0, let ready = chat.handoffs[task.id] {
+            let before = task.note
+            review.result.selection = [1]
+            let edit = HandoffEdit(request: request, result: review.result, placement: .steps, excluded: [])
+            let manager = UndoManager()
+            manager.groupsByEvent = false
+            manager.beginUndoGrouping()
+            let restore = chat.reviewRestoration(for: ready, outcome: edit.label)
+            check(stage.store.applyHandoff(edit, undoManager: manager, didRestore: restore), "Save a shortlist to the note")
+            manager.endUndoGrouping()
+            chat.accepted(ready, outcome: edit.label)
+            check(task.note.hasPrefix(before) && task.note.contains("Kauri Court") && task.note.contains("stay-2.example")
+                  && !task.note.contains("Quay House") && !task.note.contains("stay-1.example") && !task.isCompleted,
+                  "Saving a single option changes only the note and keeps its own sources")
+            manager.undo()
+            guard let undone = chat.handoffs[task.id], case .result(let restored) = undone.state else {
+                return check(false, "The shortlist disappeared on Undo")
+            }
+            check(undone.id == ready.id && restored.result.selection == [1] && task.note == before && !undone.inProgress,
+                  "Undo recovers the selected options without resubmission")
+            restored.result.selection = []
+        }
     }
     if let job = chat.handoffs[task.id] { chat.discard(job) }
+    stage.workbench.inspect(nil)
+    try checkTaskRevision(stage, trip: trip, task: task)
+}
+
+/// Exercise the real direct path with a memory-only responder. Revisions
+/// must preserve the user's choices across interrupted requests and Undo.
+@MainActor
+private func checkTaskRevision(_ stage: Stage, trip: HandoffProposal, task: Block) throws {
+    let chat = stage.env.chatGPT
+    guard chat.storage is HandoffSample else { return check(false, "Expected offline account") }
+    Task { try await chat.loadModels() }
+    stage.wait("The sample model is available") { chat.selectedModel != nil }
+    guard let model = chat.selectedModel else { return }
+    let request = TaskHandoff(taskID: trip.taskID, listID: trip.listID, title: trip.title, note: nil,
+                              instructions: trip.instructions, action: .research, agent: .chatGPT, model: model.id)
+    check(chat.send(request, brief: trip), "Start a direct comparison")
+    guard let running = chat.handoffs[task.id], chat.stopAndEdit(running),
+          let returned = chat.planner.entries[task.id]?.brief else { return check(false, "Couldn't return to the plan") }
+    check(returned.instructions == trip.instructions && returned.answers == trip.answers && chat.runningCount == 0 &&
+          chat.handoffs[task.id] == nil, "Stopping for a correction keeps the answers without a fresh check or request")
+    check(chat.send(request, brief: returned), "Resubmit only after approval")
+    chat.receive(running, state: .failed(.interrupted))
+    check(chat.handoffs[task.id]?.inProgress == true && !chat.stopAndEdit(running), "A stale update cannot replace the new assignment")
+    stage.wait("A comparison arrived") { chat.handoffs[task.id]?.readyToReview == true }
+    guard let first = chat.handoffs[task.id], case .result(let review) = first.state else { return }
+    check(!chat.stopAndEdit(first) && chat.handoffs[task.id]?.readyToReview == true,
+          "A completed draft always wins over a late stop-and-edit action")
+    check(review.result.sources.count == 3, "Missing initial sources")
+    chat.banner = nil
+    chat.announce("Ready", id: first.id, taskID: task.id)
+    check(chat.banner?.id == first.id, "The comparison has an update before its task opens")
+    stage.workbench.inspect(task.id)
+    stage.wait("Opening an inline result clears its own notification", 2) {
+        stage.workbench.inspectedTaskID == task.id && chat.banner == nil
+    }
+    let other = UUID()
+    chat.announce("Other result", id: other, taskID: UUID())
+    stage.spin(0.2)
+    check(chat.banner?.id == other, "An open task leaves another task’s notification alone")
+    chat.withdraw(other)
+    if shots != nil {
+        stage.spin(0.7)
+        stage.picture("task-options")
+        stage.env.showAgentTask(task.id)
+        stage.spin(0.8)
+        check(stage.env.navigator.route == .list(trip.listID) && stage.window.attachedSheet != nil,
+              "Reviewing an inspected result leaves the list in place")
+        if let sheet = stage.window.attachedSheet { stage.picture("task-comparison", showing: sheet) }
+    }
+    review.result.selection = [0, 1]
+    check(review.preview == "Quay House · Kauri Court" && HandoffTicket(first).status.contains("2 selected"),
+          "The task previews the shortlist, including after closing review")
+    check(review.revisionText.contains("Kauri Court") && !review.revisionText.contains("Little Harbour"),
+          "Only shortlisted options are used for a change")
+    if shots != nil, let sheet = stage.window.attachedSheet { stage.picture("task-shortlist", showing: sheet) }
+    check(chat.refine(first, change: "Only free cancellation"), "Refine from a direct review")
+    stage.wait("A revised comparison arrived") { chat.handoffs[task.id]?.readyToReview == true }
+    guard let latest = chat.handoffs[task.id], case .result(let revised) = latest.state else { return }
+    check(revised.result.sources.count == 1 && revised.result.note.contains("Quay House")
+          && !revised.result.note.contains("Kauri Court") && !revised.result.note.contains("Little Harbour")
+          && latest.changes == ["Only free cancellation"], "Refinement did not affect the result")
+    check(chat.restoreDraft(latest), "Restore the prior version locally")
+    guard let restored = chat.handoffs[task.id], case .result(let prior) = restored.state else { return }
+    check(prior.result == review.result && prior.result.selection == [0, 1] && restored.changes.isEmpty,
+          "Restoring after a change lost an option or the original review")
+    if shots != nil { stage.workbench.inspect(nil); stage.spin(0.5) }
+    chat.discard(restored)
 }
 
 /// The inspector stays on this task for updates and changes after review.
@@ -285,7 +467,7 @@ private func checkDotMessages(_ stage: Stage, task: Block, request: TaskHandoff)
     stage.wait("the task with my dot opens in its list") { workbench.inspectedTaskID == task.id }
     stage.spin(0.5)
     env.handOffSelection([task.id])
-    check(env.handoffs.replyRequest?.assignment == job.id, "the pending shortcut belongs to the dot")
+    check(env.handoffs.replyRequest?.field == .assignment(job.id), "the pending shortcut belongs to the dot")
     NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: NSMenu())
     stage.spin()
     check(env.handoffs.replyRequest == nil && env.handoffs.writingReply == nil && !(stage.window.firstResponder is NSText),
@@ -316,6 +498,30 @@ private func checkDotMessages(_ stage: Stage, task: Block, request: TaskHandoff)
     guard let last = chat.handoffs[task.id] else { return check(false, "Missing last assignment") }
     check(inbox.restorePrevious(last) && chat.handoffs[task.id]?.readyToReview == true, "the previous result is recoverable")
     if let current = chat.handoffs[task.id] { chat.discard(current) }
+    workbench.inspect(nil)
+    stage.spin(0.4)
+
+    // A question should come back to the task in its list, even if the
+    // previous assignment had a message field in focus.
+    guard chat.send(request), let queued = chat.handoffs[task.id] else { return check(false, "Couldn't send a new question") }
+    let token = queued.id.uuidString
+    _ = try inbox.call(.claim, arguments: ["handoff_id": token])
+    let choice: [String: Any] = ["kind": "choice", "label": "How will the team meet?",
+                                 "required": true, "options": ["In person", "Video call", "Hybrid"]]
+    _ = try inbox.call(.ask, arguments: ["handoff_id": token, "questions": [choice]])
+    guard case .questions(let brief) = chat.handoffs[task.id]?.state else { return check(false, "Missing meeting question") }
+    let route = env.navigator.route
+    env.showAgentTask(task.id)
+    stage.wait("A question stays inside the current list", 3) {
+        workbench.inspectedTaskID == task.id && workbench.handoffRequest == nil && env.navigator.route == route
+    }
+    stage.spin(0.4)
+    check(stage.window.attachedSheet == nil && !brief.canSend, "The task asks for one answer without showing a second sheet")
+    brief.answers[0].picks = ["Video call"]
+    stage.picture("task-reply")
+    check(brief.canSend && chat.handoffs[task.id]?.id == queued.id && !task.isCompleted,
+          "Picking an answer never sends it or completes the task")
+    chat.discard(queued)
     workbench.inspect(nil)
 }
 

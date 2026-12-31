@@ -93,17 +93,20 @@ struct NXDotAutomaticSetup: View {
                         Label("Subscription ends \(end.formatted(date: .abbreviated, time: .shortened)).", systemImage: "clock")
                     }
                     if client.phase == .standby && service.openRequestCount > 0 {
+                        waitingNotice
                         Button("Reopen pickup for 5 minutes") { client.openForSetup() }
                             .help("Let your dot renew or pick up a waiting task.")
                             .buttonStyle(NXPanelButtonStyle(kind: .link, size: .small))
                     }
                 case .reopen:
                     NXPanelTitle(service.subscriptionEnd == nil ? "Continue setup" : "Renew pickup")
-                    Text("Open the tunnel for five minutes so your dot can subscribe. It pauses between requests.")
+                    Text("Give your dot five minutes to subscribe. The connection pauses between tasks.")
+                    waitingNotice
                 case .trouble:
                     NXPanelTitle("Reconnect your dot")
                     Text(client.notice ?? "Check your connection and try again.").foregroundStyle(NX.redText)
                     Text("To use a new key, disconnect first.")
+                    waitingNotice
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -114,6 +117,9 @@ struct NXDotAutomaticSetup: View {
         .padding(24)
         .font(.system(size: NXType.body))
         .frame(width: 460, alignment: .leading)
+        // The user may reopen this guide while the renewal window is
+        // still open. A previous subscription already verified the plugin.
+        .onAppear { added = service.subscriptionEnd != nil }
         .onDisappear { key = "" }
         .onChange(of: subscribed) { _, active in if active { copied = false } }
         .sheet(isPresented: $confirmingDisconnect) {
@@ -155,12 +161,16 @@ struct NXDotAutomaticSetup: View {
             } else if !id.isEmpty && !secret.isEmpty && !valid {
                 Text("Check the tunnel ID and restricted key. Admin keys can’t be used.").foregroundStyle(NX.redText)
             }
-            let count = service.openRequestCount
-            if count > 0 {
-                Label(count == 1 ? "Your waiting request will also be available." : "\(count) waiting requests will also be available.",
-                      systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(NX.textStrong)
-            }
+            waitingNotice
+        }
+    }
+
+    @ViewBuilder private var waitingNotice: some View {
+        let count = service.openRequestCount
+        if count > 0 {
+            Label(count == 1 ? "Your waiting request will also be available." : "\(count) waiting requests will also be available.",
+                  systemImage: "exclamationmark.triangle")
+                .foregroundStyle(NX.textStrong)
         }
     }
 

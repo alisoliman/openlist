@@ -55,6 +55,7 @@ extension ChatGPTChecks {
         guard case .result(let review) = connection.handoffs[request.taskID]?.state else { fatalError("Missing result") }
         require(review.result.sources.count == 1, "Source missing")
         let completed = connection.handoffs[request.taskID]!
+        try dotBookmarks(request, sources: review.result.sources)
         let restore = connection.reviewRestoration(for: completed, outcome: "Added a note")
         connection.accepted(completed, outcome: "Added a note")
         require(connection.recent.count == 1 && (try? inbox.call(.submit, arguments: result)) == nil, "Replayed a closed result")
@@ -104,6 +105,25 @@ extension ChatGPTChecks {
         require(connection.reviewBackups.allObjects.allSatisfy { $0.snapshot == nil }, "Sign-out retained a private Undo snapshot")
         oldEdit(true)
         require(connection.recent.isEmpty && connection.handoffs.isEmpty, "Redo restored reviews after sign-out")
+    }
+
+    private static func dotBookmarks(_ request: TaskHandoff, sources: [HandoffDraft.Source]) throws {
+        func table(_ titles: [String]) throws -> HandoffDraft {
+            let rows = titles.enumerated().map { "\($0.element) | \($0.offset + 1) nights [1]" }
+            return try HandoffDraft(text: (["Stay | Offer", "--- | ---"] + rows).joined(separator: "\n"),
+                                    action: .research, sources: sources, searched: true)
+        }
+        let old = try table(["Kauri", "Bay", "Quay", "Quay", "Pier"])
+        var edited = old
+        edited.selection = [0, 1, 2, 4]
+        let thread = DotConversation(previous: .init(request: request, brief: nil, updates: [], submitted: old,
+                                                     edited: edited, excluded: [], asTasks: false, started: Date()))
+        let new = try table(["Harbour", "Quay", "KAURI", "Bay", "Bay"])
+        var revision = ChatGPTConnection.Handoff(request: request)
+        revision.conversation = thread
+        let review = revision.review(of: new)
+        require(review.result.selection == [2] && new.selection.isEmpty && edited.selection == [0, 1, 2, 4],
+                "Bookmark matched a missing or ambiguous option, or mutated another draft")
     }
 
     static func dotMessages() throws {
@@ -188,7 +208,20 @@ extension ChatGPTChecks {
         restored.dotAvailable = false
         require(!other.update(recovered, with: "Offline"), "Sent an update while disconnected")
         restored.dotAvailable = true
-        require(restored.send(request, replacing: recovered.id), "Could not start fresh")
+        copy.result.tasks[1] = "Edited timer"
+        require(other.update(recovered, with: "Add a break"), "Could not revise a recovered draft")
+        let replacementID = restored.handoffs[task]!.id.uuidString
+        let replacement = try other.call(.claim, arguments: ["handoff_id": replacementID])
+        let original = replacement["previous_draft"] as? [String: Any]
+        require(original?["tasks"] as? [String] == ["Call the buddy", "Set a timer"] && original?.count == 3,
+                "The dot received local edits or selections")
+        let steps = ["Set a TIMER", "Add a break", "Call the buddy"]
+        _ = try other.call(.submit, arguments: ["handoff_id": replacementID, "tasks": steps])
+        guard let changed = restored.handoffs[task], case .result(let revised) = changed.state else { fatalError("No revision") }
+        require(revised.excluded == [0] && revised.asTasks && revised.result.tasks == ["Set a TIMER", "Add a break", "Private edit"]
+                && changed.conversation?.submitted?.tasks == steps, "A revision lost choices or changed the dot's copy")
+        require(other.restorePrevious(changed) && restored.send(request, replacing: restored.handoffs[task]!.id),
+                "Could not start fresh")
         let fresh = try other.call(.claim, arguments: ["handoff_id": restored.handoffs[task]!.id.uuidString])
         require(fresh["updates"] == nil && fresh["previous_draft"] == nil, "Fresh request inherited earlier private work")
     }

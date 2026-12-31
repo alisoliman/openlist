@@ -40,6 +40,32 @@ struct NXDotPickup: View {
     }
 }
 
+/// Renewal belongs to the task that needs it. Keep this presentation
+/// on a stable parent so the work stays put through a change of status.
+/// Opening the guide never starts the tunnel or submits a draft.
+struct NXDotPickupGuide: ViewModifier {
+    @Environment(AppEnvironment.self) private var env
+    @Binding var showing: Bool
+
+    func body(content: Content) -> some View {
+        #if canImport(OpenlistMCP)
+        content
+            .sheet(isPresented: $showing) {
+                NXDotAutomaticSetup(service: env.dotHandoffs, subscribed: env.chatGPT.dotSubscribed)
+                    .environment(\.nextStyle, env.workbench.style)
+                    .tint(env.workbench.style.controlTint)
+                    .presentationBackground(NX.card)
+            }
+            .onChange(of: env.chatGPT.active?.id) { _, _ in showing = false }
+            .onChange(of: env.dotHandoffs.enabled) { _, enabled in
+                if !enabled { showing = false }
+            }
+        #else
+        content
+        #endif
+    }
+}
+
 #if canImport(OpenlistMCP)
 struct NXDotSettings: View {
     @Environment(AppEnvironment.self) private var env
@@ -50,9 +76,9 @@ struct NXDotSettings: View {
     private var service: DotMCPService { env.dotHandoffs }
 
     var body: some View {
-        NXSettingsGroup(title: "OpenAI Dots") {
-            NXSettingToggle(label: "My dot",
-                            hint: "A private queue on this Mac for tasks you send to your dot.",
+        NXSettingsGroup(title: "") {
+            NXSettingToggle(label: "Private queue on this Mac",
+                            hint: "Only tasks you send to My dot are available here. Connect ChatGPT Desktop or a private tunnel.",
                             isOn: Binding(get: { service.enabled }, set: { value in
                                 if !value && service.hasAssignments { stopping = true }
                                 else { setEnabled(value) }
@@ -67,11 +93,7 @@ struct NXDotSettings: View {
                     NXSettingRow(label: "Couldn’t open the queue", hint: "Check that another copy of Openlist isn’t using this port.",
                                  hintColor: NX.redText) { Button("Try Again") { service.retry() } }
                 case .running:
-                    NXSettingRow(label: "Automatic pickup", hint: pickupHint,
-                                 hintColor: service.pickup.phase == .failed ? NX.redText : NX.textSecondary) {
-                        Button(pickupAction) { showingSetup = true }
-                            .accessibilityIdentifier("settings.dotGuide")
-                    }
+                    if configured { automaticPickup }
                     NXSettingRow(label: "On-demand pickup", hint: localHint) {
                         Button(showingLocal ? "Hide setup" : "Local setup…") { showingLocal.toggle() }
                             .accessibilityIdentifier("settings.dotLocalSetup")
@@ -89,23 +111,16 @@ struct NXDotSettings: View {
                         .accessibilityIdentifier("settings.dotConfig")
                     }
                     if showingLocal { NXDotLocalSetup(copy: copy).transition(.opacity) }
+                    if !configured { automaticPickup }
                 }
             }
         }
         .animation(NXMotion.state(style), value: showingLocal)
         .onChange(of: service.enabled) { _, enabled in
-            if !enabled { showingLocal = false; showingSetup = false }
+            if !enabled { showingLocal = false }
         }
-        .onChange(of: env.chatGPT.active?.id) { _, _ in
-            showingSetup = false
-            showingLocal = false
-        }
-        .sheet(isPresented: $showingSetup) {
-            NXDotAutomaticSetup(service: service, subscribed: env.chatGPT.dotSubscribed)
-                .environment(\.nextStyle, env.workbench.style)
-                .tint(env.workbench.style.controlTint)
-                .presentationBackground(NX.card)
-        }
+        .onChange(of: env.chatGPT.active?.id) { _, _ in showingLocal = false }
+        .modifier(NXDotPickupGuide(showing: $showingSetup))
         .sheet(isPresented: $stopping) {
             NXConfirmationSheet(title: "Disconnect your dot?",
                                 message: "Your dot won’t be able to pick up requests or return work. You can still review drafts already here.",
@@ -113,8 +128,20 @@ struct NXDotSettings: View {
         }
     }
 
+    private var configured: Bool {
+        service.pickup.configured || env.chatGPT.dotSubscribed || service.pickup.phase == .failed
+    }
+
+    private var automaticPickup: some View {
+        NXSettingRow(label: "Automatic pickup", hint: pickupHint,
+                     hintColor: service.pickup.phase == .failed ? NX.redText : NX.textSecondary) {
+            Button(pickupAction) { showingSetup = true }
+                .accessibilityIdentifier("settings.dotGuide")
+        }
+    }
+
     private var localHint: String {
-        guard let date = service.lastCatalogRead else { return "Paste a pickup request into your dot’s chat on this Mac." }
+        guard let date = service.lastCatalogRead else { return "Add Openlist Handoffs to ChatGPT Desktop once. No tunnel needed." }
         return "A client requested the handoff tools on \(date.formatted(date: .abbreviated, time: .shortened))."
     }
 
@@ -136,7 +163,7 @@ struct NXDotSettings: View {
         if pickup.phase == .connected { return "Waiting for your dot to subscribe." }
         if service.subscriptionEnd != nil { return "Subscription ended. Reconnect to wake your dot." }
         if pickup.configured { return "Finish setup in ChatGPT to wake your dot." }
-        return "Wake your dot when you send a task."
+        return "For private testing. You’ll need a tunnel key and a dot subscription."
     }
 
     private var pickupAction: String {

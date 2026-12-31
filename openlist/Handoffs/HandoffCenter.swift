@@ -83,17 +83,28 @@ final class HandoffCenter {
     var sheet: HandoffSheet?
     /// Where what the sheet hangs from is in the window.
     var sheetAnchor: CGRect = .zero
-    /// Match the field to the assignment. The same task can go to a
-    /// different agent while its details are opening.
+    /// A new request belongs to its task. Once it is sent, address the
+    /// specific assignment in case it changes while the card is opening.
+    enum MessageField: Equatable {
+        case request(UUID)
+        case assignment(UUID)
+    }
     struct ReplyRequest: Equatable {
-        let assignment: UUID
+        let field: MessageField
         // Opening the inspector can take several frames on a busy Mac.
         // The field and the keys waiting for it share this fallback deadline.
         let deadline = ContinuousClock.now.advanced(by: .seconds(3))
         var recent: Bool { ContinuousClock.now < deadline }
     }
     var replyRequest: ReplyRequest?
-    @ObservationIgnored var writingReply: UUID?
+    @ObservationIgnored private(set) var writingReply: MessageField?
+
+    func setWriting(_ focused: Bool, in field: MessageField) {
+        if focused { writingReply = field }
+        else if writingReply == field { writingReply = nil }
+        if replyRequest?.field == field { replyRequest = nil }
+    }
+
     /// What the toast up now offers beside Undo, by its log batch.
     private var offer: TrayOffer?
 
@@ -385,7 +396,7 @@ final class HandoffCenter {
         if ids.count == 1, let handoff = live[ids[0]] {
             workbench?.inspect(ids[0])
             if !handoff.background { openChat(ids[0]) }
-            else if canReply(to: handoff) { replyRequest = ReplyRequest(assignment: handoff.id) }
+            else if canReply(to: handoff) { replyRequest = ReplyRequest(field: .assignment(handoff.id)) }
             return
         }
         handOff(ids)

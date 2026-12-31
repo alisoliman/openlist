@@ -231,6 +231,11 @@ enum PhoneFixture {
             task("Book the dentist checkup", in: home)
             task("Pay the dentist", in: home)
             task("Assemble the standing desk", in: home)
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["OpenlistReviewHandoff"] == "comparison" {
+                task("Find hotels in Auckland", in: home, labels: [travel])
+            }
+            #endif
 
             // Reading: 2 open.
             task("Finish The Overstory", in: reading, starred: true)
