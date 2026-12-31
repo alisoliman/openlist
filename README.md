@@ -102,40 +102,38 @@ Read the [privacy policy](docs/PRIVACY.md) for every permission and what it's fo
 
 ## Hand off a task (beta)
 
-On Mac, open **Settings › Agents**, enable the harnesses you want and
-choose a **Default harness**. All start off. Press **H** on a task to use
-your default or return to work in progress. Lists with a saved project
-keep their agent. Click **Agents** at the foot of the sidebar for requests,
-questions and results.
+Open a task and choose **More › Ask ChatGPT… › Continue with ChatGPT**.
+You return to the task with nothing sent. Type what you need or choose
+**Suggest** to share just the title. On your next task, choose **Ask…**.
+Turn on **Suggest help on new tasks** if you want ChatGPT to check new
+titles as you capture them.
 
-On iPhone and iPad, turn on **ChatGPT handoff** in Settings. Open
-**Handoffs** to follow the work.
+For “Find hotels in Auckland”, choose guests and dates in the task. Start
+the search when ready. Bookmark the stays you want to keep, ask for a
+change or save your selection and its sources to the task note. You can
+undo the addition. Nothing is booked.
+[Try this with sample tasks in the offline Mac preview.](docs/CHATGPT.md#check-without-an-account)
 
-![Questions, progress and review in Agents on Mac](docs/images/mac-agents.png)
+Click **Agents** in the sidebar for running work, questions and results.
+Press **H** to return to work on a task. With multiple agents enabled,
+choose a **Default agent** in Settings. Saved projects keep their own choice.
 
-**For research and drafts**
+![Agents on Mac with three assignments in progress and an optional hotel search](docs/images/mac-agents.png)
 
-1. Turn on **ChatGPT** and choose **Continue with ChatGPT**.
-2. Open a task and choose **Hand off**. Pick what you want back or use
-   **Suggest a handoff** to send just its title to ChatGPT. You can also opt
-   into **Suggest handoffs on new tasks** to check titles as you add them.
-3. For “Find hotels in Auckland”, choose who's staying and when. Use **Add details** for preferences.
-   Edit the request, choose who should handle it, then send. Your note stays
-   private unless you choose **Include task note**. Keep Openlist running.
-4. Review sources, append a note or choose which steps or tasks to add.
-   Undo reverses the addition and returns the draft for review when it’s still available.
+On iPhone and iPad, follow the work in **Handoffs**. To reconnect,
+use **Settings** on iPhone and iPad or **Settings › Agents** on Mac.
 
 [ChatGPT](docs/CHATGPT.md) uses your eligible plan or credits. You can
 [manage usage](https://chatgpt.com/settings/usage). Research can send
 queries to search providers. On Mac you can also enable **Codex draft** to
 use this account without project access, or [connect your dot](docs/CHATGPT.md#connect-a-dot-on-mac).
-On Mac, [automatic pickup](docs/CHATGPT.md#automatic-pickup) uses a personal
-OpenAI tunnel. Set it up in **Settings › Agents**. For pickup on demand,
+Dot [automatic pickup](docs/CHATGPT.md#automatic-pickup) is a private beta
+that requires a personal OpenAI tunnel, key, plugin and subscription. For pickup on demand,
 use the local connection without a tunnel or Platform key.
 
 **For project work on Mac**
 
-Under **Projects**, enable **Claude Code**, **Codex project** or **T3 Code**.
+Under **Settings › Agents › Coding agents**, enable **Claude Code**, **Codex project** or **T3 Code**.
 Press **⇧H** on a task to choose the agent and project folder. Follow
 progress at the foot of the sidebar. The task comes back to Today when the
 agent needs your input or finishes.
@@ -144,12 +142,12 @@ agent needs your input or finishes.
 
 ## AI clients through MCP
 
-1. Open **Settings › Agents** and turn on **Enable MCP server**.
-2. Copy the configuration for your client and add it to the client's MCP settings.
+1. Open **Settings › Agents › Local MCP server** and turn on **Enable MCP server**.
+2. Select your **Client**, choose **Copy Configuration** and add it to that client’s MCP settings.
 3. Keep Openlist open while the client uses it.
 
 Clients can read your lists and the events in calendars you've connected. They can't
-change anything until you turn on **Allow changes**. The server accepts connections
+change anything until you turn on **Allow changes without asking**. The server accepts connections
 from your Mac alone and requires a private token, which is in the configuration you
 copy, so keep that file private. Your client may send what it reads to its own model
 provider.

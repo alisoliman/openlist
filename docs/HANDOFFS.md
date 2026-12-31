@@ -3,9 +3,9 @@
 On the Mac, you can hand a task to Claude Code, Codex or T3 Code. The agent does the
 work, and the task comes back to you to check.
 
-In **Settings › Agents**, turn on the harnesses you want under **Projects**.
+In **Settings › Agents**, open **Coding agents** and enable the ones you want.
 Each starts off and works independently of [ChatGPT and Dots](CHATGPT.md).
-The library MCP server can stay off. **Default harness** sets your first
+The library MCP server can stay off. **Default agent** sets your first
 choice for new tasks. **Automatic** reuses the last available project agent.
 
 - [Hand off a task](#hand-off-a-task)
@@ -36,8 +36,8 @@ Tasks in the Inbox are asked about every time.
   type. In pasted text it stays a word.
 
 The **Task** menu and **⌘K** also have handoff commands. If **Hand off**
-opens the draft picker, choose **Work in a project** to select a coding
-agent and folder. **Codex draft** returns text for review and leaves
+opens a request in the task, choose **Actions › Work in a project** to
+select a coding agent and folder. **Codex draft** returns text for review and leaves
 your project files alone.
 
 If you turn off the agent saved for a list, Openlist asks you to confirm
@@ -55,7 +55,7 @@ In its list it stays where it is, in grey. Click the **Agents** heading to see a
 active work, questions, results and recent activity. Click a project row to see
 the task, its progress and any branch or pull request.
 
-![Coding and research side by side in the Mac sidebar](images/mac-agents-sidebar.png)
+![Today with two coding tasks and a queued dot request in the Mac sidebar](images/mac-agents-sidebar.png)
 
 | Its circle | Means |
 | --- | --- |
@@ -64,7 +64,7 @@ the task, its progress and any branch or pull request.
 | Black | It's your turn to answer or review |
 
 For a private alert when you're in another app, turn on **Notify me about
-coding agents** in **Settings › Agents**. Questions come through right away.
+coding agents** in **Settings › Agents › Coding agents**. Questions come through right away.
 Results that arrive together share an alert. Click to open the task, or
 **Agents** for a group. Task titles, replies and commands stay inside Openlist.
 ChatGPT and dot alerts have their own switch.
@@ -138,9 +138,9 @@ app, install the plugin with the `claude` command.
 
 ## Get suggestions
 
-An agent can read your tasks ahead of time and mark the ones it could do. Choose which
-agent under **Suggest project work** in **Settings › Agents**. It needs T3 Code
-connected.
+A coding agent can read tasks ahead of time and mark the ones it could do.
+Connect T3 Code, then open **Settings › Agents › Coding agents** and
+choose an agent under **Suggest project work**.
 
 - **A small arrow after a task's title** means an agent could do it. Click it to see the plan
   and how the work would be checked.

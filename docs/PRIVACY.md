@@ -54,20 +54,21 @@ Intelligence on your device.
 
 ### ChatGPT handoff (beta)
 
-Handoff starts off on each device. If you turn it on and continue with ChatGPT,
+Handoff starts off on each device. When you choose **Continue with ChatGPT**,
 OpenAI signs you in through a browser and asks for permission to use your plan.
 Openlist saves your account and workspace registration, email if supplied,
 sign-in tokens and model choice in this device's Keychain. It asks OpenAI
 which models are available to that account.
 
-Choosing **Suggest a handoff** sends that task's title to OpenAI. A separate
-setting, **Suggest handoffs on new tasks**, sends the title of each new task
+Choosing **Suggest** sends just the task title to OpenAI. Choosing
+**Plan with ChatGPT** also sends the words you typed into the request
+box. The separate automatic suggestions setting sends the title of each new task
 you add on that device to ChatGPT, even when it turns out there is nothing
 to suggest. Web captures, shared or imported tasks and tasks from agents
 are skipped. On Mac it skips lists with a project folder if **Suggest project
 work** is also on. Title checks start off. Turning them on doesn't scan
 your existing tasks.
-Both kinds of suggestion use your ChatGPT allowance. Turn it off to stop
+Suggestions use your ChatGPT allowance. Turn off automatic suggestions to stop
 queued checks. Openlist waits for you to send any proposed work.
 
 When you send work, the request includes the title, instructions, answers
@@ -78,6 +79,14 @@ queries to search providers. On Mac, choosing **Codex draft** passes the request
 temporary access token to OpenAI's signed local agent in an isolated session.
 [OpenAI's privacy policy](https://openai.com/policies/privacy-policy/) covers
 how OpenAI handles your data.
+
+Asking ChatGPT for a change sends the task title, original instructions,
+answers, changes you requested and the visible draft, including your
+edits. If you shortlisted options or unchecked steps, only the selected
+content and surrounding context are included. Openlist leaves out the task
+note field on follow-ups. The draft itself may repeat details from the
+original note. Research can trigger a new search. One previous version
+stays in the encrypted local workspace until you save or discard the result.
 
 On Mac, **My dot** enables a separate private queue. Clients with
 its local token can read assignments sent to **My dot**, ask questions and

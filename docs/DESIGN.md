@@ -104,6 +104,25 @@ a whole day. Typing a date previews it before Return.
 On Mac, **D** opens the picker for the selected task. **Repeat** and **Reminder**
 use the same panel. Back returns to the month you were browsing.
 
+### Help inside a task
+
+Capture always finishes first. Leave the task alone if there is no useful
+work to offer. On Mac, the first thing to read under the title is a proposed
+outcome. Show only the missing facts that change that outcome. A stay needs
+guests and one range of dates. The length follows the range. Keep preferences
+one click away and make every answer changeable.
+
+A suggestion can wait. It never gets a badge, starts the work or takes the
+task off Today. Once someone sends a request, **Agents** follows it across
+lists. Interrupt only for work that needs an answer, a review or recovery.
+
+Bring the decision back to the original task. Let people select steps
+from a short draft there. Use squares for what to include and keep the
+round completion controls for the actual steps. For a short comparison,
+line up one useful fact per option. Keep the rest and the source links
+in review. Carry the selection through a revision, saving and Undo. The
+person decides when the task is done.
+
 ### Task actions
 
 On Mac, right-click and the row's **More** button open the same native menu.
