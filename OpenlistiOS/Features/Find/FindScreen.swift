@@ -323,7 +323,7 @@ private struct FindPage: View {
                     .padding(.top, OLMetrics.groupGap)
             } else if results.isEmpty && lists.isEmpty && archived.isEmpty {
                 noResults(for: full.trimmingCharacters(in: .whitespaces), language: language)
-                    .padding(.top, OLMetrics.groupGap)
+                    .olCenteredOnPage()
                     .accessibilityIdentifier("find.noResults")
             } else {
                 if !lists.isEmpty {

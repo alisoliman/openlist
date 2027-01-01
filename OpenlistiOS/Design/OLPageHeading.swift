@@ -1,16 +1,17 @@
 import SwiftUI
 
-/// Top-level iPad pages share a title row with their actions when both fit.
-/// A long title, a back button or the phone layout gets the full width below.
+/// Tab titles share the first row with their actions. On the phone move
+/// them all below the buttons together as the text grows.
 struct OLPageHeading<Title: View, Actions: View>: View {
     var back: OLRoundBackButton?
     var titleSpacing: CGFloat = 0
     @ViewBuilder let title: Title
     @ViewBuilder let actions: Actions
     @Environment(\.olPadMetrics) private var pad
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        if pad, back == nil {
+        if back == nil, pad || type <= .xLarge {
             ViewThatFits(in: .horizontal) {
                 OLPageBar { title } trailing: { actions }
                 stacked

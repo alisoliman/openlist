@@ -111,7 +111,7 @@ struct ListPageScreen: View {
                 if list.isEffectivelyArchived {
                     // An inherited archive can only be undone from the parent.
                     EmptyPage.archivedList(unarchive: list.isArchived ? { env.actions.setArchived(false, for: list) } : nil)
-                        .padding(.top, 24)
+                        .olCenteredOnPage()
                 } else {
                     let add = { navigator.open(.capture(CaptureRequest(listID: listID))) }
                     if offersSteps {
@@ -121,7 +121,7 @@ struct ListPageScreen: View {
                             .accessibilityIdentifier("list.newTask")
                     } else {
                         EmptyPage.list(add: add)
-                            .padding(.top, 24)
+                            .olCenteredOnPage()
                     }
                 }
             }

@@ -268,6 +268,38 @@ struct OLScreen<TopBar: View, Content: View>: View {
     }
 }
 
+extension View {
+    /// Keep an empty page at the same midpoint across tabs, even when one
+    /// has a date strip or filters. A footer can claim its own room instead.
+    @ViewBuilder func olCenteredOnPage(when centered: Bool = true, footer: CGFloat? = nil) -> some View {
+        if centered { modifier(OLPageCenter(footer: footer)) } else { self }
+    }
+}
+
+private struct OLPageCenter: ViewModifier {
+    let footer: CGFloat?
+    @State private var minimumHeight: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, minHeight: minimumHeight)
+            .background(alignment: .top) {
+                // The scroll viewport already excludes the dock. Measure
+                // from the column, so scrolling never changes the result.
+                Color.clear
+                    .containerRelativeFrame(.vertical)
+                    .onGeometryChange(for: CGFloat.self) { [footer, inset = OLMetrics.screenBottom] proxy in
+                        let top = proxy.frame(in: .named(OLScreenTitleMark.space)).minY
+                        let bottom = footer.map { $0 + inset } ?? max(top, inset)
+                        // A tall message or large type can still scroll.
+                        return max(0, proxy.size.height - top - bottom)
+                    } action: { minimumHeight = $0 }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+    }
+}
+
 // MARK: - Compact bar
 
 /// The page's title, where its middle is in the screen's scroll: put there by

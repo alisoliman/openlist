@@ -250,12 +250,17 @@ Motion shows what changed. A screen isn't finished until its interactions move.
   dimmed, while you can undo, then slides into Done today. A Mac selection
   ticks together. The thin marks beside the rows and Undo start on the same
   clock, even if you leave the list and come back.
+- **Switching tabs** keeps the titles level. The selected icon lifts slightly
+  as the outline moves to it. The page fades in over 0.18 s without moving
+  its controls. With Reduce Motion only the fades remain.
 - **Calendar** keeps the week, selected date and capture destination together.
   On iPhone and iPad, pinch between Agenda and Day or use the buttons. The
   header stays in place. Release to keep the view it shows. On the Mac,
   pinching changes the height of an hour in Week and Day.
 - **Date pickers** ease the dates in from the direction of travel while the
   weekday headings stay put. Keep one grid active for repeated key presses.
+  On iPhone and iPad the week and month grids use a small filled circle for
+  the selected date and a thin ring for today when another date is selected.
 - Use transforms and opacity for visual feedback. When making room for a
   drop, move adjacent rows at the same pace as the opening gap.
 
@@ -283,10 +288,13 @@ Calendar access is optional and is requested only after a person chooses it.
 <p>
   <img src="images/iphone-welcome.jpg" width="220" alt="The iPhone welcome screen with a practice task and a choice to add a first task or skip">
   <img src="images/iphone-empty-today.jpg" width="220" alt="An empty Today on iPhone with a button to add a task">
+  <img src="images/iphone-empty-calendar.jpg" width="220" alt="Calendar on iPhone with a week of dates and a centred invitation to allow calendar access">
 </p>
 
 An empty page pairs a small ink drawing with a short explanation and a useful
-next step. **Add a task** uses the page's list or date. For example, on
+next step. On iPhone, centre the group between the top of the page and the
+dock, even on tabs with filters or a week of dates. Leave room to scroll
+when the text needs it. **Add a task** uses the page's list or date. For example, on
 [an empty Today](images/mac-empty-today.png), it opens a task for today.
 A filtered page offers to clear its filters. A failed read offers a retry,
 an import shows progress and finishing the day earns the full ring. Keep
