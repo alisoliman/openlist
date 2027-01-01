@@ -449,7 +449,10 @@ func runEndToEnd() throws {
     let disabled = t3("traffic")["requests"] as! Int
     stage.spin(0.7)
     check(t3("traffic")["requests"] as? Int == disabled, "turning off T3 releases its readers")
-    t3("set", ["events": true])
+    // A stream can appear on the server before the client has received
+    // its active frame. Exercise that gap even on a fast runner.
+    let opening = t3("traffic")
+    t3("set", ["events": true, "activationDelay": 0.8])
     handoffs.setEnabled(true, for: .t3)
     stage.wait("two chats share one filtered stream per milestone") {
         let streams = t3("traffic")["streams"] as! [[String: Any]]
@@ -458,19 +461,33 @@ func runEndToEnd() throws {
             && Set(streams.compactMap { $0["name"] as? String }) == Set(T3Event.allCases.map(\.rawValue))
     }
 
-    func quietT3(_ why: String, streaming: Bool) {
-        stage.spin(0.45)
+    func quietT3(_ why: String, streaming: Bool, since start: [String: Any]? = nil) {
+        // Once all streams confirm, the app reconciles each chat once to
+        // cover events missed during setup. Count those reads separately.
+        stage.wait("T3 has finished reconciling its subscriptions") {
+            guard handoffs.followers.isEmpty, handoffs.pendingReads.isEmpty else { return false }
+            if streaming { return handoffs.t3Events.ready && !handoffs.t3Events.legacy }
+            return handoffs.t3Events.threads.isEmpty && (t3("traffic")["streams"] as! [Any]).isEmpty
+        }
         let before = t3("traffic")
-        stage.spin(1.1)
+        if let start {
+            check(before["reads"] as! Int == (start["reads"] as! Int) + 2 &&
+                  before["waits"] as! Int == start["waits"] as! Int,
+                  "exactly one initial read per chat and no legacy waits")
+        }
+        stage.spin(1.55)
         let after = t3("traffic")
-        check(before["requests"] as! Int == after["requests"] as! Int, why)
+        let counts = ["requests", "opens", "reads", "waits"].map { key in
+            "\(key) \(before[key] as! Int)→\(after[key] as! Int)"
+        }.joined(separator: ", ")
+        check(before["requests"] as! Int == after["requests"] as! Int, "\(why) (\(counts))")
         if streaming {
             check(after["heartbeats"] as! Int > before["heartbeats"] as! Int, "the server really did send heartbeats")
         } else {
             check((after["streams"] as! [Any]).isEmpty, "no subscriptions left open")
         }
     }
-    quietT3("no recurring reads or waits even with two turns in progress", streaming: true)
+    quietT3("no recurring reads or waits even with two turns in progress", streaming: true, since: opening)
 
     // A question, answered with one key.
     check(!env.settings.notifiesHandoffs && outside.news.isEmpty, "enabling coding agents does not enable alerts")
