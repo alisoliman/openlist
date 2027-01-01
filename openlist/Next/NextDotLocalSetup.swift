@@ -17,7 +17,7 @@ struct NXDotLocalSetup: View {
             Text("ChatGPT Desktop → Settings → MCP servers → Add server")
                 .font(HandoffStyle.label)
                 .accessibilityAddTraits(.isHeader)
-            Text("Choose STDIO for openlist-handoffs.")
+            Text("Choose STDIO for \(DotInbox.serverName).")
             HStack(spacing: 8) {
                 field(.name, "Copy name")
                 field(.command, "Copy command")

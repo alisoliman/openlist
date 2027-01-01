@@ -88,7 +88,10 @@ note field on follow-ups. The draft itself may repeat details from the
 original note. Research can trigger a new search. One previous version
 stays in the encrypted local workspace until you save or discard the result.
 
-On Mac, **My dot** enables a separate private queue. Clients with
+On Mac, **My dot** enables a separate private queue. You can use it without
+granting Openlist access to your ChatGPT plan. If you later add a plan to
+that workspace, your dot and local drafts stay with that account and signing
+out disconnects both. Clients with
 its local token can read assignments sent to **My dot**, ask questions and
 return drafts. The queue has no tools to browse or change your library.
 Sending an update makes your sent messages and the dot’s own last draft
@@ -98,25 +101,26 @@ one closes, but a dot may already have read the earlier request.
 The pickup message you can paste in chat includes an ID and instructions.
 The separate client configuration contains a private token. Keep that
 configuration out of chat and remove it from clients you stop using.
-If you connect it to OpenAI through a private tunnel, OpenAI carries the
-requests and replies. Automatic pickup also sends the subscribed callback
-a request ID and time. Openlist keeps connection credentials and the
-subscription in Keychain. Turning the queue off revokes local access.
 Access you grant a dot through other apps or the general MCP server is separate.
 
-**Automatic pickup** is optional on Mac. Choosing **Save & connect** runs
-OpenAI’s tunnel client inside Openlist’s sandbox. Only the private handoff
-server is connected. Anyone who can use this tunnel could pick up assigned
-requests, including requests already waiting. Use a dedicated personal tunnel.
-Openlist saves the tunnel ID and restricted Platform key in the signed-in
-account’s device-only Keychain record after a successful connection.
-The client receives credentials in memory. No login service is installed.
+**Automatic pickup** is optional. ChatGPT Desktop helps create a private Site
+in your account with a plugin that only reports connection status and
+publishes a handoff event. When you send a task or an update to My dot,
+Openlist sends a random handoff ID to that Site. It signs an event with that
+ID and a timestamp for ChatGPT. The Site stores one subscription with an
+encrypted callback address and signing key. It receives no task titles,
+notes, answers or drafts. Your dot reads the assigned content from Openlist
+through a local task on your connected Mac. It can return a draft for review.
 
-The client makes outbound requests during setup and pickup and stops while
-idle. Closing Settings keeps the connection available. Quitting Openlist
-stops the client. **Disconnect** removes the key and subscription on this
-Mac. Turning off **My dot** or signing out also revokes the local queue
-token. Manage the plugin, tunnel and key in OpenAI separately.
+The setup helper stages Site access in this Mac’s Keychain. Confirm the
+hostname in Openlist to activate it. The local MCP client uses a separate
+queue token in the owner-only ChatGPT Desktop configuration. A human or
+process with that token can claim any waiting request in the queue.
+Openlist only contacts the Site to check the connection on request or send
+an assignment, with bounded retries. ChatGPT can renew its subscription
+with the Site while your Mac sleeps. Disconnect or sign out to remove the
+saved Site connection and invalidate this queue’s token. Revoke unused
+subscriptions, plugins and Site access in ChatGPT separately.
 
 Openlist stores pending handoffs, answers, unsaved drafts and the last 20
 saved handoffs in an encrypted file on this device. The key stays in

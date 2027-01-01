@@ -628,7 +628,7 @@ struct NXCheckbox: View {
                 if let agent {
                     NXHandoffRing(handoff: agent, size: size).opacity(filled ? 0 : 1).animation(NX.ease(140), value: filled)
                 } else if let draft {
-                    NXHandoffRing(working: draft.isWorking, yours: !draft.inProgress, size: size)
+                    NXHandoffRing(working: draft.isWorking, yours: draft.needsAttention, size: size)
                         .opacity(filled ? 0 : 1).animation(NX.ease(140), value: filled)
                 }
                 Image(systemName: "checkmark")
@@ -652,7 +652,7 @@ struct NXCheckbox: View {
         .onHover { hovering = $0 && !filled }
         .onChange(of: filled) { hovering = false }
         // Filled covers the completion dwell too; clicking then cancels it, so it reads as Reopen.
-        .accessibilityLabel("\(filled ? "Reopen" : agent.map { !$0.isYours } == true || draft?.inProgress == true ? "Open" : "Mark as done"), \(title.isEmpty ? "task" : title)")
+        .accessibilityLabel("\(filled ? "Reopen" : agent.map { !$0.isYours } == true || draft?.needsAttention == false ? "Open" : "Mark as done"), \(title.isEmpty ? "task" : title)")
         // Its value says whether it's done: "selected" is for a row's selection.
         .accessibilityValue(closing != nil ? "Completing" : filled ? "Completed" : agent.map { "Open, " + NXHandoffSaid.spoken($0) } ?? draft?.label ?? "Open")
     }

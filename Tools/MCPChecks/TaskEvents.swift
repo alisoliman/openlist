@@ -10,11 +10,11 @@ private final class TaskReceiver {
     let key = Data(repeating: 47, count: 32)
     var verifications = 0
     var replies: [Int] = []
-    var deliveries: [DotSubscription.Post] = []
+    var deliveries: [MCPWebhook.Post] = []
     var rejectsChallenge = false
     var delayed = false
 
-    func receive(_ post: DotSubscription.Post) async throws -> DotSubscription.Response {
+    func receive(_ post: MCPWebhook.Post) async throws -> MCPWebhook.Response {
         let h = post.headers
         let signed = Data("\(h["webhook-id"]!).\(h["webhook-timestamp"]!).".utf8) + post.body
         let tag = HMAC<SHA256>.authenticationCode(for: signed, using: SymmetricKey(data: key))

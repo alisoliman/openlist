@@ -17,6 +17,13 @@ let libraryID = UUID()
 let taskID = UUID()
 let listID = UUID()
 for scheme in [LocalLink.productionScheme, LocalLink.developmentScheme] {
+    let settings = "\(scheme)://settings/agents"
+    check(LocalLink.opensAgentSettings(URL(string: settings)!, scheme: scheme), "Return from the private Site")
+    for extra in ["?host=another", "#token", "/connect", "/"] {
+        check(!LocalLink.opensAgentSettings(URL(string: settings + extra)!, scheme: scheme), "Only allow navigation")
+    }
+    let other = scheme == LocalLink.productionScheme ? LocalLink.developmentScheme : LocalLink.productionScheme
+    check(!LocalLink.opensAgentSettings(URL(string: settings)!, scheme: other), "Respect the app's identity")
     for target in [LocalLink.Target.task(taskID), .list(listID)] {
         let link = LocalLink(libraryID: libraryID, target: target)
         let url = link.url(scheme: scheme)

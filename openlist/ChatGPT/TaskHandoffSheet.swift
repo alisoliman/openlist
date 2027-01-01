@@ -116,7 +116,10 @@ struct TaskHandoffSheet: View {
         return false
     }
 
-    private var chosenAction: TaskHandoff.Action? { brief?.plan.intent.action ?? action }
+    private var dotComposer: Bool { agent == .dot && shown == nil && entry == nil && revision == nil }
+    private var chosenAction: TaskHandoff.Action? {
+        brief?.plan.intent.action ?? action ?? (dotComposer ? .enrich : nil)
+    }
     private var choosing: Bool { shown == nil && chosenAction == nil && !checking }
     private var showsFooter: Bool { !choosing && shown?.inProgress != true }
     private var modelRequest: UUID? {
@@ -219,14 +222,18 @@ struct TaskHandoffSheet: View {
 
     #if os(macOS)
     @ViewBuilder private var taskComposer: some View {
-        if let task, connection.connected, store.canHandOff(task), shown == nil || replying {
+        if let task, connection.canDraft, store.canHandOff(task), shown == nil || replying {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 7) {
                     Image(systemName: replying ? "bubble.left" : chosenAction?.symbol ?? "text.bubble")
                         .font(HandoffStyle.label)
                         .accessibilityHidden(true)
-                    Text(replying ? "My dot asks" : brief == nil ? "Ask for help" : "Suggested by ChatGPT")
-                        .font(HandoffStyle.label)
+                    if dotComposer {
+                        actionMenu(task)
+                    } else {
+                        Text(replying ? "My dot asks" : brief == nil ? "Ask for help" : "Suggested by ChatGPT")
+                            .font(HandoffStyle.label)
+                    }
                     Spacer()
                     if hasRequestOptions { requestOptions }
                     Button { dismiss() } label: { Image(systemName: "chevron.up") }
@@ -373,7 +380,7 @@ struct TaskHandoffSheet: View {
                             .background(HandoffStyle.well, in: .rect(cornerRadius: 12))
                         }
                     }
-                } else if let task, store.canHandOff(task), connection.connected {
+                } else if let task, store.canHandOff(task), connection.canDraft {
                     taskTitle(task.text)
                     composer(task)
                     if let handoff, case .result = handoff.state {
@@ -410,6 +417,11 @@ struct TaskHandoffSheet: View {
     @ViewBuilder private func composer(_ task: Block) -> some View {
         if let brief {
             editBrief(brief, task: task)
+        } else if dotComposer {
+            #if os(macOS)
+            if inTask == nil { actionMenu(task) }
+            #endif
+            prompt(task)
         } else if let action {
             selectedAction(action)
             prompt(task)
@@ -511,7 +523,7 @@ struct TaskHandoffSheet: View {
                 guard usesTaskShortcuts, let request, request.field == .request(taskID) else { return }
                 DispatchQueue.main.async {
                     guard request.recent, env.handoffs.replyRequest == request,
-                          env.workbench.inspectedTaskID == taskID, choosing else { return }
+                          env.workbench.inspectedTaskID == taskID, choosing || dotComposer else { return }
                     field = .instructions
                 }
             }
@@ -615,7 +627,7 @@ struct TaskHandoffSheet: View {
             #endif
         } label: {
             HStack(spacing: 6) {
-                Text("Actions")
+                Text(dotComposer ? chosenAction?.name ?? "Draft" : "Actions")
                 Image(systemName: "chevron.down").font(HandoffStyle.meta)
             }
             .font(HandoffStyle.label)
@@ -686,13 +698,17 @@ struct TaskHandoffSheet: View {
             Text(brief == nil ? "Instructions (optional)" : "Anything else?").font(HandoffStyle.label)
             #endif
             VStack(alignment: .leading, spacing: 0) {
-                TextField(action?.example ?? "Add details", text: extra, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit((brief == nil ? 2 : 1)...6)
-                    .focused($field, equals: .instructions)
-                    .padding(14)
-                    .accessibilityLabel("Instructions")
-                    .accessibilityIdentifier("handoff.instructions")
+                if dotComposer {
+                    requestField
+                } else {
+                    TextField(action?.example ?? "Add details", text: extra, axis: .vertical)
+                        .textFieldStyle(.plain)
+                        .lineLimit((brief == nil ? 2 : 1)...6)
+                        .focused($field, equals: .instructions)
+                        .padding(14)
+                        .accessibilityLabel("Instructions")
+                        .accessibilityIdentifier("handoff.instructions")
+                }
                 if !task.note.isEmpty {
                     Divider().padding(.horizontal, 14)
                     HStack(spacing: 10) {
@@ -769,11 +785,8 @@ struct TaskHandoffSheet: View {
                 .accessibilityValue(showingRequest ? "Expanded" : "Collapsed")
                 .accessibilityHint("Shows the original request and handoff instructions")
                 .accessibilityIdentifier("handoff.details")
-                if job.dot == .retry, connection.dotSubscribed {
-                    Button("Notify again") { connection.notifyAgain(job) }
-                        .accessibilityIdentifier("handoff.retryDot")
-                }
                 #if os(macOS)
+                if pickup == .retry { NXDotRetry(job: job) }
                 if job.dot != nil, DotInbox(connection: connection).canUpdate(job) {
                     NXDotMessage(job: job).id(job.id)
                 } else { Spacer(minLength: 0) }
@@ -798,7 +811,7 @@ struct TaskHandoffSheet: View {
                         Text("Offline preview")
                     } else if job.dot != nil {
                         #if os(macOS)
-                        if pickup == .details { NXDotPickup(job: job) }
+                        if pickup == .details || pickup == .retry { NXDotPickup(job: job) }
                         #endif
                         Text("Keep Openlist open on this Mac for replies.")
                     } else {
@@ -873,7 +886,7 @@ struct TaskHandoffSheet: View {
                             }
                         } primary: {
                             if reason == .limit { manageUsage }
-                            else { Button("Edit request") { revise(job) }.disabled(!connection.connected) }
+                            else { Button("Edit request") { revise(job) }.disabled(!connection.canDraft) }
                         }
                     case let .result(review):
                         reviewActions(job, review)
@@ -893,7 +906,7 @@ struct TaskHandoffSheet: View {
                     else if connection.connected {
                         Button("Try again") { modelLoad = UUID() }.buttonStyle(HandoffPrimary())
                     }
-                } else if let task, store.canHandOff(task), connection.connected {
+                } else if let task, store.canHandOff(task), connection.canDraft {
                     sendActions(task)
                 }
             }
@@ -1122,6 +1135,7 @@ struct TaskHandoffSheet: View {
         if needsPickup { return replying ? "Queue reply" : "Queue for pickup" }
         #endif
         if replying { return "Reply" }
+        if agent == .dot { return "Send" }
         return chosenAction?.startLabel ?? "Send"
     }
 

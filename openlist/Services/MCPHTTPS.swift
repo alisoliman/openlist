@@ -1,5 +1,5 @@
 //
-//  DotHTTPS.swift
+//  MCPHTTPS.swift
 //  openlist
 //
 
@@ -11,18 +11,18 @@ import Security
 /// One bounded HTTP/1.1 exchange. Resolving a hostname and then giving the
 /// hostname to a second resolver would leave a DNS rebinding window. Connect
 /// only to the checked numeric address, and use the original name for TLS.
-nonisolated final class DotHTTPS: @unchecked Sendable {
-    typealias Response = DotSubscription.Response
-    typealias Failure = DotSubscription.Failure
-    private let queue = DispatchQueue(label: "openlist.handoff.delivery", qos: .utility)
+nonisolated final class MCPHTTPS: @unchecked Sendable {
+    typealias Response = MCPWebhook.Response
+    typealias Failure = MCPWebhook.Failure
+    private let queue = DispatchQueue(label: "openlist.mcp.delivery", qos: .utility)
     // All mutable state, including cancellation, is confined to queue.
     private var connection: NWConnection?
     private var completion: CheckedContinuation<Response, any Error>?
     private var received = Data()
     private var stopped = false
 
-    static func send(_ post: DotSubscription.Post) async throws -> Response {
-        let session = DotHTTPS()
+    static func send(_ post: MCPWebhook.Post) async throws -> Response {
+        let session = MCPHTTPS()
         return try await withTaskCancellationHandler {
             try Task.checkCancellation()
             return try await withCheckedThrowingContinuation { continuation in
@@ -37,7 +37,7 @@ nonisolated final class DotHTTPS: @unchecked Sendable {
         }
     }
 
-    private func start(_ post: DotSubscription.Post) {
+    private func start(_ post: MCPWebhook.Post) {
         guard post.url.scheme == "https", let host = post.url.host(), !host.isEmpty,
               let parts = URLComponents(url: post.url, resolvingAgainstBaseURL: false) else {
             finish(.failure(Failure.callback("invalid_url")))

@@ -147,9 +147,14 @@ func checkCombinedAgents(_ stage: Stage, home: TaskList, project: TaskList, assi
         let ticket = HandoffTicket(waiting)
         check(waiting.inProgress && !waiting.isWorking && !ticket.isWorking,
               "neither waiting nor notifying a dot means work has begun")
+        check(ticket.group == (phase == .retry ? .needsYou : .working),
+              "only a wake-up that needs help returns to the person")
         check(ticket.preview.isEmpty && ticket.status == waiting.label,
               "the queue shows just the current dot status, leaving instructions inside details")
     }
+    chat.handoffs[reply.id]?.dot = .retry
+    check(!desk.isAway(reply.id) && desk.back(among: [reply]).first?.id == reply.id &&
+          desk.yours == 1 && chat.attentionCount == 1, "an undelivered notification cannot hide the task")
     _ = try DotInbox(connection: chat).call(.claim, arguments: ["handoff_id": job.id.uuidString])
     guard let pickedUp = chat.handoffs[reply.id] else { return check(false, "missing claimed assignment") }
     check(pickedUp.isWorking && HandoffTicket(pickedUp).isWorking && desk.isAway(reply.id),
@@ -285,9 +290,9 @@ private func checkTaskSignIn(_ stage: Stage, task: Block) {
     }
     let editor = stage.window.firstResponder as? NSText
     check(editor?.string.isEmpty == true && editor?.isEditable == true, "The new request is empty and editable")
-    // The accessory test runner can be left with no key window after a
-    // sheet. Order the original window as Stage.show does, without choosing
-    // a responder for the app or replacing the editor it focused.
+    // An inactive accessory runner cannot make a window key by ordering
+    // it alone. Reactivate the runner without changing the app's responder.
+    if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
     stage.window.makeKeyAndOrderFront(nil)
     stage.wait("The test window must receive keys in the original request editor", 4) {
         stage.window.isKeyWindow && stage.window.firstResponder === editor

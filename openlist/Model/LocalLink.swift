@@ -30,6 +30,12 @@ nonisolated struct LocalLink: Equatable, Sendable {
         URL(string: "\(scheme)://v1/\(libraryID.uuidString.lowercased())/\(target.route)/\(target.id.uuidString.lowercased())")!
     }
 
+    /// The Site's return link only opens Settings. It cannot supply a host,
+    /// credentials, a handoff, or an instruction to start sharing.
+    static func opensAgentSettings(_ url: URL, scheme: String = Self.scheme) -> Bool {
+        url.absoluteString == "\(scheme)://settings/agents"
+    }
+
     static func isLocal(_ url: URL) -> Bool {
         [productionScheme, developmentScheme].contains(url.scheme?.lowercased() ?? "")
     }

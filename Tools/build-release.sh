@@ -31,5 +31,4 @@ for binary in "$APP/Contents/MacOS/openlist" "$APP/Contents/MacOS/openlist-mcp" 
 done
 # The ZIP holds only the app, so the app carries the licence.
 cp LICENSE "$APP/Contents/Resources/LICENSE.txt"
-python3 -B Tools/DotSetup/runtime.py embed "$APP"
 ./Tools/verify-release.sh "$APP" "$VERSION" "$BUILD_NUMBER" ${CHECK_ONLY[@]+unoptimised}

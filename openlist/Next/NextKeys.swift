@@ -371,7 +371,7 @@ final class NextKeyHandler {
         guard let task = env.workbench.inspectedTaskID else { return false }
         switch request.field {
         case .request(let id):
-            return task == id && env.chatGPT.connected && !env.handoffs.hasDraft(id) && env.handoffs.live[id] == nil
+            return task == id && env.chatGPT.canDraft && !env.handoffs.hasDraft(id) && env.handoffs.live[id] == nil
         case .assignment(let id):
             return env.handoffs.live[task]?.id == id || env.chatGPT.handoffs[task]?.id == id
         }

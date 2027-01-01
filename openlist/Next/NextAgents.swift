@@ -72,27 +72,25 @@ extension AppEnvironment {
         func allowsDelivery(shown: Self) -> Bool { canSend && self == shown }
     }
     var dotPickupMode: PickupMode {
-        guard chatGPT.connected, chatGPT.dotAvailable else { return .unavailable }
+        guard chatGPT.canDraft, chatGPT.dotAvailable else { return .unavailable }
         #if canImport(OpenlistMCP)
-        if dotHandoffs.pickup.phase == .failed { return .reconnect }
-        if let end = dotHandoffs.subscriptionEnd, end <= Date.now { return .reconnect }
-        if !chatGPT.dotSubscribed, dotHandoffs.pickup.configured { return .reconnect }
+        if !chatGPT.dotSubscribed, dotHandoffs.site != nil { return .reconnect }
         #endif
         return chatGPT.dotSubscribed ? .automatic : .manual
     }
 
     var draftAgents: [TaskHandoff.Agent] {
-        guard chatGPT.connected else { return [] }
-        var agents: [TaskHandoff.Agent] = [.chatGPT]
+        guard chatGPT.canDraft else { return [] }
+        var agents: [TaskHandoff.Agent] = chatGPT.connected ? [.chatGPT] : []
         if chatGPT.dotAvailable { agents.append(.dot) }
-        if chatGPT.codexDraftsEnabled && CodexTaskAgent.installed { agents.append(.codex) }
+        if chatGPT.connected && chatGPT.codexDraftsEnabled && CodexTaskAgent.installed { agents.append(.codex) }
         return agents
     }
 
     var defaultDraftAgent: TaskHandoff.Agent {
         // Losing a connection never changes the addressee of a request.
         if case .draft(let agent) = settings.defaultHarness { return agent }
-        return .chatGPT
+        return !chatGPT.connected && chatGPT.dotAvailable ? .dot : .chatGPT
     }
 
     var harnesses: [HandoffHarness] {
@@ -181,7 +179,7 @@ extension AppEnvironment {
         } else if handoffs.isOn {
             if choosing { handoffs.choose(ids) }
             else { handoffs.press(ids) }
-        } else if chatGPT.connected, ids.count > 1 {
+        } else if chatGPT.canDraft, ids.count > 1 {
             workbench.showTray("Choose one task for a handoff", icon: "paperplane")
         }
     }
@@ -189,7 +187,7 @@ extension AppEnvironment {
     /// Do not offer a second executor for a task already assigned elsewhere.
     /// An existing draft is always reachable, even if its source has changed.
     func offersDraft(_ task: Block) -> Bool {
-        chatGPT.connected && store.canHandOff(task)
+        (chatGPT.canDraft || chatGPT.draftAccount != nil && chatGPT.handoffs[task.id] != nil) && store.canHandOff(task)
             && (chatGPT.handoffs[task.id] != nil || handoffs.allowsDraft(task))
     }
 }
@@ -340,8 +338,8 @@ struct NXDraftSaid: View {
     var body: some View {
         let caption = job.runningLabel
         Text(verbatim: caption)
-            .font(.system(size: size, weight: job.inProgress ? .regular : .medium))
-            .foregroundStyle(job.inProgress ? NX.textSecondary : NX.ink)
+            .font(.system(size: size, weight: job.needsAttention ? .medium : .regular))
+            .foregroundStyle(job.needsAttention ? NX.ink : NX.textSecondary)
             .lineLimit(1)
             .contentTransition(.opacity)
             .animation(NXMotion.fade, value: caption)

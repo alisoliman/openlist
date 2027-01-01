@@ -125,11 +125,15 @@ use **Settings** on iPhone and iPad or **Settings › Agents** on Mac.
 
 [ChatGPT](docs/CHATGPT.md) uses your eligible plan or credits. You can
 [manage usage](https://chatgpt.com/settings/usage). Research can send
-queries to search providers. On Mac you can also enable **Codex draft** to
-use this account without project access, or [connect your dot](docs/CHATGPT.md#connect-a-dot-on-mac).
-Dot [automatic pickup](docs/CHATGPT.md#automatic-pickup) is a private beta
-that requires a personal OpenAI tunnel, key, plugin and subscription. For pickup on demand,
-use the local connection without a tunnel or Platform key.
+queries to search providers. On Mac you can enable **Codex draft** to
+use this account without project access.
+
+**My dot on Mac** works without a separate plan sign-in in Openlist. Open
+**Settings › Agents › My dot · Beta** and choose **Connect…**. With
+[automatic pickup](docs/CHATGPT.md#automatic-pickup), your private ChatGPT
+Site passes along a handoff ID. Your dot picks up the request on this Mac
+and returns a draft beside the task. This connection is experimental.
+[Manual pickup](docs/CHATGPT.md#on-demand-pickup) also works without a Site.
 
 **For project work on Mac**
 

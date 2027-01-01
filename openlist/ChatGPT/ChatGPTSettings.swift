@@ -27,6 +27,14 @@ struct ChatGPTSettings: View {
         }
     }
 
+    private var addingPlan: Bool {
+        #if os(macOS)
+        connection.accounts.device != nil && (connection.dotAvailable || connection.hasWork)
+        #else
+        false
+        #endif
+    }
+
     private let hint = "Get a draft, a checklist or research with sources. Uses your ChatGPT plan or credits."
 
     private var automatic: Binding<Bool> {
@@ -80,13 +88,15 @@ struct ChatGPTSettings: View {
                 Button("Got it") {}
             } message: { Text(planMessage) }
             #endif
-            .confirmationDialog(pending == .disable ? "Turn off handoff and sign out of all accounts?" : "Leave this account?",
+            .confirmationDialog(addingPlan && pending == .reconnect ? "Add ChatGPT on this Mac?" : pending == .disable ? "Turn off handoff and sign out of all accounts?" : "Leave this account?",
                                 isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                                 titleVisibility: .visible, presenting: pending) { next in
-                Button(next.label, role: .destructive) { perform(next) }
+                Button(next.label, role: addingPlan && next == .reconnect ? nil : .destructive) { perform(next) }
                 Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                if connection.hasWork {
+            } message: { next in
+                if addingPlan && next == .reconnect {
+                    Text("Your dot and local drafts will stay with this account. Signing out later disconnects both.")
+                } else if connection.hasWork {
                     Text("Changing accounts stops active handoffs and removes suggestions, answers and unsaved results.")
                 } else {
                     Text("Your tasks and saved results will stay in Openlist.")
@@ -129,7 +139,7 @@ struct ChatGPTSettings: View {
 
     private func change(_ next: AccountChange) {
         let signedIn = connection.accounts.saved.contains { $0.tokens != nil }
-        if connection.hasWork || (next == .disable && signedIn) { pending = next }
+        if connection.hasWork || (next == .reconnect && addingPlan) || (next == .disable && signedIn) { pending = next }
         else { perform(next) }
     }
 
@@ -139,28 +149,32 @@ struct ChatGPTSettings: View {
         case .signOut: connection.signOut()
         case .add: connection.signIn()
         case .select(let id): connection.select(id)
-        case .reconnect: connection.signIn(as: connection.active?.id, consent: !connection.connected)
+        case .reconnect:
+            if connection.enabled { connection.signIn(as: connection.active?.id, consent: !connection.connected) }
+            else { connection.connect() }
         }
     }
 
     @ViewBuilder private var section: some View {
         #if os(macOS)
-        NXSettingsGroup(title: "ChatGPT") {
-            if !connection.enabled && !connection.signingOut {
-                NXSettingRow(label: "Get help on a task", hint: hint) {
-                    signIn
+        Group {
+            let invite = !connection.enabled && !connection.signingOut
+            if invite {
+                NXSettingRow(label: "ChatGPT", hint: "Drafts and research use your plan or credits.") {
+                    Button("Sign in…") { change(.reconnect) }
+                        .accessibilityLabel("Sign in to ChatGPT")
+                        .accessibilityIdentifier("chatgpt.continue")
+                        .disabled(connection.busy)
                 }
                 .accessibilityIdentifier("settings.chatgpt")
             }
-            if connection.enabled || connection.notice != nil || connection.signingOut {
+            if !invite || connection.notice != nil {
                 NXSettingLine { account }
             }
             if connection.connected {
                 NXSettingToggle(label: "Suggest help on new tasks", hint: automaticHint, isOn: automatic)
                     .accessibilityIdentifier("settings.handoffSuggestions")
-                NXSettingToggle(label: "Notify me about questions and results", hint: alertsHint, isOn: alerts)
-                    .accessibilityIdentifier("settings.handoffAlerts")
-            } else if connection.enabled && !connection.busy {
+            } else if connection.enabled && !connection.busy && connection.accounts.device == nil {
                 NXSettingRow(label: "Use ChatGPT") {
                     Button("Turn off") { change(.disable) }
                 }
@@ -280,8 +294,7 @@ struct ChatGPTSettings: View {
 
     private var signIn: some View {
         Button("Continue with ChatGPT") {
-            if connection.enabled { change(.reconnect) }
-            else { connection.connect() }
+            change(.reconnect)
         }
             .buttonStyle(HandoffPrimary())
             .accessibilityIdentifier("chatgpt.continue")

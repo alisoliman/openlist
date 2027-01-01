@@ -1,28 +1,14 @@
 //
-//  DotWebhook.swift
+//  MCPWebhook.swift
 //  openlist
 //
 
 import Foundation
 import CryptoKit
 
-/// Signed OpenAI webhook delivery. The private Dots server accepts only its
-/// default event. The library server supplies its own validated name and scope.
-nonisolated struct DotSubscription: Codable, Equatable, Sendable {
-    static let event = "handoff.requested"
-    static var catalog: [String: Any] {
-        ["events": [[
-            "name": event,
-            "description": "A new Openlist request was explicitly assigned to this dot.",
-            "delivery": ["webhook"],
-            "inputSchema": ["type": "object", "properties": [String: String](), "additionalProperties": false] as [String: Any],
-            "payloadSchema": [
-                "type": "object", "properties": ["handoff_id": ["type": "string", "format": "uuid"]],
-                "required": ["handoff_id"], "additionalProperties": false,
-            ] as [String: Any],
-        ] as [String: Any]]]
-    }
-
+/// Signed delivery for the general Openlist MCP task events. Private
+/// handoffs never publish events from this Mac.
+nonisolated struct MCPWebhook: Codable, Equatable, Sendable {
     let id: String
     let owner: String
     let url: URL
@@ -52,7 +38,7 @@ nonisolated struct DotSubscription: Codable, Equatable, Sendable {
     typealias Transport = @Sendable (Post) async throws -> Response
 
     /// The transport also resolves and pins a public address for every POST.
-    static func callback(_ params: [String: Any], name: String = event) throws -> URL {
+    static func callback(_ params: [String: Any], name: String) throws -> URL {
         guard params["name"] as? String == name,
               Set(params.keys).isSubset(of: ["name", "arguments", "delivery", "cursor", "ttlMs", "_meta"]),
               params["arguments"] == nil || (params["arguments"] as? [String: Any])?.isEmpty == true,
@@ -80,8 +66,8 @@ nonisolated struct DotSubscription: Codable, Equatable, Sendable {
     // Parse the untyped JSON on the caller’s actor. Only a Sendable Post
     // crosses into the network transport, including in standalone check builds.
     nonisolated(nonsending) static func prepare(
-        _ params: [String: Any], owner: String, saved: Self?, now: Date, post: Transport,
-        name: String = event, scope: String = "{}"
+        _ params: [String: Any], owner: String, saved: Self?, now: Date,
+        name: String, scope: String = "{}", post: Transport
     ) async throws -> Self {
         let url = try callback(params, name: name)
         if let saved, saved.expires > now, saved.url != url || saved.owner != owner { throw Failure.conflict }
@@ -98,19 +84,7 @@ nonisolated struct DotSubscription: Codable, Equatable, Sendable {
         }
         let identity = [owner, url.absoluteString, name, scope].joined(separator: "\n")
         let digest = SHA256.hash(data: Data(identity.utf8))
-        let legacy = "sub_" + digest.map { String(format: "%02x", $0) }.joined()
-        // Keep existing grants and library event identifiers stable. Encode
-        // the full digest more compactly for a new handoff subscription.
-        let id: String
-        if name == Self.event && prior?.id != legacy {
-            let compact = Data(digest).base64EncodedString()
-                .replacingOccurrences(of: "+", with: "-")
-                .replacingOccurrences(of: "/", with: "_")
-                .replacingOccurrences(of: "=", with: "")
-            id = "sub_" + compact
-        } else {
-            id = legacy
-        }
+        let id = "sub_" + digest.map { String(format: "%02x", $0) }.joined()
         let rotating = prior.map { $0.key != key } ?? false
         let previousValid = (prior?.rotateUntil ?? .distantPast) > now
         let cached = prior.map { now.timeIntervalSince($0.verified) < 300 && now >= $0.verified } ?? false
@@ -150,11 +124,6 @@ nonisolated struct DotSubscription: Codable, Equatable, Sendable {
         // ChatGPT needs an explicit UTC suffix to save a verified subscription.
         let refresh = expires.ISO8601Format(.init(includingFractionalSeconds: precise, timeZone: .gmt))
         return ["id": id, "refreshBefore": refresh, "cursor": NSNull(), "truncated": false]
-    }
-
-    func delivery(id: UUID, started: Date, now: Date) throws -> Post {
-        try delivery(eventID: "evt_" + id.uuidString, name: Self.event,
-                     payload: ["handoff_id": id.uuidString], started: started, now: now)
     }
 
     func delivery(eventID: String, name: String, payload: [String: String], started: Date, now: Date) throws -> Post {

@@ -279,9 +279,12 @@ struct NXTaskDetails: View {
                       DotInbox(connection: env.chatGPT).canUpdate(job) {
                 HStack(spacing: 8) {
                     NXDotMessage(job: job, inspector: place == .card).id(job.id)
-                    if ReviewSession.identifier == nil, env.dotPickupMode.canSend,
-                       DotInbox(connection: env.chatGPT).pickup(for: job) == .prompt {
-                        NXDotPickup(job: job, compact: true)
+                    if ReviewSession.identifier == nil, env.dotPickupMode.canSend {
+                        switch DotInbox(connection: env.chatGPT).pickup(for: job) {
+                        case .retry: NXDotRetry(job: job)
+                        case .prompt: NXDotPickup(job: job, compact: true)
+                        case .details, nil: EmptyView()
+                        }
                     }
                     if job.inProgress { NXHandoffButton(title: "Details", action: openHandoff) }
                 }
@@ -439,7 +442,7 @@ struct NXTaskDetails: View {
     @ViewBuilder private var assistance: some View {
         if let job = env.chatGPT.handoffs[task.id] {
             Group {
-                if case .questions = job.state, collapsedOffer != job.id, env.chatGPT.connected,
+                if case .questions = job.state, collapsedOffer != job.id, env.chatGPT.canDraft,
                    env.chatGPT.currentTask?(job.request) == true {
                     TaskHandoffSheet(taskID: task.id, inTask: { collapsedOffer = job.id }, commitTask: commitFields)
                         .id(job.id)
@@ -474,7 +477,7 @@ struct NXTaskDetails: View {
     private func openHandoff() {
         commitFields()
         if let job = env.chatGPT.handoffs[task.id] {
-            if case .questions = job.state, env.chatGPT.connected, env.chatGPT.currentTask?(job.request) == true {
+            if case .questions = job.state, env.chatGPT.canDraft, env.chatGPT.currentTask?(job.request) == true {
                 collapsedOffer = nil
             } else {
                 showsHandoff = true

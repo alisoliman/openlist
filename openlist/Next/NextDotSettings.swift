@@ -6,6 +6,22 @@
 import AppKit
 import SwiftUI
 
+/// Keep retry next to the failed assignment. A different Site or a late
+/// claim invalidates the button even if this view is a frame behind.
+struct NXDotRetry: View {
+    @Environment(AppEnvironment.self) private var env
+    let job: ChatGPTConnection.Handoff
+
+    var body: some View {
+        Button("Try again", systemImage: "arrow.clockwise") { env.chatGPT.notifyAgain(job) }
+            .font(HandoffStyle.label)
+            .fixedSize()
+            .handoffPress()
+            .accessibilityLabel("Notify my dot again")
+            .accessibilityIdentifier("handoff.retryDot")
+    }
+}
+
 struct NXDotPickup: View {
     @Environment(AppEnvironment.self) private var env
     let job: ChatGPTConnection.Handoff
@@ -40,9 +56,9 @@ struct NXDotPickup: View {
     }
 }
 
-/// Renewal belongs to the task that needs it. Keep this presentation
-/// on a stable parent so the work stays put through a change of status.
-/// Opening the guide never starts the tunnel or submits a draft.
+/// Keep the connection sheet on the task that needs it. Use a stable
+/// parent so the work stays put through a change of status.
+/// Opening the guide never initiates delivery.
 struct NXDotPickupGuide: ViewModifier {
     @Environment(AppEnvironment.self) private var env
     @Binding var showing: Bool
@@ -69,7 +85,6 @@ struct NXDotPickupGuide: ViewModifier {
 #if canImport(OpenlistMCP)
 struct NXDotSettings: View {
     @Environment(AppEnvironment.self) private var env
-    @Environment(\.nextStyle) private var style
     @State private var stopping = false
     @State private var showingSetup = false
     @State private var showingLocal = false
@@ -77,100 +92,79 @@ struct NXDotSettings: View {
 
     var body: some View {
         NXSettingsGroup(title: "") {
-            NXSettingToggle(label: "Private queue on this Mac",
-                            hint: "Only tasks you send to My dot are available here. Connect ChatGPT Desktop or a private tunnel.",
-                            isOn: Binding(get: { service.enabled }, set: { value in
-                                if !value && service.hasAssignments { stopping = true }
-                                else { setEnabled(value) }
-                            }))
-                .disabled(ReviewSession.identifier != nil)
-                .accessibilityIdentifier("settings.dotHandoffs")
-            if service.enabled {
-                switch service.status {
-                case .off, .starting:
-                    NXSettingRow(label: "Private queue") { NXSettingStatus(text: "Starting…") }
-                case .unavailable:
-                    NXSettingRow(label: "Couldn’t open the queue", hint: "Check that another copy of Openlist isn’t using this port.",
-                                 hintColor: NX.redText) { Button("Try Again") { service.retry() } }
-                case .running:
-                    if configured { automaticPickup }
-                    NXSettingRow(label: "On-demand pickup", hint: localHint) {
-                        Button(showingLocal ? "Hide setup" : "Local setup…") { showingLocal.toggle() }
-                            .accessibilityIdentifier("settings.dotLocalSetup")
-                        Menu("Copy configuration", systemImage: "ellipsis") {
-                            Button("ChatGPT Desktop / Codex · TOML") { _ = copy(.codex) }
-                                .accessibilityIdentifier("settings.dotCodex")
-                            Button("Other clients · JSON") { _ = copy(.json) }
-                                .accessibilityIdentifier("settings.dotJSON")
+            switch service.status {
+            case .starting:
+                NXSettingRow(label: "My dot") { NXSettingStatus(text: "Starting…") }
+            case .unavailable:
+                NXSettingRow(label: "My dot · Beta", hint: "Close other copies of Openlist on this Mac.",
+                             hintColor: NX.redText) {
+                    Button("Try again") { service.retry() }
+                    Button("Disconnect…") { stopping = true }
+                }
+            case .off, .running:
+                NXSettingRow(label: "My dot · Beta", hint: hint) {
+                    Button(actionTitle) { showingSetup = true }
+                        .accessibilityIdentifier("settings.dotGuide")
+                    Menu("More options", systemImage: "ellipsis") {
+                        if service.enabled {
+                            if service.site != nil {
+                                Button("Switch to manual pickup") { _ = service.useLocalOnly() }
+                            } else {
+                                Button(showingLocal ? "Hide local setup" : "Show local setup") { showingLocal.toggle() }
+                            }
+                            Menu("Copy local configuration") {
+                                Button("ChatGPT Desktop / Codex · TOML") { _ = copy(.codex) }
+                                Button("Other clients · JSON") { _ = copy(.json) }
+                                Text("Private key included. Keep out of chat.")
+                            }
                             Divider()
-                            Text("Contains a private key. Keep out of chat.")
+                            Button("Disconnect…", role: .destructive) { stopping = true }
+                        } else {
+                            Button("Set up manual pickup") {
+                                Task {
+                                    await service.enableManualPickup()
+                                    showingLocal = service.enabled
+                                }
+                            }
+                            .accessibilityIdentifier("settings.dotLocalSetup")
                         }
-                        .labelStyle(.iconOnly)
-                        .help("Copy configuration for another client. Keep it out of chat.")
-                        .fixedSize()
-                        .accessibilityIdentifier("settings.dotConfig")
                     }
-                    if showingLocal { NXDotLocalSetup(copy: copy).transition(.opacity) }
-                    if !configured { automaticPickup }
+                    .labelStyle(.iconOnly)
+                    .help("More options for My dot")
+                    .fixedSize()
+                }
+                if showingLocal && service.status == .running && service.site == nil {
+                    NXDotLocalSetup(copy: copy)
                 }
             }
         }
-        .animation(NXMotion.state(style), value: showingLocal)
-        .onChange(of: service.enabled) { _, enabled in
-            if !enabled { showingLocal = false }
-        }
+        .disabled(ReviewSession.identifier != nil || env.chatGPT.busy)
         .onChange(of: env.chatGPT.active?.id) { _, _ in showingLocal = false }
         .modifier(NXDotPickupGuide(showing: $showingSetup))
         .sheet(isPresented: $stopping) {
             NXConfirmationSheet(title: "Disconnect your dot?",
-                                message: "Your dot won’t be able to pick up requests or return work. You can still review drafts already here.",
-                                confirm: "Disconnect") { setEnabled(false) }
-        }
-    }
-
-    private var configured: Bool {
-        service.pickup.configured || env.chatGPT.dotSubscribed || service.pickup.phase == .failed
-    }
-
-    private var automaticPickup: some View {
-        NXSettingRow(label: "Automatic pickup", hint: pickupHint,
-                     hintColor: service.pickup.phase == .failed ? NX.redText : NX.textSecondary) {
-            Button(pickupAction) { showingSetup = true }
-                .accessibilityIdentifier("settings.dotGuide")
-        }
-    }
-
-    private var localHint: String {
-        guard let date = service.lastCatalogRead else { return "Add Openlist Handoffs to ChatGPT Desktop once. No tunnel needed." }
-        return "A client requested the handoff tools on \(date.formatted(date: .abbreviated, time: .shortened))."
-    }
-
-    private func setEnabled(_ value: Bool) {
-        service.setEnabled(value)
-        if !value, !service.enabled { env.settings.clearDraftDefault(for: .dot) }
-    }
-
-    private var pickupHint: String {
-        let pickup = service.pickup
-        if let notice = pickup.notice { return notice }
-        if pickup.phase == .opening { return "Connecting…" }
-        if env.chatGPT.dotSubscribed {
-            if let end = service.subscriptionEnd {
-                return "Subscribed until \(end.formatted(date: .abbreviated, time: .shortened)). Keep Openlist open."
+                                message: "Pending requests will stop. Drafts already here stay available.",
+                                confirm: "Disconnect") {
+                service.setEnabled(false)
+                if !service.enabled {
+                    showingLocal = false
+                    env.settings.clearDraftDefault(for: .dot)
+                }
             }
-            return "Subscribed. Keep Openlist open."
         }
-        if pickup.phase == .connected { return "Waiting for your dot to subscribe." }
-        if service.subscriptionEnd != nil { return "Subscription ended. Reconnect to wake your dot." }
-        if pickup.configured { return "Finish setup in ChatGPT to wake your dot." }
-        return "For private testing. You’ll need a tunnel key and a dot subscription."
     }
 
-    private var pickupAction: String {
-        if service.pickup.phase == .failed { return "Reconnect…" }
-        if env.chatGPT.dotSubscribed { return "Manage…" }
-        if service.pickup.configured { return service.subscriptionEnd != nil ? "Renew…" : "Continue…" }
-        return "Set up…"
+    private var actionTitle: String {
+        if !service.enabled { return "Connect…" }
+        if service.site == nil { return "Automate pickup…" }
+        return env.chatGPT.dotSubscribed ? "Details…" : "Continue…"
+    }
+
+    private var hint: String {
+        if !service.enabled { return "Ask your dot for a draft right in a task." }
+        if service.site == nil { return "Manual pickup in your dot’s chat." }
+        if env.chatGPT.dotSubscribed { return "Automatic pickup on this Mac." }
+        return "Finish connecting to get drafts here."
     }
 
     private func copy(_ format: DotMCPService.Configuration) -> Bool {

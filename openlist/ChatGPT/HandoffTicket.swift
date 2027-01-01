@@ -71,9 +71,9 @@ struct HandoffTicket: Identifiable {
         let agent = job.request.agent.rawValue
         switch job.state {
         case .running:
-            group = .working
+            group = job.needsAttention ? .needsYou : .working
             running = job
-            symbol = job.request.action.symbol
+            symbol = job.needsAttention ? "exclamationmark.circle" : job.request.action.symbol
             status = job.runningLabel
             // Running work has no result to preview. Keep the original
             // instructions inside the request instead of repeating them.

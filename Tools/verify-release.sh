@@ -35,6 +35,7 @@ HELPER_USAGE=$(env -u OPENLIST_MCP_TOKEN -u OPENLIST_MCP_URL "$HELPER" --help </
 [[ "$HELPER_USAGE" == *"Usage: openlist-mcp"* && "$HELPER_USAGE" == *"OPENLIST_MCP_TOKEN"* ]] || \
     fail_helper "--help did not return the expected launcher usage"
 echo "Verified native arm64 MCP helper and offline --help: $HELPER"
+python3 -B "$(dirname "$0")/verify-pickup.py" "$APP"
 NOTICES="$APP/Contents/Resources/ThirdPartyNotices.txt"
 if [[ ! -f "$NOTICES" || ! -s "$NOTICES" || -L "$NOTICES" ]]; then
     echo "Release requires nonempty bundled dependency notices at Contents/Resources/ThirdPartyNotices.txt" >&2

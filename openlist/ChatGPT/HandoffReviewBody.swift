@@ -263,7 +263,7 @@ extension HandoffEdit {
     @MainActor
     func save(for job: ChatGPTConnection.Handoff, in env: HandoffEnvironment) -> Bool {
         let chat = env.chatGPT, store = env.store
-        guard chat.connected, !chat.busy, let current = chat.handoffs[request.taskID],
+        guard chat.draftAccount != nil, !chat.busy, let current = chat.handoffs[request.taskID],
               current.id == job.id, current.request == request, case .result(let review) = current.state,
               review.result == result, review.excluded == excluded,
               let task = store.block(id: request.taskID),
@@ -337,7 +337,7 @@ struct HandoffTaskChecklist: View {
                 failed = !edit.save(for: job, in: env)
             }
             .buttonStyle(HandoffPrimary())
-            .disabled(conflict != nil || env.chatGPT.busy || !env.chatGPT.connected)
+            .disabled(conflict != nil || env.chatGPT.busy || env.chatGPT.draftAccount == nil)
             .accessibilityIdentifier("detail.addSteps")
             .frame(maxWidth: .infinity, alignment: .trailing)
         }

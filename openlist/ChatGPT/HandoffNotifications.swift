@@ -26,13 +26,13 @@ extension NotificationService {
 /// Foreground updates are transient. The badge in Handoffs always reflects
 /// the actual queue, even when notifications are off or Focus hides banners.
 extension ChatGPTConnection {
-    var alertsEnabled: Bool { active?.handoffAlerts == true }
+    var alertsEnabled: Bool { draftAccount?.handoffAlerts == true }
 
     func setAlerts(_ enable: Bool) async {
-        guard let owner = active?.id, connected else { return }
+        guard let owner = draftAccount?.id else { return }
         if enable {
             let allowed = await NotificationService.shared.allowHandoffAlerts()
-            guard owner == active?.id, connected else { return }
+            guard owner == draftAccount?.id else { return }
             if !allowed {
                 notice = "Allow notifications for Openlist in system settings. \(Self.destinationTitle) will still show updates here."
                 return
@@ -64,6 +64,7 @@ extension ChatGPTConnection {
             guard let self, showsHandoffs else { return }
             let message: String
             switch job.state {
+            case .running where job.dot == .retry: message = "Couldn’t reach your dot"
             case .running: return
             case .result: message = "A result is ready to review"
             case .questions: message = "Your dot has a question"
@@ -94,7 +95,8 @@ extension ChatGPTConnection {
         }
         guard alertsEnabled, ReviewSession.identifier == nil, Bundle.main.bundleIdentifier != nil else { return }
         Task { [weak self] in
-            guard let self, alertsEnabled, taskForAlert(id) == taskID else { return }
+            guard let self, alertsEnabled, taskForAlert(id) == taskID,
+                  handoffs[taskID]?.needsAttention == true else { return }
             let content = UNMutableNotificationContent()
             content.title = "Openlist · \(Self.destinationTitle)"
             content.body = message
@@ -104,7 +106,7 @@ extension ChatGPTConnection {
             do {
                 try await UNUserNotificationCenter.current().add(request)
                 // The app might have reopened on this result while the system queued it.
-                if !alertsEnabled || taskForAlert(id) != taskID ||
+                if !alertsEnabled || taskForAlert(id) != taskID || handoffs[taskID]?.needsAttention != true ||
                     (Self.isFrontmost && (visibleTaskID == taskID || inspectedTask() == taskID)) {
                     onWithdraw?(id)
                 }
@@ -132,7 +134,7 @@ struct HandoffAcknowledgement: ViewModifier {
     let visible: Bool
 
     private var replyID: UUID? {
-        guard visible, let job = connection.handoffs[taskID], !job.inProgress,
+        guard visible, let job = connection.handoffs[taskID], job.needsAttention,
               phase == .active || connection.banner?.id == job.id else { return nil }
         return job.id
     }

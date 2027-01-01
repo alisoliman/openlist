@@ -184,7 +184,7 @@ final class HandoffCenter {
 
     /// An agent has it now, so it isn't on the person's page.
     func isAway(_ id: UUID) -> Bool {
-        if direct?.handoffs[id]?.inProgress == true { return true }
+        if direct?.handoffs[id]?.needsAttention == false { return true }
         return isOn && (live[id].map { !$0.isYours } == true || landing.contains(id))
     }
 
@@ -192,7 +192,7 @@ final class HandoffCenter {
     var away: [UUID] {
         let coding = isOn ? order.filter(isAway) : []
         guard let jobs = direct?.handoffs, !jobs.isEmpty else { return coding }
-        return coding + jobs.values.filter { $0.inProgress && !coding.contains($0.request.taskID) }
+        return coding + jobs.values.filter { !$0.needsAttention && !coding.contains($0.request.taskID) }
             .sorted { $0.started < $1.started }.map(\.request.taskID)
     }
 
@@ -204,7 +204,7 @@ final class HandoffCenter {
         guard hasAssignments else { return [] }
         var mine: [(task: Block, holdsUp: Bool, at: Date)] = []
         for task in tasks {
-            if let job = direct?.handoffs[task.id], !job.inProgress, !task.isCompleted, !task.isTrashed {
+            if let job = direct?.handoffs[task.id], job.needsAttention, !task.isCompleted, !task.isTrashed {
                 mine.append((task, !job.readyToReview, job.started))
                 continue
             }
@@ -226,7 +226,7 @@ final class HandoffCenter {
     /// How many wait for the person, for the menu bar's ring.
     var yours: Int {
         let coding = isOn ? live.values.count { $0.isYours && store.block(id: $0.taskID)?.isCompleted == false } : 0
-        return coding + (direct?.handoffs.values.count { !$0.inProgress } ?? 0)
+        return coding + (direct?.attentionCount ?? 0)
     }
 
     /// "Claude Code is still on one task.", once the person's own day is done.

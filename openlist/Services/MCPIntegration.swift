@@ -42,7 +42,7 @@ final class MCPIntegration {
 
     init(store: Store, settings: AppSettings, tokenStore: any MCPTokenStorage = MCPKeychainTokenStore(),
          agentChangesURL: URL? = AgentChangeLog.defaultURL, eventDefaults: UserDefaults = ReviewSession.defaults,
-         post: @escaping DotSubscription.Transport = DotHTTPS.send, now: @escaping () -> Date = { .now }) {
+         post: @escaping MCPWebhook.Transport = MCPHTTPS.send, now: @escaping () -> Date = { .now }) {
         self.settings = settings
         self.agentChanges = AgentChangeLog(store: store, fileURL: agentChangesURL)
         self.adapter = MCPStoreAdapter(store: store, changeLog: agentChanges)
@@ -188,8 +188,8 @@ final class MCPIntegration {
             let result = try await events.handle(method, parameters: params)
             guard authorized() else { return .unavailable }
             return .success(try JSONDecoder().decode(MCPValue.self, from: JSONSerialization.data(withJSONObject: result)))
-        } catch DotSubscription.Failure.invalid { return .invalidParams }
-        catch DotSubscription.Failure.callback(let reason) { return .callbackFailed(reason: reason) }
+        } catch MCPWebhook.Failure.invalid { return .invalidParams }
+        catch MCPWebhook.Failure.callback(let reason) { return .callbackFailed(reason: reason) }
         catch { return .unavailable }
     }
 

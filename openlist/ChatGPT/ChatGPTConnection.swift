@@ -10,6 +10,7 @@ import Observation
 final class ChatGPTConnection {
     static let setting = "chatgpt.handoff.enabled"
     #if os(macOS)
+    private static let deviceSetting = "openlist.dot.onDevice"
     private static let codexDraftSetting = "chatgpt.handoff.codexDrafts"
     var codexDraftsEnabled: Bool {
         didSet { defaults.set(codexDraftsEnabled, forKey: Self.codexDraftSetting) }
@@ -53,7 +54,20 @@ final class ChatGPTConnection {
     @ObservationIgnored var visibleTaskID: UUID?
     var revealTaskID: UUID?
     var hasWork: Bool { !handoffs.isEmpty || !planner.entries.isEmpty }
-    var showsHandoffs: Bool { enabled && (connected || hasWork || !recent.isEmpty) }
+    var showsHandoffs: Bool { canDraft || (enabled || draftAccount != nil) && (hasWork || !recent.isEmpty) }
+    var canDraft: Bool { connected || dotAvailable && draftAccount != nil }
+
+    /// Direct model access always requires a grant. A Mac with just My dot
+    /// can still own a local, encrypted queue and review drafts.
+    var draftAccount: ChatGPTAccounts.Account? {
+        if connected { return active }
+        #if os(macOS)
+        guard ready, !signingOut, !defaults.bool(forKey: Self.pendingSignOut) else { return nil }
+        return accounts.device
+        #else
+        return nil
+        #endif
+    }
     @ObservationIgnored private var runs = [UUID: Task<Void, Never>]()
     var showWelcome = false
     var busy: Bool { opening || signingIn || signingOut }
@@ -62,7 +76,7 @@ final class ChatGPTConnection {
     /// Only inside a task's More menu. Explicitly turning the feature
     /// off removes this invitation, leaving Settings as the way back in.
     var offersTaskSignIn: Bool {
-        storage != nil && !connected && !signingOut && !hasWork &&
+        storage != nil && !canDraft && !signingOut && !hasWork &&
             (enabled || defaults.object(forKey: Self.setting) == nil)
     }
 
@@ -91,7 +105,15 @@ final class ChatGPTConnection {
         #endif
         self.storage = storage
         enabled = defaults.bool(forKey: Self.setting)
-        if enabled { load() }
+        if shouldOpen { load() }
+    }
+
+    private var shouldOpen: Bool {
+        #if os(macOS)
+        enabled || defaults.bool(forKey: Self.deviceSetting)
+        #else
+        enabled
+        #endif
     }
 
     @ObservationIgnored private var connectingOnOpen = false
@@ -109,12 +131,14 @@ final class ChatGPTConnection {
         guard enabled != value, !signingOut else { return }
         enabled = value
         defaults.set(value, forKey: Self.setting)
-        if value { load() }
+        if value, ready, draftAccount != nil {
+            if connectingOnOpen { signIn(as: active?.id, consent: true) }
+        } else if value { load() }
         else { connectingOnOpen = false; signOut(all: true) }
     }
 
     func load() {
-        guard enabled, !opening else { return }
+        guard shouldOpen, !opening else { return }
         notice = nil
         ready = false
         guard let storage else { notice = ChatGPTError.review.errorDescription; return }
@@ -151,8 +175,8 @@ final class ChatGPTConnection {
         }
         accounts = value
         ready = true
-        if !enabled || defaults.bool(forKey: Self.pendingSignOut) { signOut(all: true) }
-        else if connected { openWorkspace() }
+        if !shouldOpen || defaults.bool(forKey: Self.pendingSignOut) { signOut(all: true) }
+        else if draftAccount != nil { openWorkspace() }
         else if connect { signIn(as: active?.id, consent: true) }
     }
 
@@ -160,7 +184,35 @@ final class ChatGPTConnection {
         guard let storage else { throw ChatGPTError.review }
         try storage.write(next)
         accounts = next
+        #if os(macOS)
+        defaults.set(next.device != nil, forKey: Self.deviceSetting)
+        #endif
     }
+
+    #if os(macOS)
+    /// Only called after the user chooses Connect or manual pickup. This
+    /// neither signs in nor enables suggestions. Never reuse a stale grant.
+    func prepareDotWorkspace() async throws {
+        if draftAccount != nil { return }
+        guard !busy, !hasWork, !defaults.bool(forKey: Self.pendingSignOut),
+              let storage, ReviewSession.identifier == nil else { throw ChatGPTError.keychain }
+        opening = true
+        defer { opening = false }
+        var next = accounts
+        if !ready {
+            if let deferred = storage as? any ChatGPTDeferredStorage {
+                next = try await deferred.open(orCreate: next)
+            } else if let saved = try storage.read() { next = saved }
+        }
+        try Task.checkCancellation()
+        guard !hasWork, !defaults.bool(forKey: Self.pendingSignOut),
+              next.active?.tokens == nil, next.device == nil else { throw ChatGPTError.keychain }
+        next.device = .init(id: next.host, subject: "", email: nil, tokens: nil)
+        try persist(next)
+        ready = true
+        notice = nil
+    }
+    #endif
 
     func signIn(as id: String? = nil, consent: Bool = false, open: (@MainActor (URL) -> Bool)? = nil) {
         guard enabled, ready, !busy else { return }
@@ -192,14 +244,10 @@ final class ChatGPTConnection {
                                                       subject: existing?.subject)
                 try Task.checkCancellation()
                 guard enabled, attemptID == current else { return }
-                var next = accounts
                 let welcome = tokens.allowed && existing?.introduced != true
-                next.update(.init(id: grant.client, subject: identity.sub, email: identity.email, tokens: tokens,
-                                  introduced: tokens.allowed || existing?.introduced == true, model: existing?.model))
-                next.selected = grant.client
-                try persist(next)
-                resetWork()
-                if connected { openWorkspace() }
+                let account = ChatGPTAccounts.Account(id: grant.client, subject: identity.sub, email: identity.email,
+                    tokens: tokens, introduced: tokens.allowed || existing?.introduced == true, model: existing?.model)
+                try activate(account)
                 showWelcome = welcome
             } catch {
                 guard !Task.isCancelled, attemptID == current, !(error is CancellationError) else { return }
@@ -220,14 +268,38 @@ final class ChatGPTConnection {
         guard enabled, !busy, let account = accounts.saved.first(where: { $0.id == id }) else { return }
         guard account.tokens != nil else { return signIn(as: id) }
         guard id != active?.id else { return }
-        var next = accounts
-        next.selected = id
         do {
-            try persist(next)
-            resetWork()
-            if connected { openWorkspace() }
+            try activate(account)
             notice = nil
         } catch { notice = ChatGPTError.keychain.errorDescription }
+    }
+
+    /// Adding the first authorized plan to this Mac keeps local work in
+    /// place. Switching between two ChatGPT accounts still clears the queue.
+    func activate(_ selected: ChatGPTAccounts.Account) throws {
+        var next = accounts
+        next.selected = selected.id
+        #if os(macOS)
+        if let device = accounts.device {
+            var account = selected
+            if selected.tokens?.allowed == true {
+                account.workspaceKey = device.workspaceKey
+                account.journalOwner = device.id
+                account.dotToken = device.dotToken
+                account.dotSite = device.dotSite
+                account.handoffAlerts = device.handoffAlerts
+                next.device = nil
+            }
+            next.update(account)
+            try persist(next)
+            onDotChange?()
+            return
+        }
+        #endif
+        next.update(selected)
+        try persist(next)
+        resetWork()
+        if connected { openWorkspace() }
     }
 
     func chooseModel(_ id: String) {
@@ -256,10 +328,10 @@ final class ChatGPTConnection {
         for var account in removing {
             account.tokens = nil
             account.workspaceKey = nil
+            account.journalOwner = nil
             account.suggestHandoffs = nil
             account.handoffAlerts = nil
             account.dotToken = nil
-            account.dotSubscription = nil
             next.update(account)
         }
         // Keep the selected registration for Continue with ChatGPT. Returning
@@ -364,7 +436,6 @@ final class ChatGPTConnection {
         account.tokens = nil
         account.suggestHandoffs = nil
         account.dotToken = nil
-        account.dotSubscription = nil
         accounts.update(account)
         onDotChange?()
         models = []
@@ -393,6 +464,7 @@ final class ChatGPTConnection {
         let request: TaskHandoff
         var dot: DotStage?
         #if os(macOS)
+        var pickupID: UUID?
         var conversation: DotConversation?
         var dotInput: DotInput?
         #endif
@@ -427,6 +499,10 @@ final class ChatGPTConnection {
             return false
         }
 
+        /// A missed wake-up leaves a claimable request, but the next
+        /// step is the person's. Keep it visible until a claim or retry.
+        var needsAttention: Bool { !inProgress || dot == .retry }
+
         /// Waiting for pickup takes the task off Today without suggesting
         /// that somebody is already doing the work.
         var isWorking: Bool { inProgress && (dot == nil || dot == .claimed) }
@@ -456,7 +532,7 @@ final class ChatGPTConnection {
                 case .queued: "Waiting for my dot"
                 case .notified: "Sent to my dot"
                 case .claimed: "My dot is working"
-                case .retry: "Waiting for connection"
+                case .retry: "Couldn’t reach my dot"
                 case nil:
                     switch stage {
                     case .contacting: "Connecting…"
@@ -487,10 +563,10 @@ final class ChatGPTConnection {
         guard work.agent != .codex else { return false }
         #endif
         let taskID = work.taskID
-        guard connected, !busy, let client = active?.id, runs[taskID] == nil,
+        guard !busy, let client = draftAccount?.id, runs[taskID] == nil,
               handoffs[taskID]?.id == previous, work.canSend,
               currentTask?(work) != false,
-              work.agent == .dot ? dotAvailable : models.contains(where: { $0.id == work.model }) else { return false }
+              work.agent == .dot ? dotAvailable : connected && models.contains(where: { $0.id == work.model }) else { return false }
         var next = Handoff(request: work)
         if let brief {
             guard brief.taskID == work.taskID, brief.listID == work.listID, brief.title == work.title,

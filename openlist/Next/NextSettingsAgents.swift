@@ -17,24 +17,34 @@ struct NXAgentSettings: View {
     @State private var portError: String?
     @State private var confirmsTokenReset = false
 
-    private enum Details: String { case dot, projects, library }
+    private enum Details: String { case projects, library }
     @State private var expanded: Details?
 
     var body: some View {
-        ChatGPTSettings(connection: env.chatGPT)
-            .onChange(of: env.chatGPT.enabled) { _, enabled in
-                if !enabled { env.settings.clearDraftDefault() }
+        NXSettingsGroup(title: "Task drafts") {
+            ChatGPTSettings(connection: env.chatGPT)
+                .onChange(of: env.chatGPT.enabled) { _, enabled in
+                    if !enabled { env.settings.clearDraftDefault() }
+                }
+            dot
+            if env.chatGPT.connected, CodexTaskAgent.installed || env.chatGPT.codexDraftsEnabled {
+                codex
             }
-        if env.harnesses.count > 2 || env.settings.defaultHarness != .automatic {
-            routing
         }
-        NXSettingsGroup(title: "Other connections") {
-            if env.chatGPT.connected {
-                dot
-                if CodexTaskAgent.installed || env.chatGPT.codexDraftsEnabled {
-                    codex
+        let choose = env.harnesses.count > 2 || env.settings.defaultHarness != .automatic
+        if choose || env.chatGPT.canDraft {
+            NXSettingsGroup(title: "Preferences") {
+                if choose { routing }
+                if env.chatGPT.canDraft {
+                    NXSettingToggle(label: "Notify me about handoff updates", isOn: Binding(
+                        get: { env.chatGPT.alertsEnabled },
+                        set: { value in Task { await env.chatGPT.setAlerts(value) } }
+                    ))
+                    .accessibilityIdentifier("settings.handoffAlerts")
                 }
             }
+        }
+        NXSettingsGroup(title: "Other connections") {
             let projects = env.handoffs.agents.map { HandoffHarness.project($0).title }
             disclosure(.projects, "Coding agents", status: projects.isEmpty ? "Off" : projects.joined(separator: " · "))
             if expanded == .projects { NXHandoffSettings() }
@@ -50,17 +60,15 @@ struct NXAgentSettings: View {
         let hint = if !available {
             "\(saved.title) is unavailable. Reconnect or choose another agent."
         } else if saved == .automatic {
-            env.chatGPT.connected ? "H starts with ChatGPT outside saved projects." : "H starts with \(env.handoffs.agent(for: nil).name)."
+            env.chatGPT.canDraft ? "H starts with \(env.defaultDraftAgent.rawValue) outside saved projects." : "H starts with \(env.handoffs.agent(for: nil).name)."
         } else {
             "Press H on a task. Saved project settings take priority."
         }
-        return NXSettingsGroup(title: "") {
-            NXSettingMenu(label: "Default agent", hint: hint, isError: !available, value: saved.title,
-                          entries: nxChoices(choices, selection: Binding(get: { saved }, set: { new in
-                              if env.harnesses.contains(new) { env.settings.defaultHarness = new }
-                          }), title: \.title))
-                .accessibilityIdentifier("settings.defaultHarness")
-        }
+        return NXSettingMenu(label: "Default agent", hint: hint, isError: !available, value: saved.title,
+                             entries: nxChoices(choices, selection: Binding(get: { saved }, set: { new in
+                                 if env.harnesses.contains(new) { env.settings.defaultHarness = new }
+                             }), title: \.title))
+            .accessibilityIdentifier("settings.defaultHarness")
     }
 
     private func disclosure(_ section: Details, _ label: String, status: String) -> some View {
@@ -83,32 +91,15 @@ struct NXAgentSettings: View {
 
     @ViewBuilder private var dot: some View {
         #if canImport(OpenlistMCP)
-        let service = env.dotHandoffs
-        let status = if !service.enabled { "Off" }
-        else if service.status == .unavailable || service.pickup.phase == .failed { "Reconnect" }
-        else if env.dotPickupMode == .automatic { "Automatic pickup" }
-        else if env.dotPickupMode == .reconnect { service.subscriptionEnd == nil ? "Finish setup" : "Renew pickup" }
-        else if env.dotPickupMode == .manual { "Manual pickup" }
-        else { "Starting…" }
-        disclosure(.dot, "My dot · Private beta", status: status)
-            .onAppear {
-                if expanded == nil, env.dotPickupMode == .reconnect || service.status == .unavailable {
-                    expanded = .dot
-                }
-            }
-        if expanded == .dot { NXDotSettings() }
+        NXDotSettings()
         #elseif DEBUG
         if HandoffSample.current != nil {
-            let status = !env.chatGPT.dotAvailable ? "Off" : env.chatGPT.dotSubscribed ? "Automatic pickup" : "Manual pickup"
-            disclosure(.dot, "My dot · Private beta", status: status)
-            if expanded == .dot {
-                NXSettingToggle(label: "My dot", hint: "Sample queue on this Mac.",
-                                isOn: Binding(get: { env.chatGPT.dotAvailable }, set: { active in
-                                    env.chatGPT.dotAvailable = active
-                                    if !active { env.settings.clearDraftDefault(for: .dot) }
-                                }))
-                    .accessibilityIdentifier("settings.harness.dot")
-            }
+            NXSettingToggle(label: "My dot", hint: "Sample queue on this Mac.",
+                            isOn: Binding(get: { env.chatGPT.dotAvailable }, set: { active in
+                                env.chatGPT.dotAvailable = active
+                                if !active { env.settings.clearDraftDefault(for: .dot) }
+                            }))
+                .accessibilityIdentifier("settings.harness.dot")
         }
         #endif
     }

@@ -595,6 +595,8 @@ class PackagingChecks(unittest.TestCase):
         self.notices.parent.mkdir()
         self.notices.write_text("Synthetic dependency notices for isolated release checks.\n")
         shutil.copy(ROOT / "LICENSE", self.notices.with_name("LICENSE.txt"))
+        self.pickup = self.notices.with_name("OpenlistPickup")
+        shutil.copytree(ROOT / "Tools/OpenlistPickup", self.pickup)
 
     def tearDown(self):
         shutil.rmtree(self.fixture)
@@ -620,6 +622,14 @@ class PackagingChecks(unittest.TestCase):
         return subprocess.run(
             command, capture_output=True, timeout=60, env=env,
         )
+
+    def test_pickup_requires_a_clean_template(self):
+        secret = self.pickup / ".env"
+        secret.write_text("placeholder")
+        self.assertNotEqual(self.verify().returncode, 0)
+        secret.unlink()
+        (self.pickup / "CONNECT.md").unlink()
+        self.assertNotEqual(self.verify().returncode, 0)
 
     def test_valid_embedded_layout_and_offline_help(self):
         for shell in self.verifier_shells():
