@@ -21,7 +21,57 @@ struct ListsFindPartsTests {
                            labels: phone.store.allLabels(), tasks: tasks)
     }
 
-    // MARK: List figures
+    // MARK: Lists
+
+    @Test func openTasksKeepListAndOutlineOrderWithoutUnfoldingAnything() throws {
+        let phone = try TestPhone()
+        let garden = phone.store.createList(title: "Garden")
+        let home = phone.store.createList(title: "Home")
+        let bulbs = phone.store.createList(title: "Bulbs")
+        bulbs.parentListID = garden.id
+        let plant = Block(kind: .task, text: "Plant", listID: garden.id, sortIndex: 1)
+        plant.isCollapsed = true
+        let step = Block(kind: .task, text: "Dig", listID: garden.id, sortIndex: 3)
+        step.parentID = plant.id
+        let water = Block(kind: .task, text: "Water", listID: garden.id, sortIndex: 2)
+        let buy = Block(kind: .task, text: "Buy bulbs", listID: bulbs.id)
+        let clean = Block(kind: .task, text: "Clean", listID: home.id)
+        let blocks = [buy, water, clean, step, plant]
+        for block in blocks { phone.container.mainContext.insert(block) }
+        try phone.container.mainContext.save()
+
+        let groups = try library(phone).openTaskGroups(blocks: blocks)
+        #expect(groups.map(\.id) == [garden.id, bulbs.id, home.id])
+        let taskIDs = groups.map { $0.tasks.map(\.id) }
+        let expected: [[UUID]] = [[plant.id, step.id, water.id], [buy.id], [clean.id]]
+        #expect(taskIDs == expected)
+        #expect(plant.isCollapsed && step.parentID == plant.id && bulbs.parentListID == garden.id)
+    }
+
+    @Test func openTaskGroupsSkipEmptyDoneArchivedTrashedAndInboxItems() throws {
+        let phone = try TestPhone()
+        let inbox = try #require(phone.store.inboxList())
+        let parent = phone.store.createList(title: "Home")
+        let child = phone.store.createList(title: "Books")
+        child.parentListID = parent.id
+        let book = Block(kind: .task, text: "Read", listID: child.id)
+        let done = Block(kind: .task, text: "Done", listID: parent.id)
+        done.isCompleted = true
+        let trashed = Block(kind: .task, text: "Trashed", listID: parent.id)
+        trashed.trashID = UUID()
+        let blocks = [book, done, trashed, Block(kind: .paragraph, text: "Notes", listID: parent.id),
+                      Block(kind: .task, text: "Unfiled", listID: inbox.id)]
+        for block in blocks { phone.container.mainContext.insert(block) }
+        try phone.container.mainContext.save()
+
+        let groups = try library(phone).openTaskGroups(blocks: blocks)
+        #expect(groups.map(\.id) == [child.id], "An empty parent doesn't hide a child list")
+        #expect(groups.flatMap(\.tasks).map(\.id) == [book.id])
+        parent.isArchived = true
+        try phone.container.mainContext.save()
+        let archived = try library(phone).openTaskGroups(blocks: blocks)
+        #expect(archived.isEmpty, "The child inherits its parent's archive")
+    }
 
     @Test func aListsFiguresCountItsOpenLateAndDoneTasks() throws {
         let phone = try TestPhone(seeded: true)

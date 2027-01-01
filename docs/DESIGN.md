@@ -313,6 +313,14 @@ those states distinct.
 - **iPad:** the sidebar at wide sizes and the dock at narrow ones, in one
   resizable window.
 
+On iPhone and iPad, **Lists** opens with cards. Tap the checklist at the
+top to see open tasks grouped by list. Each nested list gets its own
+heading. Subtasks sit alongside their parent, even if you folded them
+inside the list. Tap a heading to open the list or the grid to return
+to cards. The device remembers your choice.
+
+<img src="images/iphone-lists.jpg" width="220" alt="Lists on iPhone, with the grid selected and a checklist button beside it to show open tasks">
+
 On iPhone and iPad, tap the count beside a step in task detail to expand or
 collapse its subtasks. Each count covers that step's immediate children.
 Tap the title to open the step. Tap the back chevron or swipe right to

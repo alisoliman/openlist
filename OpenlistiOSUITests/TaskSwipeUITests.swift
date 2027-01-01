@@ -69,6 +69,26 @@ final class TaskSwipeUITests: XCTestCase {
     }
 
     @MainActor
+    func testSelectingAnOpenTaskInListsAtLargeTextSizes() {
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "lists"])
+        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        app.waitForScreen("screen.lists", timeout: 45)
+        let tasks = app.buttons["lists.tasks"]
+        tasks.tap()
+        let first = row("Renew passports", in: app)
+        XCTAssertTrue(app.buttons["Weekend in Kyoto"].firstMatch.isHittable)
+        XCTAssertLessThan(first.frame.midY, app.dock("capture").frame.minY)
+        reviewShot(app, "lists-tasks-large")
+        drag(first, from: 0.8, to: 0.1)
+        XCTAssertTrue(app.staticTexts["1 selected"].waitForExistence(timeout: 5))
+        XCTAssertFalse(tasks.exists, "The selection bar takes the place of the view switch")
+        app.buttons["select.done"].firstMatch.tap()
+        XCTAssertTrue(tasks.waitForExistence(timeout: 5))
+        XCTAssertTrue(tasks.isSelected)
+    }
+
+    @MainActor
     func testSwipeLeftSelectsAndTheBarActsOnEveryTaskPicked() {
         let app = launch("list:Reading")
         let count = app.staticTexts["select.count"]

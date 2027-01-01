@@ -75,8 +75,8 @@ struct SearchScreen: View {
                         OLQuietHeader("Lists")
                             .padding(.bottom, 6)
                         ForEach(lists) { list in
-                            FindListRow(list: list, words: browsing ? [] : [words],
-                                        showsSeparator: list.id != lists.first?.id, inCard: false, beforeOpening: close)
+                            ListLinkRow(list: list, words: browsing ? [] : [words],
+                                        showsSeparator: list.id != lists.first?.id, placement: .page, beforeOpening: close)
                                 .accessibilityIdentifier("search.list.\(list.id)")
                         }
                     }

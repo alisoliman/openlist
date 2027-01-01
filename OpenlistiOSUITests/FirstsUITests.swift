@@ -98,9 +98,9 @@ final class FirstsUITests: XCTestCase {
         let dock = app.dock("capture").frame.minY
         // Compare the page titles themselves, away from the tab labels
         // and keyboard shortcuts. Measure the message independently.
-        func checkLayout(_ page: String, message: String, action: String) {
+        func checkLayout(_ page: String, message: String, action: String, shot: String? = nil) {
             let name = page.lowercased()
-            snap(app, "empty-\(name)")
+            snap(app, shot ?? "empty-\(name)")
             let screen = app.screen("screen.\(name)")
             let title = screen.staticTexts[page].firstMatch.frame
             XCTAssertLessThan(title.minY, bounds.height * 0.2, "\(page) title \(title)")
@@ -134,8 +134,20 @@ final class FirstsUITests: XCTestCase {
         app.dock("lists").tap()
         app.waitForScreen("screen.lists")
         checkLayout("Lists", message: "Make your first list", action: "lists.create")
+        XCTAssertFalse(app.buttons["lists.tasks"].exists)
         app.buttons["lists.create"].tap()
         app.waitForScreen("sheet.newList")
+        app.type("Garden", into: app.textFields["newList.name"])
+        app.buttons["newList.create"].tap()
+        app.waitForScreen("screen.list")
+        app.buttons["Back to Lists"].tap()
+        app.waitForScreen("screen.lists")
+        app.buttons["lists.tasks"].tap()
+        XCTAssertTrue(app.staticTexts["lists.tasks.empty"].waitForExistence(timeout: 5))
+        checkLayout("Lists", message: "lists.tasks.empty", action: "lists.showCards", shot: "lists-tasks-empty")
+        app.buttons["lists.showCards"].tap()
+        XCTAssertTrue(app.buttons["lists.cards"].isSelected)
+        XCTAssertTrue(app.buttons["Garden"].firstMatch.isHittable)
     }
 
     private func firstLaunch(large: Bool = false) -> XCUIApplication {
