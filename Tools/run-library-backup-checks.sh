@@ -13,6 +13,10 @@ xcrun swiftc -wmo -swift-version 6 -default-isolation MainActor -o "$OUT/library
 "$OUT/library-backup-checks" "$OUT/Fixture" reopen
 "$OUT/library-backup-checks" "$OUT/ClosedSource" prepare-closed
 "$OUT/library-backup-checks" "$OUT/ClosedSource" read-closed
+# Simulate opening an untouched library after SQLite checkpointed the WAL
+# on a clean shutdown. Only this disposable fixture is opened by sqlite3.
+/usr/bin/sqlite3 "$OUT/ClosedSource/Source.store" 'PRAGMA wal_checkpoint(TRUNCATE)' > /dev/null
+"$OUT/library-backup-checks" "$OUT/ClosedSource" read-cold-launch
 # A library written by the Block model from before the planning fields.
 PRE_PLANNING_MODELS=()
 for model in openlist/Model/*.swift; do

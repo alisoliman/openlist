@@ -68,7 +68,7 @@ final class LibraryMaintenance {
             let reader = try BackupSnapshotReader(schema: AppPersistence.schema)
             let sourceURL = self.startup.storeURL
             try await Task.detached(priority: .userInitiated) {
-                let snapshot = try reader.read(at: sourceURL, settings: settings)
+                let snapshot = try reader.read(at: sourceURL, settings: settings, liveStore: true)
                 try LibraryBackupPackage.write(snapshot, to: destination) { try MediaStore.shared.readFile(filename: $0) }
             }.value
             self.status = "Backup created: \(destination.lastPathComponent)"
@@ -111,7 +111,7 @@ final class LibraryMaintenance {
             let snapshots = snapshots
             try await Task.detached(priority: .utility) {
                 try FileManager.default.createDirectory(at: snapshots.directory, withIntermediateDirectories: true)
-                let snapshot = try reader.read(at: sourceURL, settings: settings, createdAt: now)
+                let snapshot = try reader.read(at: sourceURL, settings: settings, createdAt: now, liveStore: true)
                 try LibraryBackupPackage.write(snapshot, to: snapshots.destination(at: now)) { try MediaStore.shared.readFile(filename: $0) }
                 try snapshots.prune()
             }.value
