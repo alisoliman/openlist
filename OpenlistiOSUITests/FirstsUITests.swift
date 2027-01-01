@@ -72,26 +72,60 @@ final class FirstsUITests: XCTestCase {
         app.waitForScreenToClose("screen.capture")
         app.waitForScreen("screen.today")
         XCTAssertFalse(app.screen("screen.welcome").exists)
-        XCTAssertTrue(app.buttons["today.add"].waitForExistence(timeout: 5))
+        let action = app.buttons["today.add"]
+        XCTAssertTrue(action.waitForExistence(timeout: 5))
+        // XCTest can consider an offscreen scroll child hittable.
+        let dock = app.dock("capture").frame.minY
+        for _ in 0..<4 {
+            if action.isHittable && action.frame.maxY <= dock { break }
+            app.swipeUp()
+        }
+        XCTAssertLessThanOrEqual(action.frame.maxY, dock)
+        XCTAssertTrue(action.isHittable)
+        snap(app, "empty-today-large")
+        action.tap()
+        app.waitForScreen("screen.capture")
     }
 
     func testEmptyPagesOfferTheRightAction() {
         let app = firstLaunch()
         app.buttons["welcome.start"].tap()
-        app.waitForScreen("screen.today")
+        app.waitForScreenToClose("screen.welcome")
+        let home = app.waitForScreen("screen.today")
+        let bounds = app.frame
+        let today = home.staticTexts["Today"].firstMatch.frame
+        let center = home.staticTexts["today.clear"].frame.midY
+        let dock = app.dock("capture").frame.minY
+        // Compare the page titles themselves, away from the tab labels
+        // and keyboard shortcuts. Measure the message independently.
+        func checkLayout(_ page: String, message: String, action: String) {
+            let name = page.lowercased()
+            snap(app, "empty-\(name)")
+            let screen = app.screen("screen.\(name)")
+            let title = screen.staticTexts[page].firstMatch.frame
+            XCTAssertLessThan(title.minY, bounds.height * 0.2, "\(page) title \(title)")
+            XCTAssertEqual(title.minY, today.minY, accuracy: 1, page)
+            XCTAssertEqual(title.minX, today.minX, accuracy: 1, page)
+            let heading = screen.staticTexts[message].firstMatch.frame
+            XCTAssertEqual(heading.midY, bounds.midY, accuracy: 36, page)
+            XCTAssertEqual(heading.midY, center, accuracy: 20, page)
+            let button = app.buttons[action]
+            XCTAssertTrue(button.isHittable, page)
+            XCTAssertEqual(button.frame.midX, bounds.midX, accuracy: 1, page)
+            XCTAssertLessThan(button.frame.maxY, dock, page)
+        }
+        checkLayout("Today", message: "today.clear", action: "today.add")
         app.dock("calendar").tap()
         app.waitForScreen("screen.calendar")
-        XCTAssertTrue(app.buttons["states.allowCalendar"].exists)
+        checkLayout("Calendar", message: "See your events next to your tasks", action: "states.allowCalendar")
         XCTAssertTrue(app.buttons["calendar.new"].isHittable)
         XCTAssertTrue(app.buttons["calendar.month"].isHittable)
         XCTAssertTrue(app.buttons["calendar.day.0"].isHittable)
-        snap(app, "empty-calendar")
         app.dock("upcoming").tap()
         app.waitForScreen("screen.upcoming")
-        XCTAssertTrue(app.buttons["upcoming.empty.add"].waitForExistence(timeout: 5))
-        snap(app, "empty-upcoming")
+        checkLayout("Upcoming", message: "No open tasks this week", action: "upcoming.empty.add")
         app.openInbox()
-        snap(app, "empty-inbox")
+        checkLayout("Inbox", message: "Inbox is clear", action: "inbox.capture")
         app.buttons["inbox.capture"].tap()
         app.waitForScreen("screen.capture")
         XCTAssertEqual(app.buttons["capture.dueDate"].value as? String, "None")
@@ -99,7 +133,7 @@ final class FirstsUITests: XCTestCase {
         app.waitForScreenToClose("screen.capture")
         app.dock("lists").tap()
         app.waitForScreen("screen.lists")
-        snap(app, "empty-lists")
+        checkLayout("Lists", message: "Make your first list", action: "lists.create")
         app.buttons["lists.create"].tap()
         app.waitForScreen("sheet.newList")
     }

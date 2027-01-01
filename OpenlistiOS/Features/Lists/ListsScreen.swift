@@ -30,25 +30,26 @@ struct ListsScreen: View {
         } content: {
             if env.awaitsFirstImport(library) {
                 OLLoadingState("Getting your lists from iCloud…")
-                    .padding(.top, 60)
             } else {
                 let columns = Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top),
                                     count: dynamicTypeSize.isAccessibilitySize ? 1 : 2)
-                if lists.isEmpty {
-                    EmptyPage.lists(hasArchived: !library.archived.isEmpty) { makesList = true }
-                        .padding(.top, OLMetrics.headerGap)
-                } else {
-                    LazyVGrid(columns: columns, spacing: 12) {
-                        ForEach(lists) { list in card(list) }
+                VStack(alignment: lists.isEmpty ? .center : .leading, spacing: 0) {
+                    if lists.isEmpty {
+                        EmptyPage.lists(hasArchived: !library.archived.isEmpty) { makesList = true }
+                    } else {
+                        LazyVGrid(columns: columns, spacing: 12) {
+                            ForEach(lists) { list in card(list) }
+                        }
+                        .padding(.top, 20)
                     }
-                    .padding(.top, 20)
+                    if !library.tasks.isEmpty || !library.archived.isEmpty {
+                        OLChipLink(title: "Done", symbol: "checkmark") { navigator.open(.find(Self.doneQuery)) }
+                            .accessibilityIdentifier("lists.done")
+                            .padding(.horizontal, OLMetrics.contentInset)
+                            .padding(.top, lists.isEmpty ? 0 : 14)
+                    }
                 }
-                if !library.tasks.isEmpty || !library.archived.isEmpty {
-                    OLChipLink(title: "Done", symbol: "checkmark") { navigator.open(.find(Self.doneQuery)) }
-                        .accessibilityIdentifier("lists.done")
-                        .padding(.horizontal, OLMetrics.contentInset)
-                        .padding(.top, 14)
-                }
+                .olCenteredOnPage(when: lists.isEmpty)
             }
         }
         .olPullToSearch { navigator.openSearch() }

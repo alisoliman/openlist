@@ -62,10 +62,10 @@ struct TaskDateCalendar: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.dynamicTypeSize) private var typeSize
     private let ink = OL.ink, muted = OL.muted, paper = OL.onAccent
-    private let faint = OL.muted.opacity(0.7), dot = OL.muted.opacity(0.65), due = OL.danger
-    private let numberFont = Font.body
-    private let headingFont = Font.headline
-    private let weekdayFont = Font.caption.weight(.medium)
+    private let faint = OL.muted.opacity(0.7)
+    private let numberFont = Font.callout
+    private let headingFont = OLFont.rowTitleStrong
+    private let weekdayFont = OLFont.weekday
     @ScaledMetric(relativeTo: .body) private var scaledHeight: CGFloat = 44
     private var cellHeight: CGFloat { max(44, scaledHeight) }
     private var large: Bool { typeSize.isAccessibilitySize }
@@ -305,11 +305,22 @@ struct TaskDateCalendar: View {
         let info = count == 0 ? "" : ", \(count) \(count == 1 ? "item" : "items") planned"
         let name = (offset == 0 ? "Today, " : "") + date + (isDue ? ", deadline" : "") + info
         return Button { pick(day) } label: {
-            VStack(spacing: 1) {
+            #if os(iOS)
+            VStack(spacing: 3) {
                 if large {
                     Text(day.formatted(dateStyle.weekday(.abbreviated)))
                         .font(weekdayFont)
+                        .foregroundStyle(muted)
                 }
+                OLCalendarDate(number: day.formatted(dateStyle.day()), selected: chosen, today: offset == 0,
+                               count: count, foreground: inMonth || offset == 0 ? ink : adjacent,
+                               deadline: isDue, highlighted: focused)
+            }
+            .frame(maxWidth: .infinity, minHeight: cellHeight)
+            .contentShape(.rect)
+            .contentShape(.hoverEffect, .circle)
+            #else
+            VStack(spacing: 1) {
                 Text(day.formatted(dateStyle.day()))
                     .font(numberFont.weight(chosen || offset == 0 ? .bold : .regular))
                     .monospacedDigit()
@@ -329,7 +340,7 @@ struct TaskDateCalendar: View {
             .foregroundStyle(chosen ? paper : isDue ? due : inMonth || offset == 0 ? ink : adjacent)
             .frame(maxWidth: .infinity, minHeight: cellHeight)
             .background {
-                let shape = RoundedRectangle(cornerRadius: large ? 16 : cellHeight / 2)
+                let shape = RoundedRectangle(cornerRadius: cellHeight / 2)
                 shape.fill(chosen ? ink : .clear)
                     .overlay {
                         if focused || (offset == 0 && !chosen) {
@@ -337,12 +348,9 @@ struct TaskDateCalendar: View {
                                 .padding(chosen ? 2 : 0)
                         }
                     }
-                    .frame(maxWidth: large ? .infinity : cellHeight - 2, maxHeight: large ? .infinity : cellHeight - 2)
-                    .padding(large ? 3 : 0)
+                    .frame(maxWidth: cellHeight - 2, maxHeight: cellHeight - 2)
             }
             .contentShape(.rect)
-            #if os(iOS)
-            .contentShape(.hoverEffect, .rect(cornerRadius: large ? 16 : cellHeight / 2))
             #endif
         }
         #if os(macOS)

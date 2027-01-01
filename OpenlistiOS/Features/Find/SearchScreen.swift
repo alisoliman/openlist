@@ -93,11 +93,13 @@ struct SearchScreen: View {
                     if results.items.isEmpty, lists.isEmpty, !browsing {
                         empty(words)
                             .padding(.horizontal, OLMetrics.contentInset)
+                            .olCenteredOnPage()
                     }
                 }
                 .padding(.horizontal, OLMetrics.gutter)
                 .padding(.top, 16)
-                .padding(.bottom, 40)
+                .padding(.bottom, OLMetrics.screenBottom)
+                .coordinateSpace(.named(OLScreenTitleMark.space))
             }
             .scrollDismissesKeyboard(.interactively)
             .scrollPosition($resultPosition)

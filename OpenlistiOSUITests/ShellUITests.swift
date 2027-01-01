@@ -71,6 +71,41 @@ final class ShellUITests: XCTestCase {
         app.waitForScreen("screen.today")
     }
 
+    /// Changing tabs in quick succession keeps the last one interactive.
+    /// A visit to another tab must leave Calendar's selection in place.
+    @MainActor
+    func testSwitchingTabsKeepsTheSelectedDay() {
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 30)
+        let calendar = app.dock("calendar")
+        let dockFrame = calendar.frame
+        app.withoutAnimationWait {
+            let start = Date()
+            calendar.tap()
+            frames("dock-to-calendar", since: start, for: 0.6)
+        }
+        app.waitForScreen("screen.calendar")
+        let friday = app.buttons["calendar.date.2"]
+        XCTAssertEqual(friday.label, XCUIApplication.fixtureDay(25))
+        XCTAssertGreaterThanOrEqual(friday.frame.width, 44)
+        XCTAssertGreaterThanOrEqual(friday.frame.height, 44)
+        friday.tap()
+        app.waitForScreen("screen.timeline")
+        app.withoutAnimationWait {
+            for tab in ["lists", "today", "inbox"] { app.dock(tab).tap() }
+            let start = Date()
+            calendar.tap()
+            frames("dock-back-to-calendar", since: start, for: 0.6)
+        }
+        XCTAssertTrue(calendar.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        XCTAssertEqual(calendar.frame, dockFrame)
+        XCTAssertTrue(friday.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        app.buttons["timeline.days"].tap()
+        app.waitForScreen("screen.calendar")
+        XCTAssertTrue(friday.isSelected)
+    }
+
     /// Typing on a screen with the dock, such as Find, puts the dock behind
     /// the keyboard, as a tab bar goes, and the tray above the keyboard; the
     /// dock is back once the keyboard goes.

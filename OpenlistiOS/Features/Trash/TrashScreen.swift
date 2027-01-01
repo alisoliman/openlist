@@ -64,7 +64,7 @@ struct TrashScreen: View {
                     .accessibilityIdentifier("trash.unreadable")
             } else if entries.isEmpty {
                 EmptyPage.trash
-                    .padding(.top, 18)
+                    .olCenteredOnPage()
                     .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade) : .opacity)
             } else {
                 OLSearchField(text: $query, prompt: "Search by name or list", label: "Search Trash")
@@ -73,7 +73,7 @@ struct TrashScreen: View {
                     .onChange(of: query) { swiped = nil }
                 if matches.isEmpty {
                     EmptyPage.trashSearch { query = "" }
-                        .padding(.top, 20)
+                        .olCenteredOnPage()
                 }
                 // Built as they scroll in: Trash keeps everything until it's emptied.
                 LazyVStack(spacing: 0) {

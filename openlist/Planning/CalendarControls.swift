@@ -120,10 +120,62 @@ private struct CalendarSegments: PreferenceKey {
         value.merge(nextValue()) { _, new in new }
     }
 }
-#endif
 
-/// A week and a month use the same visual vocabulary. The selected
-/// number is ink, today keeps a thin ring when another date is picked.
+/// The week and the date picker share a small selection circle. The
+/// number stays on the same baseline with or without marks below it.
+struct OLCalendarDate: View {
+    let number: String
+    let selected: Bool
+    let today: Bool
+    let count: Int
+    var foreground = OL.ink
+    var deadline = false
+    var highlighted = false
+    var namespace: Namespace.ID?
+    @ScaledMetric(relativeTo: .callout) private var diameter: CGFloat = 30
+
+    var body: some View {
+        VStack(spacing: 3) {
+            Text(number)
+                .font(.callout.weight(selected || today ? .semibold : .regular))
+                .monospacedDigit()
+                .foregroundStyle(selected ? OL.onAccent : deadline ? OL.danger : foreground)
+                .lineLimit(1)
+                .frame(maxWidth: diameter)
+                .frame(height: diameter)
+                .background {
+                    if selected {
+                        if let namespace {
+                            Circle().fill(OL.ink).selectionIndicator("date", in: namespace)
+                        } else {
+                            Circle().fill(OL.ink)
+                        }
+                    } else if today {
+                        Circle().strokeBorder(OL.lineStrong, lineWidth: 1)
+                    }
+                }
+                .overlay {
+                    if highlighted {
+                        Circle().strokeBorder(selected ? OL.onAccent : OL.ink, lineWidth: 2)
+                            .padding(selected ? 2 : 0)
+                    }
+                }
+            HStack(spacing: 2) {
+                if deadline {
+                    Capsule().fill(OL.danger).frame(width: 12, height: 3)
+                } else {
+                    ForEach(0..<BusyDays.dots(for: count), id: \.self) { _ in
+                        Circle().fill(selected ? OL.ink : OL.lineStrong).frame(width: 3, height: 3)
+                    }
+                }
+            }
+            .frame(height: 3)
+            .accessibilityHidden(true)
+        }
+    }
+}
+#else
+/// The selected number is ink, today keeps a thin ring when another date is picked.
 struct CalendarDayMark: View {
     let day: Date
     let calendar: Calendar
@@ -131,17 +183,10 @@ struct CalendarDayMark: View {
     let selected: Bool
     let count: Int
     let namespace: Namespace.ID
-    #if os(macOS)
     private let ink = NX.ink, secondary = NX.textSecondary, paper = NX.onPrimary
     private let label = Font.system(size: NXType.callout, weight: .medium)
     private let number = Font.system(size: NXType.dayNumber)
     private let diameter: CGFloat = 32
-    #else
-    private let ink = OL.ink, secondary = OL.muted, paper = OL.onAccent
-    private let label = Font.caption.weight(.medium)
-    private let number = Font.body
-    @ScaledMetric(relativeTo: .body) private var diameter: CGFloat = 32
-    #endif
 
     var body: some View {
         let date = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone)
@@ -180,6 +225,7 @@ struct CalendarDayMark: View {
         .contentShape(.rect)
     }
 }
+#endif
 
 /// The 135° stripes of busy time: `width` wide and `step` apart measured
 /// across them, as the design's repeating gradient runs.

@@ -254,6 +254,18 @@ private struct PhoneShell: View {
                 }
             }
         }
+        // Keep the page opaque so rows under the dock never show through.
+        // Remove the fade from the view tree as soon as it settles.
+        .overlay {
+            KeyframeAnimator(initialValue: 0.0, trigger: navigator.tab) { opacity in
+                if opacity > 0 { OL.ground.opacity(opacity).ignoresSafeArea() }
+            } keyframes: { _ in
+                MoveKeyframe(0.36)
+                CubicKeyframe(0, duration: 0.18)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             BottomBarHost(showsDock: showsDock)
                 .offset(y: dockDrop)

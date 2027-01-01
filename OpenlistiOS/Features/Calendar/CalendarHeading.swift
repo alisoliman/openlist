@@ -20,10 +20,19 @@ struct CalendarHeading: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ViewThatFits(in: .horizontal) {
-                bar(compact: false, inline: true)
-                bar(compact: true, inline: true)
-                bar(compact: true, inline: false)
+            OLPageHeading {
+                title
+            } actions: {
+                CalendarViewSwitch(selection: mode, compact: !workspace || type.isAccessibilitySize) { view in
+                    if view == .agenda { navigator.showCalendarDays() }
+                    else { navigator.openTimeline(on: navigator.timelineDay) }
+                }
+                if !workspace {
+                    OLRoundButton("plus", label: "New task for \(CompactText.day(day, now: now, calendar: calendar))",
+                                  identifier: "calendar.new") {
+                        navigator.open(.capture(navigator.captureRequest))
+                    }
+                }
             }
             if type.isAccessibilitySize {
                 // One date, one pair of arrows. At the largest text
@@ -59,29 +68,13 @@ struct CalendarHeading: View {
                         .frame(minWidth: OLWeekScale.minimumWidth)
                     stepper
                 }
-            }
-        }
-        .padding(.bottom, 8)
-    }
-
-    private func bar(compact: Bool, inline: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            OLPageBar {
-                if inline { title.fixedSize() }
-            } trailing: {
-                CalendarViewSwitch(selection: mode, compact: compact) { view in
-                    if view == .agenda { navigator.showCalendarDays() }
-                    else { navigator.openTimeline(on: navigator.timelineDay) }
-                }
-                if !workspace {
-                    OLRoundButton("plus", label: "New task for \(CompactText.day(day, now: now, calendar: calendar))",
-                                  identifier: "calendar.new") {
-                        navigator.open(.capture(navigator.captureRequest))
-                    }
+                .padding(.bottom, 10)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(OL.line).frame(height: 1).padding(.horizontal, OLMetrics.contentInset)
                 }
             }
-            if !inline { title }
         }
+        .padding(.bottom, 4)
     }
 
     private var title: some View {
@@ -98,13 +91,14 @@ struct CalendarHeading: View {
         let format = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone)
         let compact = type.isAccessibilitySize
         let date = compact && !showsDays ? format.weekday(.abbreviated).day().month(.abbreviated)
-            : format.month(compact ? .abbreviated : .wide).year()
-        let words = day.formatted(date)
+            : format.month(compact ? .abbreviated : .wide)
+        let words = day.formatted(calendar.isDate(day, equalTo: now, toGranularity: .year) ? date : date.year())
         let title = Text(words)
-            .font(compact ? OLFont.meta.weight(.medium) : OLFont.eyebrow)
+            .font(compact ? OLFont.meta.weight(.medium) : OLFont.groupHeader)
             .multilineTextAlignment(.leading)
-            .foregroundStyle(OL.muted)
+            .foregroundStyle(OL.ink)
             .rollingValue(words)
+            .accessibilityLabel(day.formatted(date.year()))
         let start = CalendarMonthGrid.start(of: now, calendar: calendar)
         let target = CalendarMonthGrid.start(of: day, calendar: calendar)
         if target >= start {
@@ -117,6 +111,7 @@ struct CalendarHeading: View {
                     Image(systemName: "chevron.forward").font(OLFont.weekday)
                         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                         .foregroundStyle(OL.muted)
+                        .accessibilityHidden(true)
                 }
                 .frame(minHeight: 44)
                 .contentShape(.rect)
@@ -139,8 +134,8 @@ struct CalendarHeading: View {
 
     private var backToToday: some View {
         Button("Today") { navigator.selectDay(now, now: now, calendar: calendar) }
-            .font(OLFont.chip.weight(.semibold))
-            .foregroundStyle(OL.ink)
+            .font(OLFont.chip)
+            .foregroundStyle(OL.mutedStrong)
             .padding(.horizontal, 8)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(.rect)
@@ -163,7 +158,8 @@ struct CalendarHeading: View {
         let label = byDay ? (back ? "Previous day" : "Next day") : (back ? "Previous week" : "Next week")
         let prefix = byDay ? "timeline" : "calendar"
         let unit = byDay ? "Day" : "Week"
-        return OLIconButton(back ? "chevron.backward" : "chevron.forward", label: label, kind: .bare, iconSize: 15) {
+        return OLIconButton(back ? "chevron.backward" : "chevron.forward", label: label, kind: .bare,
+                            iconSize: 13, tint: OL.mutedStrong) {
             if let date = calendar.date(byAdding: .day, value: (byDay ? 1 : 7) * direction, to: day) {
                 navigator.selectDay(date, now: now, calendar: calendar)
             }

@@ -4,7 +4,6 @@ import SwiftUI
 struct UpcomingScreen: View {
     @Environment(PhoneEnvironment.self) private var env
     @Environment(\.phoneLibrary) private var library
-    @Environment(\.dynamicTypeSize) private var type
     @Environment(\.showsWorkspaceToolbar) private var workspace
     @Query(filter: #Predicate<Block> { $0.trashID == nil }) private var blocks: [Block]
     private let scope = PhoneRoute.upcoming.screenIdentifier
@@ -32,9 +31,9 @@ struct UpcomingScreen: View {
         // Keyboard navigation and selection only visit rows on screen.
         let ids = plan.sections.filter { !folded.contains($0.id) }.flatMap { $0.tasks.map(\.id) }
         return OLScreen(identifier: scope, jump: destination) {
-            OLPageBar {
-                if type <= .xLarge { OLPageTitle("Upcoming") }
-            } trailing: {
+            OLPageHeading {
+                OLPageTitle("Upcoming")
+            } actions: {
                 if canJump && !wide { dateMenu(plan) }
                 Menu {
                     Button("Select tasks", systemImage: "checkmark.circle") { env.selection.begin(in: scope) }
@@ -46,19 +45,17 @@ struct UpcomingScreen: View {
                 .accessibilityLabel("Upcoming options")
                 .accessibilityIdentifier("upcoming.more")
             }
-            if type > .xLarge { OLPageTitle("Upcoming") }
         } content: {
             UpcomingControls(plan: plan, library: library, filters: $navigator.plan.filters,
                              expanded: $showsFilters) { navigator.plan.period = $0 }
                 .padding(.top, 8)
             if env.awaitsFirstImport(library) {
                 OLLoadingState("Getting your tasks from iCloud…")
-                    .padding(.top, 28)
             } else if plan.sections.isEmpty {
                 UpcomingEmpty(plan: plan, filters: $navigator.plan.filters, first: library.tasks.isEmpty) {
                     navigator.open(.capture(navigator.captureRequest))
                 }
-                .padding(.top, 28)
+                .olCenteredOnPage()
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(plan.sections) { section in

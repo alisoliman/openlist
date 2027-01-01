@@ -33,10 +33,18 @@ struct OLWeekScale: View {
         let count = load[calendar.startOfDay(for: day)] ?? 0
         let date = OLFormat.eyebrowDate(day, calendar: calendar)
         let offset = CompactText.dayOffset(from: today, to: day, calendar: calendar)
+        let format = Date.FormatStyle(calendar: calendar, timeZone: calendar.timeZone)
         return Button { selection = day } label: {
-            CalendarDayMark(day: day, calendar: calendar, today: today, selected: focused,
-                            count: count, namespace: selectedDay)
-                .contentShape(.hoverEffect, .rect(cornerRadius: 12))
+            VStack(spacing: 4) {
+                Text(day.formatted(format.weekday(.narrow)))
+                    .font(OLFont.weekday)
+                    .foregroundStyle(focused ? OL.ink : OL.muted)
+                OLCalendarDate(number: day.formatted(format.day()), selected: focused, today: isToday,
+                               count: count, foreground: offset < 0 ? OL.muted : OL.ink, namespace: selectedDay)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(.rect)
+            .contentShape(.hoverEffect, .rect(cornerRadius: 12))
         }
         .buttonStyle(OLPressStyle())
         .accessibilityLabel(date + (isToday ? ", Today" : ""))
