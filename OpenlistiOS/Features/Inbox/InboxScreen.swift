@@ -46,14 +46,14 @@ private struct InboxPage: View {
         }
         let selecting = env.selection.isSelecting(in: Self.selectionScope)
         let awaitingImport = env.awaitsFirstImport(library)
+        let empty = rows.isEmpty && notes.isEmpty
         return OLScreen(identifier: Self.selectionScope) {
             header(contents, canSelect: !selectable.isEmpty, selecting: selecting)
         } content: {
             VStack(alignment: .leading, spacing: OLMetrics.groupGap) {
-                if rows.isEmpty && notes.isEmpty {
+                if empty {
                     if awaitingImport {
                         OLLoadingState("Getting your lists from iCloud…")
-                            .padding(.top, 64)
                     } else {
                         EmptyPage.inbox(compact: contents.undated > 0) {
                             env.navigator.open(.capture(CaptureRequest()))
@@ -70,7 +70,8 @@ private struct InboxPage: View {
                     undatedLink(contents)
                 }
             }
-            .padding(.top, OLMetrics.groupGap)
+            .padding(.top, empty ? 0 : OLMetrics.groupGap)
+            .olCenteredOnPage(when: empty && !awaitingImport)
             .environment(\.olRowDensity, .list)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padRowOrder(rows.map { PadRowEntry(task: $0.id, scrollID: $0.id) })
@@ -98,9 +99,9 @@ private struct InboxPage: View {
                 }
             }
             VStack(alignment: .leading, spacing: OLMetrics.headerGap) {
-                OLPageBar {
+                OLPageHeading {
                     OLPageTitle("Inbox")
-                } trailing: {
+                } actions: {
                     options(contents, canSelect: canSelect)
                 }
                 if contents.toFile > 0 && !selecting {

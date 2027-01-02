@@ -23,8 +23,9 @@ struct OLLoadingState: View {
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.bottom, 40)
+        .padding(.vertical, OLMetrics.groupGap)
         .accessibilityElement(children: .combine)
+        .olCenteredOnPage()
     }
 }
 

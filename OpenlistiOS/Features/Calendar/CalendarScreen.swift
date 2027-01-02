@@ -91,17 +91,19 @@ private struct CalendarDaysPage: View {
 
     @ViewBuilder private func empty(allowed: Bool) -> some View {
         if env.awaitsFirstImport(library) {
-            OLLoadingState("Getting your tasks from iCloud…").padding(.top, 24)
+            OLLoadingState("Getting your tasks from iCloud…")
         } else if allowed {
             EmptyPage(scene: .calendar, title: "A clear week",
                       message: "Add a task with a date to see it alongside your events.",
                       action: .init(title: EmptyPage.addTask, id: "calendar.empty.add", addsItem: true) {
                           env.navigator.open(.capture(env.navigator.captureRequest))
                       })
+                .olCenteredOnPage()
         } else {
             PhoneCalendarAllow()
-                .padding(.top, 16)
+                .padding(.vertical, 16)
                 .padding(.horizontal, OLMetrics.contentInset)
+                .olCenteredOnPage()
         }
     }
 
@@ -127,11 +129,11 @@ private struct CalendarDaysPage: View {
     private func section(_ day: CalendarDay) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Button { env.navigator.openTimeline(on: day.isToday ? nil : day.day) } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
                     CalendarDayTitle(day: day)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.forward").font(OLFont.meta.weight(.semibold))
+                    Image(systemName: "chevron.forward").font(OLFont.weekday)
                         .foregroundStyle(OL.muted)
+                        .accessibilityHidden(true)
                 }
                 .padding(.horizontal, OLMetrics.contentInset)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -183,10 +185,8 @@ struct CalendarDayTitle: View {
     let day: CalendarDay
 
     var body: some View {
-        let title = Text(day.title)
-            .font((day.isToday ? Font.title3 : .body).bold())
-            .tracking(-0.25).foregroundStyle(OL.ink)
-        let date = Text(day.subtitle).font(OLFont.meta).foregroundStyle(OL.muted)
+        let title = Text(day.title).font(OLFont.rowTitleStrong).foregroundStyle(OL.ink)
+        let date = Text(day.subtitle).font(OLFont.trailing).foregroundStyle(OL.muted)
         ViewThatFits(in: .horizontal) {
             HStack(alignment: .firstTextBaseline, spacing: 8) { title; date }.fixedSize()
             VStack(alignment: .leading, spacing: 2) { title; date }

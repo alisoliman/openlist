@@ -181,6 +181,13 @@ final class HandoffUITests: XCTestCase {
         let nights = app.descendants(matching: .any)["handoff.nights"]
         XCTAssertEqual(nights.value as? String, "3")
         XCTAssertTrue(done.isEnabled)
+        let middle = app.buttons["dateSheet.day.3"]
+        // A departure on the first day of the month may have no preceding days in its grid.
+        let previousPage = !middle.exists
+        if previousPage { app.buttons["dateSheet.previous"].tap() }
+        XCTAssertTrue(middle.wait(for: \.isSelected, toEqual: true, timeout: 5), "The stay includes its middle days")
+        if previousPage { app.buttons["dateSheet.next"].tap() }
+        XCTAssertTrue(end.wait(for: \.isSelected, toEqual: true, timeout: 5))
         snapshot("handoff-range")
         done.tap()
         XCTAssertTrue(dates.wait(for: \.isHittable, toEqual: true, timeout: 5))

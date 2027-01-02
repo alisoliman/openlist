@@ -11,6 +11,82 @@ final class ListsTasksUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    @MainActor
+    func testListsSwitchesBetweenCardsAndOpenTasksByList() {
+        let app = launch()
+        let cards = app.buttons["lists.cards"]
+        let tasks = app.buttons["lists.tasks"]
+        XCTAssertTrue(cards.isSelected)
+        snapshot(app, "lists-cards")
+        tasks.tap()
+        let kyoto = app.buttons["Weekend in Kyoto"].firstMatch
+        let parent = app.buttons["Book the ryokan"]
+        let step = app.buttons["Pay the ryokan deposit"]
+        XCTAssertTrue(step.waitForExistence(timeout: 5))
+        XCTAssertTrue(tasks.isSelected && app.buttons["lists.new"].isHittable)
+        XCTAssertEqual(kyoto.value as? String, "7 open")
+        XCTAssertLessThan(kyoto.frame.maxY, parent.frame.minY)
+        XCTAssertEqual(step.frame.minX, parent.frame.minX, accuracy: 1, "Subtasks sit at the same level")
+        XCTAssertFalse(app.buttons["Compare Gion vs Arashiyama"].exists, "Completed subtask")
+        XCTAssertFalse(app.buttons["Send Jun the photos from Nara"].exists, "Inbox has its own tab")
+        snapshot(app, "lists-tasks")
+
+        kyoto.tap()
+        app.waitForScreen("screen.list")
+        app.buttons["Back to Lists"].tap()
+        app.waitForScreen("screen.lists")
+        XCTAssertTrue(tasks.isSelected)
+        app.dock("today").tap()
+        app.waitForScreen("screen.today")
+        app.dock("lists").tap()
+        app.waitForScreen("screen.lists")
+        XCTAssertTrue(tasks.isSelected)
+        parent.tap()
+        app.waitForScreen("screen.taskDetail")
+        XCTAssertEqual(app.textFields["detail.title"].value as? String, "Book the ryokan")
+    }
+
+    @MainActor
+    func testListsOpenTasksSupportsUndoAndSwitchingFromTheCompactBar() {
+        let app = XCUIApplication.reviewSession(environment: ["OpenlistOpenRoute": "lists"])
+        app.launchArguments += ["-settings.undoDwellSeconds", "8", "-settings.appearance", "dark",
+                                "-settings.reducesMotion", "YES"]
+        app.launch()
+        app.waitForScreen("screen.lists", timeout: 45)
+        let tasks = app.buttons["lists.tasks"]
+        tasks.tap()
+        let tick = app.buttons["Complete Renew passports"]
+        XCTAssertTrue(tick.waitForExistence(timeout: 5))
+        snapshot(app, "lists-tasks-dark")
+        app.withoutAnimationWait {
+            tick.tap()
+            let undo = app.buttons["Undo completing Renew passports"]
+            XCTAssertTrue(undo.waitForExistence(timeout: 5))
+            undo.tap()
+        }
+        XCTAssertTrue(tick.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        app.waitForScreen("screen.lists", timeout: 45)
+        XCTAssertTrue(tasks.isSelected, "The view is remembered on this device")
+        let done = app.buttons["lists.done"]
+        let dock = app.dock("capture").frame.minY
+        for _ in 0..<5 {
+            if done.exists && done.isHittable && done.frame.maxY < dock { break }
+            app.swipeUp()
+        }
+        XCTAssertLessThan(done.frame.maxY, dock)
+        XCTAssertTrue(app.buttons["Q3 planning"].exists && app.buttons["Draft Q3 OKRs"].exists)
+        snapshot(app, "lists-tasks-scrolled")
+        let cards = app.buttons["lists.cards"]
+        cards.tap()
+        let first = app.buttons["Weekend in Kyoto"].firstMatch
+        XCTAssertTrue(first.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertLessThan(first.frame.maxY, dock)
+        XCTAssertTrue(cards.isSelected)
+        XCTAssertFalse(tick.exists)
+    }
+
     /// With nothing typed, Open shows tasks across lists. Each result names
     /// its list and opens the task's page.
     @MainActor

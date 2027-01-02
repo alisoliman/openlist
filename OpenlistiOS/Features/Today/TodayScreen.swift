@@ -160,10 +160,6 @@ private struct TodayPage: View {
     @Environment(\.olStyle) private var style
     @State private var walk: [UUID] = []
     @State private var walkTotal = 0
-    /// Where All done starts on the page, and how tall the page's view of
-    /// it is: its room runs from there to Done today at the foot.
-    @State private var allDoneTop: CGFloat = 0
-    @State private var pageHeight: CGFloat = 0
 
     var body: some View {
         let navigator = env.navigator
@@ -213,7 +209,7 @@ private struct TodayPage: View {
         // Everything on the day done (`PhoneAllDone`): the full ring in the
         // run's place, beside the iPad's sidebar too, and Done today under it.
         let allDone = clear && completedCount > 0 && !loading
-        OLScreen(identifier: PhoneRoute.today.screenIdentifier, mode: .dashboard, scrolls: !loading) {
+        OLScreen(identifier: PhoneRoute.today.screenIdentifier, mode: .dashboard) {
             OLPageHeading {
                 OLPageTitle("Today")
             } actions: {
@@ -235,7 +231,6 @@ private struct TodayPage: View {
         } content: {
             if loading {
                 OLLoadingState("Getting your lists from iCloud…")
-                    .frame(maxHeight: .infinity)
             }
             // Before the calendar is allowed, where its events would be
             // (⋯'s Show events and Settings › Events on Today hide it too).
@@ -312,18 +307,7 @@ private struct TodayPage: View {
                                                                  + additional.map(\.date), now: env.clock.now)) {
                     navigator.openTimeline(on: calendar.date(byAdding: .day, value: 1, to: day))
                 }
-                // In the middle of the room left on the page, as drawn,
-                // Done today at its foot; never less than its words need.
-                .frame(maxWidth: .infinity, minHeight: max(0, pageHeight - allDoneTop - TodayAllDone.foldRoom))
-                .background(alignment: .top) {
-                    Color.clear
-                        .containerRelativeFrame(.vertical)
-                        .onGeometryChange(for: CGFloat.self, of: \.size.height) { pageHeight = $0 }
-                        .accessibilityHidden(true)
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(OLScreenTitleMark.space)).minY } action: {
-                    allDoneTop = $0
-                }
+                .olCenteredOnPage(footer: TodayAllDone.foldRoom)
                 .transition(style.reduceMotion ? .opacity.animation(OLStyle.crossFade) : .opacity)
             } else {
                 if !run.main.isEmpty {
@@ -335,7 +319,7 @@ private struct TodayPage: View {
                     EmptyPage.today(first: first) {
                         navigator.open(.capture(CaptureRequest(dueToday: true)))
                     }
-                    .padding(.top, 20)
+                    .olCenteredOnPage()
                 }
                 // With no run, the finished repeats are the run: under the
                 // day's message, or where the run would start.

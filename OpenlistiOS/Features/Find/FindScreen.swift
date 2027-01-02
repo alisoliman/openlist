@@ -323,14 +323,14 @@ private struct FindPage: View {
                     .padding(.top, OLMetrics.groupGap)
             } else if results.isEmpty && lists.isEmpty && archived.isEmpty {
                 noResults(for: full.trimmingCharacters(in: .whitespaces), language: language)
-                    .padding(.top, OLMetrics.groupGap)
+                    .olCenteredOnPage()
                     .accessibilityIdentifier("find.noResults")
             } else {
                 if !lists.isEmpty {
                     OLGroup("Lists") {
                         VStack(spacing: 0) {
                             ForEach(Array(lists.enumerated()), id: \.element.id) { index, list in
-                                FindListRow(list: list, words: words, showsSeparator: index != 0)
+                                ListLinkRow(list: list, words: words, showsSeparator: index != 0)
                             }
                         }
                         .olCard()
@@ -365,7 +365,7 @@ private struct FindPage: View {
                     .accessibilityIdentifier("find.archived")
                 VStack(spacing: 0) {
                     ForEach(Array(archived.enumerated()), id: \.element.id) { index, list in
-                        FindListRow(list: list, words: [], showsSeparator: index != 0)
+                        ListLinkRow(list: list, words: [], showsSeparator: index != 0)
                             .accessibilityIdentifier("find.archived.\(list.displayTitle)")
                     }
                 }
@@ -500,68 +500,5 @@ private struct FindPage: View {
 
     private func remove(_ token: String) {
         tokens.removeAll { $0 == token }
-    }
-}
-
-/// A list Find's words name: its progress mark, its name with the
-/// words lit, its open count in ink. Opens the list. At the accessibility sizes
-/// the count goes under the name, which keeps the row's width for its words.
-struct FindListRow: View {
-    let list: TaskList
-    let words: [String]
-    let showsSeparator: Bool
-    var inCard = true
-    var beforeOpening: (() -> Void)?
-    @Environment(PhoneEnvironment.self) private var env
-    @Environment(\.phoneLibrary) private var library
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        let open = library.openCount(in: list.id)
-        let stacks = dynamicTypeSize.isAccessibilitySize
-        let inset: CGFloat = inCard ? 16 : OLMetrics.contentInset
-        let mark: CGFloat = inCard ? 26 : 22
-        let gap: CGFloat = inCard ? 14 : 12
-        Button {
-            beforeOpening?()
-            env.navigator.open(list.isSystemInbox ? .inbox : .list(list.id))
-        } label: {
-            HStack(spacing: gap) {
-                OLListRowMark(list: list, size: mark)
-                let layout = stacks ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-                    : AnyLayout(HStackLayout(spacing: 14))
-                layout {
-                    Text(OLMatchHighlight.attributed(library.hierarchy.path(for: list.id), words: words))
-                        .font(OLFont.rowTitle)
-                        .foregroundStyle(OL.ink)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(alignment: .firstTextBaseline, spacing: 3) {
-                        // Ink, as every figure is: in a colour it read as a link.
-                        Text(open, format: .number)
-                            .font(OLFont.statSmall)
-                            .foregroundStyle(OL.ink)
-                        Text("open")
-                            .font(OLFont.unit)
-                            .foregroundStyle(OL.muted)
-                    }
-                }
-                Image(systemName: "chevron.right")
-                    .font(OLFont.meta.weight(.semibold))
-                    .foregroundStyle(OL.muted)
-            }
-            .padding(.horizontal, inset)
-            .padding(.vertical, 8)
-            .frame(minHeight: OLMetrics.rowHeight + 6)
-            .contentShape(.rect)
-            .contentShape(.hoverEffect, OLTaskRowMetrics.highlightShape.inset(by: inCard ? 4 : 0))
-        }
-        .buttonStyle(OLRowPressStyle())
-        .overlay(alignment: .top) {
-            if showsSeparator { OLSeparatorLine(separator: .inset(inset + mark + gap)) }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(library.hierarchy.path(for: list.id))
-        .accessibilityValue("\(open) open")
-        .accessibilityHint("Opens the list")
     }
 }

@@ -135,6 +135,30 @@ final class IPadShellUITests: XCTestCase {
         XCTAssertTrue(month.isSelected && week.label.contains("All weeks") && !deadlines.isSelected)
     }
 
+    func testListsOpenTasksKeepsTheSidebarAndDetailTogether() throws {
+        try requireIPad()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        let app = XCUIApplication.reviewSession()
+        app.launch()
+        app.waitForScreen("screen.today", timeout: 45)
+        let lists = sidebar("lists", in: app)
+        lists.tap()
+        app.waitForScreen("screen.lists")
+        app.buttons["lists.tasks"].tap()
+        let task = app.buttons["Renew passports"]
+        XCTAssertTrue(task.waitForExistence(timeout: 5))
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey("f", modifierFlags: [])
+        XCTAssertTrue(app.screen("tray").staticTexts["Flagged “Renew passports”"].waitForExistence(timeout: 5))
+        task.tap()
+        app.waitForScreen("screen.taskDetail")
+        XCTAssertTrue(lists.isSelected)
+        XCTAssertTrue(app.buttons["lists.tasks"].isSelected)
+        XCTAssertEqual(app.textFields["detail.title"].value as? String, "Renew passports")
+        reviewShot(nil, "ipad-lists-tasks")
+    }
+
     func testSidebarNavigationWithinListsAndSelection() throws {
         try requireIPad()
         XCUIDevice.shared.orientation = .landscapeLeft

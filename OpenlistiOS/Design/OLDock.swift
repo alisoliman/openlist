@@ -157,15 +157,22 @@ struct OLDock: View {
 
     private func tabButton(_ item: PhoneTab) -> some View {
         let isOn = tab == item
+        let lifts = isOn && !style.reduceMotion
         return Button {
-            if isOn { reselect(item) } else {
-                // The well slides to the tab picked; under Reduce Motion it
-                // cross-fades there.
-                withAnimation(style.fading(OLStyle.snappy)) { tab = item }
-            }
+            if isOn { reselect(item) } else { tab = item }
         } label: {
             icon(for: item)
                 .foregroundStyle(isOn ? OL.ink : OL.icon)
+                // Only the newly selected glyph lifts as the well arrives.
+                // The hit area stays still, even on rapid changes of mind.
+                .keyframeAnimator(initialValue: 0.0, trigger: isOn) { icon, lift in
+                    let amount = lifts ? lift : 0
+                    icon.scaleEffect(1 + 0.12 * amount).offset(y: -2 * amount)
+                } keyframes: { _ in
+                    MoveKeyframe(0)
+                    CubicKeyframe(1, duration: 0.12)
+                    SpringKeyframe(0, duration: 0.2, spring: .smooth)
+                }
                 // The tab's whole share of the dock, inset alike all round.
                 .frame(minWidth: 44, maxWidth: .infinity)
                 .frame(height: OLMetrics.dockHeight - Self.wellInset * 2)
