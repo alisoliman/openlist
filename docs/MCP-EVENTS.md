@@ -1,6 +1,7 @@
 # Task events on Mac
 
-In **Settings › Agents**, enable the MCP server, then **Share task events**.
+Open **Settings › Agents › Local MCP server**. Turn on **Enable MCP server**,
+then **Share task events**.
 Leave **Allow changes without asking** off for read-only clients. Keep
 Openlist running. Event sharing is independent of ChatGPT sign-in, T3 Code
 and the private [My dot queue](CHATGPT.md).

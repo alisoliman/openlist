@@ -25,7 +25,7 @@ LOCK = threading.RLock()
 CHANGES = threading.Condition(LOCK)
 MILESTONES = []
 STREAMS = {}
-TRAFFIC = {'requests': 0, 'opens': 0, 'heartbeats': 0, 'waits': 0}
+TRAFFIC = {'requests': 0, 'opens': 0, 'heartbeats': 0, 'waits': 0, 'reads': 0}
 STATE = {'codes': {}, 'tokens': set(), 'sessions': set(), 'threads': {}, 'projects': [], 'uploads': {}, 'level': 'auto', 'brief': {}, 'sse': False,
          # Agents it has set up, seconds it takes over a project, whether it can stop a chat, and what it says it is.
          'agents': ['claudeAgent', 'codex'], 'slow': 0, 'stops': True, 'name': 'T3 Code', 'greeted': 0, 'strangers': 0}
@@ -276,6 +276,7 @@ class Handler(BaseHTTPRequestHandler):
             STREAMS[key] = {'name': name, 'threads': threads}
             TRAFFIC['opens'] += 1
             position = len(MILESTONES)
+            activation_delay = STATE.pop('activationDelay', 0) if name == 'thread.input_resolved' else 0
 
         def send(kind, **params):
             params['_meta'] = {'io.modelcontextprotocol/subscriptionId': subscription}
@@ -289,6 +290,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header('Content-Type', 'text/event-stream')
             self.send_header('Connection', 'close')
             self.end_headers()
+            if activation_delay:
+                time.sleep(activation_delay)
             send('active', truncated=False, heartbeatMs=30000)
             while True:
                 with CHANGES:
@@ -360,6 +363,8 @@ class Handler(BaseHTTPRequestHandler):
         name, arguments = message['params']['name'], message['params'].get('arguments', {})
         if name == 't3_thread_wait':
             TRAFFIC['waits'] += 1
+        if name == 't3_thread_read':
+            TRAFFIC['reads'] += 1
         log('call', {'tool': name, 'arguments': arguments})
         try:
             data = tool(name, arguments)

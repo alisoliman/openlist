@@ -7,10 +7,12 @@ import SwiftUI
 
 struct ChatGPTSettings: View {
     @Bindable var connection: ChatGPTConnection
+    var closeTaskSignIn: (() -> Void)?
     @State private var pending: AccountChange?
     #if os(macOS)
-    @Environment(AppEnvironment.self) private var env
     @State private var waitingForKeychain = false
+    @Environment(\.nextStyle) private var style
+    @State private var introducingPlan = false
     #endif
     @Environment(\.dynamicTypeSize) private var type
 
@@ -25,17 +27,15 @@ struct ChatGPTSettings: View {
         }
     }
 
-    private var enabled: Binding<Bool> {
-        Binding(get: { connection.enabled }, set: { value in
-            if value { connection.setEnabled(true) } else { change(.disable) }
-        })
+    private var addingPlan: Bool {
+        #if os(macOS)
+        connection.accounts.device != nil && (connection.dotAvailable || connection.hasWork)
+        #else
+        false
+        #endif
     }
 
-    private var hint: String {
-        connection.connected
-        ? "Research, checklists and drafts with your ChatGPT plan."
-        : "Research a question, make a list or draft a note with your ChatGPT plan."
-    }
+    private let hint = "Get a draft, a checklist or research with sources. Uses your ChatGPT plan or credits."
 
     private var automatic: Binding<Bool> {
         Binding(get: { connection.planner.automatic }, set: connection.planner.setAutomatic)
@@ -49,27 +49,54 @@ struct ChatGPTSettings: View {
 
     private var automaticHint: String {
         #if os(macOS)
-        "Shares new task titles with ChatGPT. Skips notes and lists with project suggestions."
+        "Shares new titles with ChatGPT using your plan. Skips notes and lists with project suggestions."
         #else
         "Sends the title of each task you add here to ChatGPT using your plan. Notes stay private. You decide what to send next."
         #endif
     }
-    private let alertsHint = "Private alerts for questions and results."
+    private let alertsHint = "Only for work you start. Task details stay private."
+
+    private let planTitle = "You’re using your ChatGPT plan"
+    private let planMessage = "Requests use your plan or available credits. Manage usage in ChatGPT settings."
 
     var body: some View {
-        section
-            .alert("You’re using your ChatGPT plan", isPresented: $connection.showWelcome) {
-                Button("Got it") {}
-            } message: {
-                Text("Handoffs use your plan or available credits. You can set limits in ChatGPT settings. Open a task and choose Hand off to get started.")
+        content
+            #if os(macOS)
+            // Keep the sign-in view mounted until AppKit returns its window's
+            // keyboard. Otherwise the first E or Space can act on the task.
+            .onChange(of: connection.showWelcome, initial: true) { _, show in introducingPlan = show }
+            .sheet(isPresented: $introducingPlan, onDismiss: { connection.showWelcome = false }) {
+                VStack(alignment: .leading, spacing: 16) {
+                    NXPanelTitle(planTitle)
+                    Text(planMessage)
+                        .font(.system(size: NXType.body))
+                        .foregroundStyle(NX.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Got it") { introducingPlan = false }
+                        .keyboardShortcut(.defaultAction)
+                        .buttonStyle(NXPanelButtonStyle(kind: .primary))
+                        .accessibilityIdentifier("chatgpt.gotIt")
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                }
+                .padding(24)
+                .frame(width: 430)
+                .presentationBackground(NX.card)
+                .environment(\.nextStyle, style)
             }
-            .confirmationDialog(pending == .disable ? "Turn off handoff and sign out of all accounts?" : "Leave this account?",
+            #else
+            .alert(planTitle, isPresented: $connection.showWelcome) {
+                Button("Got it") {}
+            } message: { Text(planMessage) }
+            #endif
+            .confirmationDialog(addingPlan && pending == .reconnect ? "Add ChatGPT on this Mac?" : pending == .disable ? "Turn off handoff and sign out of all accounts?" : "Leave this account?",
                                 isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),
                                 titleVisibility: .visible, presenting: pending) { next in
-                Button(next.label, role: .destructive) { perform(next) }
+                Button(next.label, role: addingPlan && next == .reconnect ? nil : .destructive) { perform(next) }
                 Button("Cancel", role: .cancel) {}
-            } message: { _ in
-                if connection.hasWork {
+            } message: { next in
+                if addingPlan && next == .reconnect {
+                    Text("Your dot and local drafts will stay with this account. Signing out later disconnects both.")
+                } else if connection.hasWork {
                     Text("Changing accounts stops active handoffs and removes suggestions, answers and unsaved results.")
                 } else {
                     Text("Your tasks and saved results will stay in Openlist.")
@@ -77,9 +104,42 @@ struct ChatGPTSettings: View {
             }
     }
 
+    /// Reuse the account's existing permission, cancellation and error
+    /// handling. No title check or other request starts on sign-in.
+    @ViewBuilder private var content: some View {
+        if let closeTaskSignIn {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text("Ask ChatGPT").font(HandoffStyle.label)
+                    Spacer()
+                    Button(action: closeTaskSignIn) {
+                        Image(systemName: "xmark")
+                            .frame(minWidth: HandoffStyle.hit, minHeight: HandoffStyle.hit)
+                            .contentShape(.rect)
+                    }
+                    .handoffPress()
+                    .accessibilityLabel("Close")
+                    .accessibilityIdentifier("chatgpt.close")
+                }
+                if connection.connected {
+                    Label("Connected", systemImage: "checkmark").font(HandoffStyle.body)
+                } else if !connection.enabled && !connection.signingOut {
+                    explanation("Get a draft, a checklist or research using your ChatGPT plan. Signing in keeps this task private.")
+                    signIn
+                } else {
+                    account
+                }
+            }
+            .foregroundStyle(HandoffStyle.ink)
+            .tint(HandoffStyle.ink)
+        } else {
+            section
+        }
+    }
+
     private func change(_ next: AccountChange) {
         let signedIn = connection.accounts.saved.contains { $0.tokens != nil }
-        if connection.hasWork || (next == .disable && signedIn) { pending = next }
+        if connection.hasWork || (next == .reconnect && addingPlan) || (next == .disable && signedIn) { pending = next }
         else { perform(next) }
     }
 
@@ -89,58 +149,61 @@ struct ChatGPTSettings: View {
         case .signOut: connection.signOut()
         case .add: connection.signIn()
         case .select(let id): connection.select(id)
-        case .reconnect: connection.signIn(as: connection.active?.id, consent: !connection.connected)
+        case .reconnect:
+            if connection.enabled { connection.signIn(as: connection.active?.id, consent: !connection.connected) }
+            else { connection.connect() }
         }
     }
 
     @ViewBuilder private var section: some View {
         #if os(macOS)
-        NXSettingsGroup(title: "Drafts") {
-            NXSettingToggle(label: "ChatGPT", hint: hint, isOn: enabled)
+        Group {
+            let invite = !connection.enabled && !connection.signingOut
+            if invite {
+                NXSettingRow(label: "ChatGPT", hint: "Drafts and research use your plan or credits.") {
+                    Button("Sign in…") { change(.reconnect) }
+                        .accessibilityLabel("Sign in to ChatGPT")
+                        .accessibilityIdentifier("chatgpt.continue")
+                        .disabled(connection.busy)
+                }
                 .accessibilityIdentifier("settings.chatgpt")
-                .disabled(connection.signingOut)
-            if connection.enabled || connection.notice != nil || connection.signingOut {
+            }
+            if !invite || connection.notice != nil {
                 NXSettingLine { account }
             }
             if connection.connected {
-                if CodexTaskAgent.installed || connection.codexDraftsEnabled {
-                    NXSettingToggle(label: "Codex draft",
-                                    hint: CodexTaskAgent.installed ? "Uses this ChatGPT account without access to your project." : "Install Codex or ChatGPT on this Mac.",
-                                    isOn: Binding(get: { connection.codexDraftsEnabled }, set: { on in
-                                        connection.codexDraftsEnabled = on
-                                        if !on { env.settings.clearDraftDefault(for: .codex) }
-                                    }))
-                        .disabled(!CodexTaskAgent.installed && !connection.codexDraftsEnabled)
-                        .accessibilityIdentifier("settings.codexDrafts")
-                }
-                NXSettingToggle(label: "Suggest handoffs on new tasks", hint: automaticHint, isOn: automatic)
+                NXSettingToggle(label: "Suggest help on new tasks", hint: automaticHint, isOn: automatic)
                     .accessibilityIdentifier("settings.handoffSuggestions")
-                NXSettingToggle(label: "ChatGPT and dot alerts", hint: alertsHint, isOn: alerts)
-                    .accessibilityIdentifier("settings.handoffAlerts")
+            } else if connection.enabled && !connection.busy && connection.accounts.device == nil {
+                NXSettingRow(label: "Use ChatGPT") {
+                    Button("Turn off") { change(.disable) }
+                }
             }
         }
         #else
         SettingsCard {
-            SettingsSwitchLine("ChatGPT handoff · Beta", symbol: "paperplane", identifier: "settings.chatgpt", isOn: enabled)
-                .disabled(connection.signingOut)
-            Text(hint)
-                .font(HandoffStyle.meta)
-                .foregroundStyle(HandoffStyle.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 14)
-            if connection.enabled || connection.notice != nil || connection.signingOut {
-                account
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .overlay(alignment: .top) { Divider() }
+            VStack(alignment: .leading, spacing: 10) {
+                Text("ChatGPT").font(HandoffStyle.label).accessibilityAddTraits(.isHeader)
+                if !connection.enabled && !connection.signingOut {
+                    explanation(hint)
+                    signIn
+                }
+                if connection.enabled || connection.notice != nil || connection.signingOut {
+                    account
+                }
+                if connection.enabled && !connection.connected && !connection.busy {
+                    Button("Turn off ChatGPT") { change(.disable) }
+                        .accessibilityIdentifier("chatgpt.disable")
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(16)
             if connection.connected {
-                SettingsSwitchLine("Suggest handoffs on new tasks", symbol: "text.magnifyingglass",
+                SettingsSwitchLine("Suggest help on new tasks", symbol: "text.magnifyingglass",
                                    identifier: "settings.handoffSuggestions", isOn: automatic)
                     .overlay(alignment: .top) { Divider() }
                 explanation(automaticHint).padding(.horizontal, 16).padding(.bottom, 14)
-                SettingsSwitchLine("Handoff notifications", symbol: "bell.badge",
+                SettingsSwitchLine("Notify me about questions and results", symbol: "bell.badge",
                                    identifier: "settings.handoffAlerts", isOn: alerts)
                     .overlay(alignment: .top) { Divider() }
                 explanation(alertsHint).padding(.horizontal, 16).padding(.bottom, 14)
@@ -230,7 +293,9 @@ struct ChatGPTSettings: View {
     }
 
     private var signIn: some View {
-        Button("Continue with ChatGPT") { change(.reconnect) }
+        Button("Continue with ChatGPT") {
+            change(.reconnect)
+        }
             .buttonStyle(HandoffPrimary())
             .accessibilityIdentifier("chatgpt.continue")
     }
@@ -251,6 +316,8 @@ struct ChatGPTSettings: View {
             if connection.active?.tokens != nil {
                 Button("Sign in again…") { change(.reconnect) }
                 Button("Sign out", role: .destructive) { change(.signOut) }
+                Button("Turn off ChatGPT…", role: .destructive) { change(.disable) }
+                    .accessibilityIdentifier("chatgpt.disable")
             }
         } label: {
             if let account = connection.active {
@@ -261,7 +328,7 @@ struct ChatGPTSettings: View {
                             .font(HandoffStyle.label)
                             .lineLimit(1)
                             .truncationMode(.middle)
-                        Text(connection.connected ? "Connected" : account.tokens == nil ? "Signed out" : "Permission needed")
+                        Text(connection.connected ? "Using ChatGPT plan" : account.tokens == nil ? "Signed out" : "Permission needed")
                             .font(HandoffStyle.meta)
                             .foregroundStyle(HandoffStyle.muted)
                     }

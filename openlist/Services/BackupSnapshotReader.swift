@@ -43,10 +43,14 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
         }
     }
 
+    /// Only the application's already open library may let Core Data initialize
+    /// query generation tracking. After a clean shutdown there may be no WAL
+    /// frames yet, and Core Data needs a temporary metadata transaction to pin
+    /// the first read. No changes are saved from the snapshot context.
     func read(at url: URL, settings: LibraryBackupSettings, createdAt: Date = .now,
-              afterFirstFetch: @Sendable () throws -> Void = {}) throws -> LibraryBackup {
+              liveStore: Bool = false, afterFirstFetch: @Sendable () throws -> Void = {}) throws -> LibraryBackup {
         return try readSnapshot(at: url, settings: settings, createdAt: createdAt,
-                                isPrivateCopy: false, afterFirstFetch: afterFirstFetch)
+                                initializeWAL: liveStore, afterFirstFetch: afterFirstFetch)
     }
 
     /// Startup only: no application or synchronization writer may be open.
@@ -132,7 +136,7 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
                 try protectPrivateCopy(in: directory)
                 try afterCopy(directory)
                 let value = try readSnapshot(at: copiedURL, settings: settings, createdAt: createdAt,
-                                             isPrivateCopy: true, afterFirstFetch: {})
+                                             initializeWAL: true, afterFirstFetch: {})
                 guard value.libraryID == sourceID else {
                     throw LibraryBackupError.invalid("The recovery copy did not preserve the library identity.")
                 }
@@ -170,7 +174,7 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
     }
 
     private func readSnapshot(at url: URL, settings: LibraryBackupSettings, createdAt: Date,
-                              isPrivateCopy: Bool, afterFirstFetch: @Sendable () throws -> Void) throws -> LibraryBackup {
+                              initializeWAL: Bool, afterFirstFetch: @Sendable () throws -> Void) throws -> LibraryBackup {
         return try autoreleasepool {
             let coordinator = NSPersistentStoreCoordinator(managedObjectModel: model)
             let metadata = try NSPersistentStoreCoordinator.metadataForPersistentStore(type: .sqlite, at: url)
@@ -179,11 +183,11 @@ nonisolated final class BackupSnapshotReader: @unchecked Sendable {
                 throw LibraryBackupError.invalid("The saved library schema or identity could not be verified.")
             }
             var options: [AnyHashable: Any] = [
-                NSReadOnlyPersistentStoreOption: !isPrivateCopy,
+                NSReadOnlyPersistentStoreOption: !initializeWAL,
                 NSMigratePersistentStoresAutomaticallyOption: false,
                 NSInferMappingModelAutomaticallyOption: false
             ]
-            if isPrivateCopy {
+            if initializeWAL {
                 // SwiftData stores require history tracking for Core Data
                 // coexistence; without it the framework forces read-only mode.
                 options[NSPersistentHistoryTrackingKey] = true

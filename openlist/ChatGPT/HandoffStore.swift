@@ -27,7 +27,7 @@ extension Store {
             return permits(task) && candidate(for: task) == item
         }
         onCommittedTaskActivity = { [weak self, weak connection] events in
-            guard let self, let connection, connection.enabled, connection.connected,
+            guard let self, let connection, connection.draftAccount != nil,
                   connection.planner.automatic || connection.hasWork else { return }
             var seen = Set<UUID>()
             for event in events {
@@ -39,7 +39,7 @@ extension Store {
                    case .running = job.state, connection.currentTask?(job.request) != true {
                     connection.discard(job)
                 }
-                guard connection.planner.automatic, event.kind == .created,
+                guard connection.connected, connection.planner.automatic, event.kind == .created,
                       let task = block(id: id), automatic(task), let candidate = candidate(for: task) else { continue }
                 // Only titles the user captured here. Accepting a checklist or
                 // receiving tasks from an agent must never feed a request loop.

@@ -13,7 +13,12 @@ struct HandoffJournal {
 
     static func local(library: UUID?) -> Self? {
         guard ReviewSession.identifier == nil, Bundle.main.bundleIdentifier != nil else { return nil }
-        return Self(url: URL.applicationSupportDirectory.appending(path: "Handoffs", directoryHint: .isDirectory)
+        #if OPENLIST_DEV
+        let folder = "Openlist Dev/Handoffs"
+        #else
+        let folder = "Handoffs"
+        #endif
+        return Self(url: URL.applicationSupportDirectory.appending(path: folder, directoryHint: .isDirectory)
             .appending(path: (library?.uuidString ?? "local") + ".workspace"))
     }
 
@@ -67,7 +72,10 @@ struct HandoffJournal {
         var error: ChatGPTError?
         var question: Brief?
         var sentBrief: Brief?
+        var changes: [String]?
+        var previous: HandoffReview.Version?
         #if os(macOS)
+        var pickupID: UUID?
         var conversation: DotConversation?
         #endif
 
@@ -77,7 +85,10 @@ struct HandoffJournal {
             request = job.request
             dot = job.dot
             sentBrief = job.sentBrief
+            changes = job.changes.isEmpty ? nil : job.changes
+            previous = job.previous
             #if os(macOS)
+            pickupID = job.pickupID
             conversation = job.conversation
             #endif
             switch job.state {
@@ -95,8 +106,15 @@ struct HandoffJournal {
             var job = ChatGPTConnection.Handoff(id: id, started: started, request: request)
             job.dot = dot
             job.sentBrief = sentBrief
+            if request.agent == .chatGPT {
+                job.changes = changes ?? []
+                job.previous = previous
+            }
             #if os(macOS)
-            if request.agent == .dot { job.conversation = conversation }
+            if request.agent == .dot {
+                job.pickupID = pickupID
+                job.conversation = conversation
+            }
             #endif
             if let result {
                 let review = HandoffReview(result)

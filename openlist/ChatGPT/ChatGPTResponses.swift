@@ -8,8 +8,9 @@ import Foundation
 extension ChatGPTAPI {
     /// A stream can still fail after returning HTTP 200 and emitting text.
     /// No partial draft reaches the review sheet.
-    @concurrent func run(_ work: TaskHandoff, bearer: String, progress: TaskHandoff.Report? = nil) async throws -> HandoffDraft {
-        try await complete(work.request(bearer: bearer), action: work.action, progress: progress)
+    @concurrent func run(_ work: TaskHandoff, bearer: String, revision: TaskHandoff.Revision? = nil,
+                         progress: TaskHandoff.Report? = nil) async throws -> HandoffDraft {
+        try await complete(work.request(bearer: bearer, revision: revision), action: work.action, progress: progress)
     }
 
     @concurrent func complete(_ request: URLRequest, action: TaskHandoff.Action,

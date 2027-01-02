@@ -26,13 +26,13 @@ extension NotificationService {
 /// Foreground updates are transient. The badge in Handoffs always reflects
 /// the actual queue, even when notifications are off or Focus hides banners.
 extension ChatGPTConnection {
-    var alertsEnabled: Bool { active?.handoffAlerts == true }
+    var alertsEnabled: Bool { draftAccount?.handoffAlerts == true }
 
     func setAlerts(_ enable: Bool) async {
-        guard let owner = active?.id, connected else { return }
+        guard let owner = draftAccount?.id else { return }
         if enable {
             let allowed = await NotificationService.shared.allowHandoffAlerts()
-            guard owner == active?.id, connected else { return }
+            guard owner == draftAccount?.id else { return }
             if !allowed {
                 notice = "Allow notifications for Openlist in system settings. \(Self.destinationTitle) will still show updates here."
                 return
@@ -49,7 +49,8 @@ extension ChatGPTConnection {
 
     /// Keep the title, notes, answers, and agent output off the Lock Screen.
     /// The ID resolves to an open handoff in this account or to nothing.
-    func wireNotices(delegate: NotificationDelegate, onOpen: @escaping (UUID) -> Void) {
+    func wireNotices(delegate: NotificationDelegate, inspectedTask: @escaping () -> UUID? = { nil },
+                     onOpen: @escaping (UUID) -> Void) {
         delegate.onHandoffResponse = { [weak self] id in
             guard let self else { return }
             let route = { [weak self] in
@@ -63,12 +64,16 @@ extension ChatGPTConnection {
             guard let self, showsHandoffs else { return }
             let message: String
             switch job.state {
+            case .running where job.dot == .retry: message = "Couldn’t reach your dot"
             case .running: return
             case .result: message = "A result is ready to review"
             case .questions: message = "Your dot has a question"
             case .failed: message = "A handoff needs attention"
             }
-            presentUpdate(id: job.id, taskID: job.request.taskID, message: message)
+            // The open inspector has just changed to show this exact result.
+            // A different task, or an inactive app, keeps normal delivery.
+            if Self.isFrontmost, inspectedTask() == job.request.taskID { return }
+            presentUpdate(id: job.id, taskID: job.request.taskID, message: message, inspectedTask: inspectedTask)
         }
         onWithdraw = { id in
             guard ReviewSession.identifier == nil, Bundle.main.bundleIdentifier != nil else { return }
@@ -76,15 +81,11 @@ extension ChatGPTConnection {
             UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: tokens)
             UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: tokens)
         }
-        onSuggestion = { [weak self] brief in
-            guard let self else { return }
-            let count = brief.missing.count
-            let detail = count == 0 ? "Review a suggested request" : count == 1 ? "Answer one question" : "Answer \(count) questions"
-            presentUpdate(id: brief.id, taskID: brief.taskID, message: detail, suggestion: true)
-        }
+        // A proposed draft belongs with its task. Only notify for a reply
+        // to something the person actually sent.
     }
 
-    private func presentUpdate(id: UUID, taskID: UUID, message: String, suggestion: Bool = false) {
+    private func presentUpdate(id: UUID, taskID: UUID, message: String, inspectedTask: @escaping () -> UUID?) {
         guard taskForAlert(id) == taskID else { return }
         if Self.isFrontmost {
             if visibleTaskID == nil, !viewingHandoffs {
@@ -93,23 +94,22 @@ extension ChatGPTConnection {
             return
         }
         guard alertsEnabled, ReviewSession.identifier == nil, Bundle.main.bundleIdentifier != nil else { return }
-        // A multi-task paste should produce at most one question alert per
-        // minute. Suggestions that need no answers can wait in Handoffs.
-        if suggestion {
-            guard let brief = planner.entries[taskID]?.brief, !brief.missing.isEmpty,
-                  allowQuestionAlert(at: .now) else { return }
-        }
         Task { [weak self] in
-            guard let self, alertsEnabled, taskForAlert(id) == taskID else { return }
+            guard let self, alertsEnabled, taskForAlert(id) == taskID,
+                  handoffs[taskID]?.needsAttention == true else { return }
             let content = UNMutableNotificationContent()
             content.title = "Openlist · \(Self.destinationTitle)"
-            content.body = suggestion ? "A suggested handoff needs a few details" : message
+            content.body = message
             content.threadIdentifier = "openlist.handoffs"
             content.userInfo = ["handoffID": id.uuidString]
             let request = UNNotificationRequest(identifier: "handoff." + id.uuidString, content: content, trigger: nil)
             do {
                 try await UNUserNotificationCenter.current().add(request)
-                if !alertsEnabled || taskForAlert(id) != taskID || visibleTaskID == taskID { onWithdraw?(id) }
+                // The app might have reopened on this result while the system queued it.
+                if !alertsEnabled || taskForAlert(id) != taskID || handoffs[taskID]?.needsAttention != true ||
+                    (Self.isFrontmost && (visibleTaskID == taskID || inspectedTask() == taskID)) {
+                    onWithdraw?(id)
+                }
             } catch {
                 notice = "Openlist couldn’t show an alert. Check \(Self.destinationTitle) for updates."
             }
@@ -122,6 +122,27 @@ extension ChatGPTConnection {
         #else
         UIApplication.shared.applicationState == .active
         #endif
+    }
+}
+
+/// Only a visible reply consumes its own update. Observe the reply instead
+/// of relying on a fresh appearance when an inspector slides back into view.
+struct HandoffAcknowledgement: ViewModifier {
+    @Environment(\.scenePhase) private var phase
+    let connection: ChatGPTConnection
+    let taskID: UUID
+    let visible: Bool
+
+    private var replyID: UUID? {
+        guard visible, let job = connection.handoffs[taskID], job.needsAttention,
+              phase == .active || connection.banner?.id == job.id else { return nil }
+        return job.id
+    }
+
+    func body(content: Content) -> some View {
+        content.onChange(of: replyID, initial: true) { _, id in
+            if let id { connection.withdraw(id) }
+        }
     }
 }
 

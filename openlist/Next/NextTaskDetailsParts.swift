@@ -490,8 +490,11 @@ struct NXDetailsSteps: View {
     @Binding var revealedStep: UUID?
     @Query private var blocks: [Block]
 
-    init(task: Block, place: NXDetailsPlace, revealedStep: Binding<UUID?>) {
+    let canSuggest: Bool
+
+    init(task: Block, place: NXDetailsPlace, revealedStep: Binding<UUID?>, canSuggest: Bool) {
         self.task = task
+        self.canSuggest = canSuggest
         self.place = place
         _revealedStep = revealedStep
         _blocks = OutlineEditor.blocksQuery(for: DocumentContext(listID: task.listID ?? UUID()))
@@ -529,8 +532,8 @@ struct NXDetailsSteps: View {
             }
             if depth < OutlinePolicy.maximumDepth, !task.isCompleted, env.handoffs.item(of: task) == nil {
                 let offer = workbench.stepOffer
-                let automatic = rows.isEmpty && offer.offersSteps(for: task)
-                let showing = offer.shows(.task(task.id))
+                let automatic = canSuggest && rows.isEmpty && offer.offersSteps(for: task)
+                let showing = canSuggest && offer.shows(.task(task.id))
                 if automatic || showing {
                     NXStepOfferCard(target: .task(task.id), title: task.displayTitle) {
                         workbench.addSuggestedStep($0, to: .task(task.id))
@@ -539,7 +542,7 @@ struct NXDetailsSteps: View {
                 }
                 HStack {
                     NXAddStepRow(taskID: task.id)
-                    if rows.isEmpty, !automatic, !showing, offer.isAvailable {
+                    if canSuggest, rows.isEmpty, !automatic, !showing, offer.isAvailable {
                         Button { offer.requestSteps(for: task) } label: {
                             Label("Suggest", systemImage: "sparkle")
                                 .font(.system(size: NXType.body, weight: .medium))

@@ -713,6 +713,12 @@ final class BlockNSTextView: NSTextView {
         let minimum = layout.defaultLineHeight(for: NXEditor.nsFont(for: blockKind))
         let textHeight = max(used.maxY, layout.extraLineFragmentRect.maxY, minimum)
         let height = ceil(textHeight) + textContainerInset.height * 2
+        // SwiftUI can measure a narrow alternative last, even when the
+        // frame stays unchanged. As in NXTaskTextView, restore the actual
+        // width so the title can't wrap into a status underneath it.
+        if bounds.width > 0, bounds.width != width {
+            container.containerSize = CGSize(width: bounds.width, height: .greatestFiniteMagnitude)
+        }
         cachedHeight = (width, height)
         return height
     }

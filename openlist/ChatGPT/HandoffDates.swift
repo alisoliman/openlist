@@ -5,34 +5,6 @@
 
 import SwiftUI
 
-struct StayDates: View {
-    @Binding var answer: HandoffFieldValue
-    @Environment(\.dynamicTypeSize) private var type
-    @Environment(\.calendar) private var calendar
-    private var earliestEnd: Date? {
-        answer.localDay(answer.start, in: calendar).flatMap { calendar.date(byAdding: .day, value: 1, to: $0) }
-    }
-    private var latestEnd: Date? {
-        answer.localDay(answer.start, in: calendar).flatMap { calendar.date(byAdding: .day, value: 365, to: $0) }
-    }
-
-    var body: some View {
-        let layout = type >= .xxLarge
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
-            : AnyLayout(HStackLayout(spacing: 8))
-        layout {
-            HandoffDayButton(label: "Check in", value: answer.localDay(answer.start, in: calendar), lower: calendar.startOfDay(for: .now)) {
-                answer.arrive($0, calendar: calendar)
-            }
-            HandoffDayButton(label: "Check out", value: answer.localDay(answer.end, in: calendar), lower: earliestEnd, upper: latestEnd) {
-                answer.leave($0, calendar: calendar)
-            }
-            .disabled(answer.start == nil)
-            .opacity(answer.start == nil ? 0.62 : 1)
-        }
-    }
-}
-
 /// A single control works in either direction. Set a length first, or
 /// pick two dates and the length reflects the interval in calendar days.
 struct StayLength: View {
@@ -49,122 +21,42 @@ struct StayLength: View {
     }
 }
 
-struct HandoffDayButton: View {
-    let label: String
-    let value: Date?
-    var lower: Date?
-    var upper: Date?
-    let select: (Date) -> Void
+/// The calendar and the length edit the same temporary answer. No selection
+/// is implied by opening a popover, browsing a month, or pressing Escape.
+struct HandoffStayPicker: View {
+    @Binding var answer: HandoffFieldValue
     @Environment(\.calendar) private var calendar
-    @State private var open = false
+    @Environment(\.dynamicTypeSize) private var type
+
+    private var arrival: Date? { answer.localDay(answer.start, in: calendar) }
+    private var range: ClosedRange<Date>? { answer.stayRange(in: calendar) }
+    private var latest: Date? {
+        guard range == nil, let arrival else { return nil }
+        return calendar.date(byAdding: .day, value: 365, to: arrival)
+    }
 
     var body: some View {
-        Button { open = true } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "calendar").font(HandoffStyle.body).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    if let value {
-                        Text(label).font(HandoffStyle.meta).foregroundStyle(HandoffStyle.muted)
-                        Text(value, format: .dateTime.day().month(.abbreviated).year()).font(HandoffStyle.label)
+        let layout = type.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
+            : AnyLayout(HStackLayout(spacing: 8))
+        VStack(spacing: 14) {
+            layout {
+                Group {
+                    if let range {
+                        Text(range.lowerBound..<range.upperBound, format: .interval.day().month(.abbreviated))
                     } else {
-                        Text(label).font(HandoffStyle.label)
+                        Text(arrival == nil ? "Choose check-in" : "Choose check-out")
                     }
                 }
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 10)
-            .frame(minHeight: HandoffStyle.hit)
-            .background(HandoffStyle.well, in: .rect(cornerRadius: 12))
-            .contentShape(.rect(cornerRadius: 12))
-        }
-        .handoffPress()
-        .accessibilityLabel(label)
-        .accessibilityValue(value?.formatted(date: .long, time: .omitted) ?? "Choose date")
-        .accessibilityIdentifier("handoff.date.\(label)")
-        #if os(macOS)
-        .popover(isPresented: $open) { picker }
-        #else
-        .sheet(isPresented: $open) { picker }
-        #endif
-    }
-
-    private var picker: some View {
-        let day = CalendarMonthGrid.clampedDay(value ?? .now, earliest: lower, latest: upper, calendar: calendar)
-        return HandoffDatePicker(label: label, date: day, earliest: lower, latest: upper, select: select)
-    }
-}
-
-/// Browsing or cancelling a sheet should never change the stay, even when
-/// moving check-in would also change check-out.
-struct HandoffDatePicker: View {
-    let label: String
-    @State var date: Date
-    let earliest: Date?
-    let latest: Date?
-    let select: (Date) -> Void
-    @Environment(\.calendar) private var calendar
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var type
-    #if os(iOS)
-    @State private var height: CGFloat = 464
-    #endif
-
-    var body: some View {
-        #if os(macOS)
-        content
-            .padding(16)
-            .frame(width: 304)
-            .background(HandoffStyle.paper)
-        #else
-        ScrollView {
-            content
-                .padding(.horizontal, 16)
-                .padding(.top, 22)
-                .padding(.bottom, 12)
-                .onGeometryChange(for: CGFloat.self, of: \.size.height) { height = $0 }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .presentationDetents([.height(height)])
-        .olSheet(grabber: false)
-        .olHaptic(.selection, trigger: date)
-        #endif
-    }
-
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            #if os(iOS)
-            Text(label)
-                .font(.title3.bold())
-                .padding(.horizontal, 8)
+                .font(HandoffStyle.label)
                 .accessibilityAddTraits(.isHeader)
-            #endif
-            CalendarMonthPicker(selection: date, calendar: calendar, earliest: earliest, latest: latest) { date = $0 }
-                .accessibilityLabel(label)
-            let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                Button { dismiss() } label: {
-                    Text("Cancel").font(HandoffStyle.label).handoffTarget()
-                }
-                .handoffPress()
-                .keyboardShortcut(.cancelAction)
-                .accessibilityIdentifier("handoff.date.cancel")
-                if !type.isAccessibilitySize { Spacer(minLength: 4) }
-                Button {
-                    select(date)
-                    dismiss()
-                } label: {
-                    Text("Use \(date, format: .dateTime.day().month(.abbreviated))")
-                }
-                .buttonStyle(HandoffPrimary())
-                .keyboardShortcut(.return, modifiers: .command)
-                .accessibilityIdentifier("handoff.date.confirm")
+                if !type.isAccessibilitySize { Spacer(minLength: 0) }
+                StayLength(answer: $answer)
             }
-            .padding(.horizontal, 6)
+            CalendarMonthPicker(selection: range?.upperBound ?? arrival, calendar: calendar,
+                                earliest: calendar.startOfDay(for: .now), latest: latest, interval: range) {
+                answer.pickStayDay($0, calendar: calendar)
+            }
         }
-        .foregroundStyle(HandoffStyle.ink)
-        .tint(HandoffStyle.ink)
     }
 }

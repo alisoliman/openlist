@@ -10,11 +10,11 @@ private final class TaskReceiver {
     let key = Data(repeating: 47, count: 32)
     var verifications = 0
     var replies: [Int] = []
-    var deliveries: [DotSubscription.Post] = []
+    var deliveries: [MCPWebhook.Post] = []
     var rejectsChallenge = false
     var delayed = false
 
-    func receive(_ post: DotSubscription.Post) async throws -> DotSubscription.Response {
+    func receive(_ post: MCPWebhook.Post) async throws -> MCPWebhook.Response {
         let h = post.headers
         let signed = Data("\(h["webhook-id"]!).\(h["webhook-timestamp"]!).".utf8) + post.body
         let tag = HMAC<SHA256>.authenticationCode(for: signed, using: SymmetricKey(data: key))
@@ -149,6 +149,8 @@ func checkTaskEvents(port: UInt16, schema: Schema) async throws {
     var subscriptions = Set<String>()
     for topic in ["task.created", "task.completed", "task.overdue", "task.created"] {
         let result = try await rpc("events/subscribe", arguments(topic))["result"] as! [String: Any]
+        check(result["refreshBefore"] as? String == clock.addingTimeInterval(86_400).ISO8601Format(),
+              "task webhooks return whole-second UTC expiration")
         subscriptions.insert(result["id"] as! String)
     }
     check(subscriptions.count == 3 && mcp.subscriptionCount == 3 && receiver.verifications == 4,

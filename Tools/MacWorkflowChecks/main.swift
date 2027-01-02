@@ -1936,16 +1936,21 @@ do {
     check(Set(planner.entries.keys) == Set([saved.id, editorTask.id]), "Classified an old or agent-created task")
     // Wait for the serial planner itself, independent of the speed of a
     // loaded simulator host. A missing call, duplicate or wrong order fails.
-    for _ in 0..<100 where connection.runningCount > 0 { spin(0.05) }
-    check(connection.runningCount == 0, "Title checks are still running")
+    var planning: Bool {
+        planner.entries.values.contains { if case .checking = $0.phase { true } else { false } }
+    }
+    check(connection.runningCount == 0, "Automatic title checks should never look like assignments")
+    for _ in 0..<100 where planning { spin(0.05) }
+    check(!planning, "Title checks are still running")
     check(classified == [title, editorTask.text] && planner.entries.count == 2, "Unexpected classifications \(classified)")
-    check(connection.attentionCount == 2 && connection.handoffs.isEmpty, "A suggestion is not a request")
+    check(connection.attentionCount == 0 && connection.banner == nil && connection.handoffs.isEmpty,
+          "No alert or badge for an unsent suggestion, even with unanswered questions")
     let delegate = NotificationDelegate()
     var opened: [UUID] = []
     connection.wireNotices(delegate: delegate) { opened.append($0) }
     let questionID = planner.entries[saved.id]!.brief!.id
     delegate.onHandoffResponse?(questionID)
-    check(opened == [saved.id], "Question notification must open the right clarification")
+    check(opened == [saved.id], "A notification delivered by an earlier version still resolves to the right clarification")
     planner.dismiss(editorTask.id)
     saved.text = "Changed destination"
     try store.persistChanges()
@@ -1960,9 +1965,9 @@ do {
     store.connectHandoffs(connection)
     planner.delay = .seconds(30)
     _ = task("Queued title")
-    check(connection.runningCount == 1, "A new task is waiting for its check")
+    check(planning && connection.runningCount == 0, "A new task is silently waiting for its check")
     planner.setAutomatic(false)
-    check(connection.runningCount == 0 && classified.count == 2, "Turning off stopped queued title checks")
+    check(!planning && connection.runningCount == 0 && classified.count == 2, "Turning off stopped queued title checks")
 }
 
 // MARK: - ChatGPT review and Undo

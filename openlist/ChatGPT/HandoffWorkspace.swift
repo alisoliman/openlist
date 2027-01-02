@@ -37,28 +37,24 @@ extension ChatGPTConnection {
         }
     }
 
-    func allowQuestionAlert(at now: ContinuousClock.Instant) -> Bool {
-        if let previous = lastQuestionAlert, now - previous < .seconds(60) { return false }
-        lastQuestionAlert = now
-        return true
-    }
-
     private var activeRequestCount: Int {
-        handoffs.values.count { if case .running = $0.state { true } else { false } }
+        handoffs.values.count { !$0.needsAttention }
     }
 
     var runningCount: Int {
-        activeRequestCount + planner.entries.values.count { if case .checking = $0.phase { true } else { false } }
+        activeRequestCount + planner.entries.values.count { $0.isExplicitCheck }
     }
 
+    /// Only work the person actually started can ask for attention.
     var attentionCount: Int {
-        handoffs.count - activeRequestCount + planner.needsInputCount
+        handoffs.count - activeRequestCount
     }
 
     var statusSummary: String {
         var waiting = 0, working = 0, ready = 0, suggested = 0, checking = 0
         for job in handoffs.values {
             switch job.state {
+            case .running where job.needsAttention: waiting += 1
             case .running: working += 1
             case .failed, .questions: waiting += 1
             case .result: ready += 1
@@ -66,10 +62,9 @@ extension ChatGPTConnection {
         }
         for item in planner.entries.values {
             switch item.phase {
-            case .checking: checking += 1
-            case .proposed(let brief) where !brief.canSend: waiting += 1
-            case .failed: waiting += 1
-            default: suggested += 1
+            case .checking: if item.isExplicitCheck { checking += 1 }
+            case .failed, .proposed: suggested += 1
+            case .noMatch: break
             }
         }
         var pieces = [String]()
@@ -81,9 +76,9 @@ extension ChatGPTConnection {
         return pieces.isEmpty ? "No active handoffs" : pieces.joined(separator: " · ")
     }
 
-    func makePlan(for title: String, valid: () -> Bool) async throws -> HandoffPlan {
+    func makePlan(for title: String, direction: String = "", valid: () -> Bool) async throws -> HandoffPlan {
         #if DEBUG
-        if let sample = storage as? HandoffSample { return try await sample.plan(title) }
+        if let sample = storage as? HandoffSample { return try await sample.plan([title, direction].joined(separator: " ")) }
         #endif
         guard let id = active?.id, connected else { throw ChatGPTError.signedOut }
         try await loadModels()
@@ -91,12 +86,12 @@ extension ChatGPTConnection {
         let bearer = try await access(for: id)
         try Task.checkCancellation()
         guard valid(), active?.id == id else { throw CancellationError() }
-        return try await api.plan(title: title, model: model, bearer: bearer)
+        return try await api.plan(title: title, model: model, bearer: bearer, direction: direction)
     }
 
     @discardableResult
     func updateWorkspaceAccount(_ change: (inout ChatGPTAccounts.Account) -> Void) -> Bool {
-        guard connected, var account = active else { return false }
+        guard var account = draftAccount else { return false }
         change(&account)
         var next = accounts
         next.update(account)
@@ -110,15 +105,15 @@ extension ChatGPTConnection {
     }
 
     func setPlanningPreference(_ value: Bool) -> Bool {
-        updateWorkspaceAccount { $0.suggestHandoffs = value }
+        connected && updateWorkspaceAccount { $0.suggestHandoffs = value }
     }
 
     func openWorkspace() {
-        guard let account = active, connected else { return }
+        guard let account = draftAccount else { return }
         workspaceNotice = nil
         var restored: [HandoffProposal] = []
         do {
-            if let key = account.workspaceKey, let saved = try journal?.read(key: key, client: account.id) {
+            if let key = account.workspaceKey, let saved = try journal?.read(key: key, client: account.journalClient) {
                 let jobs = try saved.jobs.map { try $0.restored() }
                 restored = try saved.briefs.map { try $0.restored() }
                 for job in jobs {
@@ -157,18 +152,18 @@ extension ChatGPTConnection {
         onActivityChange?()
         draftSave?.cancel()
         draftSave = nil
-        guard let journal, connected, let id = active?.id else { return }
+        guard let journal, let id = draftAccount?.journalClient else { return }
         do {
             let briefs = planner.entries.values.compactMap(\.brief).map(HandoffJournal.Brief.init)
             if handoffs.isEmpty, briefs.isEmpty, recent.isEmpty {
                 try journal.clear()
             } else {
-                if active?.workspaceKey == nil {
+                if draftAccount?.workspaceKey == nil {
                     guard updateWorkspaceAccount({ $0.workspaceKey = HandoffJournal.makeKey() }) else {
                         throw ChatGPTError.keychain
                     }
                 }
-                guard let key = active?.workspaceKey else { throw ChatGPTError.keychain }
+                guard let key = draftAccount?.workspaceKey else { throw ChatGPTError.keychain }
                 let snapshot = HandoffJournal.Contents(client: id, jobs: handoffs.values.map(HandoffJournal.Job.init),
                                                         briefs: briefs, recent: recent)
                 try journal.write(snapshot, key: key)
@@ -186,7 +181,12 @@ extension ChatGPTConnection {
         let old = handoffs[id]
         if let old { withdraw(old.id) }
         attach(job.state)
-        handoffs[id] = job
+        var installed = job
+        #if os(macOS)
+        // Pairing or changing a Site never broadcasts an older manual queue.
+        if job.dot == .queued && dotSubscribed { installed.pickupID = draftAccount?.dotSite?.id }
+        #endif
+        handoffs[id] = installed
         planner.dismiss(id)
         checkpoint()
         if job.dot != nil || old?.dot != nil { onDotChange?() }
@@ -201,16 +201,17 @@ extension ChatGPTConnection {
         if let updated = handoffs[taskID] { onAttention?(updated) }
     }
 
+    #if os(macOS)
     func notifyAgain(_ job: Handoff) {
+        guard DotInbox(connection: self).pickup(for: job) == .retry else { return }
         let task = job.request.taskID
-        guard connected, dotAvailable, dotSubscribed, handoffs[task]?.id == job.id,
-              handoffs[task]?.dot == .retry, case .running = handoffs[task]?.state,
-              currentTask?(job.request) == true else { return }
+        withdraw(job.id)
         // Preserve the occurrence ID so an earlier late delivery is harmless.
         handoffs[task]?.dot = .queued
         checkpoint()
         onDotChange?()
     }
+    #endif
 
     func accepted(_ job: Handoff, outcome: String) {
         guard handoffs[job.request.taskID]?.id == job.id else { return }
@@ -254,7 +255,7 @@ extension ChatGPTConnection {
             }
             guard let index = recent.firstIndex(where: { $0.id == snapshot.id }) else { return }
             recent.remove(at: index)
-            if connected, handoffs[id] == nil, planner.entries[id] == nil,
+            if draftAccount != nil, handoffs[id] == nil, planner.entries[id] == nil,
                currentTask?(snapshot.request) == true, let restored = try? snapshot.restored() {
                 attach(restored.state)
                 handoffs[id] = restored
@@ -267,5 +268,50 @@ extension ChatGPTConnection {
         forgetReviewBackups()
         recent.removeAll()
         checkpoint()
+    }
+}
+
+extension ChatGPTConnection.Handoff {
+    /// Revisions can reorder, add or remove rows. Carry local choices to
+    /// matching items without modifying the draft a dot can claim.
+    @MainActor
+    func review(of draft: HandoffDraft) -> HandoffReview {
+        let review = HandoffReview(draft)
+        if let previous {
+            review.keepChoices(from: previous.result, excluded: previous.excluded, asTasks: previous.asTasks)
+        }
+        #if os(macOS)
+        if let prior = conversation?.previous {
+            review.keepChoices(from: prior.edited, excluded: prior.excluded, asTasks: prior.asTasks, submitted: prior.submitted)
+        }
+        #endif
+        return review
+    }
+}
+
+private extension HandoffReview {
+    func keepChoices(from prior: HandoffDraft, excluded skipped: Set<Int>, asTasks: Bool, submitted: HandoffDraft? = nil) {
+        if !result.tasks.isEmpty {
+            self.asTasks = asTasks
+            // A dot sees its original steps. Direct revisions see the user's edited titles.
+            let titles = submitted?.tasks ?? prior.tasks
+            let old = Dictionary(grouping: titles.indices) { HandoffDraft.key(titles[$0]) }
+            for (index, title) in result.tasks.enumerated() {
+                guard let matches = old[HandoffDraft.key(title)], matches.count == 1, let row = matches.first,
+                      prior.tasks.indices.contains(row) else { continue }
+                if skipped.contains(row) { excluded.insert(index) }
+                // Keep a private rename only if the dot left the step unchanged.
+                if titles[row] == title, prior.tasks[row] != title { result.tasks[index] = prior.tasks[row] }
+            }
+        } else if !prior.selection.isEmpty, let before = prior.findings, let after = result.findings {
+            func uniqueRows(_ findings: HandoffFindings) -> [String: Int] {
+                Dictionary(grouping: findings.options) { HandoffDraft.key($0.title) }
+                    .compactMapValues { $0.count == 1 ? $0.first?.id : nil }
+            }
+            let rows = uniqueRows(after)
+            result.selection = Set(uniqueRows(before).compactMap { title, id in
+                prior.selection.contains(id) ? rows[title] : nil
+            })
+        }
     }
 }

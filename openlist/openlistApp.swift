@@ -15,6 +15,11 @@ struct openlistApp: App {
     @State private var env: AppEnvironment?
 
     init() {
+        #if canImport(OpenlistMCP)
+        if CommandLine.arguments.dropFirst().first == "--prepare-dot" {
+            exit(DotInvitation.stage() ? EXIT_SUCCESS : EXIT_FAILURE)
+        }
+        #endif
         // Observe before opening the store so early CloudKit setup errors are
         // visible. Review/unsigned builds explicitly opt out, not into another DB.
         let reason = ICloudConfiguration.unavailableReason
@@ -111,9 +116,8 @@ struct openlistApp: App {
                     })
                     .task { env.bootstrap() }
                     .onOpenURL { url in
-                        // Widget links bring Openlist forward as they need:
-                        // Quick Add floats over the app in front. The rest are
-                        // item links.
+                        // Widget and Settings links handle their own activation.
+                        // Quick Add floats over the app in front.
                         if !env.openLink(url) { NSApplication.shared.activate(ignoringOtherApps: true) }
                     }
                     .handlesExternalEvents(preferring: ["*"], allowing: ["*"])

@@ -196,6 +196,8 @@ struct NXTaskDetails: View {
     @State private var deferring = false
     @State private var showsCalendarHistory = false
     @State private var showsHandoff = false
+    @State private var composing = false
+    @State private var collapsedOffer: UUID?
     /// The chips' popover on show: labels, repeat, reminder or estimate.
     @State private var picker: NXDetailsPicker?
 
@@ -230,11 +232,7 @@ struct NXTaskDetails: View {
                         VStack(alignment: .leading, spacing: 10) {
                             NXDetailsChips(task: task, place: place, picker: $picker)
                             TaskReminderStatus(block: task, attentionOnly: true)
-                            if let job = env.chatGPT.handoffs[task.id] {
-                                HandoffTicketRow(ticket: HandoffTicket(job), compact: true, open: openHandoff)
-                            } else if let entry = env.chatGPT.planner.entries[task.id] {
-                                HandoffTicketRow(ticket: HandoffTicket(entry), compact: true, open: openHandoff)
-                            }
+                            assistance
                         }
                         .padding(.top, -6)
                         // An empty note asks for nothing while an agent has the task.
@@ -245,7 +243,8 @@ struct NXTaskDetails: View {
                                 .zIndex(1)
                         }
                         NXHandoffDetails(task: task)
-                        NXDetailsSteps(task: task, place: place, revealedStep: $revealedStep)
+                        NXDetailsSteps(task: task, place: place, revealedStep: $revealedStep,
+                                       canSuggest: !showingComposer && !env.handoffs.hasDraft(task.id))
                         NXDetailsFiles(task: task)
                         Spacer(minLength: 0)
                         NXDetailsHistory(task: task)
@@ -280,10 +279,14 @@ struct NXTaskDetails: View {
                       DotInbox(connection: env.chatGPT).canUpdate(job) {
                 HStack(spacing: 8) {
                     NXDotMessage(job: job, inspector: place == .card).id(job.id)
-                    if ReviewSession.identifier == nil, DotInbox(connection: env.chatGPT).pickup(for: job) == .prompt {
-                        NXDotPickup(job: job, compact: true)
+                    if ReviewSession.identifier == nil, env.dotPickupMode.canSend {
+                        switch DotInbox(connection: env.chatGPT).pickup(for: job) {
+                        case .retry: NXDotRetry(job: job)
+                        case .prompt: NXDotPickup(job: job, compact: true)
+                        case .details, nil: EmptyView()
+                        }
                     }
-                    NXHandoffButton(title: job.inProgress ? "Details" : "Review", action: openHandoff)
+                    if job.inProgress { NXHandoffButton(title: "Details", action: openHandoff) }
                 }
                 .padding(.top, 12)
                 .overlay(alignment: .top) { NXHairline(NX.border) }
@@ -308,6 +311,11 @@ struct NXTaskDetails: View {
         .sheet(isPresented: $showsCalendarHistory) { CalendarHistoryView(taskID: task.id).environment(env) }
         .sheet(isPresented: $showsHandoff) {
             TaskHandoffSheet(taskID: task.id).environment(env)
+        }
+        .modifier(HandoffAcknowledgement(connection: env.chatGPT, taskID: task.id,
+                                         visible: place == .window || workbench.inspectedTaskID == task.id))
+        .onChange(of: env.chatGPT.enabled) { _, enabled in
+            if !enabled { composing = false }
         }
         .onChange(of: workbench.handoffRequest, initial: true) { _, id in
             if place == .card, id == task.id {
@@ -420,10 +428,64 @@ struct NXTaskDetails: View {
 
     // MARK: Header
 
-    private func openHandoff() {
+    private var offersSignIn: Bool {
+        env.chatGPT.offersTaskSignIn && env.store.canHandOff(task) && env.handoffs.allowsDraft(task)
+    }
+
+    private var showingComposer: Bool {
+        guard env.chatGPT.handoffs[task.id] == nil, env.offersDraft(task) else { return false }
+        if composing { return true }
+        guard let entry = env.chatGPT.planner.entries[task.id] else { return false }
+        return entry.id != collapsedOffer && entry.brief != nil
+    }
+
+    @ViewBuilder private var assistance: some View {
+        if let job = env.chatGPT.handoffs[task.id] {
+            Group {
+                if case .questions = job.state, collapsedOffer != job.id, env.chatGPT.canDraft,
+                   env.chatGPT.currentTask?(job.request) == true {
+                    TaskHandoffSheet(taskID: task.id, inTask: { collapsedOffer = job.id }, commitTask: commitFields)
+                        .id(job.id)
+                } else if case .result(let review) = job.state {
+                    NXTaskDraftResult(job: job, review: review, commit: commitFields, open: openHandoff).id(job.id)
+                } else {
+                    HandoffTicketRow(ticket: HandoffTicket(job), compact: true, open: openHandoff)
+                }
+            }
+            .onAppear { composing = false }
+        } else if composing, env.chatGPT.offersTaskSignIn || env.chatGPT.showWelcome {
+            ChatGPTSettings(connection: env.chatGPT, closeTaskSignIn: { composing = false })
+                .padding(.vertical, 10)
+                .overlay(alignment: .top) { NXHairline(NX.border) }
+                .overlay(alignment: .bottom) { NXHairline(NX.border) }
+        } else if showingComposer {
+            TaskHandoffSheet(taskID: task.id, inTask: {
+                composing = false
+                collapsedOffer = env.chatGPT.planner.entries[task.id]?.id
+            }, commitTask: commitFields, usesTaskShortcuts: place == .card)
+            .id(task.id)
+        } else if let entry = env.chatGPT.planner.entries[task.id], entry.visibleInActivity {
+            HandoffTicketRow(ticket: HandoffTicket(entry), compact: true, open: openHandoff)
+        }
+    }
+
+    private func commitFields() {
         commitTitle()
         commitNote()
-        showsHandoff = true
+    }
+
+    private func openHandoff() {
+        commitFields()
+        if let job = env.chatGPT.handoffs[task.id] {
+            if case .questions = job.state, env.chatGPT.canDraft, env.chatGPT.currentTask?(job.request) == true {
+                collapsedOffer = nil
+            } else {
+                showsHandoff = true
+            }
+        } else if env.offersDraft(task) || offersSignIn {
+            collapsedOffer = nil
+            composing = true
+        }
     }
 
     private var header: some View {
@@ -440,6 +502,10 @@ struct NXTaskDetails: View {
             }
             Menu {
                 NXDetailsPlanningItems(task: task, place: place, deferring: $deferring, showsHistory: $showsCalendarHistory)
+                if !composing, offersSignIn {
+                    Button("Ask ChatGPT…", systemImage: "text.bubble", action: openHandoff)
+                    .accessibilityIdentifier("detail.connect")
+                }
                 NXTaskMenu(ids: [task.id], surface: .details,
                     showMain: { [place, env] in NXDetailsPlace.showMain(from: place, env: env) })
             } label: {
@@ -521,9 +587,9 @@ struct NXTaskDetails: View {
         ]
         // A single handoff entry point. Once there is work to review, the
         // live row above takes its place.
-        let occupied = env.handoffs.hasDraft(task.id)
-        let draft = !occupied && env.offersDraft(task)
-        let coding = !occupied && env.handoffs.offers(task)
+        let occupied = env.chatGPT.handoffs[task.id] != nil || env.chatGPT.planner.entries[task.id]?.visibleInActivity == true
+        let draft = !occupied && !composing && env.offersDraft(task)
+        let coding = !occupied && !composing && env.handoffs.offers(task)
         let shown = Array(hints.filter { workbench.hints.shows($0.0, in: scope) }.prefix(draft || coding ? 1 : 3))
         let words = shown.map { $0.1 }.joined(separator: " · ")
         return HStack(spacing: 8) {

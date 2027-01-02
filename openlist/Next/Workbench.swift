@@ -284,6 +284,9 @@ final class Workbench {
     /// The details card was clicked last, rather than the page: D, ⌫ and
     /// ⌘↩ act on its task, D opening the date panel from its date chip.
     var detailsHaveKeys = false
+    /// A transient AppKit popover can leave its parent as the key window.
+    /// While it is shown, the task behind it must not consume its keys.
+    @ObservationIgnored weak var presentedPopover: NSPopover?
     /// A list just made, whose title takes the keyboard once its page shows.
     @ObservationIgnored var namingListID: UUID?
     /// A section just made, whose name field the sidebar opens.

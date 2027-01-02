@@ -11,8 +11,8 @@ import MCP
 import OpenlistMCP
 import SwiftData
 
-/// The general library and the private Dots queue have separate catalogs,
-/// credentials and subscriptions. Only the verified webhook transport is shared.
+/// Only the general library server can emit these events. My dot has
+/// separate credentials and handles its own subscriptions on a private Site.
 enum MCPTaskTopic: String, Codable, CaseIterable {
     case changed = "task.changed"
     case created = "task.created"
@@ -46,10 +46,10 @@ struct MCPTaskFilter: Codable, Hashable {
     init(_ params: [String: Any]) throws {
         guard let name = params["name"] as? String, let topic = MCPTaskTopic(rawValue: name),
               let arguments = (params["arguments"] ?? [String: Any]()) as? [String: Any],
-              Set(arguments.keys).isSubset(of: ["list_id"]) else { throw DotSubscription.Failure.invalid }
+              Set(arguments.keys).isSubset(of: ["list_id"]) else { throw MCPWebhook.Failure.invalid }
         self.topic = topic
         if let value = arguments["list_id"] {
-            guard let text = value as? String, let id = UUID(uuidString: text) else { throw DotSubscription.Failure.invalid }
+            guard let text = value as? String, let id = UUID(uuidString: text) else { throw MCPWebhook.Failure.invalid }
             list = id
         } else { list = nil }
     }
@@ -60,14 +60,14 @@ struct MCPTaskFilter: Codable, Hashable {
 
 @MainActor
 final class MCPTaskEvents {
-    private typealias Failure = DotSubscription.Failure
+    private typealias Failure = MCPWebhook.Failure
     private struct Endpoint: Hashable {
         let filter: MCPTaskFilter
         let url: URL
     }
     private struct Receiver: Codable {
         let filter: MCPTaskFilter
-        let webhook: DotSubscription
+        let webhook: MCPWebhook
         let since: Date
     }
     private struct Listener {
@@ -83,7 +83,7 @@ final class MCPTaskEvents {
 
     private let store: Store
     private let defaults: UserDefaults
-    private let post: DotSubscription.Transport
+    private let post: MCPWebhook.Transport
     private let now: () -> Date
     private var generation = UUID()
     private var key: SymmetricKey?
@@ -104,7 +104,7 @@ final class MCPTaskEvents {
     var delays: [Duration] = [.seconds(2), .seconds(8), .seconds(32)]
     var onCount: (Int) -> Void = { _ in }
 
-    init(store: Store, defaults: UserDefaults, post: @escaping DotSubscription.Transport, now: @escaping () -> Date) {
+    init(store: Store, defaults: UserDefaults, post: @escaping MCPWebhook.Transport, now: @escaping () -> Date) {
         self.store = store
         self.defaults = defaults
         self.post = post
@@ -227,7 +227,7 @@ final class MCPTaskEvents {
         let filter = try MCPTaskFilter(parameters)
         var params = parameters
         params["arguments"] = nil // Validated and normalized in the filter above.
-        let url = try DotSubscription.callback(params, name: filter.topic.rawValue)
+        let url = try MCPWebhook.callback(params, name: filter.topic.rawValue)
         let endpoint = Endpoint(filter: filter, url: url)
         let prior = receivers.values.first { $0.filter == filter && $0.webhook.url == url }
         switch method {
@@ -238,8 +238,8 @@ final class MCPTaskEvents {
             let attempt = UUID(), current = generation
             pending[endpoint] = attempt
             defer { if pending[endpoint] == attempt { pending[endpoint] = nil } }
-            let subscription = try await DotSubscription.prepare(params, owner: owner, saved: prior?.webhook, now: now(),
-                                                                  post: post, name: filter.topic.rawValue, scope: filter.scope)
+            let subscription = try await MCPWebhook.prepare(params, owner: owner, saved: prior?.webhook, now: now(),
+                                                             name: filter.topic.rawValue, scope: filter.scope, post: post)
             try Task.checkCancellation()
             guard current == generation, pending[endpoint] == attempt, subscription.expires > now() else { throw Failure.unavailable }
             let since = prior.flatMap { $0.webhook.expires > now() ? $0.since : nil } ?? now()

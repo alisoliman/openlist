@@ -43,6 +43,7 @@ struct ChatGPTChecks {
         let storage = MemoryAccounts()
         let connection = ChatGPTConnection(defaults: defaults, api: api, storage: storage)
         require(!connection.enabled && !connection.ready && storage.value == nil, "Beta did not start off")
+        require(connection.offersTaskSignIn && storage.value == nil, "A new task can offer setup without opening the account")
         connection.setEnabled(true)
         let host = connection.accounts.host
         require(storage.value?.host == host && connection.ready && !connection.connected, "Failed to save host registration")
@@ -86,6 +87,7 @@ struct ChatGPTChecks {
         require(connection.send(request) && !connection.send(request), "Accepted overlapping requests")
         connection.discard(connection.handoffs[request.taskID]!)
         require(connection.handoffs.isEmpty, "A stopped handoff remained active")
+        try await revisions(connection)
         connection.select("other")
         require(connection.models.isEmpty && connection.active?.model == nil, "Leaked another workspace's model")
         do {
@@ -104,6 +106,7 @@ struct ChatGPTChecks {
         require(connection.notice != nil && !connection.connected && TestTransport.calls(to: "revoke") == 3,
                 "Failed to close and revoke all saved grants")
         let restored = ChatGPTConnection(defaults: defaults, api: api, storage: storage)
+        require(!connection.offersTaskSignIn && !restored.offersTaskSignIn, "Turning ChatGPT off hides task setup across launches")
         storage.writable = true
         restored.setEnabled(true)
         require(!restored.connected && storage.value?.saved.allSatisfy({ $0.tokens == nil }) == true,
@@ -142,11 +145,13 @@ struct ChatGPTChecks {
         require(opened == 1 && !connection.connected && !connection.enabled && storage.saved.active?.tokens == nil,
                 "Late Keychain approval re-enabled a disabled account")
         storage.pending = nil
-        connection.setEnabled(true)
+        connection.connect()
+        connection.connect()
+        require(connection.enabled && connection.opening && !connection.signingIn, "Started OAuth before reading saved accounts")
         while storage.pending == nil { await Task.yield() }
         storage.pending?.resume(throwing: ChatGPTError.keychain)
         while connection.opening { await Task.yield() }
-        require(!connection.connected && !connection.ready && connection.notice != nil && opened == 1,
+        require(!connection.connected && !connection.ready && !connection.signingIn && connection.notice != nil && opened == 1,
                 "Denied credential access was treated as a fresh registration")
     }
 
@@ -387,6 +392,12 @@ nonisolated private final class TestTransport: URLProtocol, @unchecked Sendable 
                 """
             default: fatalError("Used a grant outside its workspace")
             }
+        case "responses":
+            guard request.value(forHTTPHeaderField: "Authorization") == "Bearer renewed" else {
+                fatalError("Changed account on follow-up")
+            }
+            status = 200
+            reply = #"data: {"type":"response.completed","response":{"output":[{"type":"message","content":[{"type":"output_text","text":"Second version"}]}]}}"# + "\n\n"
         case "revoke": status = 200; reply = "{}"
         default: fatalError("Unexpected network request")
         }

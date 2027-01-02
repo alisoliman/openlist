@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		940F02A64AD2CDB207DBC927 /* OpenlistPickup in Resources */ = {isa = PBXBuildFile; fileRef = 44F510E9B40AC34E45D321E8 /* OpenlistPickup */; };
 		41362FFB304B659900C93862 /* OpenlistWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 41362FF3304B659900C93862 /* OpenlistWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		4D435048000000000000000B /* openlist-mcp in Embed MCP Helper */ = {isa = PBXBuildFile; fileRef = 4D4350480000000000000002 /* openlist-mcp */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		4D4350480000000000000010 /* OpenlistMCP in Frameworks */ = {isa = PBXBuildFile; productRef = 4D435048000000000000000F /* OpenlistMCP */; };
@@ -97,6 +98,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		44F510E9B40AC34E45D321E8 /* OpenlistPickup */ = {isa = PBXFileReference; lastKnownFileType = folder; name = OpenlistPickup; path = Tools/OpenlistPickup; sourceTree = "<group>"; };
 		41362FD5304B659900C93862 /* Openlist.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Openlist.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		41362FF3304B659900C93862 /* OpenlistWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = OpenlistWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		4D4350480000000000000002 /* openlist-mcp */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = "openlist-mcp"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -437,6 +439,7 @@
 			isa = PBXGroup;
 			children = (
 				41362FD7304B659900C93862 /* openlist */,
+				44F510E9B40AC34E45D321E8 /* OpenlistPickup */,
 				41362FF0304B659900C93862 /* Shared */,
 				41362FF1304B659900C93862 /* OpenlistWidget */,
 				4D4350480000000000000003 /* OpenlistMCPHelper */,
@@ -733,6 +736,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				940F02A64AD2CDB207DBC927 /* OpenlistPickup in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1295,6 +1299,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
+				OTHER_CODE_SIGN_FLAGS = "$(inherited) --identifier $(PRODUCT_BUNDLE_IDENTIFIER)";
 				PRODUCT_BUNDLE_IDENTIFIER = solimanali.openlist.dev.mcp;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

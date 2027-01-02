@@ -436,7 +436,9 @@ final class AppEnvironment {
         notificationDelegate.onCalendarAction = { [weak calendarNotifications] action, identifier, taskID, occurrenceID in
             calendarNotifications?.handle(action: action, identifier: identifier, taskID: taskID, occurrenceID: occurrenceID)
         }
-        chatGPT.wireNotices(delegate: notificationDelegate) { [weak self] taskID in
+        chatGPT.wireNotices(delegate: notificationDelegate, inspectedTask: { [weak self] in
+            self?.workbench.inspectedTaskID
+        }) { [weak self] taskID in
             guard let self else { return }
             bootstrap()
             chatGPT.revealTaskID = taskID
@@ -510,13 +512,18 @@ final class AppEnvironment {
     }
 
     /// Opens an Openlist link, whether a widget sent it or someone put it in
-    /// their own text, such as a task note, and returns whether it was a
-    /// widget's. A widget's link goes where the widget would take you, and
+    /// their own text, such as a task note. Returns true for a widget or
+    /// Settings link. A widget's link goes where the widget would take you, and
     /// brings Openlist forward as it needs. Anything else, including a widget
     /// link this build cannot open, is read as an item link, whose notice says
     /// what is wrong with it: a link that silently does nothing explains nothing.
     @discardableResult
     func openLink(_ url: URL) -> Bool {
+        if LocalLink.opensAgentSettings(url) {
+            handoffs.openSettings()
+            NSApp.activate(ignoringOtherApps: true)
+            return true
+        }
         if widgetLinks.receive(url) { return true }
         localLinks.receive(url)
         return false
@@ -583,7 +590,7 @@ final class AppEnvironment {
             object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     #if canImport(OpenlistMCP)
-                    self?.dotHandoffs.pickup.close()
+                    self?.dotHandoffs.stopDelivery()
                     #endif
                     self?.chatGPT.checkpoint()
                     self?.widgetPublisher.prepareForTermination()

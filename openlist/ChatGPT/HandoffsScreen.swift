@@ -27,7 +27,7 @@ struct HandoffsScreen: View {
     private var connection: ChatGPTConnection { env.chatGPT }
 
     #if os(macOS)
-    private var canChoose: Bool { connection.connected || env.handoffs.isOn && !env.handoffs.agents.isEmpty }
+    private var canChoose: Bool { connection.canDraft || env.handoffs.isOn && !env.handoffs.agents.isEmpty }
     private var hasPast: Bool { !connection.recent.isEmpty || !env.handoffs.recentProjects.isEmpty }
 
     private func summary(for tickets: [HandoffTicket]) -> String {
@@ -100,7 +100,7 @@ struct HandoffsScreen: View {
                 OLPageBar {
                     OLRoundBackButton(env.backTitle(for: .handoffs)) { env.navigator.pop() }
                 } trailing: {
-                    if connection.connected, connection.hasWork || !connection.recent.isEmpty {
+                    if connection.draftAccount != nil, connection.hasWork || !connection.recent.isEmpty {
                         OLRoundButton("paperplane", label: "New handoff", identifier: "handoffs.new") { selected = Target() }
                     }
                 }
@@ -127,8 +127,13 @@ struct HandoffsScreen: View {
             if let message = connection.workspaceNotice {
                 Label(message, systemImage: "exclamationmark.triangle").font(HandoffStyle.body)
             }
-            if connection.enabled && !connection.connected {
+            if connection.enabled && connection.draftAccount == nil {
                 Text("Sign in again in Settings to continue.").font(HandoffStyle.body)
+            } else if let issue = connection.planner.automaticFailure {
+                Label("Couldn’t suggest help. \(issue.localizedDescription)", systemImage: "info.circle")
+                    .font(HandoffStyle.meta)
+                    .foregroundStyle(HandoffStyle.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             if tickets.isEmpty, !hasPast {
                 empty
@@ -195,7 +200,11 @@ struct HandoffsScreen: View {
         #endif
         Button("Open task", systemImage: "arrow.up.forward.square") { openTask(ticket.taskID) }
         if let job = connection.handoffs[ticket.taskID], case .running = job.state {
-            Button("Stop handoff", systemImage: "stop.circle", role: .destructive) { connection.discard(job) }
+            if job.canRestore {
+                Button("Keep previous draft", systemImage: "arrow.uturn.backward") { connection.restoreDraft(job) }
+            } else {
+                Button("Stop handoff", systemImage: "stop.circle", role: .destructive) { connection.discard(job) }
+            }
         } else if connection.planner.entries[ticket.taskID] != nil {
             Button("Dismiss suggestion", systemImage: "xmark") { connection.planner.dismiss(ticket.taskID) }
         }
@@ -203,6 +212,9 @@ struct HandoffsScreen: View {
 
     private var introduction: String {
         #if os(macOS)
+        if !connection.connected && connection.dotAvailable {
+            return "Press H on a task to ask your dot. Questions and drafts will appear here."
+        }
         if env.handoffs.isOn {
             if !canChoose { return "Connect a coding agent in Settings or sign in with ChatGPT to get started." }
             if !connection.connected { return "Press H on a task to hand it to a coding agent. Press ⇧H to choose the folder and how it works." }

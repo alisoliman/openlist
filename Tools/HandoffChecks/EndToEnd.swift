@@ -143,10 +143,10 @@ final class Stage {
 
     /// Keys typed in one burst can reach the window before a new field
     /// draws. Post without giving the app a turn in between.
-    func post(_ key: String, _ flags: NSEvent.ModifierFlags = []) {
+    func post(_ key: String, _ flags: NSEvent.ModifierFlags = [], to target: NSWindow? = nil) {
         let text = Self.characters[key] ?? (flags.contains(.shift) ? key.uppercased() : key)
         for type in [NSEvent.EventType.keyDown, .keyUp] {
-            let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: (target ?? window).windowNumber,
                                          context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: Self.codes[key] ?? 0)!
             NSApp.postEvent(event, atStart: false)
         }
@@ -160,8 +160,8 @@ final class Stage {
     func focus(_ task: Block) { workbench.clearSelection(); workbench.navigator.closeTask(); workbench.focusID = task.id; spin(0.1) }
 
     /// The window as it looks now, at twice its size.
-    func picture(_ name: String) {
-        guard let shots, let view = window.contentView else { return }
+    func picture(_ name: String, showing sheet: NSWindow? = nil) {
+        guard let shots, let view = (sheet ?? window).contentView else { return }
         spin(0.6)
         picture += 1
         let size = view.bounds.size
@@ -449,7 +449,10 @@ func runEndToEnd() throws {
     let disabled = t3("traffic")["requests"] as! Int
     stage.spin(0.7)
     check(t3("traffic")["requests"] as? Int == disabled, "turning off T3 releases its readers")
-    t3("set", ["events": true])
+    // A stream can appear on the server before the client has received
+    // its active frame. Exercise that gap even on a fast runner.
+    let opening = t3("traffic")
+    t3("set", ["events": true, "activationDelay": 0.8])
     handoffs.setEnabled(true, for: .t3)
     stage.wait("two chats share one filtered stream per milestone") {
         let streams = t3("traffic")["streams"] as! [[String: Any]]
@@ -458,19 +461,33 @@ func runEndToEnd() throws {
             && Set(streams.compactMap { $0["name"] as? String }) == Set(T3Event.allCases.map(\.rawValue))
     }
 
-    func quietT3(_ why: String, streaming: Bool) {
-        stage.spin(0.45)
+    func quietT3(_ why: String, streaming: Bool, since start: [String: Any]? = nil) {
+        // Once all streams confirm, the app reconciles each chat once to
+        // cover events missed during setup. Count those reads separately.
+        stage.wait("T3 has finished reconciling its subscriptions") {
+            guard handoffs.followers.isEmpty, handoffs.pendingReads.isEmpty else { return false }
+            if streaming { return handoffs.t3Events.ready && !handoffs.t3Events.legacy }
+            return handoffs.t3Events.threads.isEmpty && (t3("traffic")["streams"] as! [Any]).isEmpty
+        }
         let before = t3("traffic")
-        stage.spin(1.1)
+        if let start {
+            check(before["reads"] as! Int == (start["reads"] as! Int) + 2 &&
+                  before["waits"] as! Int == start["waits"] as! Int,
+                  "exactly one initial read per chat and no legacy waits")
+        }
+        stage.spin(1.55)
         let after = t3("traffic")
-        check(before["requests"] as! Int == after["requests"] as! Int, why)
+        let counts = ["requests", "opens", "reads", "waits"].map { key in
+            "\(key) \(before[key] as! Int)→\(after[key] as! Int)"
+        }.joined(separator: ", ")
+        check(before["requests"] as! Int == after["requests"] as! Int, "\(why) (\(counts))")
         if streaming {
             check(after["heartbeats"] as! Int > before["heartbeats"] as! Int, "the server really did send heartbeats")
         } else {
             check((after["streams"] as! [Any]).isEmpty, "no subscriptions left open")
         }
     }
-    quietT3("no recurring reads or waits even with two turns in progress", streaming: true)
+    quietT3("no recurring reads or waits even with two turns in progress", streaming: true, since: opening)
 
     // A question, answered with one key.
     check(!env.settings.notifiesHandoffs && outside.news.isEmpty, "enabling coding agents does not enable alerts")
@@ -772,9 +789,16 @@ func runEndToEnd() throws {
     handoffs.handOff([search.id, widget.id]); stage.spin(0.3)
     check(handoffs.sheet == nil && handoffs.live[search.id] != nil && handoffs.live[widget.id] != nil, "two go at once without a question")
     stage.letToastGo()
-    stage.wait("both start") { (thread("Search by label")?["asked"] as? [String: Any])?["message"] as? String != settled }
+    // The server can see the launch before the app receives its thread
+    // ID. Revoke an established subscription, never a half-finished launch.
+    stage.wait("both new chats are running and subscribed") {
+        handoffs.t3Events.ready && !handoffs.t3Events.legacy &&
+        [search.id, widget.id].allSatisfy { id in
+            handoffs.live[id]?.isWorking == true && handoffs.t3Events.threads[id] != nil && handoffs.followers[id] == nil
+        }
+    }
     let open = (thread("Search by label")!["asked"] as! [String: Any])["message"] as! String
-    check(open.contains("Already decided:\n- Should #label show done tasks too? Done ones too") && open.contains("I haven’t decided these. Do this, unless you find a better way:\n- What should the empty result say? No tasks with that label"),
+    check(open != settled && open.contains("Already decided:\n- Should #label show done tasks too? Done ones too") && open.contains("I haven’t decided these. Do this, unless you find a better way:\n- What should the empty result say? No tasks with that label"),
           "and what's still open goes along as open")
     store.setText("Make the widget prettier", for: store.block(id: widget.id)!)
     check(handoffs.brief(for: store.block(id: widget.id)!) == nil, "a task that has changed is no longer suggested as it was")

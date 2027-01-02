@@ -380,6 +380,12 @@ coordinator.apply(wrapped, to: input, kind: .task, isCompleted: false)
 _ = input.height(fittingWidth: 180)
 let trigger = (wrapped.string as NSString).range(of: "/h2").location
 let wrappedCaret = input.caretRectLocal(at: trigger + 3)
+let narrowTaskHeight = input.height(fittingWidth: 90)
+check(narrowTaskHeight > input.height(fittingWidth: 180), "a narrower column can wrap the task title")
+_ = input.height(fittingWidth: 90)
+check(textContainer.containerSize.width == input.bounds.width && input.caretRectLocal(at: trigger + 3) == wrappedCaret,
+      "measuring an alternate width leaves the live editor inside its row")
+_ = input.height(fittingWidth: 180)
 check(wrappedCaret.minY > input.caretRectLocal(at: 0).minY && wrappedCaret.height > 0, "Caret geometry includes the wrapped line and a nonzero line height")
 check(!input.isOnFirstLine(trigger) && input.isOnLastLine(wrapped.length), "Arrow boundaries use visual lines")
 var lastQuery: String?

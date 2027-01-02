@@ -83,17 +83,28 @@ final class HandoffCenter {
     var sheet: HandoffSheet?
     /// Where what the sheet hangs from is in the window.
     var sheetAnchor: CGRect = .zero
-    /// Match the field to the assignment. The same task can go to a
-    /// different agent while its details are opening.
+    /// A new request belongs to its task. Once it is sent, address the
+    /// specific assignment in case it changes while the card is opening.
+    enum MessageField: Equatable {
+        case request(UUID)
+        case assignment(UUID)
+    }
     struct ReplyRequest: Equatable {
-        let assignment: UUID
+        let field: MessageField
         // Opening the inspector can take several frames on a busy Mac.
         // The field and the keys waiting for it share this fallback deadline.
         let deadline = ContinuousClock.now.advanced(by: .seconds(3))
         var recent: Bool { ContinuousClock.now < deadline }
     }
     var replyRequest: ReplyRequest?
-    @ObservationIgnored var writingReply: UUID?
+    @ObservationIgnored private(set) var writingReply: MessageField?
+
+    func setWriting(_ focused: Bool, in field: MessageField) {
+        if focused { writingReply = field }
+        else if writingReply == field { writingReply = nil }
+        if replyRequest?.field == field { replyRequest = nil }
+    }
+
     /// What the toast up now offers beside Undo, by its log batch.
     private var offer: TrayOffer?
 
@@ -173,7 +184,7 @@ final class HandoffCenter {
 
     /// An agent has it now, so it isn't on the person's page.
     func isAway(_ id: UUID) -> Bool {
-        if direct?.handoffs[id]?.inProgress == true { return true }
+        if direct?.handoffs[id]?.needsAttention == false { return true }
         return isOn && (live[id].map { !$0.isYours } == true || landing.contains(id))
     }
 
@@ -181,7 +192,7 @@ final class HandoffCenter {
     var away: [UUID] {
         let coding = isOn ? order.filter(isAway) : []
         guard let jobs = direct?.handoffs, !jobs.isEmpty else { return coding }
-        return coding + jobs.values.filter { $0.inProgress && !coding.contains($0.request.taskID) }
+        return coding + jobs.values.filter { !$0.needsAttention && !coding.contains($0.request.taskID) }
             .sorted { $0.started < $1.started }.map(\.request.taskID)
     }
 
@@ -193,7 +204,7 @@ final class HandoffCenter {
         guard hasAssignments else { return [] }
         var mine: [(task: Block, holdsUp: Bool, at: Date)] = []
         for task in tasks {
-            if let job = direct?.handoffs[task.id], !job.inProgress, !task.isCompleted, !task.isTrashed {
+            if let job = direct?.handoffs[task.id], job.needsAttention, !task.isCompleted, !task.isTrashed {
                 mine.append((task, !job.readyToReview, job.started))
                 continue
             }
@@ -215,7 +226,7 @@ final class HandoffCenter {
     /// How many wait for the person, for the menu bar's ring.
     var yours: Int {
         let coding = isOn ? live.values.count { $0.isYours && store.block(id: $0.taskID)?.isCompleted == false } : 0
-        return coding + (direct?.handoffs.values.count { !$0.inProgress } ?? 0)
+        return coding + (direct?.attentionCount ?? 0)
     }
 
     /// "Claude Code is still on one task.", once the person's own day is done.
@@ -385,7 +396,7 @@ final class HandoffCenter {
         if ids.count == 1, let handoff = live[ids[0]] {
             workbench?.inspect(ids[0])
             if !handoff.background { openChat(ids[0]) }
-            else if canReply(to: handoff) { replyRequest = ReplyRequest(assignment: handoff.id) }
+            else if canReply(to: handoff) { replyRequest = ReplyRequest(field: .assignment(handoff.id)) }
             return
         }
         handOff(ids)

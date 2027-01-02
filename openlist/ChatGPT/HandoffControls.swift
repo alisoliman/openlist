@@ -43,6 +43,104 @@ extension View {
     }
 }
 
+struct HandoffPlanUsage: View {
+    var body: some View {
+        Link("Using ChatGPT plan", destination: ChatGPTAPI.usage)
+            .handoffPress()
+            .underline()
+            .help("Manage usage in ChatGPT")
+            .accessibilityHint("Manage usage in ChatGPT")
+            .accessibilityIdentifier("handoff.planUsage")
+    }
+}
+
+/// Preview exactly the fields in this request. Opening it is local.
+struct HandoffSharingPreview: View {
+    let work: TaskHandoff
+    let summary: String
+    let offline: Bool
+    @State private var showing = false
+
+    private var title: String { offline ? "Offline preview · Sample data only" : summary }
+
+    var body: some View {
+        #if os(macOS)
+        Button { showing = true } label: {
+            Image(systemName: "info.circle")
+                .font(HandoffStyle.body)
+                .foregroundStyle(HandoffStyle.muted)
+                .frame(minWidth: 26, minHeight: 28)
+                .contentShape(.rect)
+        }
+        .handoffPress()
+        .accessibilityLabel("What will be shared?")
+        .help(title)
+        .accessibilityIdentifier("handoff.payload")
+        .popover(isPresented: $showing) {
+            preview
+                .frame(width: 335)
+                .frame(maxHeight: 340)
+                .background(HandoffStyle.paper)
+        }
+        #else
+        Button { showing = true } label: {
+            Label(work.note == nil ? "What’s shared?" : "Includes note", systemImage: "info.circle")
+                .frame(minHeight: HandoffStyle.hit)
+                .contentShape(.rect)
+        }
+        .handoffPress()
+        .accessibilityIdentifier("handoff.payload")
+        .sheet(isPresented: $showing) {
+            NavigationStack {
+                preview
+                    .navigationTitle("What’s shared")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showing = false }
+                                .accessibilityIdentifier("handoff.payloadDone")
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
+            .olSheet()
+        }
+        #endif
+    }
+
+    private var preview: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title)
+                    .font(HandoffStyle.label)
+                Divider()
+                Text(verbatim: work.title)
+                    .font(HandoffStyle.label)
+                    .accessibilityIdentifier("handoff.payloadTitle")
+                if !work.instructions.isEmpty {
+                    Text(verbatim: work.instructions)
+                        .accessibilityIdentifier("handoff.payloadInstructions")
+                }
+                if let note = work.note {
+                    Divider()
+                    Text("Task note").font(HandoffStyle.label)
+                    Text(verbatim: note).accessibilityIdentifier("handoff.payloadNote")
+                }
+                if work.agent != .dot && !offline {
+                    Divider()
+                    HandoffPlanUsage().handoffTarget()
+                }
+            }
+            .font(HandoffStyle.body)
+            .foregroundStyle(HandoffStyle.ink)
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(18)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+    }
+}
+
 struct HandoffPrimary: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
@@ -70,8 +168,8 @@ struct HandoffButton: View {
     var body: some View {
         Button(action: open) {
             HStack(spacing: 6) {
-                Image(systemName: "paperplane")
-                if !type.isAccessibilitySize { Text("Hand off") }
+                Image(systemName: "text.bubble")
+                if !type.isAccessibilitySize { Text("Ask…") }
             }
             .font(HandoffStyle.label)
             .foregroundStyle(HandoffStyle.ink)
@@ -83,8 +181,8 @@ struct HandoffButton: View {
         }
         .handoffPress()
         .fixedSize(horizontal: true, vertical: false)
-        .help("Choose what to hand off and who can help")
-        .accessibilityLabel("Hand off")
+        .help("Ask for help on this task")
+        .accessibilityLabel("Ask for help")
         .accessibilityIdentifier("detail.handoff")
     }
 }
@@ -108,30 +206,30 @@ extension TaskHandoff.Action {
         }
     }
 
-    var outcome: String {
+    var startLabel: String {
         switch self {
-        case .research: "Findings with sources"
-        case .checklist: "Steps or new tasks"
-        case .enrich: "A draft or summary"
-        case .code: "A snippet to review"
+        case .checklist: "Make checklist"
+        case .research: "Search the web"
+        case .enrich: "Draft note"
+        case .code: "Draft code"
         }
     }
 
     var summary: String {
         switch self {
-        case .checklist: "Get steps for this task or new to-dos for its list."
-        case .research: "Get an answer with sources. Search providers may receive queries about this task."
-        case .enrich: "Get a draft, calculation or summary from the details you share."
-        case .code: "Get code to review and copy. The agent can’t access your project or run changes."
+        case .checklist: "Choose steps or separate tasks."
+        case .research: "Findings with source links."
+        case .enrich: "A draft, calculation or summary."
+        case .code: "Code to copy. No project access."
         }
     }
 
     var example: String {
         switch self {
-        case .checklist: "e.g. Keep it to five steps I can do this week"
-        case .research: "e.g. Compare three options and include prices"
-        case .enrich: "e.g. Draft a short email asking about availability"
-        case .code: "e.g. Use Swift and include a test"
+        case .checklist: "e.g. Five steps"
+        case .research: "e.g. Show prices"
+        case .enrich: "e.g. A short email"
+        case .code: "e.g. Use Swift"
         }
     }
 

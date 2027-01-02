@@ -29,6 +29,25 @@ let defaults = UserDefaults(suiteName: settingsSuite)!
 defer { defaults.removePersistentDomain(forName: settingsSuite) }
 let fixedDate = Date(timeIntervalSinceReferenceDate: 700_000_000.125)
 
+// Reopen last session's untouched database before a writer has committed
+// anything today, the point at which the automatic backup first runs.
+if phase == "read-cold-launch" {
+    let source = root.appendingPathComponent("Source.store")
+    let expected = try JSONDecoder().decode(LibraryBackup.self, from: Data(contentsOf: root.appendingPathComponent("expected-closed.json")))
+    let opened = try AppPersistence.open(at: source, iCloudUnavailableReason: "Fixture")
+    let reader = try BackupSnapshotReader(schema: AppPersistence.schema)
+    try withExtendedLifetime(opened) {
+        let actual = try reader.read(at: source, settings: expected.settings, createdAt: expected.createdAt, liveStore: true)
+        check(actual == expected, "A cold launch backs up the complete saved generation before an edit")
+        try check(opened.container.mainContext.fetchCount(FetchDescriptor<Block>()) == expected.blocks.count,
+                  "Opening the first generation leaves the live store intact")
+        let again = try reader.read(at: source, settings: expected.settings, createdAt: expected.createdAt, liveStore: true)
+        check(again == expected, "A repeated snapshot sees the same library and values")
+    }
+    print("Cold-launch daily snapshot passed")
+    exit(0)
+}
+
 if phase == "read-closed" {
     let source = root.appendingPathComponent("Source.store")
     let expected = try JSONDecoder().decode(LibraryBackup.self, from: Data(contentsOf: root.appendingPathComponent("expected-closed.json")))
@@ -746,14 +765,14 @@ func mutation(_ phase: String) -> @Sendable () -> Void {
     }
 }
 let oldGeneration = try reader.read(at: storage.originalStoreURL, settings: snapshot.settings, createdAt: fixedDate,
-                                    afterFirstFetch: mutation("mutate-scalars"))
+                                    liveStore: true, afterFirstFetch: mutation("mutate-scalars"))
 check(oldGeneration == snapshot, "Cross-type snapshot remains exact across a separate-process SwiftData scalar commit")
 let latestGeneration = try reader.read(at: storage.originalStoreURL, settings: snapshot.settings, createdAt: fixedDate)
 check(latestGeneration.blocks.contains { $0.text == "Task committed after snapshot" } && latestGeneration.lists.contains { $0.title == "List committed after snapshot" }, "A new snapshot observes both later committed entity changes")
 for phase in ["mutate-media", "mutate-cover"] {
     rejects("Replacing an external blob during pinned export must abort the read (\(phase))") {
         _ = try reader.read(at: storage.originalStoreURL, settings: snapshot.settings, createdAt: fixedDate,
-                            afterFirstFetch: mutation(phase))
+                            liveStore: true, afterFirstFetch: mutation(phase))
     }
 }
 

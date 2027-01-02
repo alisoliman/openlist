@@ -117,7 +117,8 @@ private struct NXTaskWindowKeys: NSViewRepresentable {
         }
 
         private func handle(_ event: NSEvent) -> Bool {
-            guard let window = view?.window, event.window === window, window.attachedSheet == nil else { return false }
+            guard let window = view?.window, event.window === window, window.attachedSheet == nil,
+                  env.workbench.presentedPopover?.isShown != true else { return false }
             let workbench = env.workbench
             let flags = event.modifierFlags.intersection([.command, .option, .control, .shift])
             let chars = event.charactersIgnoringModifiers?.lowercased() ?? ""

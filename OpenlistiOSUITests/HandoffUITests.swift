@@ -9,8 +9,9 @@ final class HandoffUITests: XCTestCase {
 
     @MainActor
     private func openTask(_ mode: String = "connected", largeText: Bool = false) -> XCUIApplication {
+        let task = mode == "comparison" ? "Find hotels in Auckland" : "Book the ryokan"
         let app = XCUIApplication.reviewSession(environment: [
-            "OpenlistOpenRoute": "task:Book the ryokan", "OpenlistReviewHandoff": mode,
+            "OpenlistOpenRoute": "task:\(task)", "OpenlistReviewHandoff": mode,
         ])
         if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
         app.launch()
@@ -25,19 +26,75 @@ final class HandoffUITests: XCTestCase {
     }
 
     @MainActor
+    private func choose(_ id: String, in app: XCUIApplication) {
+        let menu = app.buttons["handoff.actions"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 10))
+        if !menu.isHittable { reveal(menu, in: app) }
+        menu.tap()
+        let action = app.buttons["handoff.\(id)"]
+        XCTAssertTrue(action.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        action.tap()
+    }
+
+    @MainActor
+    func testCanStartInTaskWithoutSharingOrOpeningSettings() {
+        let app = openTask("off")
+        XCTAssertFalse(app.buttons["detail.handoff"].exists)
+        let more = app.buttons["detail.more"]
+        more.tap()
+        let connect = app.buttons["Ask ChatGPT…"]
+        XCTAssertTrue(connect.waitForExistence(timeout: 5))
+        connect.tap()
+        let signIn = app.buttons["chatgpt.continue"]
+        XCTAssertTrue(signIn.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertFalse(app.buttons["handoff.suggest"].exists)
+        snapshot("handoff-task-signin")
+        signIn.tap()
+        let welcome = app.buttons["Got it"]
+        XCTAssertTrue(welcome.waitForExistence(timeout: 8))
+        welcome.tap()
+        XCTAssertTrue(app.buttons["handoff.suggest"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["handoff.send"].exists)
+        XCTAssertFalse(app.switches["settings.handoffSuggestions"].exists)
+        app.buttons["handoff.close"].tap()
+        XCTAssertTrue(app.buttons["detail.handoff"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["detail.suggestion"].exists)
+        XCTAssertFalse(app.buttons["detail.handoffStatus"].exists)
+    }
+
+    @MainActor
+    func testRequestTravelsWithThePlanWithoutSharingTheNote() {
+        let app = openTask()
+        app.buttons["detail.handoff"].tap()
+        let request = app.descendants(matching: .any)["handoff.request"]
+        XCTAssertTrue(request.wait(for: \.isHittable, toEqual: true, timeout: 10))
+        XCTAssertFalse(app.buttons["handoff.research"].exists)
+        let plan = app.buttons["handoff.suggest"]
+        XCTAssertEqual(plan.label, "Suggest")
+        request.tap()
+        let direction = "Compare hotels near a station"
+        request.typeText(direction)
+        XCTAssertEqual(plan.label, "Plan with ChatGPT")
+        app.buttons["handoff.doneTyping"].tap()
+        plan.tap()
+        let instructions = app.descendants(matching: .any)["handoff.instructions"]
+        XCTAssertTrue(instructions.waitForExistence(timeout: 10))
+        XCTAssertEqual(instructions.value as? String, direction)
+        XCTAssertEqual(app.switches["handoff.note"].value as? String, "0")
+        XCTAssertFalse(app.buttons["handoff.send"].isEnabled)
+    }
+
+    @MainActor
     func testConnectAndTurnOffInSettings() {
         let app = XCUIApplication.reviewSession(environment: [
             "OpenlistOpenRoute": "settings", "OpenlistReviewHandoff": "off",
         ])
         app.launch()
         app.waitForScreen("screen.settings", timeout: 45)
-        let toggle = app.switches["settings.chatgpt"]
-        reveal(toggle, in: app)
-        XCTAssertEqual(toggle.value as? String, "0")
         let signIn = app.buttons["chatgpt.continue"]
-        XCTAssertFalse(signIn.exists)
-        toggle.tap()
         reveal(signIn, in: app)
+        XCTAssertFalse(app.switches["settings.chatgpt"].exists, "Getting started needs only one explicit sign-in action")
+        XCTAssertFalse(app.switches["settings.handoffSuggestions"].exists)
         snapshot("handoff-connect")
         signIn.tap()
         let welcome = app.buttons["Got it"]
@@ -53,13 +110,16 @@ final class HandoffUITests: XCTestCase {
         XCTAssertEqual(suggestions.value as? String, "1")
         suggestions.tap()
         XCTAssertEqual(app.switches["settings.handoffAlerts"].value as? String, "0")
-        if !toggle.isHittable { app.swipeDown() }
-        toggle.tap()
+        if !account.isHittable { app.swipeDown() }
+        account.tap()
+        let turnOff = app.buttons["chatgpt.disable"]
+        XCTAssertTrue(turnOff.waitForExistence(timeout: 5))
+        turnOff.tap()
         let disconnect = app.buttons["Turn off and sign out"]
         XCTAssertTrue(disconnect.waitForExistence(timeout: 10))
         disconnect.tap()
         XCTAssertTrue(account.waitForNonExistence(timeout: 10))
-        XCTAssertEqual(toggle.value as? String, "0")
+        XCTAssertTrue(signIn.waitForExistence(timeout: 10))
     }
 
     @MainActor
@@ -72,60 +132,75 @@ final class HandoffUITests: XCTestCase {
 
     @MainActor
     func testClarificationsSurviveClosingAndReturnToReview() {
-        let app = openTask()
+        let app = openTask("comparison")
         app.buttons["detail.handoff"].tap()
         let suggest = app.buttons["handoff.suggest"]
         XCTAssertTrue(suggest.waitForExistence(timeout: 10))
         suggest.tap()
-        let guests = app.buttons["Two of us"]
+        let guests = app.buttons["handoff.fact.0.guests"]
         XCTAssertTrue(guests.waitForExistence(timeout: 10))
         XCTAssertFalse(app.buttons["handoff.send"].isEnabled)
         XCTAssertTrue(app.staticTexts["handoff.searchNotice"].exists)
+        XCTAssertFalse(app.buttons["Two of us"].exists, "No form until you choose a detail")
         guests.tap()
-        XCTAssertTrue(guests.wait(for: \.isSelected, toEqual: true, timeout: 5))
-        XCTAssertFalse(app.buttons["Family"].exists, "The chosen party folds into the question")
+        let pair = app.buttons["Two of us"]
+        XCTAssertTrue(pair.waitForExistence(timeout: 5))
+        pair.tap()
+        XCTAssertTrue(pair.waitForNonExistence(timeout: 5))
+        XCTAssertTrue((guests.value as? String)?.contains("2 adults") == true)
         guests.tap()
-        XCTAssertTrue(app.buttons["Family"].waitForExistence(timeout: 5))
-        guests.tap()
-        XCTAssertFalse(app.buttons["Family"].exists)
+        XCTAssertTrue(pair.waitForExistence(timeout: 5))
+        XCTAssertTrue(pair.isSelected)
+        app.buttons["Family"].tap()
+        let cancel = app.buttons["handoff.fact.cancel"]
+        XCTAssertTrue(cancel.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        cancel.tap()
+        XCTAssertTrue(pair.waitForNonExistence(timeout: 5))
+        XCTAssertTrue((guests.value as? String)?.contains("2 adults") == true)
         XCTAssertFalse(app.descendants(matching: .any)["handoff.nextQuestion"].exists)
         XCTAssertTrue(app.buttons["handoff.options"].exists)
-        let nights = app.descendants(matching: .any)["handoff.nights"]
-        XCTAssertTrue(nights.exists)
         snapshot("handoff-essentials")
         XCTAssertFalse(app.buttons["handoff.send"].isEnabled)
-        let checkIn = app.buttons["handoff.date.Check in"]
-        if !checkIn.isHittable { app.swipeDown() }
-        checkIn.tap()
-        let useDate = app.buttons["handoff.date.confirm"]
-        XCTAssertTrue(useDate.waitForExistence(timeout: 10))
-        let tomorrow = app.buttons["dateSheet.day.1"]
-        XCTAssertTrue(tomorrow.waitForExistence(timeout: 5))
+        let dates = app.buttons["handoff.fact.1.stay"]
+        dates.tap()
+        let done = app.buttons["handoff.fact.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 10))
+        XCTAssertFalse(done.isEnabled)
         XCTAssertFalse(app.buttons["dateSheet.previous"].isEnabled, "A stay can't start last month")
+        let tomorrow = app.buttons["dateSheet.day.1"]
+        if !tomorrow.exists { app.buttons["dateSheet.next"].tap() }
+        XCTAssertTrue(tomorrow.wait(for: \.isHittable, toEqual: true, timeout: 5))
         tomorrow.tap()
         XCTAssertTrue(tomorrow.isSelected)
+        XCTAssertFalse(done.isEnabled, "An arrival alone is not a stay")
         snapshot("handoff-check-in")
-        useDate.tap()
-        let checkOut = app.buttons["handoff.date.Check out"]
-        XCTAssertTrue(checkOut.wait(for: \.isHittable, toEqual: true, timeout: 5))
-        XCTAssertFalse(app.buttons["handoff.send"].isEnabled, "An arrival alone is not a stay")
-        checkOut.tap()
         let end = app.buttons["dateSheet.day.4"]
-        XCTAssertTrue(end.waitForExistence(timeout: 5))
-        XCTAssertFalse(tomorrow.isEnabled, "Check-out must be after check-in")
+        if !end.exists { app.buttons["dateSheet.next"].tap() }
+        XCTAssertTrue(end.wait(for: \.isHittable, toEqual: true, timeout: 5))
         end.tap()
-        useDate.tap()
-        XCTAssertTrue(checkOut.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let nights = app.descendants(matching: .any)["handoff.nights"]
         XCTAssertEqual(nights.value as? String, "3")
-        let originalEnd = checkOut.value as? String
-        checkOut.tap()
+        XCTAssertTrue(done.isEnabled)
+        let middle = app.buttons["dateSheet.day.3"]
+        // A departure on the first day of the month may have no preceding days in its grid.
+        let previousPage = !middle.exists
+        if previousPage { app.buttons["dateSheet.previous"].tap() }
+        XCTAssertTrue(middle.wait(for: \.isSelected, toEqual: true, timeout: 5), "The stay includes its middle days")
+        if previousPage { app.buttons["dateSheet.next"].tap() }
+        XCTAssertTrue(end.wait(for: \.isSelected, toEqual: true, timeout: 5))
+        snapshot("handoff-range")
+        done.tap()
+        XCTAssertTrue(dates.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        let original = dates.value as? String
+        XCTAssertTrue(original?.contains("3 nights") == true)
+        dates.tap()
         XCTAssertTrue(end.waitForExistence(timeout: 5))
-        XCTAssertTrue(end.isSelected, "Three nights from tomorrow")
-        app.buttons["dateSheet.day.3"].tap()
-        app.buttons["handoff.date.cancel"].tap()
-        XCTAssertTrue(checkOut.wait(for: \.isHittable, toEqual: true, timeout: 5))
-        XCTAssertEqual(checkOut.value as? String, originalEnd, "Cancel keeps the original departure")
-        XCTAssertEqual(nights.value as? String, "3")
+        XCTAssertTrue(end.isSelected)
+        end.tap()
+        XCTAssertFalse(done.isEnabled, "Starting over clears the old departure")
+        cancel.tap()
+        XCTAssertTrue(dates.wait(for: \.isHittable, toEqual: true, timeout: 5))
+        XCTAssertEqual(dates.value as? String, original, "Cancel keeps the original departure")
         let send = app.buttons["handoff.send"]
         XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         snapshot("handoff-stay")
@@ -135,25 +210,32 @@ final class HandoffUITests: XCTestCase {
         XCTAssertFalse(instructions.exists)
         extras.tap()
         XCTAssertTrue(instructions.waitForExistence(timeout: 10))
+        let priorities = app.buttons["handoff.fact.3.multiple"]
+        reveal(priorities, in: app)
+        priorities.tap()
         let preference = app.buttons["Free cancellation"]
-        reveal(preference, in: app)
+        XCTAssertTrue(preference.wait(for: \.isHittable, toEqual: true, timeout: 5))
         let chipWidth = preference.frame.width
         preference.tap()
         XCTAssertTrue(preference.isSelected)
         XCTAssertEqual(preference.frame.width, chipWidth, accuracy: 1, "Picking a preference should not reflow its neighbors")
         snapshot("handoff-preferences")
+        done.tap()
+        XCTAssertTrue(preference.waitForNonExistence(timeout: 5))
         app.buttons["handoff.close"].tap()
         let suggestion = app.buttons["detail.suggestion"]
         XCTAssertTrue(suggestion.waitForExistence(timeout: 10))
         suggestion.tap()
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         XCTAssertTrue(send.isEnabled)
-        XCTAssertTrue(guests.isSelected)
-        XCTAssertEqual(nights.value as? String, "3")
-        XCTAssertFalse(extras.exists)
-        XCTAssertTrue(instructions.exists)
-        reveal(preference, in: app)
+        XCTAssertTrue((guests.value as? String)?.contains("2 adults") == true)
+        XCTAssertEqual(dates.value as? String, original)
+        XCTAssertTrue((priorities.value as? String)?.contains("Free cancellation") == true)
+        priorities.tap()
+        XCTAssertTrue(preference.waitForExistence(timeout: 5))
         XCTAssertTrue(preference.isSelected)
+        cancel.tap()
+        XCTAssertTrue(send.wait(for: \.isHittable, toEqual: true, timeout: 5))
         send.tap()
         let status = app.buttons["detail.handoffStatus"]
         XCTAssertTrue(status.waitForExistence(timeout: 10))
@@ -165,21 +247,72 @@ final class HandoffUITests: XCTestCase {
     func testComparisonHasReadableFieldsAndEditableNote() {
         let app = openTask("comparison")
         app.buttons["detail.handoff"].tap()
-        app.buttons["handoff.research"].tap()
+        choose("research", in: app)
         app.buttons["handoff.send"].tap()
         let status = app.buttons["detail.handoffStatus"]
         XCTAssertTrue(status.waitForExistence(timeout: 10))
         status.tap()
         let option = app.descendants(matching: .any)["handoff.optionSource.0"]
         XCTAssertTrue(option.waitForExistence(timeout: 12))
-        XCTAssertTrue(app.staticTexts["Quay House"].exists)
+        for (id, name, price) in [(0, "Quay House", "NZ$690"), (1, "Kauri Court", "NZ$585"), (2, "Little Harbour", "NZ$750")] {
+            let detail = app.buttons["handoff.optionDetails.\(id)"]
+            XCTAssertTrue(detail.wait(for: \.isHittable, toEqual: true, timeout: 5), "Compare every price without scrolling")
+            XCTAssertEqual(detail.label, name)
+            XCTAssertTrue((detail.value as? String)?.contains(price) == true)
+            XCTAssertTrue(app.buttons["handoff.keep.\(id)"].isHittable)
+        }
         snapshot("handoff-comparison")
+        app.buttons["handoff.optionDetails.1"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["handoff.optionSource.1"].waitForExistence(timeout: 5))
+        XCTAssertTrue(option.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Near the gardens"].exists)
+        XCTAssertEqual(app.buttons["handoff.apply"].label, "Save all to note", "Looking at the terms never changes the shortlist")
+        let bookmark = app.buttons["handoff.keep.0"]
+        bookmark.tap()
+        XCTAssertTrue(bookmark.isSelected)
+        XCTAssertEqual(app.buttons["handoff.apply"].label, "Save 1 to note")
+        XCTAssertFalse(app.buttons["handoff.edit"].exists)
+        app.buttons["handoff.clearSelection"].tap()
+        XCTAssertFalse(bookmark.isSelected)
         app.buttons["handoff.edit"].tap()
         let note = app.descendants(matching: .any)["handoff.editNote"]
         XCTAssertTrue(note.waitForExistence(timeout: 5))
         let text = note.value as? String ?? ""
         XCTAssertTrue(text.contains("Total — NZ$690"))
         XCTAssertFalse(text.contains("| ---"))
+    }
+
+    @MainActor
+    func testRefineShortlistAndRestoreInReview() {
+        let app = openTask("comparison")
+        app.buttons["detail.handoff"].tap()
+        choose("research", in: app)
+        app.buttons["handoff.send"].tap()
+        let status = app.buttons["detail.handoffStatus"]
+        XCTAssertTrue(status.waitForExistence(timeout: 10))
+        status.tap()
+        let keep = app.buttons["handoff.keep.0"]
+        XCTAssertTrue(keep.wait(for: \.isHittable, toEqual: true, timeout: 12))
+        keep.tap()
+        let field = app.textFields["handoff.refinement"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Cheapest")
+        let change = app.buttons["handoff.refine"]
+        XCTAssertTrue(change.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        change.tap()
+        let revised = app.staticTexts["Lowest sample price · 3 nights"]
+        XCTAssertTrue(revised.waitForExistence(timeout: 12))
+        XCTAssertTrue(app.staticTexts["Quay House"].exists, "Only the selected draft is considered")
+        XCTAssertFalse(app.staticTexts["Kauri Court"].exists)
+        XCTAssertTrue(keep.isSelected, "A revised stay keeps its bookmark")
+        XCTAssertEqual(app.buttons["handoff.apply"].label, "Save 1 to note")
+        snapshot("handoff-refinement")
+        app.buttons["handoff.more"].tap()
+        app.buttons["handoff.restoreDraft"].tap()
+        XCTAssertTrue(revised.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(keep.isSelected)
+        XCTAssertEqual(app.buttons["handoff.apply"].label, "Save 1 to note")
     }
 
     @MainActor
@@ -204,9 +337,9 @@ final class HandoffUITests: XCTestCase {
         let task = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Book the ryokan'")).firstMatch
         XCTAssertTrue(task.waitForExistence(timeout: 10))
         task.tap()
-        app.buttons["handoff.checklist"].tap()
+        choose("checklist", in: app)
         app.buttons["handoff.changeAction"].tap()
-        app.buttons["handoff.checklist"].tap()
+        choose("checklist", in: app)
         app.buttons["handoff.send"].tap()
         let item = app.buttons["handoffs.item"]
         XCTAssertTrue(item.waitForExistence(timeout: 10))
@@ -219,7 +352,7 @@ final class HandoffUITests: XCTestCase {
         let suggest = app.buttons["handoff.suggest"]
         XCTAssertTrue(suggest.waitForExistence(timeout: 10))
         suggest.tap()
-        XCTAssertTrue(app.buttons["Two of us"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["handoff.fact.0.guests"].waitForExistence(timeout: 10))
         app.buttons["handoff.close"].tap()
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         snapshot("handoff-inbox")
@@ -247,8 +380,9 @@ final class HandoffUITests: XCTestCase {
         snapshot("handoff-task")
         launch.tap()
         let send = app.buttons["handoff.send"]
-        let choose = app.buttons["handoff.checklist"]
-        XCTAssertTrue(choose.waitForExistence(timeout: 10))
+        let request = app.descendants(matching: .any)["handoff.request"]
+        XCTAssertTrue(request.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["handoff.actions"].isHittable)
         XCTAssertFalse(send.exists)
         XCTAssertFalse(app.switches["handoff.note"].exists)
         let close = app.buttons["handoff.close"]
@@ -256,13 +390,34 @@ final class HandoffUITests: XCTestCase {
         // Both the task and the choice should fit on an ordinary phone.
         XCTAssertGreaterThan(close.frame.minY, app.frame.height * 0.18, "Short choices leave the task in view")
         snapshot("handoff-outcomes")
-        choose.tap()
+        choose("checklist", in: app)
         XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 10))
         XCTAssertEqual(app.switches["handoff.note"].value as? String, "0")
         XCTAssertFalse(app.descendants(matching: .any)["handoff.sharedNote"].exists)
         XCTAssertGreaterThan(close.frame.minY, app.frame.height * 0.12, "A short request fits over its task")
         XCTAssertTrue(send.isHittable)
         snapshot("handoff-compose")
+        let preview = app.buttons["handoff.payload"]
+        preview.tap()
+        let done = app.buttons["handoff.payloadDone"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts["handoff.payloadTitle"].label, "Book the ryokan")
+        let note = app.staticTexts["handoff.payloadNote"]
+        XCTAssertFalse(note.exists)
+        done.tap()
+        let toggle = app.switches["handoff.note"]
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "1")
+        preview.tap()
+        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertEqual(note.label, "Ask for a room with a garden view. They hold it for a week.")
+        done.tap()
+        toggle.tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+        preview.tap()
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        XCTAssertFalse(note.exists, "Turning note sharing back off changes the outgoing request")
+        done.tap()
         send.tap()
         let status = app.buttons["detail.handoffStatus"]
         XCTAssertTrue(status.waitForExistence(timeout: 10))
@@ -289,6 +444,23 @@ final class HandoffUITests: XCTestCase {
         app.buttons["tray.action"].tap()
         XCTAssertEqual(steps.label, "Steps, 1 of 3 done")
         XCTAssertTrue(status.waitForExistence(timeout: 10), "Undo should return the same result for review")
+        let inline = app.buttons["detail.addSteps"]
+        XCTAssertTrue(inline.waitForExistence(timeout: 10))
+        XCTAssertEqual(inline.label, "Add 3 steps")
+        let item = app.buttons["detail.include.0"]
+        XCTAssertEqual(app.buttons["detail.include.1"].value as? String, "Excluded")
+        item.tap()
+        XCTAssertEqual(inline.label, "Add 2 steps")
+        snapshot("handoff-inline-steps")
+        reveal(inline, in: app)
+        inline.tap()
+        XCTAssertTrue(launch.waitForExistence(timeout: 10))
+        XCTAssertEqual(steps.label, "Steps, 1 of 5 done")
+        app.buttons["tray.action"].tap()
+        XCTAssertTrue(inline.waitForExistence(timeout: 10))
+        XCTAssertEqual(steps.label, "Steps, 1 of 3 done")
+        XCTAssertEqual(inline.label, "Add 2 steps", "Undo preserves the inline selection")
+        item.tap()
         status.tap()
         XCTAssertTrue(save.waitForExistence(timeout: 10))
         XCTAssertEqual(save.label, "Add 3 steps", "Keep the previously excluded item unchecked")
@@ -301,7 +473,7 @@ final class HandoffUITests: XCTestCase {
         let originalNote = try XCTUnwrap(note.value as? String)
         let status = app.buttons["detail.handoffStatus"]
         app.buttons["detail.handoff"].tap()
-        app.buttons["handoff.research"].tap()
+        choose("research", in: app)
         app.switches["handoff.note"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["handoff.sharedNote"].waitForExistence(timeout: 5))
         snapshot("handoff-research")
@@ -333,7 +505,7 @@ final class HandoffUITests: XCTestCase {
         XCTAssertFalse(app.buttons["detail.handoff"].exists)
         let active = openTask("slow")
         active.buttons["detail.handoff"].tap()
-        active.buttons["handoff.checklist"].tap()
+        choose("checklist", in: active)
         active.buttons["handoff.send"].tap()
         let progress = active.buttons["detail.handoffStatus"]
         XCTAssertTrue(active.buttons["handoff.send"].waitForNonExistence(timeout: 12))
@@ -365,12 +537,11 @@ final class HandoffUITests: XCTestCase {
         let app = openTask("limit", largeText: true)
         let launch = app.pageBarButton("detail.handoff")
         XCTAssertTrue(launch.waitForExistence(timeout: 10))
-        XCTAssertEqual(launch.label, "Hand off")
+        XCTAssertEqual(launch.label, "Ask for help")
         XCTAssertGreaterThanOrEqual(launch.frame.height, 44)
         XCTAssertLessThanOrEqual(launch.frame.maxX, app.frame.maxX)
         launch.tap()
-        reveal(app.buttons["handoff.checklist"], in: app)
-        app.buttons["handoff.checklist"].tap()
+        choose("checklist", in: app)
         let send = app.buttons["handoff.send"]
         XCTAssertTrue(send.waitForExistence(timeout: 10))
         reveal(send, in: app)

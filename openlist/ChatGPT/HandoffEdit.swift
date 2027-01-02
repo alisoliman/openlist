@@ -21,13 +21,17 @@ struct HandoffEdit {
     var titles: [String] { result.titles(excluding: excluded) }
 
     var label: String {
-        if result.tasks.isEmpty { return "Added to note" }
+        if result.tasks.isEmpty { return result.selection.isEmpty ? "Added to note" : "Saved shortlist to note" }
         if placement == .steps { return titles.count == 1 ? "Added 1 step" : "Added \(titles.count) steps" }
         return titles.count == 1 ? "Added 1 task" : "Added \(titles.count) tasks"
     }
 
     var button: String {
-        if result.tasks.isEmpty { return "Append to note" }
+        if !result.selection.isEmpty {
+            return "Save \(result.selection.count) to note"
+        }
+        if result.tasks.isEmpty { return result.findings == nil ? "Append to note" : "Save all to note" }
+        if titles.isEmpty { return placement == .steps ? "Add steps" : "Add tasks" }
         if placement == .steps { return titles.count == 1 ? "Add step" : "Add \(titles.count) steps" }
         return titles.count == 1 ? "Add task" : "Add \(titles.count) tasks"
     }
@@ -55,7 +59,9 @@ extension Store {
         }
         if edit.result.tasks.isEmpty {
             if edit.result.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return "Write a note to add." }
-            if task.note.hasSuffix(edit.result.noteToAppend) { return "That result is already in the note." }
+            let output = edit.result.noteToAppend
+            if output.isEmpty { return "Choose the options to save again." }
+            if task.note.hasSuffix(output) { return "That result is already in the note." }
         } else {
             if edit.placement == .steps, !canAddHandoffSteps(task) {
                 return "This task can’t have another level of steps. Add these as separate tasks instead."

@@ -8,13 +8,15 @@ struct CalendarMonthPicker: View {
     var now: Date = .now
     var earliest: Date?
     var latest: Date?
+    var interval: ClosedRange<Date>?
     let onSelect: (Date) -> Void
 
     @State private var displayedMonth: Date?
 
     var body: some View {
         TaskDateCalendar(calendar: calendar, now: now, month: displayedMonth ?? selection ?? now,
-                         selection: selection, deadline: nil, earliest: earliest, latest: latest, isTaskDate: false,
+                         selection: selection, deadline: nil, earliest: earliest, latest: latest, interval: interval,
+                         isTaskDate: false,
                          browse: { displayedMonth = $0 }, pick: onSelect)
             .onChange(of: selection) { _, _ in displayedMonth = nil }
             #if os(macOS)
@@ -36,6 +38,8 @@ struct TaskDateCalendar: View {
     var highlight: Date?
     var earliest: Date?
     var latest: Date?
+    /// Optional inclusive days for editors that collect a range in one visit.
+    var interval: ClosedRange<Date>?
     /// Only the task picker has day shortcuts and workload dots.
     var isTaskDate = true
     let browse: (Date) -> Void
@@ -289,7 +293,11 @@ struct TaskDateCalendar: View {
 
     private func dayButton(_ day: Date) -> some View {
         let offset = TaskWhen.dayOffset(from: now, to: day, calendar: calendar)
-        let chosen = selection.map { calendar.isDate($0, inSameDayAs: day) } == true
+        let first = interval.map { calendar.isDate(day, inSameDayAs: $0.lowerBound) } == true
+        let last = interval.map { calendar.isDate(day, inSameDayAs: $0.upperBound) } == true
+        let within = first || last || interval?.contains(day) == true
+        let band = within ? CalendarRangeBand(ink: ink, first: first, last: last) : nil
+        let chosen = first || last || selection.map { calendar.isDate($0, inSameDayAs: day) } == true
         #if os(macOS)
         let cursor = highlight ?? (isTaskDate ? nil : focusedDay)
         #else
@@ -314,7 +322,7 @@ struct TaskDateCalendar: View {
                 }
                 OLCalendarDate(number: day.formatted(dateStyle.day()), selected: chosen, today: offset == 0,
                                count: count, foreground: inMonth || offset == 0 ? ink : adjacent,
-                               deadline: isDue, highlighted: focused)
+                               deadline: isDue, highlighted: focused, rangeBand: band)
             }
             .frame(maxWidth: .infinity, minHeight: cellHeight)
             .contentShape(.rect)
@@ -340,6 +348,7 @@ struct TaskDateCalendar: View {
             .foregroundStyle(chosen ? paper : isDue ? due : inMonth || offset == 0 ? ink : adjacent)
             .frame(maxWidth: .infinity, minHeight: cellHeight)
             .background {
+                band?.frame(height: cellHeight - 2)
                 let shape = RoundedRectangle(cornerRadius: cellHeight / 2)
                 shape.fill(chosen ? ink : .clear)
                     .overlay {
@@ -367,7 +376,7 @@ struct TaskDateCalendar: View {
         .disabled(unavailable)
         .opacity(unavailable ? 0.35 : 1)
         .accessibilityLabel(name)
-        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityAddTraits(chosen || within ? .isSelected : [])
         .accessibilityIdentifier("dateSheet.day.\(offset)")
     }
 

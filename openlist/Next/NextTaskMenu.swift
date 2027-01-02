@@ -136,7 +136,7 @@ struct NXTaskMenu: View {
         } else if handoffs.isOn, !handoffs.agents.isEmpty, tasks.contains(where: { handoffs.refusal($0) == nil }) {
             Divider()
             Button("Hand to \(handoffs.agent(for: tasks.first).name)", systemImage: "arrowshape.turn.up.right") { showMain?(); handoffs.handOff(tasks.map(\.id)) }
-            Button(env.chatGPT.connected ? "Choose Coding Agent…" : "Hand Off…") { showMain?(); handoffs.choose(tasks.map(\.id)) }
+            Button(env.chatGPT.canDraft ? "Choose Coding Agent…" : "Hand Off…") { showMain?(); handoffs.choose(tasks.map(\.id)) }
         }
     }
 

@@ -112,6 +112,24 @@ struct CalendarViewSwitch: View {
     #endif
 }
 
+/// Connect selected dates at the centre of each endpoint, behind the number.
+/// Leading and trailing halves follow the calendar's layout direction.
+struct CalendarRangeBand: View {
+    let ink: Color
+    let first: Bool
+    let last: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            first ? Color.clear : ink
+            last ? Color.clear : ink
+        }
+        .opacity(0.09)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 #if os(iOS)
 private struct CalendarSegments: PreferenceKey {
     static var defaultValue: [CalendarDisplay: Anchor<CGRect>] { [:] }
@@ -131,6 +149,7 @@ struct OLCalendarDate: View {
     var foreground = OL.ink
     var deadline = false
     var highlighted = false
+    var rangeBand: CalendarRangeBand?
     var namespace: Namespace.ID?
     @ScaledMetric(relativeTo: .callout) private var diameter: CGFloat = 30
 
@@ -160,6 +179,8 @@ struct OLCalendarDate: View {
                             .padding(selected ? 2 : 0)
                     }
                 }
+                .frame(maxWidth: rangeBand == nil ? nil : .infinity)
+                .background { rangeBand }
             HStack(spacing: 2) {
                 if deadline {
                     Capsule().fill(OL.danger).frame(width: 12, height: 3)

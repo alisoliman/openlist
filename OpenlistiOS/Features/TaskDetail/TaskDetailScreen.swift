@@ -52,12 +52,13 @@ struct TaskDetailPage: View {
     @State private var revealedStep: UUID?
     @State private var expandedSteps: Set<UUID> = []
     @State private var sheet: DetailSheet?
+    @State private var signInHeight: CGFloat = 240
     @FocusState private var focus: Field?
 
     private enum Field: Hashable { case title, note, step }
 
     enum DetailSheet: Hashable, Identifiable {
-        case date, deadline, labels, planAt, handoff
+        case date, deadline, labels, planAt, handoff, connect
         case repeats(RepeatRemindSheet.Part)
         var id: Self { self }
     }
@@ -75,10 +76,17 @@ struct TaskDetailPage: View {
                     .padding(.horizontal, 4)
                 parentLink
                 if let job = env.chatGPT.handoffs[task.id] {
-                    HandoffTicketRow(ticket: HandoffTicket(job), compact: true, open: openHandoff)
-                        .padding(.horizontal, 4)
-                        .padding(.top, 16)
-                } else if let entry = env.chatGPT.planner.entries[task.id] {
+                    Group {
+                        if !done, let review = job.stepsInTask(env.store) {
+                            HandoffTaskChecklist(job: job, review: review, commit: finishEditing, open: openHandoff)
+                                .id(job.id)
+                        } else {
+                            HandoffTicketRow(ticket: HandoffTicket(job), compact: true, open: openHandoff)
+                        }
+                    }
+                    .padding(.horizontal, 4)
+                    .padding(.top, 16)
+                } else if let entry = env.chatGPT.planner.entries[task.id], entry.visibleInActivity {
                     HandoffTicketRow(ticket: HandoffTicket(entry), compact: true, open: openHandoff)
                         .padding(.horizontal, 4)
                         .padding(.top, 16)
@@ -89,9 +97,11 @@ struct TaskDetailPage: View {
                 steps
                     .padding(.top, 20)
                     .padding(.horizontal, 4)
-                // The Add a step field stays under the finger if an
-                // on-device suggestion finishes while it's being edited.
-                TaskSuggestedSteps(task: task)
+                // Keep Add a step in place. Only one source of suggestions
+                // should be on screen, including while a title is checked.
+                if env.chatGPT.handoffs[task.id] == nil, env.chatGPT.planner.entries[task.id] == nil {
+                    TaskSuggestedSteps(task: task)
+                }
             }
         }
         .swipeActionsContainer()
@@ -117,6 +127,8 @@ struct TaskDetailPage: View {
                 .environment(\.appClock, env.clock)
                 .symbolEffectsRemoved(style.reduceMotion)
         }
+        .modifier(HandoffAcknowledgement(connection: env.chatGPT, taskID: task.id,
+                                         visible: env.navigator.visibleRoute.taskID == task.id))
         // Somewhere else taking the screen takes this page's sheet with it.
         .onChange(of: env.navigator.arrivals) { sheet = nil }
         .onChange(of: env.navigator.handoffRequest, initial: true) { _, id in
@@ -157,7 +169,16 @@ struct TaskDetailPage: View {
         case .labels: FlagLabelsSheet(task: task)
         case let .repeats(part): RepeatRemindSheet(task: task, part: part)
         case .planAt: PlanAtSheet(task: task)
-        case .handoff:
+        case .connect where !env.chatGPT.connected || env.chatGPT.showWelcome:
+            ScrollView {
+                ChatGPTSettings(connection: env.chatGPT, closeTaskSignIn: { self.sheet = nil })
+                    .padding(22)
+                    .onGeometryChange(for: CGFloat.self, of: \.size.height) { signInHeight = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .presentationDetents([.height(ceil(signInHeight))])
+            .olSheet(grabber: false)
+        case .handoff, .connect:
             TaskHandoffSheet(taskID: task.id)
         }
     }
@@ -198,7 +219,7 @@ struct TaskDetailPage: View {
                 Button("Done") { focus = nil }
                     .buttonStyle(.olLink(strong: true))
             } else if env.chatGPT.connected, env.store.canHandOff(task), env.chatGPT.handoffs[task.id] == nil,
-                   env.chatGPT.planner.entries[task.id] == nil {
+                   env.chatGPT.planner.entries[task.id]?.visibleInActivity != true {
                 HandoffButton(open: openHandoff)
             }
             moreMenu
@@ -471,9 +492,13 @@ struct TaskDetailPage: View {
         navigator.open(.taskDetail(copy.id))
     }
 
-    private func openHandoff() {
+    private func finishEditing() {
         focus = nil
         commitDrafts()
+    }
+
+    private func openHandoff() {
+        finishEditing()
         sheet = .handoff
     }
 
@@ -511,6 +536,13 @@ struct TaskDetailPage: View {
             Section {
                 if !task.isCompleted {
                     Button("Add a step", systemImage: "text.badge.plus") { stepEntry = .menu }
+                }
+                if env.chatGPT.offersTaskSignIn, env.store.canHandOff(task) {
+                    Button("Ask ChatGPT…", systemImage: "text.bubble") {
+                        focus = nil
+                        commitDrafts()
+                        sheet = .connect
+                    }
                 }
                 Button("Task history", systemImage: "clock.arrow.circlepath") { env.navigator.open(.taskHistory(task.id)) }
                 Button("Duplicate", systemImage: "plus.square.on.square", action: duplicate)

@@ -19,29 +19,43 @@ nonisolated struct ChatGPTAccounts: Codable {
         var suggestHandoffs: Bool?
         var handoffAlerts: Bool?
         var workspaceKey: Data?
+        // A local draft can predate the first plan sign-in. Keep the journal's
+        // original client discriminator when adding that plan on this device.
+        var journalOwner: String?
+        var journalClient: String { journalOwner ?? id }
         #if os(macOS)
-        // The restricted key belongs only to this private queue. Changing
-        // the token (including sign-out) forgets the route in the same write.
-        struct Pickup: Codable {
-            let tunnelID: String
-            let runtimeKey: String
+        // A site can wake this private queue, never other workspaces. Older
+        // tunnel registrations are ignored and dropped at the next save.
+        struct Pickup: Codable, Equatable, Sendable {
+            let origin: String
+            let serviceToken: String
+            let deviceKey: String
+            var id = UUID()
+            var ready = false
         }
-        var dotPickup: Pickup?
+        var dotSite: Pickup?
         var dotToken: String? {
-            didSet { if oldValue != dotToken { dotPickup = nil } }
+            didSet { if oldValue != dotToken { dotSite = nil } }
         }
         #else
         var dotToken: String?
         #endif
-        var dotSubscription: Data?
     }
 
     var host = "urn:uuid:\(UUID().uuidString.lowercased())"
     var saved = [Account]()
+    #if os(macOS)
+    /// A private draft workspace with no OAuth registration. Never offered
+    /// in the account menu or used to obtain an access token.
+    var device: Account?
+    #endif
     var selected: String?
     var active: Account? { saved.first { $0.id == selected } }
 
     mutating func update(_ account: Account) {
+        #if os(macOS)
+        if account.id == device?.id { device = account; return }
+        #endif
         if let index = saved.firstIndex(where: { $0.id == account.id }) { saved[index] = account }
         else { saved.append(account) }
     }

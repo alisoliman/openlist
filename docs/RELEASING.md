@@ -28,20 +28,11 @@ selected. Missing evidence means running the checks again.
 
 ### Automatic dot pickup
 
-The Mac build downloads the arm64 runtime-only archive from
-[OpenAI's tunnel release](https://github.com/openai/tunnel-client/releases/tag/v0.0.23).
-`Tools/DotSetup/runtime.py` checks the archive and executable hashes before
-embedding it. The app never downloads executable code. Packaging signs both
-helpers for sandbox inheritance before signing Openlist. The app verifies
-their identities before passing credentials.
-
-When updating the pin, check both digests against the new release, review
-the runtime flags and refresh `Tools/DotSetup/DependencyNotices.txt` from
-the matching license inventory, Go toolchain and modules verified against
-the runtime source archive's `go.sum`. The build also includes the upstream
-license, notice and dependency inventory in `Contents/Resources/OpenAITunnel`.
-Run `./Tools/check.sh mcp` to exercise the signed helpers with a disposable
-local server, including teardown after a forced quit.
+The Mac target bundles the setup guide, helper and Site source in
+`Contents/Resources/OpenlistPickup`. Ship only the reusable source. Never
+include a hosting manifest, account information, deployments or credentials.
+Check the private listener with `./Tools/check.sh mcp`. See the
+[setup guide](CHATGPT.md#automatic-pickup) for the separate live test.
 
 ### Package locally
 

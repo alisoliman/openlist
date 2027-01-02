@@ -54,6 +54,23 @@ nonisolated struct HandoffFieldValue: Codable, Equatable, Sendable {
         end = nights.flatMap { calendar.date(byAdding: .day, value: $0, to: calendar.startOfDay(for: date)) }
     }
 
+    /// First click establishes arrival, second completes the interval.
+    /// Clicking an earlier day or starting again after a complete stay
+    /// must never reuse the previous length.
+    mutating func pickStayDay(_ date: Date, calendar: Calendar = .current) {
+        if let start = localDay(start, in: calendar), end == nil, calendar.startOfDay(for: date) > start {
+            leave(date, calendar: calendar)
+        } else {
+            if start != nil { nights = nil }
+            arrive(date, calendar: calendar)
+        }
+    }
+
+    func stayRange(in calendar: Calendar) -> ClosedRange<Date>? {
+        guard let first = localDay(start, in: calendar), let last = localDay(end, in: calendar), last > first else { return nil }
+        return first...last
+    }
+
     mutating func leave(_ date: Date, calendar: Calendar = .current) {
         guard let start = localDay(start, in: calendar),
               let count = calendar.dateComponents([.day], from: calendar.startOfDay(for: start),

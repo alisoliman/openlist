@@ -43,15 +43,15 @@ switches. Both start off. Openlist keeps the account credentials and local
 draft encryption key in Keychain. Sending a request shares the answers and
 instructions you see in the app. Including a task note is optional.
 
-On Mac, a dot can use a separate queue with its own token. It can see work
-sent to **My dot**, ask questions and return drafts. It has no library
-tools. For automatic pickup, connect only this queue through a private
-tunnel. Anyone with tunnel access can claim pending assignments. The Mac
-release verifies the signed runtime before supplying a restricted key. It
-inherits the app sandbox and exits when Openlist closes. Disconnect to remove
-the saved key and subscription. Keep the key and queue configuration private. Turning off
-the queue revokes its local token. Remove access to the tunnel and plugin
-separately in your OpenAI account. See [the setup guide](docs/CHATGPT.md#automatic-pickup).
+On Mac, **My dot** uses its own queue. Its local credential grants access to
+the assignments in that queue, questions and responses. Never put a
+credential in chat. [Automatic pickup](docs/CHATGPT.md#automatic-pickup)
+sends opaque handoff IDs to a personal, owner-only ChatGPT Site. The
+separate local MCP connection lets the dot claim the assigned task and
+return a draft. Keep both the Site and the local connection private. Never
+route the library server through the Site. Disconnect to revoke the local
+queue and remove saved Site access from this Mac. Remove unused plugins
+and subscriptions in ChatGPT.
 
 ## Coding agents on Mac
 
